@@ -1,0 +1,36 @@
+import Logo from '../ui/Logo';
+import Button from '../ui/Button';
+
+export default function LandingHeader() {
+  return (
+    <header className="sticky top-0 z-50 bg-brand-bg/80 backdrop-blur-lg border-b border-gray-200/50 transition-all">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex justify-between items-center h-20">
+          {/* Logo */}
+          <Logo />
+          
+          {/* Desktop Nav */}
+          <nav className="hidden md:flex space-x-2">
+            <a href="#home" className="text-brand-text hover:bg-brand-nav-hover hover:text-brand-text px-4 py-2.5 rounded-full text-sm font-medium transition-all duration-300">Home</a>
+            <a href="#services" className="text-brand-text hover:bg-brand-nav-hover hover:text-brand-text px-4 py-2.5 rounded-full text-sm font-medium transition-all duration-300">Services</a>
+            <a href="#about" className="text-brand-text hover:bg-brand-nav-hover hover:text-brand-text px-4 py-2.5 rounded-full text-sm font-medium transition-all duration-300">About</a>
+          </nav>
+          
+          {/* CTA */}
+          <div className="hidden md:flex items-center">
+            <Button>Get Started</Button>
+          </div>
+
+          {/* Mobile Menu Button */}
+          <div className="md:hidden flex items-center">
+            <button className="p-2 rounded-md text-brand-text hover:bg-brand-nav-hover">
+              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}
