@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-accent: #0c6017;
+  --color-brand-bg: #fffafa;
+  --color-brand-card: #c4c4c4;
+  --color-brand-text: #050505;
+  --color-brand-text-secondary: #ffffff;
+  --color-brand-text-mute: #6e6e6e;
+  --color-brand-nav-hover: #fffded;
+
+  --font-display: 'EpicPro', 'Google Sans', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  /* Button spacing and radius configuration */
+  --btn-padding-x: 1.75rem; /* Equivalent to px-7 */
+  --btn-padding-y: 0.625rem; /* Equivalent to py-2.5 */
+  --btn-margin: 0px;
+  --btn-radius: 9999px; /* Equivalent to rounded-full */
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background-color: var(--color-brand-bg);
+    color: var(--color-brand-text);
+    font-family: var(--font-sans);
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    font-weight: normal;
+  }
+}
