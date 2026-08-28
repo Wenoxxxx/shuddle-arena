@@ -1,4 +1,3 @@
-import heroImg from '../../assets/hero.png';
 import Services from './Services';
 import About from './About';
 
@@ -19,16 +18,9 @@ export default function Home() {
             
             {/* Left Copy */}
             <div className="sm:text-center md:max-w-2xl md:mx-auto lg:col-span-7 lg:text-left animate-in fade-in slide-in-from-bottom-8 duration-1000 fill-mode-forwards">
-              <div className="inline-flex items-center space-x-2 bg-brand-nav-hover border border-brand-accent/20 rounded-full px-4 py-1.5 mb-8">
-                <span className="flex h-2 w-2 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-accent opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-accent"></span>
-                </span>
-                <span className="text-sm font-medium text-brand-accent">Version 2.0 is live!</span>
-              </div>
-              
+
               <h1 className="text-5xl tracking-tight font-display font-extrabold text-brand-text sm:text-6xl md:text-7xl mb-6 leading-[1.1]">
-                Book Courts. <br />
+                Book Courts.<br />
                 <span className="text-brand-accent">Compete.</span> <br />
                 Dominate.
               </h1>
@@ -53,12 +45,7 @@ export default function Home() {
                 {/* Decorative floating card behind */}
                 <div className="absolute inset-0 bg-gradient-to-tr from-brand-accent/20 to-brand-accent/5 rounded-[3rem] transform rotate-3 scale-105 blur-sm"></div>
                 <div className="relative bg-white/60 backdrop-blur-xl border border-white/40 p-8 rounded-[3rem] shadow-2xl flex items-center justify-center transform hover:rotate-0 hover:scale-[1.02] transition-all duration-500">
-                  <img 
-                    className="w-full h-auto object-contain drop-shadow-xl" 
-                    src={heroImg} 
-                    alt="Shuddle Arena Abstract Iso" 
-                    style={{ animation: 'float 6s ease-in-out infinite' }}
-                  />
+            
                 </div>
               </div>
             </div>
