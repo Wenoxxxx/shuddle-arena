@@ -114,6 +114,9 @@ All interactive elements (buttons, links, form fields) must be at least **44×44
 
 ## 6. Component Tokens
 
+> **[!IMPORTANT] Shadcn/ui Architecture**
+> We use **shadcn/ui** for all future component builds. Before building custom UI elements (cards, buttons, inputs, dialogs, etc.), always check if a shadcn component exists and install it (`npx shadcn@latest add <component>`). All shadcn components will be placed in `src/components/ui/` and should be styled using our custom brand tokens (`bg-brand-accent`, etc.) where appropriate.
+
 ### Buttons
 ```
 Padding X : --btn-padding-x  → 1.75rem (px-7)
