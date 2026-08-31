@@ -24,12 +24,12 @@ export default function LandingHeader() {
             <Link
               to="/auth/login"
               id="header-signin-link"
-              className="text-brand-text hover:bg-brand-nav-hover px-4 py-2.5 rounded-full text-sm font-medium transition-all duration-300"
+              className="rounded-full px-4 py-2.5 text-sm font-medium text-brand-text transition-all duration-300 hover:bg-brand-nav-hover hover:text-brand-accent"
             >
               Sign in
             </Link>
             <Link to="/auth/signup" id="header-signup-link">
-              <Button>Get Started</Button>
+              <Button className="rounded-full bg-brand-accent text-white hover:bg-[#094d12] shadow-sm">Get Started</Button>
             </Link>
           </div>
 
