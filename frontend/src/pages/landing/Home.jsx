@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import Services from './Services';
 import About from './About';
 
@@ -30,12 +31,20 @@ export default function Home() {
               </p>
               
               <div className="mt-10 flex flex-col sm:flex-row gap-4 sm:justify-center lg:justify-start">
-                <button className="px-8 py-4 border border-transparent text-lg font-medium rounded-full text-white bg-brand-accent hover:bg-[#094d12] transition-all duration-300 shadow-[0_8px_30px_rgb(12,96,23,0.3)] hover:shadow-[0_8px_30px_rgb(12,96,23,0.5)] hover:-translate-y-1">
+                <Link
+                  to="/auth/signup"
+                  id="hero-book-court-btn"
+                  className="px-8 py-4 border border-transparent text-lg font-medium rounded-full text-white bg-brand-accent hover:bg-[#094d12] transition-all duration-300 shadow-[0_8px_30px_rgb(12,96,23,0.3)] hover:shadow-[0_8px_30px_rgb(12,96,23,0.5)] hover:-translate-y-1 text-center"
+                >
                   Book a Court
-                </button>
-                <button className="px-8 py-4 border-2 border-brand-accent text-lg font-medium rounded-full text-brand-accent bg-transparent hover:bg-brand-nav-hover transition-all duration-300 hover:-translate-y-1">
+                </Link>
+                <Link
+                  to="/auth/login"
+                  id="hero-browse-tournaments-btn"
+                  className="px-8 py-4 border-2 border-brand-accent text-lg font-medium rounded-full text-brand-accent bg-transparent hover:bg-brand-nav-hover transition-all duration-300 hover:-translate-y-1 text-center"
+                >
                   Browse Tournaments
-                </button>
+                </Link>
               </div>
             </div>
             
