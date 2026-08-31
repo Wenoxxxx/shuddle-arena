@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 export default function LandingFooter() {
   return (
     <footer className="bg-[#050505] text-white py-16 border-t border-gray-800">
@@ -18,8 +20,10 @@ export default function LandingFooter() {
           </ul>
         </div>
         <div>
-          <h4 className="font-display text-lg mb-4 text-white">Legal</h4>
+          <h4 className="font-display text-lg mb-4 text-white">Account</h4>
           <ul className="space-y-2 text-sm text-gray-400">
+            <li><Link to="/auth/signup" id="footer-signup-link" className="hover:text-brand-accent transition-colors">Sign Up</Link></li>
+            <li><Link to="/auth/login" id="footer-login-link" className="hover:text-brand-accent transition-colors">Sign In</Link></li>
             <li><a href="#" className="hover:text-brand-accent transition-colors">Privacy Policy</a></li>
             <li><a href="#" className="hover:text-brand-accent transition-colors">Terms of Service</a></li>
             <li><a href="#" className="hover:text-brand-accent transition-colors">Contact Support</a></li>
@@ -32,3 +36,4 @@ export default function LandingFooter() {
     </footer>
   );
 }
+
