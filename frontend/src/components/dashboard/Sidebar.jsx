@@ -24,18 +24,18 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed }) {
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-16 items-center justify-between px-4">
+        <div className="flex h-16 shrink-0 items-center justify-between px-4">
           <Link
             to={roleConfig.homePath}
             className={`block overflow-hidden transition-all duration-300 ease-out ${isCollapsed ? 'w-full text-center' : ''}`}
           >
             {!isCollapsed ? (
               <div className="transition-all duration-300 ease-out opacity-100">
-                <p className="font-display text-base font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
+                <p className="font-display text-sm font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
                 <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-brand-text-mute">{roleConfig.label}</p>
               </div>
             ) : (
-              <p className="font-display text-[10px] font-bold uppercase tracking-[0.22em] text-brand-text transition-all duration-300 ease-out opacity-100">SA</p>
+              <p className="font-display text-[9px] font-bold uppercase tracking-[0.2em] text-brand-text transition-all duration-300 ease-out opacity-100">SA</p>
             )}
           </Link>
 
@@ -46,66 +46,71 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed }) {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-0.5 overflow-hidden px-3 py-4">
-          {roleConfig.navigation.map((item) => {
-            const path = `${roleConfig.homePath.replace(/\/[^/]+$/, '')}/${item.segment}`;
-            const isActive = location.pathname === path;
-            const Icon = item.icon;
+        <nav className={`flex-1 overflow-hidden py-5 ${isCollapsed ? 'space-y-3 px-2' : 'space-y-6 px-4'}`}>
+          {roleConfig.navigationGroups.map((group, groupIndex) => (
+            <div key={group.label} className={groupIndex > 0 && isCollapsed ? 'border-t border-brand-text-mute/20 pt-3' : ''}>
+              <p className={`mb-2 border-b border-brand-text-mute/20 px-2 pb-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-brand-text-mute transition-all duration-300 ${isCollapsed ? 'hidden' : 'block'}`}>
+                {group.label}
+              </p>
+              <div className="space-y-1.5">
+                {group.items.map((item) => {
+                  const path = `${roleConfig.homePath.replace(/\/[^/]+$/, '')}/${item.segment}`;
+                  const isActive = location.pathname === path;
+                  const Icon = item.icon;
 
-            return (
-              <Link
-                key={item.name}
-                to={path}
-                className={`flex h-10 items-center rounded-lg px-3 text-sm font-medium transition-colors duration-200 ${
-                  isActive
-                    ? 'bg-brand-accent text-white shadow-[0_8px_20px_rgba(12,96,23,0.18)]'
-                    : 'text-brand-text-mute hover:bg-white/70 hover:text-brand-text'
-                } ${isCollapsed ? 'justify-center px-2' : 'gap-3'}`}
-                title={isCollapsed ? item.name : undefined}
-              >
-                <Icon size={18} strokeWidth={isActive ? 2.4 : 1.8} />
-                <span
-                  className={`overflow-hidden transition-all duration-300 ease-out ${
-                    isCollapsed ? 'max-w-0 opacity-0' : 'max-w-48 opacity-100'
-                  }`}
-                >
-                  {item.name}
-                </span>
-              </Link>
-            );
-          })}
+                  return (
+                    <Link
+                      key={item.name}
+                      to={path}
+                      className={`flex h-8 items-center rounded-lg px-2 text-xs font-medium transition-colors duration-200 ${
+                        isActive
+                          ? 'bg-brand-accent text-white shadow-[0_8px_20px_rgba(12,96,23,0.18)]'
+                          : 'text-brand-text-mute hover:bg-white/70 hover:text-brand-text'
+                      } ${isCollapsed ? 'justify-center px-2' : 'gap-3'}`}
+                      title={isCollapsed ? item.name : undefined}
+                    >
+                      <Icon size={16} strokeWidth={isActive ? 2.4 : 1.8} />
+                      <span className={`overflow-hidden transition-all duration-300 ease-out ${isCollapsed ? 'max-w-0 opacity-0' : 'max-w-48 opacity-100'}`}>
+                        {item.name}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        <div className="px-3 pb-3">
+        <div className="shrink-0 px-4 pb-4">
           <div
             className={`flex items-center overflow-hidden rounded-lg border border-brand-accent/15 bg-brand-accent/5 transition-all duration-300 ease-out ${
               isCollapsed ? 'justify-center p-2' : 'gap-2.5 px-3 py-2'
             }`}
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-accent text-white shrink-0">
-              <ShieldCheck size={16} />
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-accent text-white shrink-0">
+              <ShieldCheck size={15} />
             </div>
             <div
               className={`overflow-hidden transition-all duration-300 ease-out ${
                 isCollapsed ? 'max-w-0 opacity-0' : 'max-w-48 opacity-100'
               }`}
             >
-              <p className="text-xs font-semibold text-brand-text whitespace-nowrap">Workspace ready</p>
-              <p className="text-[11px] text-brand-text-mute whitespace-nowrap">All systems online</p>
+              <p className="text-[11px] font-semibold text-brand-text whitespace-nowrap">Workspace ready</p>
+              <p className="text-[10px] text-brand-text-mute whitespace-nowrap">All systems online</p>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-[#e2e9e1] p-3">
+        <div className="shrink-0 border-t border-[#e2e9e1] px-4 pb-4 pt-3">
           <button
             onClick={handleSignOut}
-            className={`flex h-10 items-center rounded-lg px-3 text-sm font-medium text-brand-text-mute transition-colors duration-200 hover:bg-red-50 hover:text-red-700 ${
+            className={`flex h-8 items-center rounded-lg px-2 text-xs font-medium text-brand-text-mute transition-colors duration-200 hover:bg-red-50 hover:text-red-700 ${
               isCollapsed ? 'justify-center w-full' : 'justify-between w-full'
             }`}
             title={isCollapsed ? 'Sign Out' : undefined}
           >
             <span className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3'}`}>
-              <DoorOpen size={18} />
+              <DoorOpen size={15} />
               <span
                 className={`overflow-hidden transition-all duration-300 ease-out ${
                   isCollapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
