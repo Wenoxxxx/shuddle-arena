@@ -31,11 +31,11 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed }) {
           >
             {!isCollapsed ? (
               <div className="transition-all duration-300 ease-out opacity-100">
-                <p className="font-display text-sm font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
+                <p className="font-display text-base font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
                 <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-brand-text-mute">{roleConfig.label}</p>
               </div>
             ) : (
-              <p className="font-display text-[9px] font-bold uppercase tracking-[0.2em] text-brand-text transition-all duration-300 ease-out opacity-100">SA</p>
+              <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-brand-text transition-all duration-300 ease-out opacity-100">SA</p>
             )}
           </Link>
 
