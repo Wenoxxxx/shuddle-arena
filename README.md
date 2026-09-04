@@ -1,0 +1,165 @@
+# Shuddle Arena
+
+Shuddle Arena is a badminton court booking and tournament management platform. It provides role-based dashboards for platform administrators, court owners, arena staff, tournament organizers, and players.
+
+The project currently contains the frontend experience and a MongoDB schema foundation. Backend APIs, authentication services, and persistent frontend data integration are planned next.
+
+## System Features
+
+### Shared User Features
+
+- Account registration and sign in
+- Password recovery foundation
+- Role-specific dashboards
+- Notifications for bookings, matches, payments, and schedule changes
+- Shared profile management
+
+### Superadmin
+
+- Platform dashboard
+- User management
+- Court and facility management
+- Tournament management
+- Reports and platform settings
+- Access to platform-wide activity and analytics
+
+### Court Owner
+
+- Facility dashboard
+- Court listing and status management
+- Booking and schedule management
+- Revenue and utilization summaries
+- Staff account management foundation
+
+### Staff
+
+- Daily operations dashboard
+- Booking check-in and check-out workflows
+- Court availability and status updates
+- Member and schedule views
+- Issue reporting and operational reports foundation
+
+### Tournament Organizer and Player
+
+The database model already supports tournament organizers and players through tournament registration, matches, rankings, payments, reviews, and booking collections. Their dedicated dashboard screens will be added as the frontend continues to expand.
+
+## Technology Stack
+
+- React 19
+- Vite
+- React Router
+- Tailwind CSS v4
+- shadcn/ui and Base UI components
+- Lucide React icons
+- Recharts
+- MongoDB schema validators and indexes
+
+## Project Structure
+
+```text
+shuddle-arena/
+├── context/                 # System requirements and design references
+├── db/
+│   └── schema.js            # MongoDB collections, validators, and indexes
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── app/             # Role configuration and application metadata
+│   │   ├── components/      # Shared UI and dashboard components
+│   │   ├── layouts/         # Landing and dashboard layouts
+│   │   ├── pages/
+│   │   │   ├── auth/
+│   │   │   ├── landing/
+│   │   │   ├── superadmin/
+│   │   │   ├── court-owner/
+│   │   │   ├── staff/
+│   │   │   └── views/       # Shared views such as Profile
+│   │   ├── App.jsx          # Application routes
+│   │   ├── App.css
+│   │   └── index.css
+│   └── package.json
+└── README.md
+```
+
+## Frontend Setup
+
+Requirements:
+
+- Node.js 18 or newer
+- npm
+
+Install dependencies and start the development server:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite development server will print the local URL in the terminal.
+
+## Available Scripts
+
+Run these commands from the `frontend` directory:
+
+```bash
+npm run dev       # Start the Vite development server
+npm run build     # Create a production build
+npm run lint      # Run ESLint
+npm run preview   # Preview the production build
+```
+
+## Dashboard Routes
+
+The current frontend routes include:
+
+| Role | Route | Purpose |
+|---|---|---|
+| Public | `/` | Landing page |
+| Auth | `/auth/login` | Sign in |
+| Auth | `/auth/signup` | Account registration |
+| Superadmin | `/superadmin/dashboard` | Platform overview |
+| Superadmin | `/superadmin/users` | User management |
+| Superadmin | `/superadmin/courts` | Facility management |
+| Superadmin | `/superadmin/tournaments` | Tournament management |
+| Superadmin | `/superadmin/reports` | Platform reports |
+| Superadmin | `/superadmin/settings` | Platform settings |
+| Court Owner | `/court-owner/dashboard` | Facility overview |
+| Staff | `/staff/dashboard` | Arena operations |
+
+All current roles also have a shared profile route under their role prefix, for example `/superadmin/profile`, `/court-owner/profile`, and `/staff/profile`.
+
+## Database Schema
+
+The MongoDB schema is defined in [db/schema.js](db/schema.js). It creates or updates collections for:
+
+- Users, password resets, and notifications
+- Facilities, courts, and facility staff
+- Bookings, payments, and refund requests
+- Tournaments, registrations, and matches
+- Court reviews and player rankings
+- Issue reports and generated reports
+
+Run the schema with `mongosh`:
+
+```bash
+mongosh "mongodb://localhost:27017" db/schema.js
+```
+
+The script uses the `shuddle_arena` database, applies MongoDB document validators, and creates indexes for authentication, ownership, scheduling, reporting, and tournament lookups.
+
+## Current Development Status
+
+- Role-based dashboard layouts are implemented.
+- Superadmin, Court Owner, and Staff dashboard screens are implemented.
+- Shared responsive sidebar, profile, navigation groups, and dashboard components are implemented.
+- MongoDB collection definitions and indexes are implemented.
+- API integration, production authentication, authorization middleware, and live persistence are not yet connected.
+
+## Design References
+
+Product requirements and design conventions are maintained in:
+
+- [context/USERS.md](context/USERS.md)
+- [context/DESIGN.md](context/DESIGN.md)
+- [context/implementation_plan.md](context/implementation_plan.md)
