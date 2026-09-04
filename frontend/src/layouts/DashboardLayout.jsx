@@ -24,7 +24,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           onToggleCollapse={toggleSidebarCollapse}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-l-[20px] rounded-tl-[20px] bg-[#f7f8f4] transition-all duration-300">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-l-[20px] rounded-tl-[20px] bg-[#eef3ed] transition-all duration-300">
           <Header
             roleConfig={roleConfig}
             onMenuClick={toggleSidebar}
