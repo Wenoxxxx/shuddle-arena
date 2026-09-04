@@ -1,9 +1,9 @@
 import { Bell, Menu, Search, User, ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
-export default function Header({ onMenuClick, onToggleCollapse, isSidebarCollapsed }) {
+export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed }) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-white/80 backdrop-blur-xl">
-      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-4 lg:px-6">
         <div className="flex flex-1 items-center gap-4">
           <button
             onClick={onMenuClick}
@@ -24,7 +24,7 @@ export default function Header({ onMenuClick, onToggleCollapse, isSidebarCollaps
             <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" />
             <input
               type="text"
-              placeholder="Search users, courts, tournaments..."
+              placeholder={roleConfig.searchPlaceholder}
               className="w-full rounded-full border border-border bg-muted/30 py-2.5 pl-9 pr-4 text-sm text-brand-text placeholder:text-brand-text-mute focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20"
             />
           </div>
@@ -43,8 +43,8 @@ export default function Header({ onMenuClick, onToggleCollapse, isSidebarCollaps
               <User size={17} />
             </div>
             <div className="hidden md:block">
-              <p className="text-sm font-semibold text-brand-text leading-tight">Admin User</p>
-              <p className="text-[11px] text-brand-text-mute leading-tight">Superadmin</p>
+              <p className="text-sm font-semibold text-brand-text leading-tight">{roleConfig.displayName}</p>
+              <p className="text-[11px] text-brand-text-mute leading-tight">{roleConfig.label}</p>
             </div>
             <ChevronDown size={16} className="hidden text-brand-text-mute md:block" />
           </button>
