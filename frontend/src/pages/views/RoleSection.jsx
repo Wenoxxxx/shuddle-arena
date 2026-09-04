@@ -1,6 +1,6 @@
 export default function RoleSection({ title }) {
   return (
-    <div className="flex min-h-[300px] items-center justify-center rounded-2xl border border-dashed border-border bg-card p-6 text-center">
+    <div className="flex min-h-[200px] items-center justify-center rounded-2xl border border-dashed border-border bg-card p-3 text-center">
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Coming next</p>
         <h1 className="mt-2 font-display text-2xl font-bold text-brand-text">{title}</h1>

@@ -32,7 +32,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
             isSidebarCollapsed={isSidebarCollapsed}
           />
 
-          <main className="dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] p-3 sm:p-4 lg:p-6">
+          <main className="dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] p-2 sm:p-2.5 lg:p-3">
             <Outlet />
           </main>
         </div>
