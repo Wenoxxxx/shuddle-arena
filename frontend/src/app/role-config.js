@@ -1,33 +1,45 @@
 import { CalendarDays, ClipboardCheck, DollarSign, FileText, Home, LayoutDashboard, Settings, Trophy, UserCircle, Users } from 'lucide-react';
 
-const superadminNavigation = [
-  { name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard },
-  { name: 'Users', segment: 'users', icon: Users },
-  { name: 'Courts', segment: 'courts', icon: Home },
-  { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
-  { name: 'Reports', segment: 'reports', icon: FileText },
-  { name: 'Settings', segment: 'settings', icon: Settings },
-  { name: 'Profile', segment: 'profile', icon: UserCircle },
+const superadminNavigationGroups = [
+  { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Management', items: [
+    { name: 'Users', segment: 'users', icon: Users },
+    { name: 'Courts', segment: 'courts', icon: Home },
+    { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+  ] },
+  { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
 ];
 
-const courtOwnerNavigation = [
-  { name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard },
-  { name: 'My Courts', segment: 'courts', icon: Home },
-  { name: 'Bookings', segment: 'bookings', icon: ClipboardCheck },
-  { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
-  { name: 'Earnings', segment: 'earnings', icon: DollarSign },
-  { name: 'Settings', segment: 'settings', icon: Settings },
-  { name: 'Profile', segment: 'profile', icon: UserCircle },
+const courtOwnerNavigationGroups = [
+  { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Facility', items: [{ name: 'My Courts', segment: 'courts', icon: Home }] },
+  { label: 'Operations', items: [
+    { name: 'Bookings', segment: 'bookings', icon: ClipboardCheck },
+    { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
+  ] },
+  { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
 ];
 
-const staffNavigation = [
-  { name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard },
-  { name: 'Check-ins', segment: 'check-ins', icon: ClipboardCheck },
-  { name: 'Court Schedule', segment: 'schedule', icon: CalendarDays },
-  { name: 'Members', segment: 'members', icon: Users },
-  { name: 'Reports', segment: 'reports', icon: FileText },
-  { name: 'Settings', segment: 'settings', icon: Settings },
-  { name: 'Profile', segment: 'profile', icon: UserCircle },
+const staffNavigationGroups = [
+  { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Operations', items: [
+    { name: 'Check-ins', segment: 'check-ins', icon: ClipboardCheck },
+    { name: 'Court Schedule', segment: 'schedule', icon: CalendarDays },
+  ] },
+  { label: 'People', items: [{ name: 'Members', segment: 'members', icon: Users }] },
+  { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
 ];
 
 export const roleConfig = {
@@ -36,21 +48,21 @@ export const roleConfig = {
     displayName: 'Admin User',
     homePath: '/superadmin/dashboard',
     searchPlaceholder: 'Search users, courts, tournaments...',
-    navigation: superadminNavigation,
+    navigationGroups: superadminNavigationGroups,
   },
   courtOwner: {
     label: 'Court owner',
     displayName: 'Court Owner',
     homePath: '/court-owner/dashboard',
     searchPlaceholder: 'Search bookings, courts, members...',
-    navigation: courtOwnerNavigation,
+    navigationGroups: courtOwnerNavigationGroups,
   },
   staff: {
     label: 'Staff',
     displayName: 'Arena Staff',
     homePath: '/staff/dashboard',
     searchPlaceholder: 'Search members, bookings, courts...',
-    navigation: staffNavigation,
+    navigationGroups: staffNavigationGroups,
   },
 };
 
