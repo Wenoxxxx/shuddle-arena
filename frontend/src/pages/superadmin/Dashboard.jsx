@@ -28,7 +28,7 @@ export default function Dashboard() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Platform overview</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Dashboard</h1>
+          <h1 className="mt-1 font-display text-2xl font-bold text-brand-text">Dashboard</h1>
         </div>
 
         <div className="flex items-center gap-2">

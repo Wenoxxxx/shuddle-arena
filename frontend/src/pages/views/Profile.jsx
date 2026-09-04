@@ -1,0 +1,45 @@
+import { Camera, Mail, Phone, ShieldCheck, UserCircle } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+
+export default function Profile({ role = 'User' }) {
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Account</p>
+        <h1 className="mt-1 font-display text-2xl font-bold text-brand-text">My profile</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Manage your personal details and account preferences.</p>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[0.75fr_1.25fr]">
+        <Card className="border-0 bg-card shadow-sm">
+          <CardContent className="flex flex-col items-center p-5 text-center">
+            <div className="relative">
+              <div className="flex h-28 w-28 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent">
+                <UserCircle size={68} strokeWidth={1.4} />
+              </div>
+              <button type="button" aria-label="Change profile photo" className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full bg-brand-accent text-white shadow-md hover:bg-[#094d12]"><Camera size={16} /></button>
+            </div>
+            <h2 className="mt-4 font-display text-xl font-bold text-foreground">Admin User</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{role}</p>
+            <div className="mt-5 flex items-center gap-2 rounded-full bg-green-100 px-3 py-1.5 text-xs font-semibold text-green-700"><ShieldCheck size={14} /> Account verified</div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 bg-card shadow-sm">
+          <CardHeader><CardTitle className="font-display text-xl text-foreground">Personal information</CardTitle><CardDescription>These details are visible on your account.</CardDescription></CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="space-y-2 text-sm font-medium text-foreground">First name<Input defaultValue="Admin" /></label>
+              <label className="space-y-2 text-sm font-medium text-foreground">Last name<Input defaultValue="User" /></label>
+            </div>
+            <label className="block space-y-2 text-sm font-medium text-foreground">Email address<div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-9" type="email" defaultValue="admin@shuddlearena.com" /></div></label>
+            <label className="block space-y-2 text-sm font-medium text-foreground">Phone number<div className="relative"><Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-9" type="tel" defaultValue="+63 917 555 0100" /></div></label>
+            <div className="flex justify-end border-t border-border pt-5"><Button className="bg-brand-accent text-white hover:bg-[#094d12]">Save changes</Button></div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
