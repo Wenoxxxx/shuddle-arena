@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardCheck, ClipboardList, DollarSign, FileText, Home, LayoutDashboard, Network, Settings, Swords, Trophy, UserCircle, Users } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, DollarSign, FileText, Home, LayoutDashboard, Medal, Network, Radio, Settings, Star, Swords, Trophy, UserCircle, Users } from 'lucide-react';
 
 const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
@@ -61,6 +61,24 @@ const organizerNavigationGroups = [
   ] },
 ];
 
+const playerNavigationGroups = [
+  { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Play', items: [
+    { name: 'Book a Court', segment: 'book', icon: CalendarPlus },
+    { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
+    { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+  ] },
+  { label: 'Compete', items: [
+    { name: 'Live Scores', segment: 'live', icon: Radio },
+    { name: 'Rankings', segment: 'rankings', icon: Medal },
+  ] },
+  { label: 'Feedback', items: [{ name: 'Reviews', segment: 'reviews', icon: Star }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
+];
+
 export const roleConfig = {
   superadmin: {
     label: 'Superadmin',
@@ -89,6 +107,13 @@ export const roleConfig = {
     homePath: '/organizer/dashboard',
     searchPlaceholder: 'Search tournaments, players, matches...',
     navigationGroups: organizerNavigationGroups,
+  },
+  player: {
+    label: 'Player',
+    displayName: 'Alex Rivera',
+    homePath: '/player/dashboard',
+    searchPlaceholder: 'Search courts, tournaments, matches...',
+    navigationGroups: playerNavigationGroups,
   },
 };
 
