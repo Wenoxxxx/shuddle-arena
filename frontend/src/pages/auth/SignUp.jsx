@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Zap, Building2, Trophy } from 'lucide-react';
 import Logo from '../../components/ui/Logo';
+import AuthBackNav from '../../components/auth/AuthBackNav';
 
 const ROLES = [
   { id: 'player', label: 'Player', Icon: Zap, desc: 'Book courts & join tournaments' },
@@ -17,6 +18,7 @@ export default function SignUp() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isCreated, setIsCreated] = useState(false);
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
@@ -31,6 +33,7 @@ export default function SignUp() {
     // TODO: connect to auth API
     await new Promise((r) => setTimeout(r, 1400));
     setIsLoading(false);
+    setIsCreated(true);
   };
 
   const passwordStrength = (() => {
@@ -48,7 +51,7 @@ export default function SignUp() {
   const strengthColor = ['', 'bg-red-400', 'bg-amber-400', 'bg-lime-500', 'bg-brand-accent'];
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-dvh flex">
       {/* ── Left panel – branding ── */}
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-brand-accent flex-col justify-between p-12">
         {/* Decorative blobs */}
@@ -68,9 +71,11 @@ export default function SignUp() {
           <rect width="100%" height="100%" fill="url(#signup-court-grid)" />
         </svg>
 
-        {/* Logo */}
+        {/* Logo → home */}
         <div className="relative z-10">
-          <span className="font-display text-3xl text-white font-bold tracking-tight">Shuddle Arena</span>
+          <Link to="/" id="signup-logo-link" aria-label="Back to home">
+            <span className="font-display text-3xl text-white font-bold tracking-tight">Shuddle Arena</span>
+          </Link>
         </div>
 
         {/* Hero copy */}
@@ -109,17 +114,23 @@ export default function SignUp() {
       </div>
 
       {/* ── Right panel – form ── */}
-      <div className="flex-1 flex items-center justify-center px-6 py-12 bg-brand-bg overflow-y-auto">
-        <div className="w-full max-w-md">
-          {/* Mobile logo */}
+      <div className="flex-1 flex items-start justify-center px-6 py-12 bg-brand-bg overflow-y-auto">
+        <div className="w-full max-w-md m-auto">
+          {/* Back navigation */}
+          <AuthBackNav />
+
+          {/* Mobile logo → home */}
           <div className="lg:hidden mb-8">
-            <Logo />
+            <Link to="/" id="signup-logo-link-mobile" aria-label="Back to home">
+              <Logo />
+            </Link>
           </div>
 
-          {/* Progress indicator */}
-          <div className="flex items-center gap-2 mb-8">
-            {[1, 2].map((s) => (
-              <div key={s} className="flex items-center gap-2">
+          {/* Progress indicator — step 1 clickable once past it */}
+          <div className="flex items-center gap-2 mb-8" aria-label="Signup progress">
+            {[1, 2].map((s) => {
+              const isClickable = s === 1 && step === 2;
+              const circle = (
                 <div
                   className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold transition-all duration-300 ${
                     step >= s ? 'bg-brand-accent text-white' : 'bg-gray-200 text-brand-text-mute'
@@ -131,12 +142,29 @@ export default function SignUp() {
                     </svg>
                   ) : s}
                 </div>
-                <span className={`text-xs font-medium ${step >= s ? 'text-brand-text' : 'text-brand-text-mute'}`}>
-                  {s === 1 ? 'Choose role' : 'Your details'}
-                </span>
-                {s < 2 && <div className={`w-8 h-px ${step > s ? 'bg-brand-accent' : 'bg-gray-200'} transition-colors duration-300`} />}
-              </div>
-            ))}
+              );
+              return (
+                <div key={s} className="flex items-center gap-2">
+                  {isClickable ? (
+                    <button
+                      type="button"
+                      id="stepper-back-to-role-btn"
+                      onClick={() => setStep(1)}
+                      aria-label="Back to role selection"
+                      className="rounded-full focus:outline-none focus:ring-2 focus:ring-brand-accent/40"
+                    >
+                      {circle}
+                    </button>
+                  ) : (
+                    <span aria-current={step === s ? 'step' : undefined}>{circle}</span>
+                  )}
+                  <span className={`text-xs font-medium ${step >= s ? 'text-brand-text' : 'text-brand-text-mute'}`}>
+                    {s === 1 ? 'Choose role' : 'Your details'}
+                  </span>
+                  {s < 2 && <div className={`w-8 h-px ${step > s ? 'bg-brand-accent' : 'bg-gray-200'} transition-colors duration-300`} />}
+                </div>
+              );
+            })}
           </div>
 
           {/* ── Step 1: Role Selection ── */}
@@ -189,10 +217,20 @@ export default function SignUp() {
                 type="button"
                 onClick={handleRoleNext}
                 disabled={!selectedRole}
-                className="w-full mt-6 py-3.5 px-6 rounded-full bg-brand-accent text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#094d12] transition-all duration-300 shadow-[0_4px_20px_rgba(12,96,23,0.35)] hover:shadow-[0_6px_28px_rgba(12,96,23,0.45)] hover:-translate-y-0.5"
+                aria-describedby="role-next-hint"
+                className="w-full mt-6 py-3.5 px-6 rounded-full bg-brand-accent text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#094d12] transition-all duration-300 shadow-[0_4px_20px_rgba(12,96,23,0.35)] hover:shadow-[0_6px_28px_rgba(12,96,23,0.45)]"
               >
                 Continue
               </button>
+              {!selectedRole ? (
+                <p id="role-next-hint" className="mt-2 min-h-[16px] text-center text-xs text-brand-text-mute">
+                  Select a role above to continue
+                </p>
+              ) : (
+                <p aria-hidden="true" className="mt-2 min-h-[16px] text-center text-xs invisible">
+                  Role selected
+                </p>
+              )}
 
               <p className="mt-6 text-center text-sm text-brand-text-mute">
                 Already have an account?{' '}
@@ -204,7 +242,7 @@ export default function SignUp() {
           )}
 
           {/* ── Step 2: Account Details ── */}
-          {step === 2 && (
+          {step === 2 && !isCreated && (
             <div>
               <div className="mb-8">
                 <button
@@ -216,7 +254,7 @@ export default function SignUp() {
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
                   </svg>
-                  Back
+                  Change role
                 </button>
                 <h1 className="font-display text-4xl text-brand-text font-bold mb-2">Create account</h1>
                 <p className="text-brand-text-mute text-base">
@@ -227,13 +265,18 @@ export default function SignUp() {
                 </p>
               </div>
 
-              {/* Social sign up */}
+              {/* Social sign up — OAuth lands with backend; badges keep it honest */}
               <div className="grid grid-cols-2 gap-3 mb-6">
                 <button
                   id="signup-google-btn"
                   type="button"
-                  className="flex items-center justify-center gap-2.5 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium hover:bg-brand-nav-hover hover:border-brand-accent/30 transition-all duration-200"
+                  disabled
+                  title="Google sign-up lands with the backend"
+                  className="relative flex items-center justify-center gap-2.5 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium transition-all duration-200 opacity-60 cursor-not-allowed"
                 >
+                  <span className="absolute -top-2 right-3 rounded-full bg-brand-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                    Soon
+                  </span>
                   <svg viewBox="0 0 24 24" className="w-5 h-5" xmlns="http://www.w3.org/2000/svg">
                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
                     <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
@@ -245,7 +288,9 @@ export default function SignUp() {
                 <button
                   id="signup-facebook-btn"
                   type="button"
-                  className="flex items-center justify-center gap-2.5 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium hover:bg-brand-nav-hover hover:border-brand-accent/30 transition-all duration-200"
+                  disabled
+                  title="Facebook sign-up lands with the backend"
+                  className="flex items-center justify-center gap-2.5 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium transition-all duration-200 opacity-60 cursor-not-allowed"
                 >
                   <svg viewBox="0 0 24 24" className="w-5 h-5" fill="#1877F2" xmlns="http://www.w3.org/2000/svg">
                     <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
@@ -353,24 +398,22 @@ export default function SignUp() {
                       )}
                     </button>
                   </div>
-                  {/* Strength meter */}
-                  {form.password && (
-                    <div className="mt-2 space-y-1.5">
-                      <div className="flex gap-1">
-                        {[1, 2, 3, 4].map((i) => (
-                          <div
-                            key={i}
-                            className={`h-1 flex-1 rounded-full transition-all duration-300 ${
-                              i <= passwordStrength ? strengthColor[passwordStrength] : 'bg-gray-200'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                      <p className="text-xs text-brand-text-mute">
-                        Strength: <span className="font-medium text-brand-text">{strengthLabel[passwordStrength]}</span>
-                      </p>
+                  {/* Strength meter — always rendered to reserve space */}
+                  <div className="mt-2 min-h-[44px] space-y-1.5" aria-live="polite">
+                    <div className="flex gap-1">
+                      {[1, 2, 3, 4].map((i) => (
+                        <div
+                          key={i}
+                          className={`h-1 flex-1 rounded-full transition-all duration-300 ${
+                            form.password && i <= passwordStrength ? strengthColor[passwordStrength] : 'bg-gray-200'
+                          }`}
+                        />
+                      ))}
                     </div>
-                  )}
+                    <p className={`text-xs text-brand-text-mute ${form.password ? '' : 'invisible'}`}>
+                      Strength: <span className="font-medium text-brand-text">{strengthLabel[passwordStrength] || '—'}</span>
+                    </p>
+                  </div>
                 </div>
 
                 {/* Confirm password */}
@@ -413,9 +456,10 @@ export default function SignUp() {
                       )}
                     </button>
                   </div>
-                  {form.confirmPassword && form.password !== form.confirmPassword && (
-                    <p className="text-xs text-red-500 mt-1.5">Passwords don't match</p>
-                  )}
+                  {/* Mismatch slot — fixed height so terms/submit never shift */}
+                  <p className="mt-1.5 min-h-[18px] text-xs text-red-500" role="alert">
+                    {form.confirmPassword && form.password !== form.confirmPassword ? "Passwords don't match" : ''}
+                  </p>
                 </div>
 
                 {/* Terms */}
@@ -448,7 +492,7 @@ export default function SignUp() {
                     !form.lastName ||
                     form.password !== form.confirmPassword
                   }
-                  className="w-full mt-2 py-3.5 px-6 rounded-full bg-brand-accent text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#094d12] transition-all duration-300 shadow-[0_4px_20px_rgba(12,96,23,0.35)] hover:shadow-[0_6px_28px_rgba(12,96,23,0.45)] hover:-translate-y-0.5 flex items-center justify-center gap-2"
+                  className="w-full mt-2 py-3.5 px-6 rounded-full bg-brand-accent text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#094d12] transition-all duration-300 shadow-[0_4px_20px_rgba(12,96,23,0.35)] hover:shadow-[0_6px_28px_rgba(12,96,23,0.45)] flex items-center justify-center gap-2"
                 >
                   {isLoading ? (
                     <>
@@ -470,6 +514,31 @@ export default function SignUp() {
                   Sign in
                 </Link>
               </p>
+            </div>
+          )}
+
+          {/* ── Success: account created ── */}
+          {step === 2 && isCreated && (
+            <div className="text-center">
+              <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-accent/10 text-brand-accent">
+                <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h1 className="font-display text-4xl text-brand-text font-bold mb-2">You're in!</h1>
+              <p id="auth-success-msg" role="status" className="text-brand-text-mute text-base">
+                Account created for <span className="font-medium text-brand-text">{form.email}</span> as{' '}
+                <span className="font-medium text-brand-accent">
+                  {ROLES.find((r) => r.id === selectedRole)?.label}
+                </span>. Sign in to get started.
+              </p>
+              <Link
+                to="/auth/login"
+                id="signup-success-login-link"
+                className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-accent px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#094d12] transition-all duration-300 shadow-[0_4px_20px_rgba(12,96,23,0.35)]"
+              >
+                Go to sign in
+              </Link>
             </div>
           )}
         </div>
