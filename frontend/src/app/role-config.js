@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardCheck, DollarSign, FileText, Home, LayoutDashboard, Settings, Trophy, UserCircle, Users } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, DollarSign, FileText, Home, LayoutDashboard, Medal, Network, Radio, Settings, Star, Swords, Trophy, UserCircle, Users } from 'lucide-react';
 
 const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
@@ -16,7 +16,7 @@ const superadminNavigationGroups = [
 
 const courtOwnerNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
-  { label: 'Facility', items: [{ name: 'My Courts', segment: 'courts', icon: Home }] },
+  { label: 'Facility', items: [{ name: 'My Courts', segment: 'courts', icon: Home }, { name: 'Staff', segment: 'staff', icon: Users }] },
   { label: 'Operations', items: [
     { name: 'Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
@@ -36,6 +36,43 @@ const staffNavigationGroups = [
   ] },
   { label: 'People', items: [{ name: 'Members', segment: 'members', icon: Users }] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
+];
+
+const organizerNavigationGroups = [
+  { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Events', items: [
+    { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+    { name: 'Registrations', segment: 'registrations', icon: ClipboardList },
+  ] },
+  { label: 'Competition', items: [
+    { name: 'Brackets', segment: 'brackets', icon: Network },
+    { name: 'Matches', segment: 'matches', icon: Swords },
+  ] },
+  { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
+  { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
+  { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
+];
+
+const playerNavigationGroups = [
+  { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Play', items: [
+    { name: 'Book a Court', segment: 'book', icon: CalendarPlus },
+    { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
+    { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+  ] },
+  { label: 'Compete', items: [
+    { name: 'Live Scores', segment: 'live', icon: Radio },
+    { name: 'Rankings', segment: 'rankings', icon: Medal },
+  ] },
+  { label: 'Feedback', items: [{ name: 'Reviews', segment: 'reviews', icon: Star }] },
   { label: 'Account', items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },
@@ -63,6 +100,20 @@ export const roleConfig = {
     homePath: '/staff/dashboard',
     searchPlaceholder: 'Search members, bookings, courts...',
     navigationGroups: staffNavigationGroups,
+  },
+  organizer: {
+    label: 'Organizer',
+    displayName: 'Tournament Organizer',
+    homePath: '/organizer/dashboard',
+    searchPlaceholder: 'Search tournaments, players, matches...',
+    navigationGroups: organizerNavigationGroups,
+  },
+  player: {
+    label: 'Player',
+    displayName: 'Alex Rivera',
+    homePath: '/player/dashboard',
+    searchPlaceholder: 'Search courts, tournaments, matches...',
+    navigationGroups: playerNavigationGroups,
   },
 };
 
