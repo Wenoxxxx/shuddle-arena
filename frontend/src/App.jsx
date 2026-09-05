@@ -6,7 +6,31 @@ import Login from './pages/auth/Login';
 import SignUp from './pages/auth/SignUp';
 import SuperadminDashboard from './pages/superadmin/Dashboard';
 import CourtOwnerDashboard from './pages/court-owner/Dashboard';
+import CourtOwnerCourts from './pages/court-owner/Courts';
+import CourtOwnerBookings from './pages/court-owner/Bookings';
+import CourtOwnerSchedule from './pages/court-owner/Schedule';
+import CourtOwnerEarnings from './pages/court-owner/Earnings';
+import CourtOwnerStaff from './pages/court-owner/Staff';
 import StaffDashboard from './pages/staff/Dashboard';
+import StaffCheckIns from './pages/staff/CheckIns';
+import StaffSchedule from './pages/staff/Schedule';
+import StaffMembers from './pages/staff/Members';
+import StaffReports from './pages/staff/Reports';
+import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
+import OrganizerTournaments from './pages/tournament-organizer/Tournaments';
+import OrganizerRegistrations from './pages/tournament-organizer/Registrations';
+import OrganizerBrackets from './pages/tournament-organizer/Brackets';
+import OrganizerMatches from './pages/tournament-organizer/Matches';
+import OrganizerPlayers from './pages/tournament-organizer/Players';
+import OrganizerEarnings from './pages/tournament-organizer/Earnings';
+import OrganizerReports from './pages/tournament-organizer/Reports';
+import PlayerDashboard from './pages/player/Dashboard';
+import PlayerBookCourts from './pages/player/BookCourts';
+import PlayerMyBookings from './pages/player/MyBookings';
+import PlayerTournaments from './pages/player/Tournaments';
+import PlayerLiveScores from './pages/player/LiveScores';
+import PlayerRankings from './pages/player/Rankings';
+import PlayerReviews from './pages/player/Reviews';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
 import SuperadminUsers from './pages/superadmin/Users';
@@ -42,22 +66,47 @@ function App() {
 
         <Route path="/court-owner" element={<DashboardLayout role="courtOwner" />}>
           <Route path="dashboard" element={<CourtOwnerDashboard />} />
-          <Route path="courts" element={<RoleSection title="My Courts" />} />
-          <Route path="bookings" element={<RoleSection title="Bookings" />} />
-          <Route path="schedule" element={<RoleSection title="Schedule" />} />
-          <Route path="earnings" element={<RoleSection title="Earnings" />} />
+          <Route path="courts" element={<CourtOwnerCourts />} />
+          <Route path="bookings" element={<CourtOwnerBookings />} />
+          <Route path="schedule" element={<CourtOwnerSchedule />} />
+          <Route path="earnings" element={<CourtOwnerEarnings />} />
+          <Route path="staff" element={<CourtOwnerStaff />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Court owner" />} />
         </Route>
 
         <Route path="/staff" element={<DashboardLayout role="staff" />}>
           <Route path="dashboard" element={<StaffDashboard />} />
-          <Route path="check-ins" element={<RoleSection title="Check-ins" />} />
-          <Route path="schedule" element={<RoleSection title="Court Schedule" />} />
-          <Route path="members" element={<RoleSection title="Members" />} />
-          <Route path="reports" element={<RoleSection title="Reports" />} />
+          <Route path="check-ins" element={<StaffCheckIns />} />
+          <Route path="schedule" element={<StaffSchedule />} />
+          <Route path="members" element={<StaffMembers />} />
+          <Route path="reports" element={<StaffReports />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Staff" />} />
+        </Route>
+        <Route path="/organizer" element={<DashboardLayout role="organizer" />}>
+          <Route path="dashboard" element={<OrganizerDashboard />} />
+          <Route path="tournaments" element={<OrganizerTournaments />} />
+          <Route path="registrations" element={<OrganizerRegistrations />} />
+          <Route path="brackets" element={<OrganizerBrackets />} />
+          <Route path="matches" element={<OrganizerMatches />} />
+          <Route path="players" element={<OrganizerPlayers />} />
+          <Route path="earnings" element={<OrganizerEarnings />} />
+          <Route path="reports" element={<OrganizerReports />} />
+          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="profile" element={<Profile role="Organizer" />} />
+        </Route>
+
+        <Route path="/player" element={<DashboardLayout role="player" />}>
+          <Route path="dashboard" element={<PlayerDashboard />} />
+          <Route path="book" element={<PlayerBookCourts />} />
+          <Route path="bookings" element={<PlayerMyBookings />} />
+          <Route path="tournaments" element={<PlayerTournaments />} />
+          <Route path="live" element={<PlayerLiveScores />} />
+          <Route path="rankings" element={<PlayerRankings />} />
+          <Route path="reviews" element={<PlayerReviews />} />
+          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="profile" element={<Profile role="Player" />} />
         </Route>
       </Routes>
     </BrowserRouter>
