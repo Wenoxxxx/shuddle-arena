@@ -16,6 +16,14 @@ import StaffCheckIns from './pages/staff/CheckIns';
 import StaffSchedule from './pages/staff/Schedule';
 import StaffMembers from './pages/staff/Members';
 import StaffReports from './pages/staff/Reports';
+import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
+import OrganizerTournaments from './pages/tournament-organizer/Tournaments';
+import OrganizerRegistrations from './pages/tournament-organizer/Registrations';
+import OrganizerBrackets from './pages/tournament-organizer/Brackets';
+import OrganizerMatches from './pages/tournament-organizer/Matches';
+import OrganizerPlayers from './pages/tournament-organizer/Players';
+import OrganizerEarnings from './pages/tournament-organizer/Earnings';
+import OrganizerReports from './pages/tournament-organizer/Reports';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
 import SuperadminUsers from './pages/superadmin/Users';
@@ -68,6 +76,18 @@ function App() {
           <Route path="reports" element={<StaffReports />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Staff" />} />
+        </Route>
+        <Route path="/organizer" element={<DashboardLayout role="organizer" />}>
+          <Route path="dashboard" element={<OrganizerDashboard />} />
+          <Route path="tournaments" element={<OrganizerTournaments />} />
+          <Route path="registrations" element={<OrganizerRegistrations />} />
+          <Route path="brackets" element={<OrganizerBrackets />} />
+          <Route path="matches" element={<OrganizerMatches />} />
+          <Route path="players" element={<OrganizerPlayers />} />
+          <Route path="earnings" element={<OrganizerEarnings />} />
+          <Route path="reports" element={<OrganizerReports />} />
+          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="profile" element={<Profile role="Organizer" />} />
         </Route>
       </Routes>
     </BrowserRouter>
