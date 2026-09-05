@@ -16,7 +16,7 @@ const superadminNavigationGroups = [
 
 const courtOwnerNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
-  { label: 'Facility', items: [{ name: 'My Courts', segment: 'courts', icon: Home }] },
+  { label: 'Facility', items: [{ name: 'My Courts', segment: 'courts', icon: Home }, { name: 'Staff', segment: 'staff', icon: Users }] },
   { label: 'Operations', items: [
     { name: 'Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
