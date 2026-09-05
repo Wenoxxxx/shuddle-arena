@@ -1,11 +1,6 @@
--- Shuddle Arena — MySQL 8 port of db/schema.js (MongoDB)
--- PKs: CHAR(36) DEFAULT (UUID()) replacing ObjectId
--- Engine: InnoDB, utf8mb4. Enums: native MySQL ENUM.
--- Arrays normalized to junction tables; embedded objects flattened; free-form objects kept as JSON.
+CREATE DATABASE IF NOT EXISTS `shuddle-arena`;
 
-CREATE DATABASE IF NOT EXISTS `shuddle_arena`
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE `shuddle_arena`;
+USE `shuddle-arena`;
 
 -- ---------------------------------------------------------------- users
 CREATE TABLE IF NOT EXISTS `users` (
@@ -23,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_users_email` (`email`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- users.roles[] array
 CREATE TABLE IF NOT EXISTS `user_roles` (
@@ -32,7 +27,7 @@ CREATE TABLE IF NOT EXISTS `user_roles` (
   PRIMARY KEY (`user_id`, `role`),
   CONSTRAINT `fk_user_roles_user` FOREIGN KEY (`user_id`)
     REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------- facilities
 CREATE TABLE IF NOT EXISTS `facilities` (
@@ -52,7 +47,7 @@ CREATE TABLE IF NOT EXISTS `facilities` (
     REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   INDEX `idx_facilities_owner_status` (`owner_id`, `status`),
   INDEX `idx_facilities_city_status` (`city`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- facilities.amenities[] array
 CREATE TABLE IF NOT EXISTS `facility_amenities` (
@@ -61,7 +56,7 @@ CREATE TABLE IF NOT EXISTS `facility_amenities` (
   PRIMARY KEY (`facility_id`, `amenity`),
   CONSTRAINT `fk_amenities_facility` FOREIGN KEY (`facility_id`)
     REFERENCES `facilities` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `courts` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -78,7 +73,7 @@ CREATE TABLE IF NOT EXISTS `courts` (
   CONSTRAINT `fk_courts_facility` FOREIGN KEY (`facility_id`)
     REFERENCES `facilities` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX `idx_courts_facility_status` (`facility_id`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `facility_staff` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -92,7 +87,7 @@ CREATE TABLE IF NOT EXISTS `facility_staff` (
     REFERENCES `facilities` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_staff_user` FOREIGN KEY (`user_id`)
     REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- facility_staff.permissions[] array
 CREATE TABLE IF NOT EXISTS `facility_staff_permissions` (
@@ -101,7 +96,7 @@ CREATE TABLE IF NOT EXISTS `facility_staff_permissions` (
   PRIMARY KEY (`staff_id`, `permission`),
   CONSTRAINT `fk_staff_perm_staff` FOREIGN KEY (`staff_id`)
     REFERENCES `facility_staff` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------- tournaments
 CREATE TABLE IF NOT EXISTS `tournaments` (
@@ -128,7 +123,7 @@ CREATE TABLE IF NOT EXISTS `tournaments` (
     REFERENCES `facilities` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX `idx_tournaments_organizer_status` (`organizer_id`, `status`),
   INDEX `idx_tournaments_status_starts` (`status`, `starts_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -142,7 +137,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   CONSTRAINT `fk_treg_tournament` FOREIGN KEY (`tournament_id`)
     REFERENCES `tournaments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX `idx_treg_tournament` (`tournament_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- tournament_registrations.playerIds[] array
 CREATE TABLE IF NOT EXISTS `tournament_registration_players` (
@@ -153,7 +148,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registration_players` (
     REFERENCES `tournament_registrations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_tregp_player` FOREIGN KEY (`player_id`)
     REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------- bookings
 CREATE TABLE IF NOT EXISTS `bookings` (
@@ -182,7 +177,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
   INDEX `idx_bookings_court_time` (`court_id`, `start_at`, `end_at`),
   INDEX `idx_bookings_player_time` (`player_id`, `start_at`),
   INDEX `idx_bookings_facility_time_status` (`facility_id`, `start_at`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------- auth / misc
 CREATE TABLE IF NOT EXISTS `password_resets` (
@@ -197,7 +192,7 @@ CREATE TABLE IF NOT EXISTS `password_resets` (
   CONSTRAINT `fk_pwdreset_user` FOREIGN KEY (`user_id`)
     REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX `idx_pwdreset_expires` (`expires_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- MySQL has no TTL index; purge expired reset tokens with an EVENT (enable scheduler):
 -- SET GLOBAL event_scheduler = ON;
@@ -217,7 +212,7 @@ CREATE TABLE IF NOT EXISTS `notifications` (
   CONSTRAINT `fk_notifications_user` FOREIGN KEY (`user_id`)
     REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX `idx_notifications_user_created` (`user_id`, `created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------- money
 CREATE TABLE IF NOT EXISTS `payments` (
@@ -241,7 +236,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   CONSTRAINT `fk_payments_tournament` FOREIGN KEY (`tournament_id`)
     REFERENCES `tournaments` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX `idx_payments_user_created` (`user_id`, `created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `refund_requests` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -261,7 +256,7 @@ CREATE TABLE IF NOT EXISTS `refund_requests` (
   CONSTRAINT `fk_refund_reviewed` FOREIGN KEY (`reviewed_by`)
     REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX `idx_refund_booking_status` (`booking_id`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------- matches
 CREATE TABLE IF NOT EXISTS `matches` (
@@ -284,7 +279,7 @@ CREATE TABLE IF NOT EXISTS `matches` (
     REFERENCES `tournament_registrations` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX `idx_matches_tournament_sched` (`tournament_id`, `scheduled_at`),
   INDEX `idx_matches_court_sched` (`court_id`, `scheduled_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- matches.registrationIds[] array
 CREATE TABLE IF NOT EXISTS `match_registrations` (
@@ -295,7 +290,7 @@ CREATE TABLE IF NOT EXISTS `match_registrations` (
     REFERENCES `matches` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_matchreg_reg` FOREIGN KEY (`registration_id`)
     REFERENCES `tournament_registrations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------- feedback / rankings / ops
 CREATE TABLE IF NOT EXISTS `court_reviews` (
@@ -317,7 +312,7 @@ CREATE TABLE IF NOT EXISTS `court_reviews` (
     REFERENCES `bookings` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
   UNIQUE KEY `uq_reviews_player_booking` (`player_id`, `booking_id`),
   INDEX `idx_reviews_court_created` (`court_id`, `created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `player_rankings` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -334,7 +329,7 @@ CREATE TABLE IF NOT EXISTS `player_rankings` (
   CONSTRAINT `fk_rankings_player` FOREIGN KEY (`player_id`)
     REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   INDEX `idx_rankings_category_rank` (`category`, `rank`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `issue_reports` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -358,7 +353,7 @@ CREATE TABLE IF NOT EXISTS `issue_reports` (
   CONSTRAINT `fk_issues_assignee` FOREIGN KEY (`assigned_to`)
     REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX `idx_issues_facility_status_priority` (`facility_id`, `status`, `priority`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `reports` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
@@ -378,4 +373,4 @@ CREATE TABLE IF NOT EXISTS `reports` (
   CONSTRAINT `fk_reports_tournament` FOREIGN KEY (`tournament_id`)
     REFERENCES `tournaments` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX `idx_reports_requester_created` (`requested_by`, `created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
