@@ -1,9 +1,10 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import LandingLayouts from './layouts/LandingLayouts';
 import DashboardLayout from './layouts/DashboardLayout';
 import Home from './pages/landing/Home';
 import Login from './pages/auth/Login';
 import SignUp from './pages/auth/SignUp';
+import ForgotPassword from './pages/auth/ForgotPassword';
 import SuperadminDashboard from './pages/superadmin/Dashboard';
 import CourtOwnerDashboard from './pages/court-owner/Dashboard';
 import CourtOwnerCourts from './pages/court-owner/Courts';
@@ -52,6 +53,7 @@ function App() {
         {/* Auth (standalone, no header/footer) */}
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<SignUp />} />
+        <Route path="/auth/forgot-password" element={<ForgotPassword />} />
 
         {/* Superadmin Dashboard */}
         <Route path="/superadmin" element={<DashboardLayout role="superadmin" />}>
@@ -108,6 +110,9 @@ function App() {
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Player" />} />
         </Route>
+
+        {/* Catch-all: unknown URLs land back on the landing page */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
