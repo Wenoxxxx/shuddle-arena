@@ -2,6 +2,9 @@ import { CalendarDays, Trophy, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const openTournaments = [
   { name: 'Northside Doubles Cup', format: 'Doubles · Intermediate', closes: 'Closes Sep 10', fee: '₱1,200', spots: '6 spots left', mine: true },
@@ -16,14 +19,12 @@ const myEntries = [
 
 export default function TournamentsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Compete</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Tournaments</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Enter events and follow your registrations.</p>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Compete"
+        title="Tournaments"
+        description="Enter events and follow your registrations."
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="My entries" value="2" icon={Trophy} trendLabel="1 confirmed" />
@@ -43,12 +44,8 @@ export default function TournamentsPage() {
                 <p className="text-sm font-semibold text-foreground">{entry.tournament}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{entry.detail}</p>
               </div>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${entry.status === 'Confirmed' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                {entry.status}
-              </span>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${entry.payment === 'Paid' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                {entry.payment}
-              </span>
+              <StatusPill tone={entry.status === 'Confirmed' ? 'success' : 'warning'}>{entry.status}</StatusPill>
+              <StatusPill tone={entry.payment === 'Paid' ? 'success' : 'danger'}>{entry.payment}</StatusPill>
               {entry.payment === 'Unpaid' && (
                 <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent">Pay fee</Button>
               )}
@@ -63,11 +60,7 @@ export default function TournamentsPage() {
             <CardHeader className="pb-2">
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-display text-lg text-foreground">{tournament.name}</CardTitle>
-                {tournament.mine && (
-                  <span className="shrink-0 rounded-full bg-brand-accent/10 px-2.5 py-1 text-[10px] font-semibold text-brand-accent">
-                    Entered
-                  </span>
-                )}
+                {tournament.mine && <StatusPill tone="brand">Entered</StatusPill>}
               </div>
               <CardDescription>{tournament.format}</CardDescription>
             </CardHeader>
@@ -87,6 +80,6 @@ export default function TournamentsPage() {
           </Card>
         ))}
       </div>
-    </div>
+    </Page>
   );
 }

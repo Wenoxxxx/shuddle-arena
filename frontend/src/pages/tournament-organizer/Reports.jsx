@@ -2,6 +2,9 @@ import { Download, FileText, History } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const reports = [
   { name: 'Metro Open registration summary', type: 'Entries', date: 'Sep 05, 2026', status: 'Ready' },
@@ -17,18 +20,13 @@ const history = [
 
 export default function ReportsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Insights</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Reports</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Tournament history and generated summaries.</p>
-        </div>
-        <div className="flex w-fit gap-2">
-          <Button variant="outline" className="w-fit"><Download size={16} /> Export</Button>
-          <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><FileText size={16} /> Generate report</Button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Insights"
+        title="Reports"
+        description="Tournament history and generated summaries."
+        actions={<><Button variant="outline" className="w-fit"><Download size={16} /> Export</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><FileText size={16} /> Generate report</Button></>}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Reports generated" value="24" icon={FileText} trend="+6" trendLabel="this season" />
@@ -51,7 +49,7 @@ export default function ReportsPage() {
                 <p className="font-semibold text-foreground">{report.name}</p>
                 <p className="text-xs text-muted-foreground">{report.type} · Generated {report.date}</p>
               </div>
-              <span className="w-fit rounded-full bg-green-100 px-2.5 py-1 text-[10px] font-semibold text-green-700">{report.status}</span>
+              <StatusPill tone="success">{report.status}</StatusPill>
               <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent">Open</Button>
             </div>
           ))}
@@ -75,6 +73,6 @@ export default function ReportsPage() {
           ))}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

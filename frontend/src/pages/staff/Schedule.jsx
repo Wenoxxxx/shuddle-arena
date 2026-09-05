@@ -2,6 +2,9 @@ import { Activity, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const courts = ['Court 01', 'Court 02', 'Court 03', 'Court 04'];
 
@@ -15,10 +18,10 @@ const slots = [
 ];
 
 const courtStatus = [
-  { name: 'Court 01', status: 'In use', detail: 'Alyssa Morgan · until 10:00', color: 'bg-blue-100 text-blue-700' },
-  { name: 'Court 02', status: 'Available', detail: 'Ready for next booking', color: 'bg-green-100 text-green-700' },
-  { name: 'Court 03', status: 'Cleaning', detail: 'Ready at 10:15', color: 'bg-amber-100 text-amber-700' },
-  { name: 'Court 04', status: 'Maintenance', detail: 'Net replacement scheduled', color: 'bg-red-100 text-red-700' },
+  { name: 'Court 01', status: 'In use', detail: 'Alyssa Morgan · until 10:00', tone: 'info' },
+  { name: 'Court 02', status: 'Available', detail: 'Ready for next booking', tone: 'success' },
+  { name: 'Court 03', status: 'Cleaning', detail: 'Ready at 10:15', tone: 'warning' },
+  { name: 'Court 04', status: 'Maintenance', detail: 'Net replacement scheduled', tone: 'danger' },
 ];
 
 const cellStyles = {
@@ -30,21 +33,21 @@ const cellStyles = {
 
 export default function SchedulePage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Operations</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Court Schedule</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Today&apos;s play and live court availability.</p>
-        </div>
-        <div className="flex w-fit items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
-          <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0"><ChevronLeft size={16} /></Button>
-          <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
-            <CalendarDays size={15} className="text-brand-accent" /> Sat, Sep 05
-          </span>
-          <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0"><ChevronRight size={16} /></Button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Operations"
+        title="Court Schedule"
+        description="Today's play and live court availability."
+        actions={
+          <div className="flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
+            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0"><ChevronLeft size={16} /></Button>
+            <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
+              <CalendarDays size={15} className="text-brand-accent" /> Sat, Sep 05
+            </span>
+            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0"><ChevronRight size={16} /></Button>
+          </div>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Courts in use" value="3 / 4" icon={Activity} trendLabel="right now" />
@@ -104,7 +107,7 @@ export default function SchedulePage() {
                     <p className="text-sm font-semibold text-foreground">{court.name}</p>
                     <p className="truncate text-xs text-muted-foreground">{court.detail}</p>
                   </div>
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${court.color}`}>{court.status}</span>
+                  <StatusPill tone={court.tone}>{court.status}</StatusPill>
                 </div>
                 <div className="mt-2 text-right">
                   <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Update status</Button>
@@ -114,6 +117,6 @@ export default function SchedulePage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </Page>
   );
 }

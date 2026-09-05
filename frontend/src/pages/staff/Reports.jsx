@@ -2,6 +2,9 @@ import { CircleAlert, FileText, TriangleAlert } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const reports = [
   { name: 'Daily operations summary', type: 'Shift', date: 'Sep 05, 2026', status: 'Ready' },
@@ -15,34 +18,18 @@ const issues = [
   { title: 'Floor scuff near baseline', court: 'Court 02', priority: 'Low', status: 'Resolved', reported: 'Paolo · Sep 03' },
 ];
 
-const priorityStyles = {
-  Low: 'bg-gray-200 text-gray-600',
-  Medium: 'bg-amber-100 text-amber-700',
-  High: 'bg-orange-100 text-orange-700',
-  Critical: 'bg-red-100 text-red-700',
-};
-
-const issueStatusStyles = {
-  Open: 'bg-amber-100 text-amber-700',
-  'In progress': 'bg-blue-100 text-blue-700',
-  Resolved: 'bg-green-100 text-green-700',
-  Closed: 'bg-gray-200 text-gray-600',
-};
+const priorityTones = { Low: 'neutral', Medium: 'warning', High: 'warning', Critical: 'danger' };
+const issueTones = { Open: 'warning', 'In progress': 'info', Resolved: 'success', Closed: 'neutral' };
 
 export default function ReportsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Insights</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Reports</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Shift summaries, on-site issues, and generated reports.</p>
-        </div>
-        <div className="flex w-fit gap-2">
-          <Button variant="outline" className="w-fit"><TriangleAlert size={16} /> Report issue</Button>
-          <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><FileText size={16} /> Generate report</Button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Insights"
+        title="Reports"
+        description="Shift summaries, on-site issues, and generated reports."
+        actions={<><Button variant="outline" className="w-fit"><TriangleAlert size={16} /> Report issue</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><FileText size={16} /> Generate report</Button></>}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Reports ready" value="12" icon={FileText} trend="+3" trendLabel="this week" />
@@ -65,12 +52,8 @@ export default function ReportsPage() {
                 <p className="font-semibold text-foreground">{issue.title}</p>
                 <p className="text-xs text-muted-foreground">{issue.court} · {issue.reported}</p>
               </div>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${priorityStyles[issue.priority]}`}>
-                {issue.priority}
-              </span>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${issueStatusStyles[issue.status]}`}>
-                {issue.status}
-              </span>
+              <StatusPill tone={priorityTones[issue.priority]}>{issue.priority}</StatusPill>
+              <StatusPill tone={issueTones[issue.status]}>{issue.status}</StatusPill>
               <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent">Update</Button>
             </div>
           ))}
@@ -92,12 +75,12 @@ export default function ReportsPage() {
                 <p className="font-semibold text-foreground">{report.name}</p>
                 <p className="text-xs text-muted-foreground">{report.type} · Generated {report.date}</p>
               </div>
-              <span className="w-fit rounded-full bg-green-100 px-2.5 py-1 text-[10px] font-semibold text-green-700">{report.status}</span>
+              <StatusPill tone="success">{report.status}</StatusPill>
               <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent">Open</Button>
             </div>
           ))}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

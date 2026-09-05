@@ -1,9 +1,12 @@
-import { Clock3, MapPin, Search, Star } from 'lucide-react';
+import { Clock3, MapPin, Star } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
-
-const filters = ['All', 'Standard', 'Tournament', 'VIP'];
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
+import SearchInput from '../../components/shared/SearchInput';
+import FilterChips from '../../components/shared/FilterChips';
 
 const courts = [
   { facility: 'Northside Smash Arena', court: 'Court 01', meta: 'Standard · Quezon City', rate: 450, rating: '4.9', slots: '6 slots open today', status: 'Available' },
@@ -14,21 +17,13 @@ const courts = [
 
 export default function BookCourtsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Play</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Book a Court</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Find an open court and lock in your session.</p>
-        </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} />
-          <input
-            className="w-full rounded-full border border-border bg-muted/30 py-2 pl-9 pr-4 text-sm outline-none focus:border-brand-accent"
-            placeholder="Search facility or area"
-          />
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Play"
+        title="Book a Court"
+        description="Find an open court and lock in your session."
+        actions={<SearchInput placeholder="Search facility or area" className="sm:w-64" />}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Courts near you" value="12" icon={MapPin} trendLabel="within 5 km" />
@@ -36,18 +31,7 @@ export default function BookCourtsPage() {
         <StatCard title="Top rated" value="4.9" icon={Star} trendLabel="Northside Smash Arena" />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {filters.map((filter, index) => (
-          <span
-            key={filter}
-            className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold ${
-              index === 0 ? 'bg-brand-accent text-white' : 'bg-muted text-muted-foreground hover:bg-muted/70'
-            }`}
-          >
-            {filter}
-          </span>
-        ))}
-      </div>
+      <FilterChips options={['All', 'Standard', 'Tournament', 'VIP']} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {courts.map((court) => (
@@ -55,9 +39,7 @@ export default function BookCourtsPage() {
             <CardHeader className="pb-2">
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-display text-lg text-foreground">{court.court}</CardTitle>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${court.status === 'Available' ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
-                  {court.status}
-                </span>
+                <StatusPill tone={court.status === 'Available' ? 'success' : 'neutral'} className="shrink-0">{court.status}</StatusPill>
               </div>
               <CardDescription>{court.facility}</CardDescription>
             </CardHeader>
@@ -76,6 +58,6 @@ export default function BookCourtsPage() {
           </Card>
         ))}
       </div>
-    </div>
+    </Page>
   );
 }

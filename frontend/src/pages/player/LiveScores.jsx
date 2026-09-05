@@ -2,6 +2,9 @@ import { Radio, Swords, Trophy } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const liveMatches = [
   { event: 'Metro Open · Semifinal 2', players: 'M. Reyes vs P. Aquino', score: '21–19, 14–16 · live', court: 'Court 03' },
@@ -15,14 +18,12 @@ const recentResults = [
 
 export default function LiveScoresPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Compete</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Live Scores</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Follow live play and your recent results.</p>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Compete"
+        title="Live Scores"
+        description="Follow live play and your recent results."
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Live now" value="1" icon={Radio} trendLabel="Metro Open SF2" />
@@ -69,13 +70,11 @@ export default function LiveScoresPage() {
                 <p className="mt-0.5 text-xs text-muted-foreground">{match.event} · {match.court}</p>
               </div>
               <p className="text-sm font-semibold text-foreground">{match.score}</p>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${match.outcome === 'won' ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
-                {match.outcome === 'won' ? 'Won' : 'Lost'}
-              </span>
+              <StatusPill tone={match.outcome === 'won' ? 'success' : 'neutral'}>{match.outcome === 'won' ? 'Won' : 'Lost'}</StatusPill>
             </div>
           ))}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

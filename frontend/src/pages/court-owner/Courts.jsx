@@ -2,6 +2,9 @@ import { Clock3, Home, MapPin, Pencil, Plus, Wrench } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const facility = {
   name: 'Northside Smash Arena',
@@ -18,26 +21,17 @@ const courts = [
   { name: 'Court 04', courtNumber: '04', type: 'VIP', hourlyRate: 1200, status: 'Maintenance', statusNote: 'Net replacement until Sep 08' },
 ];
 
-const statusStyles = {
-  Available: 'bg-green-100 text-green-700',
-  Booked: 'bg-blue-100 text-blue-700',
-  Maintenance: 'bg-amber-100 text-amber-700',
-  Inactive: 'bg-gray-200 text-gray-600',
-};
+const statusTones = { Available: 'success', Booked: 'info', Maintenance: 'warning', Inactive: 'neutral' };
 
 export default function CourtsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Facility</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">My Courts</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Manage your facility details and every court in it.</p>
-        </div>
-        <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]">
-          <Plus size={16} /> Add a court
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Facility"
+        title="My Courts"
+        description="Manage your facility details and every court in it."
+        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><Plus size={16} /> Add a court</Button>}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Total courts" value="4" icon={Home} trend="+1" trendLabel="this quarter" />
@@ -55,7 +49,7 @@ export default function CourtsPage() {
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
-              <span className="rounded-full bg-green-100 px-2.5 py-1 text-[10px] font-semibold text-green-700">{facility.status}</span>
+              <StatusPill tone="success">{facility.status}</StatusPill>
               <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">
                 <Pencil size={14} /> Edit facility
               </Button>
@@ -79,9 +73,7 @@ export default function CourtsPage() {
             <CardHeader className="pb-2">
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-display text-lg text-foreground">{court.name}</CardTitle>
-                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[court.status]}`}>
-                  {court.status}
-                </span>
+                <StatusPill tone={statusTones[court.status]}>{court.status}</StatusPill>
               </div>
               <CardDescription>
                 {court.type} · No. {court.courtNumber}
@@ -97,6 +89,6 @@ export default function CourtsPage() {
           </Card>
         ))}
       </div>
-    </div>
+    </Page>
   );
 }

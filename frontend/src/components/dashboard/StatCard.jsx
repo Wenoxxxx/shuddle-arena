@@ -4,7 +4,7 @@ export default function StatCard({ title, value, icon: Icon, trend, trendLabel }
   const isPositive = trend?.startsWith('+');
 
   return (
-    <Card className="border-0 bg-card shadow-sm transition-shadow duration-200 hover:shadow-md pl-4">
+    <Card className="border-0 bg-card shadow-sm transition-shadow duration-200 hover:shadow-md">
       <CardContent className="p-2.5">
         <div className="flex items-start justify-between gap-4">
           <div>
