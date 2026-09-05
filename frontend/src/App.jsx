@@ -12,6 +12,10 @@ import CourtOwnerSchedule from './pages/court-owner/Schedule';
 import CourtOwnerEarnings from './pages/court-owner/Earnings';
 import CourtOwnerStaff from './pages/court-owner/Staff';
 import StaffDashboard from './pages/staff/Dashboard';
+import StaffCheckIns from './pages/staff/CheckIns';
+import StaffSchedule from './pages/staff/Schedule';
+import StaffMembers from './pages/staff/Members';
+import StaffReports from './pages/staff/Reports';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
 import SuperadminUsers from './pages/superadmin/Users';
@@ -58,10 +62,10 @@ function App() {
 
         <Route path="/staff" element={<DashboardLayout role="staff" />}>
           <Route path="dashboard" element={<StaffDashboard />} />
-          <Route path="check-ins" element={<RoleSection title="Check-ins" />} />
-          <Route path="schedule" element={<RoleSection title="Court Schedule" />} />
-          <Route path="members" element={<RoleSection title="Members" />} />
-          <Route path="reports" element={<RoleSection title="Reports" />} />
+          <Route path="check-ins" element={<StaffCheckIns />} />
+          <Route path="schedule" element={<StaffSchedule />} />
+          <Route path="members" element={<StaffMembers />} />
+          <Route path="reports" element={<StaffReports />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Staff" />} />
         </Route>
