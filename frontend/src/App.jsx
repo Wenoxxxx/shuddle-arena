@@ -24,6 +24,13 @@ import OrganizerMatches from './pages/tournament-organizer/Matches';
 import OrganizerPlayers from './pages/tournament-organizer/Players';
 import OrganizerEarnings from './pages/tournament-organizer/Earnings';
 import OrganizerReports from './pages/tournament-organizer/Reports';
+import PlayerDashboard from './pages/player/Dashboard';
+import PlayerBookCourts from './pages/player/BookCourts';
+import PlayerMyBookings from './pages/player/MyBookings';
+import PlayerTournaments from './pages/player/Tournaments';
+import PlayerLiveScores from './pages/player/LiveScores';
+import PlayerRankings from './pages/player/Rankings';
+import PlayerReviews from './pages/player/Reviews';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
 import SuperadminUsers from './pages/superadmin/Users';
@@ -88,6 +95,18 @@ function App() {
           <Route path="reports" element={<OrganizerReports />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Organizer" />} />
+        </Route>
+
+        <Route path="/player" element={<DashboardLayout role="player" />}>
+          <Route path="dashboard" element={<PlayerDashboard />} />
+          <Route path="book" element={<PlayerBookCourts />} />
+          <Route path="bookings" element={<PlayerMyBookings />} />
+          <Route path="tournaments" element={<PlayerTournaments />} />
+          <Route path="live" element={<PlayerLiveScores />} />
+          <Route path="rankings" element={<PlayerRankings />} />
+          <Route path="reviews" element={<PlayerReviews />} />
+          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="profile" element={<Profile role="Player" />} />
         </Route>
       </Routes>
     </BrowserRouter>
