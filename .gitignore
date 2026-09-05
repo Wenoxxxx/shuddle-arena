@@ -4,8 +4,6 @@
 .pnpm-store/
 .yarn/
 
-# Local planning and working context
-context/
 
 # Build and test output
 **/dist/
