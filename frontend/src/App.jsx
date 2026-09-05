@@ -6,6 +6,11 @@ import Login from './pages/auth/Login';
 import SignUp from './pages/auth/SignUp';
 import SuperadminDashboard from './pages/superadmin/Dashboard';
 import CourtOwnerDashboard from './pages/court-owner/Dashboard';
+import CourtOwnerCourts from './pages/court-owner/Courts';
+import CourtOwnerBookings from './pages/court-owner/Bookings';
+import CourtOwnerSchedule from './pages/court-owner/Schedule';
+import CourtOwnerEarnings from './pages/court-owner/Earnings';
+import CourtOwnerStaff from './pages/court-owner/Staff';
 import StaffDashboard from './pages/staff/Dashboard';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
@@ -42,10 +47,11 @@ function App() {
 
         <Route path="/court-owner" element={<DashboardLayout role="courtOwner" />}>
           <Route path="dashboard" element={<CourtOwnerDashboard />} />
-          <Route path="courts" element={<RoleSection title="My Courts" />} />
-          <Route path="bookings" element={<RoleSection title="Bookings" />} />
-          <Route path="schedule" element={<RoleSection title="Schedule" />} />
-          <Route path="earnings" element={<RoleSection title="Earnings" />} />
+          <Route path="courts" element={<CourtOwnerCourts />} />
+          <Route path="bookings" element={<CourtOwnerBookings />} />
+          <Route path="schedule" element={<CourtOwnerSchedule />} />
+          <Route path="earnings" element={<CourtOwnerEarnings />} />
+          <Route path="staff" element={<CourtOwnerStaff />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Court owner" />} />
         </Route>
