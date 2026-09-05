@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardCheck, DollarSign, FileText, Home, LayoutDashboard, Settings, Trophy, UserCircle, Users } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, ClipboardList, DollarSign, FileText, Home, LayoutDashboard, Network, Settings, Swords, Trophy, UserCircle, Users } from 'lucide-react';
 
 const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
@@ -42,6 +42,25 @@ const staffNavigationGroups = [
   ] },
 ];
 
+const organizerNavigationGroups = [
+  { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Events', items: [
+    { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+    { name: 'Registrations', segment: 'registrations', icon: ClipboardList },
+  ] },
+  { label: 'Competition', items: [
+    { name: 'Brackets', segment: 'brackets', icon: Network },
+    { name: 'Matches', segment: 'matches', icon: Swords },
+  ] },
+  { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
+  { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
+  { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
+];
+
 export const roleConfig = {
   superadmin: {
     label: 'Superadmin',
@@ -63,6 +82,13 @@ export const roleConfig = {
     homePath: '/staff/dashboard',
     searchPlaceholder: 'Search members, bookings, courts...',
     navigationGroups: staffNavigationGroups,
+  },
+  organizer: {
+    label: 'Organizer',
+    displayName: 'Tournament Organizer',
+    homePath: '/organizer/dashboard',
+    searchPlaceholder: 'Search tournaments, players, matches...',
+    navigationGroups: organizerNavigationGroups,
   },
 };
 
