@@ -2,15 +2,17 @@ import { Camera, Mail, Phone, ShieldCheck, UserCircle } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
 
 export default function Profile({ role = 'User' }) {
   return (
-    <div className="mx-auto max-w-5xl space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Account</p>
-        <h1 className="mt-1 font-display text-2xl font-bold text-brand-text">My profile</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Manage your personal details and account preferences.</p>
-      </div>
+    <Page className="mx-auto max-w-5xl">
+      <PageHeader
+        eyebrow="Account"
+        title="My profile"
+        description="Manage your personal details and account preferences."
+      />
 
       <div className="grid gap-6 lg:grid-cols-[0.75fr_1.25fr]">
         <Card className="border-0 bg-card shadow-sm">
@@ -40,6 +42,6 @@ export default function Profile({ role = 'User' }) {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </Page>
   );
 }

@@ -2,6 +2,8 @@ import { ArrowUpRight, Building2, DollarSign, FileText, Trophy, Users, Zap } fro
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import StatusPill from '../../components/shared/StatusPill';
 
 const recentActivities = [
   { id: 1, user: 'Juan dela Cruz', action: 'Registered as Player', time: '10 mins ago', status: 'Success' },
@@ -24,7 +26,7 @@ const segmentData = [
 
 export default function Dashboard() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <Page>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Platform overview</p>
@@ -188,14 +190,14 @@ export default function Dashboard() {
                   <Zap size={16} />
                   <span className="text-sm font-medium">Platform health</span>
                 </div>
-                <span className="rounded-full bg-green-100 px-2 py-1 text-[10px] font-semibold text-green-700">Stable</span>
+                <StatusPill tone="success">Stable</StatusPill>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">System uptime is strong and all critical services are operating within target thresholds.</p>
             </div>
           </CardContent>
         </Card>
       </div>
-    </div>
+    </Page>
   );
 }
 

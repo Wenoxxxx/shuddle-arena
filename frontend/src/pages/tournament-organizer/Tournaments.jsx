@@ -2,6 +2,9 @@ import { CalendarDays, Plus, Trophy, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const tournaments = [
   { name: 'Metro Open 2026', format: 'Singles', category: 'Open', status: 'In progress', dates: 'Sep 01 – Sep 12', entries: '32 / 32', fee: '₱750' },
@@ -11,28 +14,17 @@ const tournaments = [
   { name: 'Holiday Masters', format: 'Singles', category: 'Open', status: 'Draft', dates: 'Dec 18 – Dec 20', entries: '0 / 32', fee: '₱750' },
 ];
 
-const statusStyles = {
-  Draft: 'bg-gray-200 text-gray-600',
-  Published: 'bg-blue-100 text-blue-700',
-  'Registration open': 'bg-amber-100 text-amber-700',
-  'In progress': 'bg-green-100 text-green-700',
-  Completed: 'bg-brand-accent/10 text-brand-accent',
-  Cancelled: 'bg-red-100 text-red-700',
-};
+const statusTones = { Draft: 'neutral', Published: 'info', 'Registration open': 'warning', 'In progress': 'success', Completed: 'brand', Cancelled: 'danger' };
 
 export default function TournamentsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Events</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Tournaments</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Create events and follow each one from draft to finals.</p>
-        </div>
-        <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]">
-          <Plus size={16} /> Create tournament
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Events"
+        title="Tournaments"
+        description="Create events and follow each one from draft to finals."
+        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><Plus size={16} /> Create tournament</Button>}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Total tournaments" value="5" icon={Trophy} trend="+2" trendLabel="this season" />
@@ -46,9 +38,7 @@ export default function TournamentsPage() {
             <CardHeader className="pb-2">
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-display text-lg text-foreground">{tournament.name}</CardTitle>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[tournament.status]}`}>
-                  {tournament.status}
-                </span>
+                <StatusPill tone={statusTones[tournament.status]} className="shrink-0">{tournament.status}</StatusPill>
               </div>
               <CardDescription>
                 {tournament.format} · {tournament.category}
@@ -66,6 +56,6 @@ export default function TournamentsPage() {
           </Card>
         ))}
       </div>
-    </div>
+    </Page>
   );
 }

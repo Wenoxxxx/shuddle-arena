@@ -2,6 +2,9 @@ import { ArrowUpRight, CalendarDays, DollarSign, Home, Users } from 'lucide-reac
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const courtSummary = [
   { name: 'Court 01', type: 'Indoor badminton', bookings: '18 bookings', fill: '78%', status: 'Open' },
@@ -18,17 +21,17 @@ const upcomingBookings = [
 
 export default function Dashboard() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Facility overview</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-brand-text">Good morning, Court Owner</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Here is what is happening across your courts today.</p>
-        </div>
-        <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
-          Add a court
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Facility overview"
+        title="Good morning, Court Owner"
+        description="Here is what is happening across your courts today."
+        actions={
+          <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
+            Add a court
+          </Button>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard title="Today's bookings" value="24" icon={CalendarDays} trend="+8%" trendLabel="vs last week" />
@@ -56,9 +59,7 @@ export default function Dashboard() {
                     <p className="font-medium text-foreground">{court.name}</p>
                     <p className="text-xs text-muted-foreground">{court.type} · {court.bookings}</p>
                   </div>
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${court.status === 'Busy' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>
-                    {court.status}
-                  </span>
+                  <StatusPill tone={court.status === 'Busy' ? 'warning' : 'success'}>{court.status}</StatusPill>
                 </div>
                 <div className="mt-3 flex items-center gap-3">
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
@@ -98,11 +99,11 @@ export default function Dashboard() {
               <span className="font-display text-lg font-bold text-foreground">{booking.time}</span>
               <div><p className="text-sm font-semibold text-foreground">{booking.court}</p><p className="text-xs text-muted-foreground">{booking.duration}</p></div>
               <p className="text-sm text-muted-foreground">{booking.customer}</p>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${booking.status === 'Pending' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>{booking.status}</span>
+              <StatusPill tone={booking.status === 'Pending' ? 'warning' : 'success'}>{booking.status}</StatusPill>
             </div>
           ))}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

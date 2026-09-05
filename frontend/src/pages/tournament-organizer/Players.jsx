@@ -1,7 +1,11 @@
-import { Medal, Search, UserPlus, Users } from 'lucide-react';
+import { Medal, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import SearchInput from '../../components/shared/SearchInput';
+import DataTable from '../../components/shared/DataTable';
 
 const players = [
   { name: 'Alyssa Morgan', category: 'Open · Singles', rating: 1840, rank: 1, record: '18W – 2L', played: 20 },
@@ -14,17 +18,13 @@ const players = [
 
 export default function PlayersPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">People</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Players</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Masterlist of athletes with rankings and seedings.</p>
-        </div>
-        <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]">
-          <UserPlus size={16} /> Add player
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="People"
+        title="Players"
+        description="Masterlist of athletes with rankings and seedings."
+        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><UserPlus size={16} /> Add player</Button>}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Registered players" value="86" icon={Users} trend="+14" trendLabel="this week" />
@@ -39,51 +39,32 @@ export default function PlayersPage() {
               <CardTitle className="font-display text-xl text-foreground">Player masterlist</CardTitle>
               <CardDescription>Ratings and records used for seeding.</CardDescription>
             </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} />
-              <input
-                className="w-full rounded-full border border-border bg-muted/30 py-2 pl-9 pr-4 text-sm outline-none focus:border-brand-accent"
-                placeholder="Search players"
-              />
-            </div>
+            <SearchInput placeholder="Search players" />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="pb-3 font-medium">Player</th>
-                  <th className="pb-3 font-medium">Rank</th>
-                  <th className="pb-3 font-medium">Rating</th>
-                  <th className="pb-3 font-medium">Record</th>
-                  <th className="pb-3 text-right font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {players.map((player) => (
-                  <tr key={player.name} className="border-b border-border/70 last:border-0">
-                    <td className="py-4">
-                      <p className="font-semibold text-foreground">{player.name}</p>
-                      <p className="text-xs text-muted-foreground">{player.category} · {player.played} played</p>
-                    </td>
-                    <td className="py-4">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-brand-accent/10 text-xs font-bold text-brand-accent">
-                        {player.rank}
-                      </span>
-                    </td>
-                    <td className="py-4 font-display text-base font-bold text-foreground">{player.rating}</td>
-                    <td className="py-4 text-muted-foreground">{player.record}</td>
-                    <td className="py-4 text-right">
-                      <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View</Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable headers={['Player', 'Rank', 'Rating', 'Record', { label: 'Actions', align: 'right' }]}>
+            {players.map((player) => (
+              <tr key={player.name} className="border-b border-border/70 last:border-0">
+                <td className="py-4">
+                  <p className="font-semibold text-foreground">{player.name}</p>
+                  <p className="text-xs text-muted-foreground">{player.category} · {player.played} played</p>
+                </td>
+                <td className="py-4">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-brand-accent/10 text-xs font-bold text-brand-accent">
+                    {player.rank}
+                  </span>
+                </td>
+                <td className="py-4 font-display text-base font-bold text-foreground">{player.rating}</td>
+                <td className="py-4 text-muted-foreground">{player.record}</td>
+                <td className="py-4 text-right">
+                  <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View</Button>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

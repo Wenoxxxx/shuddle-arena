@@ -2,6 +2,9 @@ import { CalendarDays, Medal, Radio, Trophy } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const nextUp = [
   { time: 'Today · 18:00', title: 'Court 01 booked', detail: '1 hour · Northside Smash Arena', status: 'Confirmed' },
@@ -16,17 +19,17 @@ const activity = [
 
 export default function Dashboard() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Game day</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-brand-text">Ready to play, Alex?</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Your bookings, matches, and ranking at a glance.</p>
-        </div>
-        <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
-          Book a court
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Game day"
+        title="Ready to play, Alex?"
+        description="Your bookings, matches, and ranking at a glance."
+        actions={
+          <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
+            Book a court
+          </Button>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard title="My ranking" value="#4" icon={Medal} trend="+2" trendLabel="this month" />
@@ -56,9 +59,7 @@ export default function Dashboard() {
                   <p className="truncate text-sm font-semibold text-foreground">{item.title}</p>
                   <p className="truncate text-xs text-muted-foreground">{item.time} · {item.detail}</p>
                 </div>
-                <span className="shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-[10px] font-semibold text-green-700">
-                  {item.status}
-                </span>
+                <StatusPill tone="success" className="shrink-0">{item.status}</StatusPill>
               </div>
             ))}
           </CardContent>
@@ -79,6 +80,6 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </Page>
   );
 }

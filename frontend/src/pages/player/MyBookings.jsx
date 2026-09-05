@@ -2,6 +2,9 @@ import { CalendarDays, CircleCheck, Hourglass } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const bookings = [
   { when: 'Today · 18:00 – 19:00', court: 'Court 01 · Northside Smash Arena', amount: '₱450', status: 'Confirmed', payment: 'Paid' },
@@ -15,33 +18,18 @@ const cancellations = [
   { booking: 'Aug 28 · 19:00 · Court 02', reason: 'Rain — outdoor overflow', amount: '₱450', status: 'Refunded' },
 ];
 
-const statusStyles = {
-  Pending: 'bg-amber-100 text-amber-700',
-  Confirmed: 'bg-green-100 text-green-700',
-  Completed: 'bg-brand-accent/10 text-brand-accent',
-  Cancelled: 'bg-gray-200 text-gray-600',
-};
-
-const paymentStyles = {
-  Paid: 'bg-green-100 text-green-700',
-  Unpaid: 'bg-red-100 text-red-700',
-  Pending: 'bg-amber-100 text-amber-700',
-  Refunded: 'bg-gray-200 text-gray-600',
-};
+const statusTones = { Pending: 'warning', Confirmed: 'success', Completed: 'brand' };
+const paymentTones = { Paid: 'success', Unpaid: 'danger' };
 
 export default function MyBookingsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Play</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">My Bookings</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Upcoming sessions, payments, and cancellation requests.</p>
-        </div>
-        <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]">
-          <CalendarDays size={16} /> Book a court
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Play"
+        title="My Bookings"
+        description="Upcoming sessions, payments, and cancellation requests."
+        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><CalendarDays size={16} /> Book a court</Button>}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Upcoming" value="3" icon={CalendarDays} trendLabel="next: today 18:00" />
@@ -61,12 +49,8 @@ export default function MyBookingsPage() {
                 <p className="text-sm font-semibold text-foreground">{booking.when}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{booking.court} · {booking.amount}</p>
               </div>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyles[booking.status]}`}>
-                {booking.status}
-              </span>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${paymentStyles[booking.payment]}`}>
-                {booking.payment}
-              </span>
+              <StatusPill tone={statusTones[booking.status]}>{booking.status}</StatusPill>
+              <StatusPill tone={paymentTones[booking.payment]}>{booking.payment}</StatusPill>
               <div className="flex w-fit gap-3">
                 {booking.payment === 'Unpaid' && (
                   <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Pay now</Button>
@@ -92,13 +76,11 @@ export default function MyBookingsPage() {
                 <p className="text-sm font-semibold text-foreground">{request.booking}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{request.reason} · {request.amount}</p>
               </div>
-              <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-semibold ${request.status === 'Refunded' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
-                {request.status}
-              </span>
+              <StatusPill tone={request.status === 'Refunded' ? 'success' : 'warning'}>{request.status}</StatusPill>
             </div>
           ))}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

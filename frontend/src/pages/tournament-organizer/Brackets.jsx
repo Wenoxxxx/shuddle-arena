@@ -2,6 +2,9 @@ import { Network, Shuffle } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 
 const rounds = [
   {
@@ -31,9 +34,7 @@ function MatchCard({ match }) {
     <div className="rounded-2xl border border-border bg-muted/20 p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold text-muted-foreground">{match.title ?? 'QF1'}</p>
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${match.state === 'Completed' ? 'bg-green-100 text-green-700' : 'bg-muted text-muted-foreground'}`}>
-          {match.state}
-        </span>
+        <StatusPill tone={match.state === 'Completed' ? 'success' : 'neutral'}>{match.state}</StatusPill>
       </div>
       {['top', 'bottom'].map((side) => (
         <p
@@ -53,17 +54,13 @@ function MatchCard({ match }) {
 
 export default function BracketsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Draws</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Brackets</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Metro Open 2026 · single elimination · 8 seeds.</p>
-        </div>
-        <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]">
-          <Shuffle size={16} /> Generate bracket
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Draws"
+        title="Brackets"
+        description="Metro Open 2026 · single elimination · 8 seeds."
+        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><Shuffle size={16} /> Generate bracket</Button>}
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Rounds" value="3" icon={Network} trendLabel="QF → Final" />
@@ -91,6 +88,6 @@ export default function BracketsPage() {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }

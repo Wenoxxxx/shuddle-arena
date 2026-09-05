@@ -2,6 +2,8 @@ import { PenLine, Star } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
 
 const myReviews = [
   { court: 'Court 01 · Northside Smash Arena', rating: 5, comment: 'Perfect grip and lighting. Best court in the area.', date: 'Sep 03, 2026' },
@@ -24,14 +26,12 @@ function Stars({ value }) {
 
 export default function ReviewsPage() {
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Feedback</p>
-          <h1 className="mt-1 font-display text-3xl font-bold text-brand-text">Reviews</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Rate the courts you play on and read your history.</p>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        eyebrow="Feedback"
+        title="Reviews"
+        description="Rate the courts you play on and read your history."
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Reviews written" value="8" icon={Star} trend="+2" trendLabel="this month" />
@@ -48,7 +48,7 @@ export default function ReviewsPage() {
           <div className="flex gap-1.5">
             {[1, 2, 3, 4, 5].map((star) => (
               <button key={star} type="button" aria-label={`Rate ${star} stars`} className="rounded-md p-1 transition-transform hover:scale-110">
-                <Star size={26} className={star <= 5 ? 'fill-amber-400 text-amber-400' : 'text-gray-300'} />
+                <Star size={26} className="fill-amber-400 text-amber-400" />
               </button>
             ))}
           </div>
@@ -86,6 +86,6 @@ export default function ReviewsPage() {
           ))}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 }
