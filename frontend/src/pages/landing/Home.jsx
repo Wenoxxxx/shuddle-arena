@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import Services from './Services';
 import CourtMap from '../../components/landing/CourtMap';
 import About from './About';
+import '../../index.css';
 
 const marqueeItems = [
   'Court Booking',
@@ -23,7 +24,7 @@ export default function Home() {
     <div className="w-full flex flex-col items-center overflow-x-hidden">
 
       {/* Hero — PerformanceLab composition, Shuddle branding */}
-      <section id="home" className="relative w-full overflow-hidden flex justify-center bg-brand-bg">
+      <section id="home" className="relative w-full overflow-hidden flex justify-center bg-brand-bg h-screen">
         {/* Court-line texture + soft blobs, brand tokens only */}
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
           <div className="absolute top-[-12%] left-[-10%] w-[45%] h-[55%] bg-brand-accent/5 rounded-full blur-3xl" />
@@ -35,13 +36,13 @@ export default function Home() {
           <div className="lg:grid lg:grid-cols-12 lg:gap-12 items-center">
 
             {/* Left copy */}
-            <div className="lg:col-span-7 animate-in fade-in slide-in-from-bottom-8 duration-1000 fill-mode-forwards">
-              <p className="inline-flex items-center gap-2 rounded-full border border-brand-accent/20 bg-brand-accent/5 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-accent">
+            <div className="lg:col-span-9 animate-in fade-in slide-in-from-bottom-8 duration-1000 fill-mode-forwards">
+              <p className="inline-flex items-center gap-2 rounded-full border border-brand-accent/20 bg-brand-accent/5 px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-brand-accent">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
                 Badminton & Pickleball ecosystem
               </p>
 
-              <h1 className="mt-6 font-display font-extrabold uppercase leading-[0.9] tracking-tight text-brand-text text-5xl sm:text-6xl md:text-7xl xl:text-[5.5rem]">
+              <h1 className="pt-59 font-display font-extrabold uppercase leading-[1] tracking-tight text-brand-text text-5xl sm:text-6xl md:text-7xl xl:text-8xl">
                 Book Courts.
                 <br />
                 <span className="text-brand-accent">Compete.</span>
@@ -49,74 +50,6 @@ export default function Home() {
                 Dominate.
               </h1>
 
-              <p className="mt-6 text-base text-brand-text-mute sm:text-lg max-w-xl leading-relaxed">
-                The ultimate ecosystem for badminton enthusiasts. Find available courts instantly, organize brackets seamlessly, and track your global rankings.
-              </p>
-
-              <div className="mt-6 flex flex-col sm:flex-row gap-3">
-                <Link
-                  to="/auth/signup"
-                  id="hero-book-court-btn"
-                  className="group inline-flex items-center justify-center gap-2.5 px-6 py-3 text-base font-medium rounded-full text-white bg-brand-accent hover:bg-[#094d12] transition-all duration-300 shadow-[0_8px_30px_rgb(12,96,23,0.3)] hover:shadow-[0_8px_30px_rgb(12,96,23,0.5)] hover:-translate-y-1 text-center"
-                >
-                  Book a Court
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 transition-transform duration-300 group-hover:translate-x-1">
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                    </svg>
-                  </span>
-                </Link>
-                <Link
-                  to="/auth/login"
-                  id="hero-browse-tournaments-btn"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 border-2 border-brand-accent text-base font-medium rounded-full text-brand-accent bg-transparent hover:bg-brand-nav-hover transition-all duration-300 hover:-translate-y-1 text-center"
-                >
-                  Browse Tournaments
-                </Link>
-              </div>
-
-              {/* Proof strip */}
-              <dl className="mt-8 grid max-w-xl grid-cols-3 divide-x divide-brand-accent/15 border-y border-brand-accent/15">
-                {proofStats.map((s) => (
-                  <div key={s.label} className="flex flex-col px-5 py-3 first:pl-0 last:pr-0">
-                    <dd className="order-1 font-display text-xl sm:text-2xl font-extrabold text-brand-text">{s.value}</dd>
-                    <dt className="order-2 mt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-text-mute">{s.label}</dt>
-                  </div>
-                ))}
-              </dl>
-            </div>
-
-            {/* Right asset — live booking card, fills previous empty shell */}
-            <div className="mt-10 lg:mt-0 lg:col-span-5 relative flex justify-center lg:justify-end animate-in fade-in slide-in-from-right-8 duration-1000 delay-300 fill-mode-forwards">
-              <div className="relative w-full max-w-sm mx-auto lg:mx-0">
-                <div className="absolute inset-0 bg-gradient-to-tr from-brand-accent/20 to-brand-accent/5 rounded-3xl transform rotate-3 scale-105" aria-hidden="true" />
-                <div className="relative bg-brand-text text-white rounded-3xl shadow-2xl overflow-hidden border border-white/10">
-                  <div className="flex items-center justify-between px-5 pt-4">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/60">Live availability</p>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-accent px-3 py-1 text-[11px] font-bold">
-                      <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" /> 6 courts open
-                    </span>
-                  </div>
-                  <div className="px-5 pt-3 pb-1">
-                    <p className="font-display text-2xl font-extrabold uppercase leading-none">Court 03<br /><span className="text-white/50 text-lg">Tournament court</span></p>
-                  </div>
-                  <div className="space-y-2 px-5 py-3">
-                    {[
-                      { time: '09:00', tag: 'Open', active: true },
-                      { time: '11:30', tag: '2 left', active: true },
-                      { time: '17:30', tag: 'Open', active: true },
-                    ].map((slot) => (
-                      <div key={slot.time} className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm ${slot.active ? 'bg-white/10' : 'bg-white/5 opacity-60'}`}>
-                        <span className="font-display text-lg font-bold">{slot.time}</span>
-                        <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${slot.active ? 'bg-brand-accent text-white' : 'bg-white/10 text-white/60'}`}>{slot.tag}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="px-5 pb-5">
-                    <div className="rounded-xl bg-brand-accent px-4 py-3 text-center text-sm font-bold text-white">Reserve in under 60 seconds</div>
-                  </div>
-                </div>
-              </div>
             </div>
 
           </div>

@@ -34,7 +34,7 @@
 
 | Use | Class | Size |
 |---|---|---|
-| Hero h1 | `text-5xl → sm:text-6xl → md:text-7xl` | 48–72px |
+| Hero h1 | `text-4xl → sm:text-5xl → md:text-6xl → xl:text-7xl` | 36–72px |
 | Section heading | `text-3xl → md:text-4xl` | 30–36px |
 | Card title | `text-xl → text-2xl` | 20–24px |
 | Body | `text-base → sm:text-lg` | 16–18px |
