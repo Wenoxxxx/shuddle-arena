@@ -1,9 +1,17 @@
-import { Camera, Mail, Phone, ShieldCheck, UserCircle } from 'lucide-react';
+import { Camera, Mail, Phone, ShieldCheck, Swords, UserCircle } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
+
+// Spec §4.5: player profile + match history, derived from completed matches.
+const matchHistory = [
+  { event: 'Metro Open 2026 · Quarterfinal 1', opponent: 'Dana Cruz', score: '21–14, 21–17', outcome: 'Won' },
+  { event: 'Metro Open 2026 · Semifinal 1', opponent: 'Jamie Santos', score: 'Today · 10:00', outcome: 'Scheduled' },
+  { event: 'Summer Team Clash · Final', opponent: 'Harbor Smashers', score: '21–18, 19–21, 21–15', outcome: 'Won' },
+];
 
 export default function Profile({ role = 'User' }) {
   return (
@@ -42,6 +50,28 @@ export default function Profile({ role = 'User' }) {
           </CardContent>
         </Card>
       </div>
+
+      {role === 'Player' && (
+        <Card className="mt-6 border-0 bg-card shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 font-display text-xl text-foreground"><Swords size={18} /> Match history</CardTitle>
+            <CardDescription>Completed and upcoming fixtures across your tournaments.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {matchHistory.map((match) => (
+              <div key={`${match.event}-${match.opponent}`} className="flex flex-col gap-2 rounded-2xl border border-border bg-muted/20 p-4 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-foreground">{match.event}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">vs {match.opponent} · {match.score}</p>
+                </div>
+                <StatusPill tone={match.outcome === 'Won' ? 'success' : match.outcome === 'Lost' ? 'danger' : 'warning'}>
+                  {match.outcome}
+                </StatusPill>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </Page>
   );
 }

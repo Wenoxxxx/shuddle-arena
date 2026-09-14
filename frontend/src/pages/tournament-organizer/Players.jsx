@@ -5,16 +5,19 @@ import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import SearchInput from '../../components/shared/SearchInput';
+import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
 
 const players = [
-  { name: 'Alyssa Morgan', category: 'Open · Singles', rating: 1840, rank: 1, record: '18W – 2L', played: 20 },
-  { name: 'Paolo Aquino', category: 'Open · Singles', rating: 1795, rank: 2, record: '15W – 4L', played: 19 },
-  { name: 'Marco Reyes', category: 'Open · Singles', rating: 1762, rank: 3, record: '14W – 5L', played: 19 },
-  { name: 'Jamie Santos', category: 'Intermediate · Singles', rating: 1620, rank: 4, record: '12W – 3L', played: 15 },
-  { name: 'Ramon Diaz', category: 'Intermediate · Doubles', rating: 1588, rank: 5, record: '10W – 4L', played: 14 },
-  { name: 'Grace Lim', category: 'U-18 · Singles', rating: 1490, rank: 6, record: '8W – 2L', played: 10 },
+  { name: 'Alyssa Morgan', category: 'Open · Singles', rating: 1840, rank: 1, record: '18W – 2L', played: 20, entry: 'Confirmed' },
+  { name: 'Paolo Aquino', category: 'Open · Singles', rating: 1795, rank: 2, record: '15W – 4L', played: 19, entry: 'Confirmed' },
+  { name: 'Marco Reyes', category: 'Open · Singles', rating: 1762, rank: 3, record: '14W – 5L', played: 19, entry: 'Pending' },
+  { name: 'Jamie Santos', category: 'Intermediate · Singles', rating: 1620, rank: 4, record: '12W – 3L', played: 15, entry: 'Confirmed' },
+  { name: 'Ramon Diaz', category: 'Intermediate · Doubles', rating: 1588, rank: 5, record: '10W – 4L', played: 14, entry: 'Confirmed' },
+  { name: 'Grace Lim', category: 'U-18 · Singles', rating: 1490, rank: 6, record: '8W – 2L', played: 10, entry: 'Waitlisted' },
 ];
+
+const entryTones = { Confirmed: 'success', Pending: 'warning', Waitlisted: 'info', Withdrawn: 'neutral' };
 
 export default function PlayersPage() {
   return (
@@ -43,7 +46,7 @@ export default function PlayersPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <DataTable headers={['Player', 'Rank', 'Rating', 'Record', { label: 'Actions', align: 'right' }]}>
+          <DataTable headers={['Player', 'Rank', 'Rating', 'Record', 'Entry', { label: 'Actions', align: 'right' }]}>
             {players.map((player) => (
               <tr key={player.name} className="border-b border-border/70 last:border-0">
                 <td className="py-4">
@@ -57,6 +60,7 @@ export default function PlayersPage() {
                 </td>
                 <td className="py-4 font-display text-base font-bold text-foreground">{player.rating}</td>
                 <td className="py-4 text-muted-foreground">{player.record}</td>
+                <td className="py-4"><StatusPill tone={entryTones[player.entry]}>{player.entry}</StatusPill></td>
                 <td className="py-4 text-right">
                   <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View</Button>
                 </td>
