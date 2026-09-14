@@ -169,7 +169,7 @@ const collections = {
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'PHP amount' },
       currency: { bsonType: 'string', description: 'Default PHP' },
       method: { enum: ['gcash', 'maya', 'card', 'cash', 'bank', 'other'] },
-      provider: { bsonType: 'string', description: 'Gateway name or cash/counter' },
+      provider: { bsonType: 'string', description: 'Payment channel label recorded by staff (gcash / maya / card / cash / counter)' },
       providerReference: { bsonType: 'string' },
       receiptUrl: { bsonType: 'string' },
       status: { enum: ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'] },
