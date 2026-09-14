@@ -9,8 +9,9 @@ import PageHeader from './PageHeader';
 
 export function LockedOrganizer() {
   return (
-    <Page>
+    <Page className="flex min-h-[70dvh] flex-col justify-center">
       <PageHeader
+        center
         eyebrow="Restricted"
         title="Organizer access locked"
         description="This workspace unlocks once you become a tournament organizer."
