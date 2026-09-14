@@ -150,6 +150,55 @@ CREATE TABLE IF NOT EXISTS `tournament_registration_players` (
     REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ---------------------------------------------------------------- organizer upgrade flow
+-- Main Organizer = staff-approved player request; Co-Organizer = 6-digit invite code.
+CREATE TABLE IF NOT EXISTS `organizer_requests` (
+  `id` CHAR(36) NOT NULL DEFAULT (UUID()),
+  `player_id` CHAR(36) NOT NULL,               -- playerId -> users
+  `message` TEXT NULL,
+  `status` ENUM('pending','approved','rejected') NOT NULL,
+  `reviewed_by` CHAR(36) NULL,                 -- staff userId -> users
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `resolved_at` TIMESTAMP NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  CONSTRAINT `fk_orgreq_player` FOREIGN KEY (`player_id`)
+    REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_orgreq_reviewer` FOREIGN KEY (`reviewed_by`)
+    REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  INDEX `idx_orgreq_status_created` (`status`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `organizer_invites` (
+  `id` CHAR(36) NOT NULL DEFAULT (UUID()),
+  `tournament_id` CHAR(36) NOT NULL,
+  `created_by` CHAR(36) NOT NULL,              -- main organizer -> users
+  `code` VARCHAR(6) NOT NULL,                  -- 6-digit invite code
+  `status` ENUM('active','redeemed','expired','revoked') NOT NULL,
+  `redeemed_by` CHAR(36) NULL,
+  `expires_at` TIMESTAMP NULL DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `redeemed_at` TIMESTAMP NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_invite_code` (`code`),
+  CONSTRAINT `fk_invite_tournament` FOREIGN KEY (`tournament_id`)
+    REFERENCES `tournaments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_invite_creator` FOREIGN KEY (`created_by`)
+    REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  INDEX `idx_invite_tournament_status` (`tournament_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `tournament_organizers` (
+  `tournament_id` CHAR(36) NOT NULL,
+  `user_id` CHAR(36) NOT NULL,
+  `role` ENUM('main','co') NOT NULL,           -- main = staff-assigned; co = invite-code
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`tournament_id`, `user_id`),
+  CONSTRAINT `fk_torg_tournament` FOREIGN KEY (`tournament_id`)
+    REFERENCES `tournaments` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_torg_user` FOREIGN KEY (`user_id`)
+    REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------------------------------------------------------------- bookings
 CREATE TABLE IF NOT EXISTS `bookings` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),

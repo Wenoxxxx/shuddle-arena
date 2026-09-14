@@ -1,4 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './app/auth';
+import ProtectedRoute from './components/shared/ProtectedRoute';
 import LandingLayouts from './layouts/LandingLayouts';
 import DashboardLayout from './layouts/DashboardLayout';
 import Home from './pages/landing/Home';
@@ -43,6 +45,7 @@ import './App.css'; // Global fonts
 
 function App() {
   return (
+    <AuthProvider>
     <BrowserRouter>
       <Routes>
         {/* Landing (with header/footer) */}
@@ -86,7 +89,7 @@ function App() {
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Staff" />} />
         </Route>
-        <Route path="/organizer" element={<DashboardLayout role="organizer" />}>
+        <Route path="/organizer" element={<ProtectedRoute require="organizer"><DashboardLayout role="organizer" /></ProtectedRoute>}>
           <Route path="dashboard" element={<OrganizerDashboard />} />
           <Route path="tournaments" element={<OrganizerTournaments />} />
           <Route path="registrations" element={<OrganizerRegistrations />} />
@@ -115,6 +118,7 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
+    </AuthProvider>
   );
 }
 

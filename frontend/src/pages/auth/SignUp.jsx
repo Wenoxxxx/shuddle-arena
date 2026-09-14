@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Zap, Building2, Trophy } from 'lucide-react';
+import { Zap, Building2 } from 'lucide-react';
 import Logo from '../../components/ui/Logo';
 import AuthBackNav from '../../components/auth/AuthBackNav';
 
 const ROLES = [
   { id: 'player', label: 'Player', Icon: Zap, desc: 'Book courts & join tournaments' },
   { id: 'court-owner', label: 'Court Owner', Icon: Building2, desc: 'List and manage your courts' },
-  { id: 'tournament-organizer', label: 'Organizer', Icon: Trophy, desc: 'Create and manage tournaments' },
 ];
+// Spec §5.1: Organizer unlocks on a player account (staff approval or invite
+// code), Staff is owner-created, Super Admin is provisioned — none sign up here.
 
 export default function SignUp() {
   const [step, setStep] = useState(1); // 1 = role select, 2 = details
@@ -231,6 +232,11 @@ export default function SignUp() {
                   Role selected
                 </p>
               )}
+
+              <p className="mt-4 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-center text-xs text-brand-text-mute">
+                Want to run tournaments? Join as a Player — organizer access unlocks
+                via staff approval or a co-organizer invite code.
+              </p>
 
               <p className="mt-6 text-center text-sm text-brand-text-mute">
                 Already have an account?{' '}
