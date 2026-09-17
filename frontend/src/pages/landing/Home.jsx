@@ -31,7 +31,7 @@ export default function Home() {
           <div className="absolute inset-0 opacity-[0.5] [background-image:linear-gradient(to_right,rgba(12,96,23,0.07)_1px,transparent_1px),linear-gradient(to_bottom,rgba(12,96,23,0.07)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_35%,black,transparent)]" />
         </div>
 
-        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10 pt-10 pb-12 sm:pt-14 sm:pb-14">
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 relative z-10 pt-10 pb-12 sm:pt-14 sm:pb-16 lg:pt-20 lg:pb-20">
           <div className="lg:grid lg:grid-cols-12 lg:gap-12 items-center">
 
             {/* Left copy */}
@@ -78,7 +78,7 @@ export default function Home() {
               {/* Proof strip */}
               <dl className="mt-8 grid max-w-xl grid-cols-3 divide-x divide-brand-accent/15 border-y border-brand-accent/15">
                 {proofStats.map((s) => (
-                  <div key={s.label} className="flex flex-col px-5 py-3 first:pl-0 last:pr-0">
+                  <div key={s.label} className="flex flex-col px-4 py-3">
                     <dd className="order-1 font-display text-xl sm:text-2xl font-extrabold text-brand-text">{s.value}</dd>
                     <dt className="order-2 mt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-text-mute">{s.label}</dt>
                   </div>
@@ -137,7 +137,7 @@ export default function Home() {
 
       {/* Statement — editorial intro like reference */}
       <section className="w-full bg-brand-bg flex justify-center">
-        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
           <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-brand-accent">What is Shuddle Arena</p>
           <h2 className="mt-3 max-w-4xl font-display text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-brand-text leading-[1.05]">
             Helping you play more, compete smarter, and rank higher.

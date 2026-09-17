@@ -63,7 +63,7 @@ const features = [
 
 export default function Services() {
   return (
-    <section id="services" className="w-full py-12 sm:py-16 lg:py-20 bg-white relative border-t border-brand-accent/10 scroll-mt-20">
+    <section id="services" className="w-full py-12 sm:py-16 lg:py-24 bg-white relative border-t border-brand-accent/10 scroll-mt-20">
       <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* Section Header — editorial like reference */}
@@ -86,7 +86,7 @@ export default function Services() {
           {features.map((feature, idx) => (
             <div
               key={feature.title}
-              className="group grid grid-cols-[auto_1fr] sm:grid-cols-[64px_1fr_auto] items-start sm:items-center gap-3 sm:gap-6 border-b border-brand-text/10 py-4 sm:py-5 transition-colors duration-300 hover:bg-brand-nav-hover/60"
+              className="group grid grid-cols-[auto_1fr] sm:grid-cols-[64px_1fr_auto] items-start sm:items-center gap-4 sm:gap-6 border-b border-brand-text/10 px-3 py-5 sm:px-4 sm:py-6 transition-colors duration-300 hover:bg-brand-nav-hover/60"
             >
               <span className="font-display text-sm font-bold tracking-[0.2em] text-brand-text-mute pt-2 sm:pt-0">
                 {String(idx + 1).padStart(3, '0')}

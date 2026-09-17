@@ -3,7 +3,7 @@ import { Bell, Menu, Search, User, ChevronDown, PanelLeftClose, PanelLeftOpen } 
 export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed }) {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-white/80 backdrop-blur-xl">
-      <div className="flex h-14 items-center justify-between gap-3 pl-4 pr-3 sm:pl-6 sm:pr-4 lg:pl-8 lg:pr-6">
+      <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex flex-1 items-center gap-4">
           <button
             onClick={onMenuClick}
