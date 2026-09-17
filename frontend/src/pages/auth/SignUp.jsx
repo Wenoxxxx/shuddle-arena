@@ -115,7 +115,7 @@ export default function SignUp() {
       </div>
 
       {/* ── Right panel – form ── */}
-      <div className="flex-1 flex items-start justify-center px-6 py-12 bg-brand-bg overflow-y-auto">
+      <div className="flex-1 flex items-start justify-center px-4 py-8 sm:px-6 sm:py-12 bg-brand-bg overflow-y-auto">
         <div className="w-full max-w-md m-auto">
           {/* Back navigation */}
           <AuthBackNav />

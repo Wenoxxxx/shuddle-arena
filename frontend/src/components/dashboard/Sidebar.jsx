@@ -106,7 +106,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
           </button>
         </div>
 
-        <nav className={`flex-1 overflow-y-auto py-4 ${isCollapsed ? 'space-y-3 px-2' : 'space-y-5 px-3'}`}>
+        <nav className={`flex-1 overflow-y-auto py-4 ${isCollapsed ? 'space-y-4 px-3' : 'space-y-5 px-3'}`}>
           {roleConfig.navigationGroups.map((group, groupIndex) => (
             <div key={group.label} className={groupIndex > 0 && isCollapsed ? 'border-t border-brand-text-mute/20 pt-3' : ''}>
               <p className={`mb-1.5 flex items-center gap-1.5 px-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-brand-text-mute transition-all duration-300 ${isCollapsed ? 'hidden' : 'block'}`}>
@@ -136,7 +136,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                         {item.name}
                       </span>
                       {isCollapsed && (
-                        <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-md bg-brand-text px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block">
+                        <span className="pointer-events-none absolute left-full z-50 ml-2 hidden whitespace-nowrap rounded-md bg-brand-text px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block">
                           {item.name}
                         </span>
                       )}
@@ -185,7 +185,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
               Sign Out
             </span>
             {isCollapsed && (
-              <span className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-md bg-brand-text px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block">
+              <span className="pointer-events-none absolute left-full z-50 ml-2 hidden whitespace-nowrap rounded-md bg-brand-text px-2 py-1 text-[11px] font-medium text-white shadow-lg group-hover:block">
                 Sign Out
               </span>
             )}

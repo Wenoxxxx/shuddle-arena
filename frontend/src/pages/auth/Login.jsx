@@ -87,7 +87,7 @@ export default function Login() {
       </div>
 
       {/* ── Right panel – form ── */}
-      <div className="flex-1 flex items-center justify-center px-6 py-12 bg-brand-bg">
+      <div className="flex-1 flex items-center justify-center px-4 py-8 sm:px-6 sm:py-12 bg-brand-bg">
         <div className="w-full max-w-md">
           {/* Back navigation */}
           <AuthBackNav />

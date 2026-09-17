@@ -11,7 +11,7 @@ export default function About() {
   return (
     <>
       {/* Process — how it works */}
-      <section className="w-full py-12 sm:py-16 lg:py-20 bg-brand-bg border-t border-brand-accent/10 flex justify-center">
+      <section className="w-full py-12 sm:py-16 lg:py-24 bg-brand-bg border-t border-brand-accent/10 flex justify-center">
         <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col mb-8 sm:mb-10">
             <div className="max-w-2xl">
@@ -38,7 +38,7 @@ export default function About() {
       </section>
 
       {/* Dark band — mission + numbers + quote */}
-      <section id="about" className="w-full py-12 sm:py-16 lg:py-20 relative overflow-hidden bg-brand-text text-white flex justify-center scroll-mt-20">
+      <section id="about" className="w-full py-12 sm:py-16 lg:py-24 relative overflow-hidden bg-brand-text text-white flex justify-center scroll-mt-20">
         <div className="absolute inset-0 z-0 opacity-40" aria-hidden="true">
           <div className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-brand-accent/40 via-transparent to-transparent"></div>
           <div className="absolute bottom-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_bottom_left,_var(--tw-gradient-stops))] from-brand-accent/20 via-transparent to-transparent"></div>
@@ -62,7 +62,7 @@ export default function About() {
               <p className="text-4xl md:text-5xl font-display font-bold text-brand-accent mb-2">50+</p>
               <p className="text-base text-gray-400 font-medium uppercase tracking-widest">Partner Courts</p>
             </div>
-            <div className="p-3 transform hover:scale-105 transition-transform duration-300 border-t border-b md:border-t-0 md:border-b-0 md:border-x border-white/10 my-6 md:my-0">
+            <div className="p-3 transform hover:scale-105 transition-transform duration-300 border-t border-b md:border-t-0 md:border-b-0 md:border-x border-white/10">
               <p className="text-4xl md:text-5xl font-display font-bold text-brand-accent mb-2">10k+</p>
               <p className="text-base text-gray-400 font-medium uppercase tracking-widest">Active Players</p>
             </div>
@@ -105,7 +105,7 @@ export default function About() {
               <p className="text-base sm:text-lg mb-8 max-w-2xl mx-auto text-green-50">
                 Join thousands of players and organizers on the fastest-growing badminton platform. Sign up today and elevate your game.
               </p>
-              <Link to="/auth/signup" className="bg-brand-bg text-brand-text font-bold px-8 py-4 rounded-full text-base hover:bg-white hover:text-brand-accent transition-all shadow-lg hover:shadow-xl hover:-translate-y-1 inline-flex items-center space-x-3">
+              <Link to="/auth/signup" className="bg-brand-bg text-brand-text font-bold px-8 py-4 rounded-full text-base hover:bg-white hover:text-brand-accent transition-all shadow-lg hover:shadow-xl hover:-translate-y-1 inline-flex items-center gap-3">
                 <span>Create Your Account</span>
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
