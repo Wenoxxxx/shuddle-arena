@@ -22,13 +22,13 @@ export function LockedOrganizer() {
           <h1 className="mt-2 font-display text-2xl font-bold text-brand-text">Organizer only</h1>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             Ask arena staff to approve you as a Main Organizer, or redeem a 6-digit
-            co-organizer invite code from the Tournaments page.
+            co-organizer invite code from the Organizer page.
           </p>
           <Link
-            to="/player/tournaments"
+            to="/player/organizer"
             className="mt-4 inline-flex items-center justify-center rounded-full bg-brand-accent px-6 py-3 text-sm font-semibold text-white hover:bg-[#094d12] transition-all duration-300"
           >
-            Go to Tournaments
+            Go to Organizer
           </Link>
         </div>
       </div>
