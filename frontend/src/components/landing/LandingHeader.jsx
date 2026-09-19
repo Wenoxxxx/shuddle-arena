@@ -25,7 +25,7 @@ export default function LandingHeader() {
           {/* Desktop Nav — pill group like reference */}
           <nav className="hidden md:flex items-center gap-1 rounded-full border border-brand-text/10 bg-white/60 p-1.5">
             {navItems.map((item) => (
-              <a key={item.label} href={item.href} className="text-brand-text hover:bg-brand-nav-hover hover:text-brand-text px-4 py-2 rounded-full text-sm font-medium transition-all duration-300">
+              <a key={item.label} href={item.href} className="text-brand-text hover:bg-brand-nav-hover hover:text-brand-text px-4 py-2 rounded-full text-sm font-medium transition-colors duration-150">
                 {item.label}
               </a>
             ))}
@@ -36,14 +36,14 @@ export default function LandingHeader() {
             <Link
               to="/auth/login"
               id="header-signin-link"
-              className="rounded-full px-4 py-2.5 text-sm font-medium text-brand-text transition-all duration-300 hover:bg-brand-nav-hover hover:text-brand-accent"
+              className="rounded-full px-4 py-2.5 text-sm font-medium text-brand-text transition-colors duration-150 hover:bg-brand-nav-hover hover:text-brand-accent"
             >
               Sign in
             </Link>
             <Link to="/auth/signup" id="header-signup-link">
-              <Button className="group rounded-full bg-brand-accent text-white hover:bg-[#094d12] shadow-sm px-5">
+              <Button className="group rounded-full bg-brand-accent text-white hover:bg-[#094d12] shadow-sm px-5 transition-colors duration-150">
                 Book a Court
-                <svg className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>
               </Button>
@@ -55,7 +55,7 @@ export default function LandingHeader() {
             <Link
               to="/auth/login"
               id="mobile-signin-link"
-              className="text-sm font-medium text-brand-accent hover:underline"
+              className="text-sm font-medium text-brand-accent hover:underline transition-colors duration-150"
             >
               Sign in
             </Link>
@@ -63,7 +63,7 @@ export default function LandingHeader() {
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-expanded={isMenuOpen}
               aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
-              className="p-2 rounded-md text-brand-text hover:bg-brand-nav-hover"
+              className="p-2 rounded-md text-brand-text hover:bg-brand-nav-hover transition-colors duration-150"
             >
               {isMenuOpen ? (
                 <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">

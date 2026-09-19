@@ -77,7 +77,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
       {isOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={onClose} />}
 
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-screen flex-col overflow-hidden bg-[#eef3ed] transition-[width,transform] duration-300 ease-out lg:sticky lg:top-0 lg:h-full lg:max-h-[calc(100vh-1.5rem)] lg:self-stretch lg:translate-x-0 lg:rounded-tl-[20px] ${
+        className={`fixed left-0 top-0 z-50 flex h-screen flex-col overflow-hidden bg-[#eef3ed] transition-[width,transform] duration-200 ease-out lg:sticky lg:top-0 lg:h-full lg:max-h-[calc(100vh-1.5rem)] lg:self-stretch lg:translate-x-0 lg:rounded-tl-[20px] ${
           isCollapsed ? 'w-16' : 'w-60'
         } ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
@@ -87,19 +87,19 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
           <Link
             to={roleConfig.homePath}
             onClick={onClose}
-            className={`block overflow-hidden transition-all duration-300 ease-out ${isCollapsed ? 'w-full text-center' : ''}`}
+            className={`block overflow-hidden transition-all duration-200 ease-out ${isCollapsed ? 'w-full text-center' : ''}`}
           >
             {!isCollapsed ? (
-              <div className="transition-all duration-300 ease-out opacity-100">
+              <div className="transition-all duration-200 ease-out opacity-100">
                 <p className="font-display text-base font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
                 <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-brand-text-mute">{roleConfig.label}</p>
               </div>
             ) : (
-              <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-brand-text transition-all duration-300 ease-out opacity-100">SA</p>
+              <p className="font-display text-xs font-bold uppercase tracking-[0.2em] text-brand-text transition-all duration-200 ease-out opacity-100">SA</p>
             )}
           </Link>
 
-          <button onClick={onClose} aria-label="Close navigation" className="rounded-md p-1.5 text-brand-text-mute hover:bg-muted lg:hidden">
+          <button onClick={onClose} aria-label="Close navigation" className="rounded-md p-1.5 text-brand-text-mute transition-colors duration-150 hover:bg-muted lg:hidden">
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -109,7 +109,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
         <nav className={`flex-1 overflow-y-auto py-4 ${isCollapsed ? 'space-y-4 px-3' : 'space-y-5 px-3'}`}>
           {roleConfig.navigationGroups.map((group, groupIndex) => (
             <div key={group.label} className={groupIndex > 0 && isCollapsed ? 'border-t border-brand-text-mute/20 pt-3' : ''}>
-              <p className={`mb-1.5 flex items-center gap-1.5 px-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-brand-text-mute transition-all duration-300 ${isCollapsed ? 'hidden' : 'block'}`}>
+              <p className={`mb-1.5 flex items-center gap-1.5 px-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-brand-text-mute transition-all duration-200 ${isCollapsed ? 'hidden' : 'block'}`}>
                 <span className="h-1 w-1 rounded-full bg-brand-accent/50" aria-hidden="true" />
                 {group.label}
               </p>
@@ -125,14 +125,14 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                       to={path}
                       onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`group relative flex h-9 items-center rounded-xl px-3 text-[13px] font-medium transition-colors duration-200 ${
+                      className={`group relative flex h-9 items-center rounded-xl px-3 text-[13px] font-medium transition-colors duration-150 ${
                         isActive
                           ? 'bg-brand-accent text-white shadow-[0_6px_16px_rgba(12,96,23,0.22)]'
                           : 'text-brand-text-mute hover:bg-brand-accent/8 hover:text-brand-text'
                       } ${isCollapsed ? 'justify-center px-2' : 'gap-3'}`}
                     >
                       <Icon size={17} strokeWidth={isActive ? 2.4 : 1.8} className="shrink-0" />
-                      <span className={`overflow-hidden transition-all duration-300 ease-out ${isCollapsed ? 'max-w-0 opacity-0' : 'max-w-48 opacity-100'}`}>
+                      <span className={`overflow-hidden transition-all duration-200 ease-out ${isCollapsed ? 'max-w-0 opacity-0' : 'max-w-48 opacity-100'}`}>
                         {item.name}
                       </span>
                       {isCollapsed && (
@@ -150,7 +150,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
 
         <div className="shrink-0 px-3 pb-2">
           <div
-            className={`flex items-center overflow-hidden rounded-xl bg-white/70 transition-all duration-300 ease-out ${
+            className={`flex items-center overflow-hidden rounded-xl bg-white/70 transition-all duration-200 ease-out ${
               isCollapsed ? 'justify-center p-2' : 'gap-2.5 px-3 py-2'
             }`}
           >
@@ -158,7 +158,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
               {initial}
             </div>
             <div
-              className={`min-w-0 flex-1 overflow-hidden transition-all duration-300 ease-out ${
+              className={`min-w-0 flex-1 overflow-hidden transition-all duration-200 ease-out ${
                 isCollapsed ? 'max-w-0 opacity-0' : 'max-w-48 opacity-100'
               }`}
             >
@@ -172,13 +172,13 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
         <div className="shrink-0 px-3 pb-3 pt-2">
           <button
             onClick={openDialog}
-            className={`group relative flex h-9 items-center rounded-xl px-3 text-[13px] font-medium text-brand-text-mute transition-colors duration-200 hover:bg-red-50 hover:text-red-700 ${
+            className={`group relative flex h-9 items-center rounded-xl px-3 text-[13px] font-medium text-brand-text-mute transition-colors duration-150 hover:bg-red-50 hover:text-red-700 ${
               isCollapsed ? 'justify-center w-full' : 'w-full gap-3'
             }`}
           >
             <DoorOpen size={16} className="shrink-0" />
             <span
-              className={`overflow-hidden transition-all duration-300 ease-out ${
+              className={`overflow-hidden transition-all duration-200 ease-out ${
                 isCollapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
               }`}
             >
