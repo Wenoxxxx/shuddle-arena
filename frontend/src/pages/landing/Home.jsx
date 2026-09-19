@@ -35,13 +35,13 @@ export default function Home() {
           <div className="lg:grid lg:grid-cols-12 lg:gap-12 items-center">
 
             {/* Left copy */}
-            <div className="lg:col-span-7 animate-in fade-in slide-in-from-bottom-8 duration-1000 fill-mode-forwards">
+            <div className="lg:col-span-7">
               <p className="inline-flex items-center gap-2 rounded-full border border-brand-accent/20 bg-brand-accent/5 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-accent">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
                 Badminton & Pickleball ecosystem
               </p>
 
-              <h1 className="mt-6 font-display font-extrabold uppercase leading-[0.9] tracking-tight text-brand-text text-5xl sm:text-6xl md:text-7xl xl:text-[5.5rem]">
+              <h1 className="mt-6 font-display font-extrabold uppercase leading-[0.95] tracking-tight text-brand-text text-4xl sm:text-6xl md:text-7xl xl:text-[5.5rem]">
                 Book Courts.
                 <br />
                 <span className="text-brand-accent">Compete.</span>
@@ -57,7 +57,7 @@ export default function Home() {
                 <Link
                   to="/auth/signup"
                   id="hero-book-court-btn"
-                  className="group inline-flex items-center justify-center gap-2.5 px-6 py-3 text-base font-medium rounded-full text-white bg-brand-accent hover:bg-[#094d12] transition-colors duration-150 shadow-[0_8px_30px_rgb(12,96,23,0.3)] hover:shadow-[0_8px_30px_rgb(12,96,23,0.5)] text-center"
+                  className="group inline-flex items-center justify-center gap-2.5 px-6 py-3 text-base font-medium rounded-full text-white bg-brand-accent hover:bg-[#094d12] transition-colors duration-150 shadow-[0_8px_30px_rgb(12,96,23,0.3)] hover:shadow-[0_8px_30px_rgb(12,96,23,0.5)] text-center w-full sm:w-auto"
                 >
                   Book a Court
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 transition-transform duration-150 group-hover:translate-x-0.5">
@@ -69,7 +69,7 @@ export default function Home() {
                 <Link
                   to="/auth/login"
                   id="hero-browse-tournaments-btn"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 border-2 border-brand-accent text-base font-medium rounded-full text-brand-accent bg-transparent hover:bg-brand-nav-hover transition-colors duration-150 text-center"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 border-2 border-brand-accent text-base font-medium rounded-full text-brand-accent bg-transparent hover:bg-brand-nav-hover transition-colors duration-150 text-center w-full sm:w-auto"
                 >
                   Browse Tournaments
                 </Link>
@@ -78,16 +78,16 @@ export default function Home() {
               {/* Proof strip */}
               <dl className="mt-8 grid max-w-xl grid-cols-3 divide-x divide-brand-accent/15 border-y border-brand-accent/15">
                 {proofStats.map((s) => (
-                  <div key={s.label} className="flex flex-col px-4 py-3">
-                    <dd className="order-1 font-display text-xl sm:text-2xl font-extrabold text-brand-text">{s.value}</dd>
-                    <dt className="order-2 mt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-text-mute">{s.label}</dt>
+                  <div key={s.label} className="flex flex-col px-2 sm:px-4 py-2.5 sm:py-3 text-center sm:text-left">
+                    <dd className="order-1 font-display text-lg sm:text-2xl font-extrabold text-brand-text">{s.value}</dd>
+                    <dt className="order-2 mt-0.5 sm:mt-1 text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.16em] text-brand-text-mute">{s.label}</dt>
                   </div>
                 ))}
               </dl>
             </div>
 
             {/* Right asset — live booking card, fills previous empty shell */}
-            <div className="mt-10 lg:mt-0 lg:col-span-5 relative flex justify-center lg:justify-end animate-in fade-in slide-in-from-right-8 duration-1000 delay-300 fill-mode-forwards">
+            <div className="mt-10 lg:mt-0 lg:col-span-5 relative flex justify-center lg:justify-end">
               <div className="relative w-full max-w-sm mx-auto lg:mx-0">
                 <div className="absolute inset-0 bg-gradient-to-tr from-brand-accent/20 to-brand-accent/5 rounded-3xl transform rotate-3 scale-105" aria-hidden="true" />
                 <div className="relative bg-brand-text text-white rounded-3xl shadow-2xl overflow-hidden border border-white/10">
