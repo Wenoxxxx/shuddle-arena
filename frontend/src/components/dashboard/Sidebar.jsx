@@ -87,14 +87,18 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
           <Link
             to={roleConfig.homePath}
             onClick={onClose}
-            className="flex items-center gap-2.5 overflow-hidden transition-all duration-200 ease-out"
+            className={`flex items-center transition-all duration-200 ease-out ${
+              isCollapsed
+                ? 'lg:h-9 lg:w-9 lg:mx-auto lg:justify-center lg:gap-0 gap-2.5'
+                : 'gap-2.5'
+            }`}
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent font-display text-xs font-bold text-white shadow-xs">
               SA
             </div>
             <div
               className={`min-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${
-                isCollapsed ? 'lg:max-w-0 lg:opacity-0' : 'max-w-48 opacity-100'
+                isCollapsed ? 'lg:hidden max-w-48 opacity-100' : 'max-w-48 opacity-100'
               }`}
             >
               <p className="truncate font-display text-sm font-bold tracking-tight text-brand-text leading-tight">SHUDDLE ARENA</p>
