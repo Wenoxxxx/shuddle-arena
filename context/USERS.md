@@ -43,6 +43,9 @@
 - Revenue and analytics dashboard from the tournament registration
 - Tournament History
 - Generate Reports
+- must be registered as a player first
+- can invite players as organizers
+- invites the player to a 6-digit code
 
 ** PLAYERS
 - Player dashboard
@@ -54,5 +57,6 @@
 - Payer profile and match history
 - Court ratings and reviews/feedback
 - Player ranking and seeding 
-
+- players can be an organizer through an invite from the main tournament organizer
+- the player has locked pages for the 
 
