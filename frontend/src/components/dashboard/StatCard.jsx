@@ -5,14 +5,14 @@ export default function StatCard({ title, value, icon: Icon, trend, trendLabel }
 
   return (
     <Card className="border-0 bg-card shadow-sm transition-shadow duration-200 hover:shadow-md">
-      <CardContent className="p-2.5">
-        <div className="flex items-start justify-between gap-4">
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="mb-2 text-sm font-medium text-muted-foreground">{title}</p>
-            <h3 className="font-display text-2xl font-bold tracking-tight text-foreground">{value}</h3>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:text-sm sm:font-medium sm:normal-case">{title}</p>
+            <h3 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">{value}</h3>
           </div>
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent">
-            <Icon size={16} strokeWidth={1.8} />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent">
+            <Icon size={18} strokeWidth={1.8} />
           </div>
         </div>
 
