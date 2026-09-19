@@ -41,7 +41,7 @@ export default function Home() {
                 Badminton & Pickleball ecosystem
               </p>
 
-              <h1 className="mt-6 font-display font-extrabold uppercase leading-[0.9] tracking-tight text-brand-text text-5xl sm:text-6xl md:text-7xl xl:text-[5.5rem]">
+              <h1 className="mt-6 font-display font-extrabold uppercase leading-[0.95] tracking-tight text-brand-text text-4xl sm:text-6xl md:text-7xl xl:text-[5.5rem]">
                 Book Courts.
                 <br />
                 <span className="text-brand-accent">Compete.</span>
@@ -57,7 +57,7 @@ export default function Home() {
                 <Link
                   to="/auth/signup"
                   id="hero-book-court-btn"
-                  className="group inline-flex items-center justify-center gap-2.5 px-6 py-3 text-base font-medium rounded-full text-white bg-brand-accent hover:bg-[#094d12] transition-colors duration-150 shadow-[0_8px_30px_rgb(12,96,23,0.3)] hover:shadow-[0_8px_30px_rgb(12,96,23,0.5)] text-center"
+                  className="group inline-flex items-center justify-center gap-2.5 px-6 py-3 text-base font-medium rounded-full text-white bg-brand-accent hover:bg-[#094d12] transition-colors duration-150 shadow-[0_8px_30px_rgb(12,96,23,0.3)] hover:shadow-[0_8px_30px_rgb(12,96,23,0.5)] text-center w-full sm:w-auto"
                 >
                   Book a Court
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 transition-transform duration-150 group-hover:translate-x-0.5">
@@ -69,7 +69,7 @@ export default function Home() {
                 <Link
                   to="/auth/login"
                   id="hero-browse-tournaments-btn"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 border-2 border-brand-accent text-base font-medium rounded-full text-brand-accent bg-transparent hover:bg-brand-nav-hover transition-colors duration-150 text-center"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 border-2 border-brand-accent text-base font-medium rounded-full text-brand-accent bg-transparent hover:bg-brand-nav-hover transition-colors duration-150 text-center w-full sm:w-auto"
                 >
                   Browse Tournaments
                 </Link>
@@ -78,9 +78,9 @@ export default function Home() {
               {/* Proof strip */}
               <dl className="mt-8 grid max-w-xl grid-cols-3 divide-x divide-brand-accent/15 border-y border-brand-accent/15">
                 {proofStats.map((s) => (
-                  <div key={s.label} className="flex flex-col px-4 py-3">
-                    <dd className="order-1 font-display text-xl sm:text-2xl font-extrabold text-brand-text">{s.value}</dd>
-                    <dt className="order-2 mt-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-text-mute">{s.label}</dt>
+                  <div key={s.label} className="flex flex-col px-2 sm:px-4 py-2.5 sm:py-3 text-center sm:text-left">
+                    <dd className="order-1 font-display text-lg sm:text-2xl font-extrabold text-brand-text">{s.value}</dd>
+                    <dt className="order-2 mt-0.5 sm:mt-1 text-[9px] sm:text-[11px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.16em] text-brand-text-mute">{s.label}</dt>
                   </div>
                 ))}
               </dl>
