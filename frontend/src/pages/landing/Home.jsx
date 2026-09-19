@@ -35,7 +35,7 @@ export default function Home() {
           <div className="lg:grid lg:grid-cols-12 lg:gap-12 items-center">
 
             {/* Left copy */}
-            <div className="lg:col-span-7 animate-in fade-in slide-in-from-bottom-8 duration-1000 fill-mode-forwards">
+            <div className="lg:col-span-7">
               <p className="inline-flex items-center gap-2 rounded-full border border-brand-accent/20 bg-brand-accent/5 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-accent">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
                 Badminton & Pickleball ecosystem
@@ -87,7 +87,7 @@ export default function Home() {
             </div>
 
             {/* Right asset — live booking card, fills previous empty shell */}
-            <div className="mt-10 lg:mt-0 lg:col-span-5 relative flex justify-center lg:justify-end animate-in fade-in slide-in-from-right-8 duration-1000 delay-300 fill-mode-forwards">
+            <div className="mt-10 lg:mt-0 lg:col-span-5 relative flex justify-center lg:justify-end">
               <div className="relative w-full max-w-sm mx-auto lg:mx-0">
                 <div className="absolute inset-0 bg-gradient-to-tr from-brand-accent/20 to-brand-accent/5 rounded-3xl transform rotate-3 scale-105" aria-hidden="true" />
                 <div className="relative bg-brand-text text-white rounded-3xl shadow-2xl overflow-hidden border border-white/10">
