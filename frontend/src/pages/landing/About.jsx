@@ -58,15 +58,15 @@ export default function About() {
 
           {/* Stats Row */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center mb-10 border-y border-white/10 py-8">
-            <div className="p-3 transform hover:scale-105 transition-transform duration-300">
+            <div className="p-3 transition-colors duration-150 hover:bg-white/5 rounded-2xl">
               <p className="text-4xl md:text-5xl font-display font-bold text-brand-accent mb-2">50+</p>
               <p className="text-base text-gray-400 font-medium uppercase tracking-widest">Partner Courts</p>
             </div>
-            <div className="p-3 transform hover:scale-105 transition-transform duration-300 border-t border-b md:border-t-0 md:border-b-0 md:border-x border-white/10">
+            <div className="p-3 transition-colors duration-150 hover:bg-white/5 rounded-2xl border-t border-b md:border-t-0 md:border-b-0 md:border-x border-white/10">
               <p className="text-4xl md:text-5xl font-display font-bold text-brand-accent mb-2">10k+</p>
               <p className="text-base text-gray-400 font-medium uppercase tracking-widest">Active Players</p>
             </div>
-            <div className="p-3 transform hover:scale-105 transition-transform duration-300">
+            <div className="p-3 transition-colors duration-150 hover:bg-white/5 rounded-2xl">
               <p className="text-4xl md:text-5xl font-display font-bold text-brand-accent mb-2">200+</p>
               <p className="text-base text-gray-400 font-medium uppercase tracking-widest">Tournaments</p>
             </div>
@@ -82,12 +82,12 @@ export default function About() {
 
           {/* Featured pair */}
           <div className="grid gap-4 md:grid-cols-2 mb-10">
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-6 hover:bg-white/10 transition-colors">
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-6 hover:bg-white/10 transition-colors duration-150">
               <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-brand-accent">Weekend leagues</p>
               <p className="mt-2 font-display text-xl font-bold">City Smash Cup — registrations open</p>
               <p className="mt-1.5 text-sm text-gray-400">32 slots · All levels · Live draws on Shuddle Arena.</p>
             </div>
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-6 hover:bg-white/10 transition-colors">
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-6 hover:bg-white/10 transition-colors duration-150">
               <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-brand-accent">New facilities</p>
               <p className="mt-2 font-display text-xl font-bold">12 courts added this month</p>
               <p className="mt-1.5 text-sm text-gray-400">Peak and off-peak availability now live near you.</p>
@@ -95,8 +95,8 @@ export default function About() {
           </div>
 
           {/* Final CTA Card */}
-          <div className="bg-brand-accent rounded-3xl p-8 md:p-12 text-center transform hover:scale-[1.01] transition-transform duration-500 shadow-2xl relative overflow-hidden group">
-            <div className="absolute inset-0 bg-gradient-to-tr from-[#094d12] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-700" aria-hidden="true"></div>
+          <div className="bg-brand-accent rounded-3xl p-8 md:p-12 text-center shadow-2xl relative overflow-hidden group">
+            <div className="absolute inset-0 bg-gradient-to-tr from-[#094d12] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" aria-hidden="true"></div>
 
             <div className="relative z-10">
               <h3 className="text-3xl md:text-4xl font-display font-bold mb-4 tracking-tight text-white uppercase">
@@ -105,7 +105,7 @@ export default function About() {
               <p className="text-base sm:text-lg mb-8 max-w-2xl mx-auto text-green-50">
                 Join thousands of players and organizers on the fastest-growing badminton platform. Sign up today and elevate your game.
               </p>
-              <Link to="/auth/signup" className="bg-brand-bg text-brand-text font-bold px-8 py-4 rounded-full text-base hover:bg-white hover:text-brand-accent transition-all shadow-lg hover:shadow-xl hover:-translate-y-1 inline-flex items-center gap-3">
+              <Link to="/auth/signup" className="bg-brand-bg text-brand-text font-bold px-8 py-4 rounded-full text-base hover:bg-white hover:text-brand-accent transition-colors duration-150 shadow-lg inline-flex items-center gap-3">
                 <span>Create Your Account</span>
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />

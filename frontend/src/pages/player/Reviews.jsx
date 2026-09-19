@@ -47,7 +47,7 @@ export default function ReviewsPage() {
         <CardContent className="space-y-4">
           <div className="flex gap-1.5">
             {[1, 2, 3, 4, 5].map((star) => (
-              <button key={star} type="button" aria-label={`Rate ${star} stars`} className="rounded-md p-1 transition-transform hover:scale-110">
+              <button key={star} type="button" aria-label={`Rate ${star} stars`} className="rounded-md p-1 transition-colors duration-150 hover:text-amber-500">
                 <Star size={26} className="fill-amber-400 text-amber-400" />
               </button>
             ))}
