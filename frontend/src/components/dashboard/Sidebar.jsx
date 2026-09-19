@@ -142,14 +142,14 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                       className={`group relative flex h-9 items-center rounded-xl text-[13px] font-medium transition-colors duration-150 ${
                         isActive
                           ? 'bg-brand-accent text-white shadow-[0_6px_16px_rgba(12,96,23,0.22)]'
-                          : 'text-brand-text-mute hover:bg-brand-accent/8 hover:text-brand-text'
+                          : 'text-brand-text-mute hover:bg-brand-accent/12 hover:text-brand-accent'
                       } ${
                         isCollapsed
                           ? 'lg:h-9 lg:w-9 lg:mx-auto lg:justify-center lg:px-0 px-3 gap-3'
                           : 'px-3 gap-3'
                       }`}
                     >
-                      <Icon size={17} strokeWidth={isActive ? 2.4 : 1.8} className="shrink-0" />
+                      <Icon size={17} strokeWidth={isActive ? 2.4 : 1.8} className={`shrink-0 transition-colors duration-150 ${isActive ? 'text-white' : 'group-hover:text-brand-accent'}`} />
                       <span
                         className={`overflow-hidden transition-all duration-200 ease-out ${
                           isCollapsed ? 'lg:hidden max-w-48 opacity-100' : 'max-w-48 opacity-100'
@@ -158,7 +158,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                         {item.name}
                       </span>
                       {isCollapsed && (
-                        <span className="pointer-events-none absolute left-full z-50 ml-2 hidden whitespace-nowrap rounded-md bg-brand-text px-2.5 py-1 text-[11px] font-medium text-white shadow-lg lg:group-hover:block">
+                        <span className="pointer-events-none absolute left-full z-50 ml-2.5 hidden whitespace-nowrap rounded-lg bg-brand-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-md lg:group-hover:block">
                           {item.name}
                         </span>
                       )}
@@ -211,7 +211,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
               Sign Out
             </span>
             {isCollapsed && (
-              <span className="pointer-events-none absolute left-full z-50 ml-2 hidden whitespace-nowrap rounded-md bg-brand-text px-2.5 py-1 text-[11px] font-medium text-white shadow-lg lg:group-hover:block">
+              <span className="pointer-events-none absolute left-full z-50 ml-2.5 hidden whitespace-nowrap rounded-lg bg-brand-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-md lg:group-hover:block">
                 Sign Out
               </span>
             )}
