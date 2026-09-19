@@ -87,24 +87,19 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
           <Link
             to={roleConfig.homePath}
             onClick={onClose}
-            className={`block overflow-hidden transition-all duration-200 ease-out ${isCollapsed ? 'lg:flex lg:justify-center lg:items-center' : ''}`}
+            className="flex items-center gap-2.5 overflow-hidden transition-all duration-200 ease-out"
           >
-            {!isCollapsed ? (
-              <div className="transition-all duration-200 ease-out opacity-100">
-                <p className="font-display text-base font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
-                <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-brand-text-mute">{roleConfig.label}</p>
-              </div>
-            ) : (
-              <>
-                <div className="hidden lg:flex lg:h-9 lg:w-9 lg:items-center lg:justify-center lg:rounded-xl lg:bg-brand-accent/10">
-                  <p className="font-display text-xs font-bold uppercase tracking-wider text-brand-accent">SA</p>
-                </div>
-                <div className="lg:hidden">
-                  <p className="font-display text-base font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
-                  <p className="text-[9px] font-medium uppercase tracking-[0.16em] text-brand-text-mute">{roleConfig.label}</p>
-                </div>
-              </>
-            )}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent font-display text-xs font-bold text-white shadow-xs">
+              SA
+            </div>
+            <div
+              className={`min-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${
+                isCollapsed ? 'lg:max-w-0 lg:opacity-0' : 'max-w-48 opacity-100'
+              }`}
+            >
+              <p className="truncate font-display text-sm font-bold tracking-tight text-brand-text leading-tight">SHUDDLE ARENA</p>
+              <p className="truncate text-[9px] font-medium uppercase tracking-[0.16em] text-brand-text-mute leading-tight">{roleConfig.label}</p>
+            </div>
           </Link>
 
           <button onClick={onClose} aria-label="Close navigation" className="rounded-md p-1.5 text-brand-text-mute transition-colors duration-150 hover:bg-muted lg:hidden">
