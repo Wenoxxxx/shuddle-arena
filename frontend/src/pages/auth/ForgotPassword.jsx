@@ -104,7 +104,7 @@ export default function ForgotPassword() {
 
               <form id="forgot-password-form" onSubmit={handleSubmit} noValidate className="space-y-4">
                 <div>
-                  <label htmlFor="forgot-email" className="block text-sm font-medium text-brand-text mb-1.5">
+                  <label htmlFor="forgot-email" className="block text-sm font-medium text-brand-text mb-2">
                     Email address
                   </label>
                   <input

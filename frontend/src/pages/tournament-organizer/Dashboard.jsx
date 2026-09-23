@@ -101,9 +101,9 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">My tournaments</CardTitle>
                 <CardDescription>Where each event stands right now</CardDescription>
               </div>
@@ -135,7 +135,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <CardTitle className="font-display text-xl text-foreground">Today&apos;s matches</CardTitle>
             <CardDescription>Metro Open 2026 · semifinals day</CardDescription>
           </CardHeader>
@@ -167,10 +167,10 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <div className="flex items-center gap-2">
               <ClipboardList size={18} className="text-brand-accent" />
-              <div>
+              <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">Registration pipeline</CardTitle>
                 <CardDescription>62 entries across your events</CardDescription>
               </div>
@@ -195,10 +195,10 @@ export default function Dashboard() {
         </Card>
 
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <div className="flex items-center gap-2">
               <Bell size={18} className="text-brand-accent" />
-              <div>
+              <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">Needs attention</CardTitle>
                 <CardDescription>3 items before the semifinals resume</CardDescription>
               </div>

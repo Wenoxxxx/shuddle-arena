@@ -278,7 +278,7 @@ export default function SignUp() {
                   type="button"
                   disabled
                   title="Google sign-up lands with the backend"
-                  className="relative flex items-center justify-center gap-2.5 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium transition-all duration-200 opacity-60 cursor-not-allowed"
+                  className="relative flex items-center justify-center gap-2 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium transition-all duration-200 opacity-60 cursor-not-allowed"
                 >
                   <span className="absolute -top-2 right-3 rounded-full bg-brand-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
                     Soon
@@ -296,7 +296,7 @@ export default function SignUp() {
                   type="button"
                   disabled
                   title="Facebook sign-up lands with the backend"
-                  className="flex items-center justify-center gap-2.5 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium transition-all duration-200 opacity-60 cursor-not-allowed"
+                  className="flex items-center justify-center gap-2 px-4 py-3 border border-gray-200 rounded-2xl text-brand-text text-sm font-medium transition-all duration-200 opacity-60 cursor-not-allowed"
                 >
                   <svg viewBox="0 0 24 24" className="w-5 h-5" fill="#1877F2" xmlns="http://www.w3.org/2000/svg">
                     <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
@@ -317,7 +317,7 @@ export default function SignUp() {
                 {/* Name row */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="signup-firstName" className="block text-sm font-medium text-brand-text mb-1.5">
+                    <label htmlFor="signup-firstName" className="block text-sm font-medium text-brand-text mb-2">
                       First name
                     </label>
                     <input
@@ -333,7 +333,7 @@ export default function SignUp() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="signup-lastName" className="block text-sm font-medium text-brand-text mb-1.5">
+                    <label htmlFor="signup-lastName" className="block text-sm font-medium text-brand-text mb-2">
                       Last name
                     </label>
                     <input
@@ -352,7 +352,7 @@ export default function SignUp() {
 
                 {/* Email */}
                 <div>
-                  <label htmlFor="signup-email" className="block text-sm font-medium text-brand-text mb-1.5">
+                  <label htmlFor="signup-email" className="block text-sm font-medium text-brand-text mb-2">
                     Email address
                   </label>
                   <input
@@ -370,7 +370,7 @@ export default function SignUp() {
 
                 {/* Password */}
                 <div>
-                  <label htmlFor="signup-password" className="block text-sm font-medium text-brand-text mb-1.5">
+                  <label htmlFor="signup-password" className="block text-sm font-medium text-brand-text mb-2">
                     Password
                   </label>
                   <div className="relative">
@@ -389,7 +389,7 @@ export default function SignUp() {
                       type="button"
                       id="signup-toggle-password-btn"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-brand-accent transition-colors"
+                      className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center text-gray-400 hover:text-brand-accent transition-colors"
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
                     >
                       {showPassword ? (
@@ -424,7 +424,7 @@ export default function SignUp() {
 
                 {/* Confirm password */}
                 <div>
-                  <label htmlFor="signup-confirm-password" className="block text-sm font-medium text-brand-text mb-1.5">
+                  <label htmlFor="signup-confirm-password" className="block text-sm font-medium text-brand-text mb-2">
                     Confirm password
                   </label>
                   <div className="relative">
@@ -447,7 +447,7 @@ export default function SignUp() {
                       type="button"
                       id="signup-toggle-confirm-btn"
                       onClick={() => setShowConfirm(!showConfirm)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-brand-accent transition-colors"
+                      className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center text-gray-400 hover:text-brand-accent transition-colors"
                       aria-label={showConfirm ? 'Hide password' : 'Show password'}
                     >
                       {showConfirm ? (
@@ -469,7 +469,7 @@ export default function SignUp() {
                 </div>
 
                 {/* Terms */}
-                <div className="flex items-start gap-2.5">
+                <div className="flex items-start gap-2">
                   <input
                     id="signup-terms"
                     type="checkbox"

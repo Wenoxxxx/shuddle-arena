@@ -51,7 +51,7 @@ export default function TournamentsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         {tournaments.filter((t) => t.status !== 'Completed').map((tournament) => (
           <Card key={tournament.name} className="border-0 bg-card shadow-sm">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-display text-lg text-foreground">{tournament.name}</CardTitle>
                 <StatusPill tone={statusTones[tournament.status]} className="shrink-0">{tournament.status}</StatusPill>
@@ -76,7 +76,7 @@ export default function TournamentsPage() {
       <Card className="border-0 bg-card shadow-sm">
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
+            <div className="space-y-2">
               <CardTitle className="font-display text-xl text-foreground">Co-organizer invite codes</CardTitle>
               <CardDescription>Share a 6-digit code so another player can help run your event.</CardDescription>
             </div>

@@ -89,7 +89,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
             onClick={onClose}
             className={`flex items-center transition-all duration-200 ease-out ${
               isCollapsed
-                ? 'lg:h-9 lg:w-9 lg:mx-auto lg:justify-center lg:gap-0 gap-2.5'
+                ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:gap-0 gap-2.5'
                 : 'gap-2.5'
             }`}
           >
@@ -106,7 +106,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
             </div>
           </Link>
 
-          <button onClick={onClose} aria-label="Close navigation" className="rounded-md p-1.5 text-brand-text-mute transition-colors duration-150 hover:bg-muted lg:hidden">
+          <button onClick={onClose} aria-label="Close navigation" className="flex size-10 shrink-0 items-center justify-center rounded-md text-brand-text-mute transition-colors duration-150 hover:bg-muted lg:hidden">
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -122,7 +122,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
         >
           {roleConfig.navigationGroups.map((group, groupIndex) => (
             <div key={group.label} className={groupIndex > 0 && isCollapsed ? 'lg:border-t lg:border-brand-text-mute/20 lg:pt-3' : ''}>
-              <p className={`mb-1.5 flex items-center gap-1.5 px-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-brand-text-mute transition-all duration-200 ${isCollapsed ? 'hidden lg:hidden' : 'block'}`}>
+              <p className={`mb-2 flex items-center gap-2 px-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-brand-text-mute transition-all duration-200 ${isCollapsed ? 'hidden lg:hidden' : 'block'}`}>
                 <span className="h-1 w-1 rounded-full bg-brand-accent/50" aria-hidden="true" />
                 {group.label}
               </p>
@@ -138,13 +138,13 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                       to={path}
                       onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`group relative flex h-9 items-center rounded-xl text-[13px] font-medium transition-colors duration-150 ${
+                      className={`group relative flex h-10 items-center rounded-xl text-[13px] font-medium transition-colors duration-150 ${
                         isActive
                           ? 'bg-brand-accent text-white shadow-[0_6px_16px_rgba(12,96,23,0.22)]'
                           : 'text-brand-text-mute hover:bg-brand-accent/12 hover:text-brand-accent'
                       } ${
                         isCollapsed
-                          ? 'lg:h-9 lg:w-9 lg:mx-auto lg:justify-center lg:px-0 px-3 gap-3'
+                          ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:px-0 px-3 gap-3'
                           : 'px-3 gap-3'
                       }`}
                     >
@@ -173,7 +173,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
           <div
             className={`flex items-center overflow-hidden rounded-xl bg-white/70 transition-all duration-200 ease-out ${
               isCollapsed
-                ? 'lg:h-9 lg:w-9 lg:mx-auto lg:justify-center lg:p-0 gap-2.5 px-3 py-2'
+                ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:p-0 gap-2.5 px-3 py-2'
                 : 'gap-2.5 px-3 py-2'
             }`}
           >
@@ -195,9 +195,9 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
         <div className="shrink-0 px-3 pb-3 pt-2">
           <button
             onClick={openDialog}
-            className={`group relative flex h-9 items-center rounded-xl text-[13px] font-medium text-brand-text-mute transition-colors duration-150 hover:bg-red-50 hover:text-red-700 ${
+            className={`group relative flex h-10 items-center rounded-xl text-[13px] font-medium text-brand-text-mute transition-colors duration-150 hover:bg-red-50 hover:text-red-700 ${
               isCollapsed
-                ? 'lg:h-9 lg:w-9 lg:mx-auto lg:justify-center lg:px-0 w-full px-3 gap-3'
+                ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:px-0 w-full px-3 gap-3'
                 : 'w-full px-3 gap-3'
             }`}
           >
@@ -240,7 +240,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                 onClick={closeDialog}
                 disabled={isSigningOut}
                 aria-label="Close sign out dialog"
-                className="rounded-md p-1.5 text-brand-text-mute transition-colors hover:bg-muted disabled:opacity-50"
+                className="flex size-10 shrink-0 items-center justify-center rounded-md text-brand-text-mute transition-colors hover:bg-muted disabled:opacity-50"
               >
                 <X size={17} />
               </button>

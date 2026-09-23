@@ -137,7 +137,7 @@ export default function Home() {
 
       {/* Statement — editorial intro like reference */}
       <section className="w-full bg-brand-bg flex justify-center">
-        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
           <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-brand-accent">What is Shuddle Arena</p>
           <h2 className="mt-3 max-w-4xl font-display text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-brand-text leading-[1.05]">
             Helping you play more, compete smarter, and rank higher.

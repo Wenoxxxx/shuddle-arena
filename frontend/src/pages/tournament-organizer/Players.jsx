@@ -38,7 +38,7 @@ export default function PlayersPage() {
       <Card className="border-0 bg-card shadow-sm">
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
+            <div className="space-y-2">
               <CardTitle className="font-display text-xl text-foreground">Player masterlist</CardTitle>
               <CardDescription>Ratings and records used for seeding.</CardDescription>
             </div>
