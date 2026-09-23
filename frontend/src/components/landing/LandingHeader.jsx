@@ -16,14 +16,14 @@ export default function LandingHeader() {
   return (
     <header className="sticky top-0 z-50 bg-brand-bg/80 backdrop-blur-lg border-b border-gray-200/50 transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
+        <div className="flex justify-between items-center gap-4 h-16">
           {/* Logo → home */}
           <Link to="/" id="header-logo-link" onClick={() => setIsMenuOpen(false)}>
             <Logo />
           </Link>
 
           {/* Desktop Nav — pill group like reference */}
-          <nav className="hidden md:flex items-center gap-1 rounded-full border border-brand-text/10 bg-white/60 p-1.5">
+          <nav className="hidden lg:flex items-center gap-1 rounded-full border border-brand-text/10 bg-white/60 p-1.5">
             {navItems.map((item) => (
               <a key={item.label} href={item.href} className="text-brand-text hover:bg-brand-nav-hover hover:text-brand-text px-4 py-2 rounded-full text-sm font-medium transition-colors duration-150">
                 {item.label}
@@ -32,7 +32,7 @@ export default function LandingHeader() {
           </nav>
 
           {/* CTA */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
             <Link
               to="/auth/login"
               id="header-signin-link"
@@ -51,7 +51,7 @@ export default function LandingHeader() {
           </div>
 
           {/* Mobile */}
-          <div className="md:hidden flex items-center gap-2">
+          <div className="lg:hidden flex items-center gap-2">
             <Link
               to="/auth/login"
               id="mobile-signin-link"
@@ -81,7 +81,7 @@ export default function LandingHeader() {
 
       {/* Mobile dropdown */}
       {isMenuOpen && (
-        <div className="md:hidden border-t border-gray-200/60 bg-brand-bg/95 backdrop-blur-lg">
+        <div className="lg:hidden border-t border-gray-200/60 bg-brand-bg/95 backdrop-blur-lg">
           <nav className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-1">
             {navItems.map((item) => (
               <a

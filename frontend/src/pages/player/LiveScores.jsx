@@ -32,7 +32,7 @@ export default function LiveScoresPage() {
       </div>
 
       <Card className="border border-red-200 bg-red-50/60 shadow-sm">
-        <CardHeader className="pb-2">
+        <CardHeader>
           <CardTitle className="flex items-center gap-2 font-display text-xl text-foreground">
             <span className="relative flex h-2.5 w-2.5">
               <span className="absolute h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
@@ -55,7 +55,7 @@ export default function LiveScoresPage() {
       <Card className="border-0 bg-card shadow-sm">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <div>
+            <div className="space-y-2">
               <CardTitle className="font-display text-xl text-foreground">My recent matches</CardTitle>
               <CardDescription>Scores from your latest games.</CardDescription>
             </div>

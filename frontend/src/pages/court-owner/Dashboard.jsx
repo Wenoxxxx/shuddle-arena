@@ -42,9 +42,9 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">Court performance</CardTitle>
                 <CardDescription>Utilization across your facilities this month</CardDescription>
               </div>
@@ -73,7 +73,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <CardTitle className="font-display text-xl text-foreground">Earnings overview</CardTitle>
             <CardDescription>Revenue over the last seven days</CardDescription>
           </CardHeader>
@@ -92,7 +92,7 @@ export default function Dashboard() {
       </div>
 
       <Card className="border-0 bg-card shadow-sm">
-        <CardHeader className="pb-4"><CardTitle className="font-display text-xl text-foreground">Upcoming bookings</CardTitle><CardDescription>Your next scheduled reservations</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="font-display text-xl text-foreground">Upcoming bookings</CardTitle><CardDescription>Your next scheduled reservations</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {upcomingBookings.map((booking) => (
             <div key={`${booking.time}-${booking.court}`} className="grid gap-3 rounded-2xl border border-border bg-muted/20 p-3 sm:grid-cols-[80px_1fr_1fr_100px] sm:items-center">

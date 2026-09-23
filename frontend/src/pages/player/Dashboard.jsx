@@ -40,9 +40,9 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">Up next</CardTitle>
                 <CardDescription>Your next booking and match</CardDescription>
               </div>
@@ -66,7 +66,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <CardTitle className="font-display text-xl text-foreground">Recent activity</CardTitle>
             <CardDescription>Your latest moves</CardDescription>
           </CardHeader>

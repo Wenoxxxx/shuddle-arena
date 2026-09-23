@@ -32,10 +32,10 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-2 text-sm font-medium text-foreground">
+            <label className="grid gap-2 text-sm font-medium text-foreground">
               Platform name<Input defaultValue="Shuddle Arena" />
             </label>
-            <label className="space-y-2 text-sm font-medium text-foreground">
+            <label className="grid gap-2 text-sm font-medium text-foreground">
               Support email<Input type="email" defaultValue="support@shuddlearena.com" />
             </label>
           </div>

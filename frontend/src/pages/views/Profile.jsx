@@ -24,7 +24,7 @@ export default function Profile({ role = 'User' }) {
 
       <div className="grid gap-6 lg:grid-cols-[0.75fr_1.25fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardContent className="flex flex-col items-center p-5 text-center">
+          <CardContent className="flex flex-col items-center text-center">
             <div className="relative">
               <div className="flex h-28 w-28 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent">
                 <UserCircle size={68} strokeWidth={1.4} />
@@ -41,11 +41,11 @@ export default function Profile({ role = 'User' }) {
           <CardHeader><CardTitle className="font-display text-xl text-foreground">Personal information</CardTitle><CardDescription>These details are visible on your account.</CardDescription></CardHeader>
           <CardContent className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="space-y-2 text-sm font-medium text-foreground">First name<Input defaultValue="Admin" /></label>
-              <label className="space-y-2 text-sm font-medium text-foreground">Last name<Input defaultValue="User" /></label>
+              <label className="grid gap-2 text-sm font-medium text-foreground">First name<Input defaultValue="Admin" /></label>
+              <label className="grid gap-2 text-sm font-medium text-foreground">Last name<Input defaultValue="User" /></label>
             </div>
-            <label className="block space-y-2 text-sm font-medium text-foreground">Email address<div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-9" type="email" defaultValue="admin@shuddlearena.com" /></div></label>
-            <label className="block space-y-2 text-sm font-medium text-foreground">Phone number<div className="relative"><Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-9" type="tel" defaultValue="+63 917 555 0100" /></div></label>
+            <label className="grid gap-2 text-sm font-medium text-foreground">Email address<div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-10" type="email" defaultValue="admin@shuddlearena.com" /></div></label>
+            <label className="grid gap-2 text-sm font-medium text-foreground">Phone number<div className="relative"><Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-10" type="tel" defaultValue="+63 917 555 0100" /></div></label>
             <div className="flex justify-end border-t border-border pt-5"><Button className="bg-brand-accent text-white hover:bg-[#094d12]">Save changes</Button></div>
           </CardContent>
         </Card>

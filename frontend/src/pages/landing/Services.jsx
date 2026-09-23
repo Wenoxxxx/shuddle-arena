@@ -100,7 +100,7 @@ export default function Services() {
                     {feature.title}
                   </h3>
                 </div>
-                <p className="mt-1.5 max-w-2xl text-sm sm:text-base text-brand-text-mute leading-relaxed">
+                <p className="mt-2 max-w-2xl text-sm sm:text-base text-brand-text-mute leading-relaxed">
                   {feature.desc}
                 </p>
                 <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-accent/80">
