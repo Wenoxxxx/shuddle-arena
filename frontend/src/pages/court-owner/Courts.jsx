@@ -42,7 +42,7 @@ export default function CourtsPage() {
       <Card className="border-0 bg-card shadow-sm">
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
+            <div className="space-y-2">
               <CardTitle className="font-display text-xl text-foreground">{facility.name}</CardTitle>
               <CardDescription className="mt-1 flex items-center gap-1.5">
                 <MapPin size={14} /> {facility.address} · {facility.city}
@@ -70,7 +70,7 @@ export default function CourtsPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {courts.map((court) => (
           <Card key={court.name} className="border-0 bg-card shadow-sm">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-display text-lg text-foreground">{court.name}</CardTitle>
                 <StatusPill tone={statusTones[court.status]}>{court.status}</StatusPill>

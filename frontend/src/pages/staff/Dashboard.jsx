@@ -41,7 +41,7 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4"><CardTitle className="font-display text-xl text-foreground">Court status</CardTitle><CardDescription>Live operational status</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="font-display text-xl text-foreground">Court status</CardTitle><CardDescription>Live operational status</CardDescription></CardHeader>
           <CardContent className="space-y-3">
             {courtStatus.map((court) => (
               <div key={court.name} className="flex items-center gap-3 rounded-2xl border border-border bg-muted/20 p-3">
@@ -54,7 +54,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4"><div className="flex items-center justify-between gap-3"><div><CardTitle className="font-display text-xl text-foreground">Check-in queue</CardTitle><CardDescription>Players arriving this morning</CardDescription></div><Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View all</Button></div></CardHeader>
+          <CardHeader><div className="flex items-center justify-between gap-3"><div className="space-y-2"><CardTitle className="font-display text-xl text-foreground">Check-in queue</CardTitle><CardDescription>Players arriving this morning</CardDescription></div><Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View all</Button></div></CardHeader>
           <CardContent className="space-y-2">
             {checkIns.map((checkIn) => (
               <div key={`${checkIn.time}-${checkIn.name}`} className="flex items-center gap-3 rounded-2xl border border-border bg-muted/20 p-3">
@@ -68,7 +68,7 @@ export default function Dashboard() {
       </div>
 
       <Card className="border-0 bg-card shadow-sm">
-        <CardHeader className="pb-4"><CardTitle className="font-display text-xl text-foreground">Shift notes</CardTitle><CardDescription>Keep the next handoff clear</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="font-display text-xl text-foreground">Shift notes</CardTitle><CardDescription>Keep the next handoff clear</CardDescription></CardHeader>
         <CardContent><div className="rounded-2xl border border-brand-accent/20 bg-brand-accent/5 p-4 text-sm text-muted-foreground">Court 03 needs a quick clean after the 09:30 club booking. The tournament equipment delivery is expected at 13:00.</div></CardContent>
       </Card>
     </Page>
