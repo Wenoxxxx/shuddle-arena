@@ -1,6 +1,6 @@
 export default function Page({ children, className = '' }) {
   return (
-    <div className={`space-y-6 ${className}`}>
+    <div className={`min-w-0 space-y-6 ${className}`}>
       {children}
     </div>
   );

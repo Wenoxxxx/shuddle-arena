@@ -10,13 +10,13 @@ export default function LandingFooter() {
             <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-brand-accent">Stay ahead of the game</p>
             <p className="mt-2 font-display text-xl sm:text-2xl font-bold">Court drops, tournaments, and ranking news.</p>
           </div>
-          <form className="flex flex-col sm:flex-row w-full max-w-md gap-2" onSubmit={(e) => e.preventDefault()}>
+          <form className="flex flex-col sm:flex-row w-full max-w-md gap-3" onSubmit={(e) => e.preventDefault()}>
             <input
               type="email"
               required
               placeholder="you@example.com"
               aria-label="Email address"
-              className="h-12 flex-1 rounded-full border border-white/15 bg-white/10 px-5 text-sm text-white placeholder:text-gray-500 focus:border-brand-accent focus:outline-none"
+              className="h-12 min-w-0 flex-1 rounded-full border border-white/15 bg-white/10 px-5 text-sm text-white placeholder:text-gray-500 focus:border-brand-accent focus:outline-none"
             />
             <button type="submit" className="h-12 shrink-0 rounded-full bg-brand-accent px-6 text-sm font-bold text-white hover:bg-[#094d12] transition-colors">
               Sign up

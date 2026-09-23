@@ -57,7 +57,7 @@ export default function TournamentsPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         {openTournaments.map((tournament) => (
           <Card key={tournament.name} className="border-0 bg-card shadow-sm">
-            <CardHeader className="pb-2">
+            <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-display text-lg text-foreground">{tournament.name}</CardTitle>
                 {tournament.mine && <StatusPill tone="brand">Entered</StatusPill>}

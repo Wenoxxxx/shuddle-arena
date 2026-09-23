@@ -2,6 +2,7 @@ import { ArrowUpRight, Building2, DollarSign, FileText, Trophy, Users, Zap } fro
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
 import StatusPill from '../../components/shared/StatusPill';
 
@@ -27,21 +28,20 @@ const segmentData = [
 export default function Dashboard() {
   return (
     <Page>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Platform overview</p>
-          <h1 className="mt-1 font-display text-2xl font-bold text-brand-text">Dashboard</h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" className="h-9 rounded-full border-border bg-background px-4 text-sm font-medium">
-            Export Report
-          </Button>
-          <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
-            Generate Insights
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Platform overview"
+        title="Dashboard"
+        actions={
+          <>
+            <Button variant="outline" size="sm" className="h-9 rounded-full border-border bg-background px-4 text-sm font-medium">
+              Export Report
+            </Button>
+            <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
+              Generate Insights
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard title="Total Users" value="52,489" icon={Users} trend="+12%" trendLabel="vs last month" />
@@ -52,9 +52,9 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-[1.55fr_0.95fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+              <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">Revenue overview</CardTitle>
                 <CardDescription>Performance across the last seven days</CardDescription>
               </div>
@@ -107,7 +107,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <CardTitle className="font-display text-xl text-foreground">Recent activity</CardTitle>
             <CardDescription>Latest platform actions</CardDescription>
           </CardHeader>
@@ -133,9 +133,9 @@ export default function Dashboard() {
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <div className="flex items-center justify-between gap-3">
-              <div>
+              <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">Top courts</CardTitle>
                 <CardDescription>Best performing facilities this month</CardDescription>
               </div>
@@ -167,7 +167,7 @@ export default function Dashboard() {
         </Card>
 
         <Card className="border-0 bg-card shadow-sm">
-          <CardHeader className="pb-4">
+          <CardHeader>
             <CardTitle className="font-display text-xl text-foreground">Audience mix</CardTitle>
             <CardDescription>User segments this month</CardDescription>
           </CardHeader>
