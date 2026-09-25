@@ -22,7 +22,7 @@ export default function CourtMap({
   const directionsUrl = buildDirectionsUrl(court);
 
   return (
-    <section id="locations" className="w-full py-12 sm:py-16 lg:py-20 bg-white border-t border-brand-accent/10 flex justify-center scroll-mt-20">
+    <section id="locations" className="w-full py-11 sm:py-14 lg:py-15 bg-white border-t border-brand-accent/10 flex justify-center scroll-mt-20">
       <div className="arena-container">
         <div className="flex flex-col mb-8 sm:mb-10">
           <div className="max-w-2xl">
@@ -33,20 +33,20 @@ export default function CourtMap({
               One hub. Easy to reach.
             </h2>
           </div>
-          <p className="mt-3 max-w-2xl text-sm sm:text-base text-brand-text-mute leading-relaxed">
+          <p className="mt-3 max-w-2xl text-sm text-brand-text-mute leading-relaxed">
             Drop by for open play, league nights, and tournaments. Find your way to your next game.
           </p>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-stretch">
           {/* Info card */}
-          <div className="rounded-3xl border border-brand-accent/15 bg-brand-bg p-6 sm:p-8 flex flex-col justify-between">
+          <div className="rounded-2xl border border-brand-accent/15 bg-brand-bg p-5 sm:p-6 flex flex-col justify-between">
             <div>
               <p className="inline-flex items-center gap-2 rounded-full bg-brand-accent/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-accent">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
                 Court location
               </p>
-              <h3 className="mt-3 font-display text-xl sm:text-2xl font-bold text-brand-text">{court.name}</h3>
+              <h3 className="mt-3 font-display text-lg sm:text-xl font-bold text-brand-text">{court.name}</h3>
               <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex gap-3">
                   <MapPin size={17} className="mt-0.5 shrink-0 text-brand-accent" aria-hidden="true" />
@@ -76,14 +76,14 @@ export default function CourtMap({
                 href={directionsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-6 py-3 text-sm font-bold text-white hover:bg-[#094d12] transition-colors"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-2.5 text-xs font-bold text-white hover:bg-[#094d12] transition-colors"
               >
                 Get Directions
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>
               </a>
-              <span className="inline-flex items-center justify-center rounded-full border border-brand-text/15 px-6 py-3 text-sm font-medium text-brand-text-mute">
+              <span className="inline-flex items-center justify-center rounded-full border border-brand-text/15 px-4 py-2.5 text-xs font-medium text-brand-text-mute">
                 {center.lat.toFixed(4)}, {center.lng.toFixed(4)} Â· z{zoom}
               </span>
             </div>
@@ -92,7 +92,7 @@ export default function CourtMap({
           {/* Map frame â€” placeholder until API key lands */}
           <div
             data-testid={isMapReady ? 'court-map-ready' : 'court-map-placeholder'}
-            className="relative min-h-[300px] sm:min-h-[360px] overflow-hidden rounded-3xl border border-brand-accent/15 bg-brand-bg"
+            className="relative min-h-[280px] sm:min-h-[320px] overflow-hidden rounded-2xl border border-brand-accent/15 bg-brand-bg"
             role="img"
             aria-label={`Map placeholder for ${court.name}`}
           >
@@ -106,8 +106,8 @@ export default function CourtMap({
             </svg>
             {/* Center pin */}
             <div className="absolute left-1/2 top-1/2 w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-accent text-white shadow-[0_12px_30px_rgba(12,96,23,0.45)] ring-8 ring-brand-accent/15">
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-accent text-white shadow-[0_12px_30px_rgba(12,96,23,0.45)] ring-8 ring-brand-accent/15">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 21s-7-5.5-7-11a7 7 0 1114 0c0 5.5-7 11-7 11z" />
                   <circle cx="12" cy="10" r="2.5" fill="currentColor" stroke="none" />
                 </svg>
