@@ -1,0 +1,24 @@
+import { rateLimit } from 'express-rate-limit';
+import { ApiError } from '../utils/http.js';
+
+export const limit = (windowMs, max) => rateLimit({
+  windowMs, limit: max, standardHeaders: 'draft-8', legacyHeaders: false,
+  message: { error: { code: 'RATE_LIMITED', message: 'Too many requests; try again later' } },
+});
+
+/** Reject cross-site writes and non-JSON mutation bodies before parsing them. */
+export function requestSecurity(config) {
+  return (req, _res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (req.headers.origin && req.headers.origin !== config.CORS_ORIGIN) {
+      return next(new ApiError(403, 'FORBIDDEN', 'Request origin is not allowed'));
+    }
+    if (req.headers['sec-fetch-site'] === 'cross-site') {
+      return next(new ApiError(403, 'FORBIDDEN', 'Cross-site writes are not allowed'));
+    }
+    if (!req.is('application/json')) {
+      return next(new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use Content-Type: application/json'));
+    }
+    next();
+  };
+}

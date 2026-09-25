@@ -13,7 +13,7 @@
 // - Organizer access is an upgrade on a player account: staff-approved Main via
 //   organizer_requests, or Co- via organizer_invites 6-digit code (tournament_organizers).
 
-db = db.getSiblingDB('shuddle_arena');
+// Also imported by the API; importing never opens or changes a database.
 
 const collections = {
   users: {
@@ -40,6 +40,7 @@ const collections = {
       status: { enum: ['pending', 'active', 'suspended', 'deleted'] },
       emailVerifiedAt: { bsonType: ['date', 'null'] },
       lastLoginAt: { bsonType: ['date', 'null'] },
+      requestRevision: { bsonType: 'int', description: 'Serializes concurrent organizer requests' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }
@@ -111,6 +112,7 @@ const collections = {
       facilityId: { bsonType: 'objectId' },
       name: { bsonType: 'string', description: 'Court 01 / Court A / VIP 01' },
       courtNumber: { bsonType: 'string', description: 'String: 01, A, VIP 01' },
+      bookingRevision: { bsonType: 'int', description: 'Transaction serialization counter for slot reservations' },
       type: { enum: ['standard', 'tournament', 'vip'] },
       hourlyRate: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per hour: 450 / 800 / 1200' },
       status: { enum: ['available', 'booked', 'maintenance', 'inactive'] },
@@ -204,6 +206,7 @@ const collections = {
       format: { enum: ['singles', 'doubles', 'team'] },
       category: { bsonType: 'string', description: 'Open / Intermediate / U-18 / Corporate' },
       bracketType: { bsonType: 'string', description: 'single_elimination default per Brackets page' },
+      registrationRevision: { bsonType: 'int', description: 'Transaction serialization counter for entries' },
       rules: { bsonType: 'string' },
       prizePool: { bsonType: 'string' },
       bannerUrl: { bsonType: 'string' },
@@ -392,78 +395,66 @@ const collections = {
   }
 };
 
-function ensureCollection(name, definition) {
-  const validator = {
-    $jsonSchema: {
-      bsonType: 'object',
-      required: definition.required,
-      properties: definition.properties
-    }
-  };
+const indexes = [
+  { collection: 'users', keys: { email: 1 }, options: { unique: true } },
+  { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
+  { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
+  { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },
+  { collection: 'notifications', keys: { userId: 1, readAt: 1 }, options: {} },
+  { collection: 'facilities', keys: { ownerId: 1, status: 1 }, options: {} },
+  { collection: 'facilities', keys: { 'location.city': 1, status: 1 }, options: {} },
+  { collection: 'courts', keys: { facilityId: 1, status: 1 }, options: {} },
+  { collection: 'courts', keys: { facilityId: 1, name: 1 }, options: { unique: true } },
+  { collection: 'facility_staff', keys: { facilityId: 1, userId: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'facility_staff', keys: { inviteEmail: 1 }, options: {} },
+  { collection: 'bookings', keys: { courtId: 1, startAt: 1, endAt: 1 }, options: {} },
+  { collection: 'bookings', keys: { playerId: 1, startAt: -1 }, options: {} },
+  { collection: 'bookings', keys: { facilityId: 1, startAt: 1, status: 1 }, options: {} },
+  { collection: 'payments', keys: { userId: 1, createdAt: -1 }, options: {} },
+  { collection: 'payments', keys: { bookingId: 1 }, options: {} },
+  { collection: 'payments', keys: { registrationId: 1 }, options: {} },
+  { collection: 'payments', keys: { providerReference: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'refund_requests', keys: { bookingId: 1, status: 1 }, options: {} },
+  { collection: 'refund_requests', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
+  { collection: 'tournaments', keys: { organizerId: 1, status: 1 }, options: {} },
+  { collection: 'tournaments', keys: { status: 1, startsAt: 1 }, options: {} },
+  { collection: 'tournament_registrations', keys: { tournamentId: 1, status: 1 }, options: {} },
+  { collection: 'tournament_registrations', keys: { tournamentId: 1, playerIds: 1 }, options: {} },
+  { collection: 'organizer_requests', keys: { status: 1, createdAt: -1 }, options: {} },
+  { collection: 'organizer_requests', keys: { playerId: 1 }, options: {} },
+  { collection: 'organizer_invites', keys: { code: 1 }, options: { unique: true } },
+  { collection: 'organizer_invites', keys: { tournamentId: 1, status: 1 }, options: {} },
+  { collection: 'tournament_organizers', keys: { tournamentId: 1, userId: 1 }, options: { unique: true } },
+  { collection: 'tournament_organizers', keys: { userId: 1 }, options: {} },
+  { collection: 'matches', keys: { tournamentId: 1, round: 1, matchNumber: 1 }, options: {} },
+  { collection: 'matches', keys: { tournamentId: 1, scheduledAt: 1 }, options: {} },
+  { collection: 'matches', keys: { courtId: 1, scheduledAt: 1 }, options: {} },
+  { collection: 'matches', keys: { status: 1, scheduledAt: 1 }, options: {} },
+  { collection: 'court_reviews', keys: { courtId: 1, createdAt: -1 }, options: {} },
+  { collection: 'court_reviews', keys: { facilityId: 1, rating: -1 }, options: {} },
+  { collection: 'court_reviews', keys: { playerId: 1, bookingId: 1 }, options: { unique: true } },
+  { collection: 'player_rankings', keys: { category: 1, rank: 1 }, options: {} },
+  { collection: 'player_rankings', keys: { playerId: 1, category: 1 }, options: { unique: true } },
+  { collection: 'issue_reports', keys: { facilityId: 1, status: 1, priority: -1 }, options: {} },
+  { collection: 'reports', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
+];
 
-  if (!db.getCollectionNames().includes(name)) {
-    db.createCollection(name, {
-      validator,
-      validationLevel: 'moderate',
-      validationAction: 'error'
-    });
-  } else {
-    db.runCommand({
-      collMod: name,
-      validator,
-      validationLevel: 'moderate',
-      validationAction: 'error'
-    });
+if (typeof module !== 'undefined') module.exports = { collections, indexes };
+
+// Preserve the original paste-ready mongosh workflow.
+if (typeof db !== 'undefined' && typeof db.getSiblingDB === 'function') {
+  db = db.getSiblingDB('shuddle_arena');
+  for (const [name, definition] of Object.entries(collections)) {
+    const options = {
+      validator: { $jsonSchema: { bsonType: 'object', ...definition } },
+      validationLevel: 'strict',
+      validationAction: 'error',
+    };
+    if (db.getCollectionNames().includes(name)) db.runCommand({ collMod: name, ...options });
+    else db.createCollection(name, options);
   }
+  for (const { collection, keys, options } of indexes) {
+    db.getCollection(collection).createIndex(keys, options);
+  }
+  print('Shuddle Arena MongoDB schema and indexes are ready.');
 }
-
-Object.entries(collections).forEach(([name, definition]) => ensureCollection(name, definition));
-
-// Auth lookups.
-db.users.createIndex({ email: 1 }, { unique: true });
-db.password_resets.createIndex({ tokenHash: 1 }, { unique: true });
-db.password_resets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-db.notifications.createIndex({ userId: 1, createdAt: -1 });
-db.notifications.createIndex({ userId: 1, readAt: 1 });
-
-// Facility, staff, availability, and booking lookups.
-db.facilities.createIndex({ ownerId: 1, status: 1 });
-db.facilities.createIndex({ 'location.city': 1, status: 1 });
-db.courts.createIndex({ facilityId: 1, status: 1 });
-db.courts.createIndex({ facilityId: 1, name: 1 }, { unique: true });
-db.facility_staff.createIndex({ facilityId: 1, userId: 1 }, { unique: true, sparse: true });
-db.facility_staff.createIndex({ inviteEmail: 1 });
-db.bookings.createIndex({ courtId: 1, startAt: 1, endAt: 1 });
-db.bookings.createIndex({ playerId: 1, startAt: -1 });
-db.bookings.createIndex({ facilityId: 1, startAt: 1, status: 1 });
-db.payments.createIndex({ userId: 1, createdAt: -1 });
-db.payments.createIndex({ bookingId: 1 });
-db.payments.createIndex({ registrationId: 1 });
-db.payments.createIndex({ providerReference: 1 }, { unique: true, sparse: true });
-db.refund_requests.createIndex({ bookingId: 1, status: 1 });
-db.refund_requests.createIndex({ requestedBy: 1, createdAt: -1 });
-
-// Tournament, match, ranking, feedback, and reporting lookups.
-db.tournaments.createIndex({ organizerId: 1, status: 1 });
-db.tournaments.createIndex({ status: 1, startsAt: 1 });
-db.tournament_registrations.createIndex({ tournamentId: 1, status: 1 });
-db.tournament_registrations.createIndex({ tournamentId: 1, playerIds: 1 });
-db.organizer_requests.createIndex({ status: 1, createdAt: -1 });
-db.organizer_requests.createIndex({ playerId: 1 });
-db.organizer_invites.createIndex({ code: 1 }, { unique: true });
-db.organizer_invites.createIndex({ tournamentId: 1, status: 1 });
-db.tournament_organizers.createIndex({ tournamentId: 1, userId: 1 }, { unique: true });
-db.tournament_organizers.createIndex({ userId: 1 });
-db.matches.createIndex({ tournamentId: 1, round: 1, matchNumber: 1 });
-db.matches.createIndex({ tournamentId: 1, scheduledAt: 1 });
-db.matches.createIndex({ courtId: 1, scheduledAt: 1 });
-db.matches.createIndex({ status: 1, scheduledAt: 1 });
-db.court_reviews.createIndex({ courtId: 1, createdAt: -1 });
-db.court_reviews.createIndex({ facilityId: 1, rating: -1 });
-db.court_reviews.createIndex({ playerId: 1, bookingId: 1 }, { unique: true });
-db.player_rankings.createIndex({ category: 1, rank: 1 });
-db.player_rankings.createIndex({ playerId: 1, category: 1 }, { unique: true });
-db.issue_reports.createIndex({ facilityId: 1, status: 1, priority: -1 });
-db.reports.createIndex({ requestedBy: 1, createdAt: -1 });
-
-print('Shuddle Arena MongoDB schema and indexes are ready.');

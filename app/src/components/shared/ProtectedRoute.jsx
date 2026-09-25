@@ -1,7 +1,7 @@
 // Route guard enforcing spec §4.5 locked organizer pages.
 // Players without the tournament_organizer upgrade see a locked notice
 // (same dashed-card pattern as RoleSection) instead of organizer screens.
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../app/auth';
 import { canAccessOrganizer } from '../../lib/access';
 import Page from './Page';
@@ -37,7 +37,10 @@ export function LockedOrganizer() {
 }
 
 export default function ProtectedRoute({ require, children }) {
-  const { currentUser } = useAuth();
+  const { currentUser, loading, error, refresh } = useAuth();
+  if (loading) return <p role="status">Loading your account…</p>;
+  if (error) return <div role="alert">{error} <button onClick={refresh}>Retry</button></div>;
+  if (!currentUser) return <Navigate to="/auth/login" replace />;
 
   if (require === 'organizer' && !canAccessOrganizer(currentUser)) {
     return <LockedOrganizer />;

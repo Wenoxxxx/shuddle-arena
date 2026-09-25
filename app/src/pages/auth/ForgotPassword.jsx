@@ -1,3 +1,4 @@
+import { authApi } from '../../lib/api';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
@@ -8,24 +9,26 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSent, setIsSent] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!email) return;
-    setIsLoading(true);
-    // TODO: connect to auth API (POST /auth/forgot-password)
-    await new Promise((r) => setTimeout(r, 1200));
-    setIsLoading(false);
-    setIsSent(true);
-  };
-
-  const handleResend = async () => {
+  const sendReset = async () => {
     if (!email || isLoading) return;
     setIsLoading(true);
-    // TODO: connect to auth API (POST /auth/forgot-password)
-    await new Promise((r) => setTimeout(r, 1200));
-    setIsLoading(false);
+    setError('');
+    try {
+      await authApi.forgotPassword(email);
+      setIsSent(true);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    await sendReset();
+  };
+  const handleResend = sendReset;
 
   return (
     <div className="min-h-dvh flex">
@@ -56,6 +59,7 @@ export default function ForgotPassword() {
       <div className="flex-1 flex items-center justify-center px-4 py-6 sm:px-6 bg-brand-bg">
         <div className="w-full max-w-sm">
           <AuthBackNav />
+          {error && <p role="alert" className="auth-error">{error}</p>}
 
           <div className="lg:hidden mb-6">
             <Link to="/" id="forgot-logo-link-mobile" aria-label="Back to home">

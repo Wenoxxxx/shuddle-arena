@@ -1,3 +1,6 @@
+-- Legacy relational reference only. The Express API uses db/schema.js (MongoDB).
+-- Mongo-only serialization fields: users.requestRevision, courts.bookingRevision,
+-- tournaments.registrationRevision. They coordinate transactional API writes.
 CREATE DATABASE IF NOT EXISTS `shuddle-arena`;
 
 USE `shuddle-arena`;

@@ -2,28 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronUp, DoorOpen, Loader2, LogOut, X } from 'lucide-react';
 
-// ---------------------------------------------------------------------------
-// Backend seam: pass `onSignOut` to wire real logout (e.g. POST /auth/logout,
-// clear auth store/cookies). Return a promise; throw on failure to show error.
-// Default is a safe no-op that best-effort clears local session keys so the
-// modal works before the backend exists.
-// ---------------------------------------------------------------------------
-const SESSION_KEYS = ['shuddle.token', 'shuddle.refreshToken', 'token', 'authToken', 'refreshToken'];
+import { authApi } from '../../lib/api';
 
-async function defaultSignOut() {
-  try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
-  } catch {
-    // No backend yet — client-side sign-out still proceeds below.
-  }
-  for (const storage of [localStorage, sessionStorage]) {
-    try {
-      SESSION_KEYS.forEach((k) => storage.removeItem(k));
-    } catch {
-      // Storage unavailable (private mode) — ignore.
-    }
-  }
-}
+const defaultSignOut = authApi.logout;
 
 export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSignOut }) {
   const location = useLocation();
