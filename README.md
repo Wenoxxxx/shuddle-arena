@@ -2,7 +2,11 @@
 
 Shuddle Arena is a badminton court booking and tournament management platform. It provides role-based dashboards for platform administrators, court owners, arena staff, tournament organizers, and players.
 
-The project currently contains the frontend experience and a MongoDB schema foundation. Backend APIs, authentication services, and persistent frontend data integration are planned next.
+The project contains a React frontend and an Express/MongoDB backend. Authentication,
+organizer requests, and court booking flows call the API; other dashboard views
+still contain demo data. See [API documentation](api.md) for setup, endpoints,
+examples, and implementation boundaries, and [backend structure](server/README.md)
+for the code organization.
 
 ## System Features
 
@@ -61,7 +65,7 @@ shuddle-arena/
 ├── context/                 # System requirements and design references
 ├── db/
 │   └── schema.js            # MongoDB collections, validators, and indexes
-├── frontend/
+├── app/
 │   ├── public/
 │   ├── src/
 │   │   ├── app/             # Role configuration and application metadata
@@ -91,7 +95,7 @@ Requirements:
 Install dependencies and start the development server:
 
 ```bash
-cd frontend
+cd app
 npm install
 npm run dev
 ```
@@ -154,7 +158,7 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - Superadmin, Court Owner, and Staff dashboard screens are implemented.
 - Shared responsive sidebar, profile, navigation groups, and dashboard components are implemented.
 - MongoDB collection definitions and indexes are implemented.
-- API integration, production authentication, authorization middleware, and live persistence are not yet connected.
+- Cookie authentication, scoped authorization, and persistent booking flows are connected. See `api.md` for the implemented routes and remaining workflows.
 
 ## Design References
 

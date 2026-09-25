@@ -1,0 +1,16 @@
+export const sessionCall = (session, method) => new Promise((resolve, reject) => session[method](error => error ? reject(error) : resolve()));
+
+export async function identity(user, models) {
+  return {
+    id: String(user._id), email: user.email, roles: user.roles, profile: user.profile,
+    status: user.status, label: `${user.profile.firstName} ${user.profile.lastName}`,
+    organizerTournaments: await models.tournament_organizers.find({ userId: user._id }).select('tournamentId role -_id').lean(),
+  };
+}
+
+export async function rotateSession(req, userId) {
+  await sessionCall(req.session, 'regenerate');
+  req.session.userId = String(userId);
+  req.session.authenticatedAt = Date.now();
+  await sessionCall(req.session, 'save');
+}

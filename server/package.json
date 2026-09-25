@@ -1,0 +1,35 @@
+{
+  "name": "shuddle-arena-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/index.js",
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "db:setup": "node --env-file-if-exists=.env scripts/setup-db.js",
+    "db:admin": "node --env-file-if-exists=.env scripts/create-admin.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "bcrypt": "6.0.0",
+    "connect-mongo": "5.1.0",
+    "cors": "2.8.6",
+    "express": "5.2.1",
+    "express-rate-limit": "8.7.0",
+    "express-session": "1.19.0",
+    "helmet": "8.3.0",
+    "mongoose": "8.24.4",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.11.0",
+    "globals": "17.12.0",
+    "mongodb-memory-server": "11.3.0",
+    "supertest": "7.3.0"
+  }
+}

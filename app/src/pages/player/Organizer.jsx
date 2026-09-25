@@ -1,3 +1,4 @@
+import { apiRequest } from '../../lib/api';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
@@ -9,33 +10,35 @@ import { useAuth } from '../../app/auth';
 import { isInviteCodeFormat, normalizeInviteCode } from '../../lib/inviteCode';
 
 export default function OrganizerPage() {
-  const { grantOrganizerAccess } = useAuth();
+  const { refresh } = useAuth();
   const navigate = useNavigate();
   const [requestMessage, setRequestMessage] = useState('');
   const [requestState, setRequestState] = useState('none'); // none | pending
   const [code, setCode] = useState('');
   const [redeemState, setRedeemState] = useState(null); // { ok, text } | null
 
-  const submitRequest = () => {
+  const submitRequest = async () => {
     if (!requestMessage.trim()) return;
-    // TODO: backend API — insert organizer_requests { playerId, message, pending }.
-    setRequestState('pending');
+    try {
+      await apiRequest('/organizer-requests', { method: 'POST', body: { message: requestMessage } });
+      setRequestState('pending');
+    } catch (error) {
+      setRedeemState({ ok: false, text: error.message });
+    }
   };
 
-  const redeemCode = () => {
+  const redeemCode = async () => {
     const normalized = normalizeInviteCode(code);
     if (!isInviteCodeFormat(normalized)) {
       setRedeemState({ ok: false, text: 'Enter the 6-digit code from your invite.' });
       return;
     }
-    // TODO: backend API — match organizer_invites, mark redeemed,
-    // insert tournament_organizers { role: 'co' }, unlock role on account.
-    if (normalized === '482916') {
-      grantOrganizerAccess();
-      setRedeemState({ ok: true, text: 'Welcome aboard — taking you to the organizer dashboard…' });
-      window.setTimeout(() => navigate('/organizer/dashboard', { replace: true }), 800);
-    } else {
-      setRedeemState({ ok: false, text: 'Code not recognized, expired, or already redeemed.' });
+    try {
+      await apiRequest('/invites/redeem', { method: 'POST', body: { code: normalized } });
+      await refresh();
+      navigate('/organizer/dashboard', { replace: true });
+    } catch (error) {
+      setRedeemState({ ok: false, text: error.message });
     }
   };
 

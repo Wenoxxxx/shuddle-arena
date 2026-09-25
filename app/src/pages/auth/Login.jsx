@@ -2,17 +2,18 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Checkbox } from '../../components/ui/checkbox';
+import { authApi, dashboardPath } from '../../lib/api';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
 
-/** Render the login form with local mock submission; accepts no props and returns JSX. */
+/** Render the login form with cookie-based API authentication; accepts no props and returns JSX. */
 export default function Login() {
-  const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [error, setError] = useState('');
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
   const canSubmit = isEmailValid && form.password.length > 0 && !isLoading;
@@ -25,11 +26,17 @@ export default function Login() {
     e.preventDefault();
     if (!canSubmit) return;
     setIsLoading(true);
-    // TODO: connect to auth API, then route by role instead of home
-    await new Promise((r) => setTimeout(r, 1200));
-    setIsLoading(false);
-    setIsSignedIn(true);
-    window.setTimeout(() => navigate('/', { replace: true }), 1400);
+    setError('');
+    try {
+      const { data } = await authApi.login(form);
+      setIsSignedIn(true);
+      // Reload so AuthProvider reads the new cookie before mounting the workspace.
+      window.location.assign(dashboardPath(data));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -42,6 +49,7 @@ export default function Login() {
         </p>
       </div>
 
+      {error && <p role="alert" className="auth-error">{error}</p>}
       {/* Form */}
       <form id="login-form" onSubmit={handleSubmit} noValidate className="auth-form">
         {/* Email */}

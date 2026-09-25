@@ -1,0 +1,35 @@
+const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+
+/** Send JSON with the session cookie; reject unsuccessful responses. */
+export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    method, credentials: 'include', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+    headers: method === 'GET' ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
+  });
+  if (response.status === 204) return null;
+  const payload = await response.json();
+  if (!response.ok) {
+    const error = new Error(payload.error?.message || 'Request failed');
+    error.status = response.status;
+    error.code = payload.error?.code;
+    throw error;
+  }
+  return payload;
+}
+
+export const authApi = {
+  me: () => apiRequest('/auth/me'),
+  signup: body => apiRequest('/auth/signup', { method: 'POST', body }),
+  login: body => apiRequest('/auth/login', { method: 'POST', body }),
+  logout: () => apiRequest('/auth/logout', { method: 'POST' }),
+  forgotPassword: email => apiRequest('/auth/forgot-password', { method: 'POST', body: { email } }),
+};
+
+/** Resolve a workspace from server-issued roles. */
+export function dashboardPath(user) {
+  for (const [role, path] of [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']]) {
+    if (user?.roles.includes(role)) return `/${path}/dashboard`;
+  }
+  return '/auth/login';
+}
