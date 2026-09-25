@@ -1,5 +1,14 @@
 # API Design — Shuddle Arena (HTTP contract + security)
 
+> Implementation status (2026-09-26): this document is the target contract.
+> [`../api.md`](../api.md) documents the runnable `server/` API and explicitly
+> identifies unimplemented routes and current differences. The current slice
+> adds `PATCH /bookings/:id/confirm`, `GET /facilities/mine`,
+> `GET /tournaments/mine`, and read-only personal ledger endpoints. Invalid,
+> expired and consumed invite codes currently share 409. Signup/login/recovery
+> share an IP rate limit; identifier-based/distributed limiting, audit persistence,
+> session caps, and remaining workflows stay on the roadmap.
+
 > Contract companion to `context/BACKEND_PLAN.md`. Routes, methods, guards,
 > and abuse controls below are normative for backend development: implement
 > exactly this surface, and extend this file when the surface changes.

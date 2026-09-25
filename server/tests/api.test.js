@@ -1,0 +1,157 @@
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import bcrypt from 'bcrypt';
+import request from 'supertest';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { createModels, setupDatabase } from '../src/models/index.js';
+import { createApp } from '../src/app.js';
+
+let replica, connection, models, app;
+const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10 };
+let hash;
+before(async () => {
+  replica = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: process.env.MONGOMS_SYSTEM_BINARY ? { systemBinary: process.env.MONGOMS_SYSTEM_BINARY } : undefined });
+  connection = await mongoose.createConnection(replica.getUri('shuddle_test'), { autoIndex: false }).asPromise();
+  models = createModels(connection);
+  await setupDatabase(connection);
+  hash = await bcrypt.hash('test-password-123', 10);
+}, { timeout: 180000 });
+beforeEach(async () => {
+  for (const model of Object.values(models)) await model.deleteMany({});
+  app = await createApp({ connection, models, config });
+});
+after(async () => {
+  await connection?.close();
+  await replica?.stop();
+});
+
+async function account(roles = ['player']) {
+  const user = await models.users.create({ email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash, profile: { firstName: 'Test', lastName: 'User' }, roles, status: 'active' });
+  const agent = request.agent(app);
+  const login = await agent.post('/api/auth/login').send({ email: user.email, password: 'test-password-123' }).expect(200);
+  return { user, agent, cookie: login.headers['set-cookie'] };
+}
+async function venue() {
+  const owner = await account(['court_owner']);
+  const facility = await models.facilities.create({ ownerId: owner.user._id, name: 'Arena', location: { address: 'Main street', city: 'Manila' }, status: 'active' });
+  const court = await models.courts.create({ facilityId: facility._id, name: 'Court 1', courtNumber: '1', hourlyRate: 450, type: 'standard', status: 'available' });
+  return { owner, facility, court };
+}
+const slot = court => {
+  const start = Date.now() + 86400000;
+  return { courtId: String(court._id), startAt: new Date(start).toISOString(), endAt: new Date(start + 3600000).toISOString() };
+};
+
+describe('HTTP and authentication', () => {
+  it('uses all 19 source collections with database-level validation', async () => {
+    assert.equal(Object.keys(models).length, 19);
+    await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
+    await request(app).get('/api/health').expect(200);
+    await request(app).get('/api/missing').expect(404);
+  });
+  it('signs up only public roles, hides hashes, rotates sessions and logs out', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'password123', role: 'superadmin' }).expect(422);
+    const created = await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'password123', role: 'player' }).expect(201);
+    assert.equal(created.body.data.passwordHash, undefined);
+    await agent.get('/api/auth/me').expect(401);
+    const first = await agent.post('/api/auth/login').send({ email: 'a@example.com', password: 'password123' }).expect(200);
+    const second = await agent.post('/api/auth/login').send({ email: 'a@example.com', password: 'password123' }).expect(200);
+    assert.notEqual(first.headers['set-cookie'][0], second.headers['set-cookie'][0]);
+    assert.match(second.headers['set-cookie'][0], /HttpOnly/);
+    await request(app).get('/api/auth/me').set('Cookie', first.headers['set-cookie']).expect(401);
+    await agent.get('/api/auth/me').expect(200);
+    await agent.post('/api/auth/logout').send({}).expect(204);
+    await agent.get('/api/auth/me').expect(401);
+  });
+  it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
+    await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);
+    await request(app).post('/api/auth/login').set('Origin', 'https://evil.example').send({}).expect(403);
+    await request(app).post('/api/auth/login').type('text').send('hello').expect(415);
+    await request(app).post('/api/auth/login').type('json').send('{').expect(400);
+    for (let index = 0; index < 4; index++) await request(app).post('/api/auth/login').send({ email: 'missing@example.com', password: 'password123' }).expect(401);
+    const limited = await request(app).post('/api/auth/login').send({ email: 'missing@example.com', password: 'password123' }).expect(429);
+    assert.ok(limited.headers['retry-after']);
+  });
+  it('enforces authentication and current database roles', async () => {
+    for (const path of ['/bookings', '/users', '/payments', '/refunds', '/notifications', '/reports', '/registrations', '/organizer-requests']) await request(app).get(`/api${path}`).expect(401);
+    const { agent, user } = await account();
+    await agent.get('/api/users').expect(403);
+    await models.users.updateOne({ _id: user._id }, { $set: { status: 'suspended' } });
+    await agent.get('/api/auth/me').expect(401);
+  });
+});
+
+describe('facility scope and bookings', () => {
+  it('hides pending facilities, validates IDs and prevents owner IDOR', async () => {
+    const { facility, court } = await venue();
+    const other = await account(['court_owner']);
+    await other.agent.patch(`/api/courts/${court._id}`).send({ hourlyRate: 1 }).expect(403);
+    await request(app).get('/api/courts/not-an-id').expect(400);
+    await models.facilities.updateOne({ _id: facility._id }, { $set: { status: 'pending_review' } });
+    const result = await request(app).get('/api/courts').expect(200);
+    assert.equal(result.body.meta.total, 0);
+  });
+  it('serializes simultaneous overlaps, snapshots pricing, permits adjacency and scopes history', async () => {
+    const { court } = await venue();
+    const player = await account();
+    const other = await account();
+    const input = slot(court);
+    const attempts = await Promise.all([player.agent.post('/api/bookings').send(input), other.agent.post('/api/bookings').send(input)]);
+    assert.deepEqual(attempts.map(value => value.status).sort(), [201, 409]);
+    const winner = attempts[0].status === 201 ? player : other;
+    const loser = attempts[0].status === 201 ? other : player;
+    const booking = attempts.find(value => value.status === 201).body.data;
+    assert.equal(booking.amount, 450);
+    const history = await loser.agent.get('/api/bookings').expect(200);
+    assert.equal(history.body.meta.total, 0);
+    await loser.agent.patch(`/api/bookings/${booking._id}/cancel`).send({ reason: 'IDOR attempt' }).expect(403);
+    await winner.agent.post('/api/bookings').send({ ...input, startAt: input.endAt, endAt: new Date(new Date(input.endAt).getTime() + 3600000).toISOString() }).expect(201);
+    await winner.agent.post('/api/bookings').send({ ...input, amount: 1 }).expect(400);
+    await winner.agent.patch(`/api/bookings/${booking._id}/cancel`).send({ reason: 'Changed plans' }).expect(200);
+    await winner.agent.patch(`/api/bookings/${booking._id}/cancel`).send({ reason: 'Again' }).expect(409);
+  });
+  it('enforces staff permissions, ordered check-in/out, and one review per completed booking', async () => {
+    const { facility, court } = await venue();
+    const player = await account();
+    const staff = await account(['staff']);
+    await models.facility_staff.create({ facilityId: facility._id, userId: staff.user._id, status: 'active', permissions: ['bookings', 'check_ins'] });
+    const result = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    const bookingId = result.body.data._id;
+    await staff.agent.patch(`/api/bookings/${bookingId}/check-out`).send({}).expect(409);
+    await player.agent.post('/api/reviews').send({ bookingId, rating: 5 }).expect(409);
+    for (const action of ['confirm', 'check-in', 'check-out']) await staff.agent.patch(`/api/bookings/${bookingId}/${action}`).send({}).expect(200);
+    await player.agent.post('/api/reviews').send({ bookingId, rating: 5 }).expect(201);
+    await player.agent.post('/api/reviews').send({ bookingId, rating: 4 }).expect(409);
+  });
+});
+
+describe('organizer access and registration', () => {
+  async function tournamentFixture() {
+    const organizer = await account(['player', 'tournament_organizer']);
+    const tournament = await models.tournaments.create({ organizerId: organizer.user._id, name: 'Open', format: 'singles', status: 'registration_open', registration: { opensAt: new Date(Date.now() - 3600000), closesAt: new Date(Date.now() + 86400000), fee: 500, capacity: 2 } });
+    await models.tournament_organizers.create({ userId: organizer.user._id, tournamentId: tournament._id, role: 'main' });
+    return { organizer, tournament };
+  }
+  it('redeems a code once, atomically grants access and rejects expired codes', async () => {
+    const { organizer, tournament } = await tournamentFixture();
+    const player = await account();
+    const invited = await organizer.agent.post(`/api/tournaments/${tournament._id}/invites`).send({}).expect(201);
+    await player.agent.post('/api/invites/redeem').send({ code: invited.body.data.code }).expect(200);
+    const me = await player.agent.get('/api/auth/me').expect(200);
+    assert.ok(me.body.data.roles.includes('tournament_organizer'));
+    assert.equal(me.body.data.organizerTournaments.length, 1);
+    await player.agent.post('/api/invites/redeem').send({ code: invited.body.data.code }).expect(409);
+    await models.organizer_invites.create({ tournamentId: tournament._id, createdBy: organizer.user._id, code: '100000', status: 'active', expiresAt: new Date(0) });
+    await player.agent.post('/api/invites/redeem').send({ code: '100000' }).expect(409);
+  });
+  it('rejects duplicate registrations and tournament IDOR', async () => {
+    const { tournament } = await tournamentFixture();
+    const player = await account();
+    const outsider = await account(['tournament_organizer']);
+    await outsider.agent.patch(`/api/tournaments/${tournament._id}`).send({ name: 'Stolen' }).expect(403);
+    await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(201);
+    await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(409);
+  });
+});

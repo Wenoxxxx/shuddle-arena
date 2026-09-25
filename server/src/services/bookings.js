@@ -1,0 +1,37 @@
+import { fail } from '../utils/http.js';
+
+export const activeStatuses = ['pending', 'confirmed', 'checked_in'];
+
+/** Reserve a priced slot atomically; conflicting reservations fail with 409. */
+export async function reserveCourt(models, connection, user, input) {
+  const { courtId, startAt, endAt } = input;
+  const durationMinutes = (endAt - startAt) / 60000;
+  if (startAt <= new Date() || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) fail(400, 'VALIDATION_ERROR', 'Book a future slot of 30–480 whole minutes');
+  return connection.transaction(async session => {
+    // Every contender writes the same court first. Mongo retries write conflicts,
+    // so even simultaneous requests on different API instances recheck overlaps.
+    const court = await models.courts.findOneAndUpdate({ _id: courtId, status: { $in: ['available', 'booked'] } }, { $inc: { bookingRevision: 1 } }, { new: true, session });
+    if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
+    if (!await models.facilities.exists({ _id: court.facilityId, status: 'active' }).session(session)) fail(409, 'CONFLICT', 'Facility is unavailable');
+    if (court.hourlyRate == null || court.hourlyRate < 0) fail(409, 'CONFLICT', 'Court pricing is not configured');
+    const overlap = await models.bookings.exists({ courtId, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).session(session);
+    if (overlap) fail(409, 'CONFLICT', 'This court is already booked during that time');
+    const [created] = await models.bookings.create([{
+      courtId, facilityId: court.facilityId, playerId: user._id, startAt, endAt, durationMinutes,
+      amount: Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100,
+      status: 'pending', paymentStatus: 'unpaid', source: 'online',
+    }], { session });
+    await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
+    return created;
+  });
+}
+
+/** Cancel a pending/confirmed booking and queue any paid refund in one transaction. */
+export async function cancelBooking(models, connection, user, booking, reason) {
+  return connection.transaction(async session => {
+    const cancelled = await models.bookings.findOneAndUpdate({ _id: booking._id, status: { $in: ['pending', 'confirmed'] } }, { $set: { status: 'cancelled', cancellationReason: reason } }, { new: true, session });
+    if (!cancelled) fail(409, 'CONFLICT', 'Only pending or confirmed bookings may be cancelled');
+    if (cancelled.paymentStatus === 'paid') await models.refund_requests.create([{ bookingId: booking._id, requestedBy: user._id, amount: cancelled.amount, reason: reason, status: 'pending' }], { session });
+    return cancelled;
+  });
+}

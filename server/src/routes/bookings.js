@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../middleware/validate.js';
+
+import { text } from '../validators/common.js';
+import { roles } from '../middleware/require-role.js';
+import { slotInput } from '../validators/bookings.js';
+import { createBookingsController } from '../controllers/bookings.js';
+
+export function bookingRouter(models, connection, auth) {
+  const router = Router();
+  const controller = createBookingsController(models, connection);
+  router.get('/courts/:id/availability', controller.getCourtsByIdAvailability);
+  router.get('/bookings', auth, controller.getBookings);
+  router.post('/bookings', auth, roles('player', 'tournament_organizer'), validate(slotInput), controller.postBookings);
+  for (const [action, from, to, timeField] of [
+    ['confirm', 'pending', 'confirmed', null],
+    ['check-in', 'confirmed', 'checked_in', 'checkedInAt'],
+    ['check-out', 'checked_in', 'completed', 'checkedOutAt'],
+  ]) {
+    router.patch(`/bookings/:id/${action}`, auth, roles('staff'), validate(z.object({}).strict()), controller.transitionBooking(action, from, to, timeField));
+  }
+  router.patch('/bookings/:id/cancel', auth, validate(z.object({ reason: text }).strict()), controller.patchBookingsByIdCancel);
+  return router;
+}

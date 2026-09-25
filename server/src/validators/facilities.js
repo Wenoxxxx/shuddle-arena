@@ -1,0 +1,10 @@
+import { z } from 'zod';
+import { text } from './common.js';
+
+export const facilityInput = z.object({
+  name: text.max(255), description: text.optional(),
+  location: z.object({ address: text.max(255), city: text.max(100), latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional() }).strict(),
+  contactPhone: text.max(50).optional(), openingHours: text.optional(),
+  amenities: z.array(text.max(100)).max(30).optional(), coverImageUrl: z.url().optional(),
+}).strict();
+export const courtInput = z.object({ name: text.max(255), courtNumber: text.max(50), type: z.enum(['standard', 'tournament', 'vip']), hourlyRate: z.number().min(0).max(1000000) }).strict();
