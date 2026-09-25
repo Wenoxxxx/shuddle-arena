@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Navigate, Outlet } from 'react-router-dom';
+import { useAuth } from '../app/auth';
+import { dashboardPath } from '../lib/api';
 import Sidebar from '../components/dashboard/Sidebar';
 import Header from '../components/dashboard/Header';
 import { getRoleConfig } from '../app/role-config';
 
 export default function DashboardLayout({ role = 'superadmin' }) {
+  const { currentUser, loading, error, refresh, logout } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const roleConfig = getRoleConfig(role);
@@ -13,10 +16,17 @@ export default function DashboardLayout({ role = 'superadmin' }) {
   const closeSidebar = () => setIsSidebarOpen(false);
   const toggleSidebarCollapse = () => setIsSidebarCollapsed((prev) => !prev);
 
+  if (loading) return <p role="status">Loading your account…</p>;
+  if (error) return <div role="alert">{error} <button onClick={refresh}>Retry</button></div>;
+  if (!currentUser) return <Navigate to="/auth/login" replace />;
+  const requiredRole = { courtOwner: 'court_owner', organizer: 'tournament_organizer' }[role] || role;
+  if (!currentUser.roles.includes(requiredRole) && !currentUser.roles.includes('superadmin')) return <Navigate to={dashboardPath(currentUser)} replace />;
+
   return (
     <div className="h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] p-0 sm:p-1 lg:p-1.5">
       <div className="mx-auto flex h-full max-w-[1600px] items-stretch overflow-hidden rounded-none sm:rounded-[20px] bg-[#eef3ed] shadow-none sm:shadow-[0_12px_34px_rgba(12,96,23,0.08)]">
         <Sidebar
+          onSignOut={logout}
           roleConfig={roleConfig}
           isOpen={isSidebarOpen}
           onClose={closeSidebar}

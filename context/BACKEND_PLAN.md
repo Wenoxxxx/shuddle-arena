@@ -1,5 +1,25 @@
 # Backend Plan — Shuddle Arena API (Node + Express)
 
+## Implementation status (2026-09-26)
+
+The runnable backend now lives in `server/` (reusing the existing directory),
+with `src/config`, `controllers`, `routes`, `middleware`, `models`, `services`,
+`validators`, and `utils`. The original roadmap below remains the target;
+[`../api.md`](../api.md) lists the implemented HTTP surface and remaining work.
+Mongoose models derive directly from the exported definitions in `db/schema.js`
+instead of duplicating 19 hand-maintained schema files. Node's built-in test
+runner, Supertest, and mongodb-memory-server test the current slice.
+
+Auth and booking frontend integration is implemented. Transactions require a
+replica set. Internal optional revision counters serialize booking, registration,
+and organizer-request creation. Signup currently activates accounts without
+email verification; recovery returns an explicit unavailable response until mail
+delivery exists. Staff assignment currently uses administrator-provisioned
+accounts. Approval grants an organizer role; a main link is created when the
+approved player creates a tournament, since requests have no tournamentId.
+Full seed parity, bracket/scoring, manual payment/refund writes, report generation,
+and the remaining security roadmap are not yet implemented.
+
 > Living plan. Followed throughout backend development. When the plan changes,
 > update this file in the same commit as the code change.
 > Decisions locked: **Mongoose ODM · opaque server-side sessions in Mongo ·

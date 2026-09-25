@@ -2,6 +2,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Checkbox } from '../../components/ui/checkbox';
+import { authApi } from '../../lib/api';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Zap, Building2 } from 'lucide-react';
@@ -16,7 +17,7 @@ const ROLES = [
 // Spec §5.1: Organizer unlocks on a player account (staff approval or invite
 // code), Staff is owner-created, Super Admin is provisioned — none sign up here.
 
-/** Render the two-step signup form with local mock submission; accepts no props and returns JSX. */
+/** Render the two-step signup form with API account creation; accepts no props and returns JSX. */
 export default function SignUp() {
   const [step, setStep] = useState(1); // 1 = role select, 2 = details
   const [selectedRole, setSelectedRole] = useState('');
@@ -26,6 +27,7 @@ export default function SignUp() {
   const [agreed, setAgreed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isCreated, setIsCreated] = useState(false);
+  const [error, setError] = useState('');
 
   const canSubmit = Boolean(
     selectedRole && agreed && !isLoading && form.firstName.trim() && form.lastName.trim()
@@ -43,10 +45,16 @@ export default function SignUp() {
     e.preventDefault();
     if (!canSubmit) return;
     setIsLoading(true);
-    // TODO: connect to auth API
-    await new Promise((r) => setTimeout(r, 1400));
-    setIsLoading(false);
-    setIsCreated(true);
+    setError('');
+    try {
+      const { firstName, lastName, email, password } = form;
+      await authApi.signup({ firstName, lastName, email, password, role: selectedRole.replace('-', '_') });
+      setIsCreated(true);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const passwordStrength = (() => {
@@ -65,6 +73,7 @@ export default function SignUp() {
 
   return (
     <AuthLayout mode="signup">
+      {error && <p role="alert" className="auth-error">{error}</p>}
       {/* Progress indicator — step 1 clickable once past it */}
       <div className="auth-progress" aria-label="Signup progress">
         {[1, 2].map((s) => {
