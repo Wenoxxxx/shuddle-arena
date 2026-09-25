@@ -43,6 +43,8 @@
 }
 
 .arena-button {
+  height: auto;
+  white-space: normal;
   display: inline-flex;
   min-height: 44px;
   max-width: 100%;
@@ -61,6 +63,10 @@
 .arena-button-light:hover { background: var(--color-brand-nav-hover); }
 
 .arena-text-link {
+  height: auto;
+  padding-inline: 0;
+  border-radius: 0;
+  white-space: normal;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;

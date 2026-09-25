@@ -1,0 +1,59 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import SignUp from './SignUp';
+
+afterEach(cleanup);
+
+const VALID_DETAILS = {
+  'First name': 'Alex',
+  'Last name': 'Player',
+  'Email address': 'alex@example.com',
+  Password: 'Court123',
+  'Confirm password': 'Court123',
+};
+
+function renderDetails(overrides = {}, acceptTerms = true) {
+  render(<MemoryRouter><SignUp /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('radio', { name: /Player/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  for (const [label, value] of Object.entries({ ...VALID_DETAILS, ...overrides })) {
+    fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+  }
+  if (acceptTerms) fireEvent.click(screen.getByRole('checkbox'));
+  return screen.getByRole('button', { name: 'Create account' });
+}
+
+describe('signup submission validation', () => {
+  it.each([
+    ['empty first name', { 'First name': '' }],
+    ['whitespace first name', { 'First name': '   ' }],
+    ['empty last name', { 'Last name': '' }],
+    ['whitespace last name', { 'Last name': '   ' }],
+    ['empty email', { 'Email address': '' }],
+    ['malformed email', { 'Email address': 'alex@example' }],
+    ['empty password', { Password: '', 'Confirm password': '' }],
+    ['seven-character password', { Password: 'Court12', 'Confirm password': 'Court12' }],
+    ['mismatched confirmation', { 'Confirm password': 'Different123' }],
+  ])('prevents submission with %s', (_description, overrides) => {
+    expect(renderDetails(overrides).disabled).toBe(true);
+  });
+
+  it('requires agreement to terms', () => {
+    expect(renderDetails({}, false).disabled).toBe(true);
+  });
+
+  it('accepts complete details with an eight-character matching password', () => {
+    expect(renderDetails().disabled).toBe(false);
+  });
+
+  it('shows actionable mismatch feedback and clears it when corrected', () => {
+    const submit = renderDetails({ 'Confirm password': 'Different123' });
+    expect(screen.getByRole('alert').textContent).toBe("Passwords don't match");
+    fireEvent.change(screen.getByLabelText('Confirm password', { exact: true }), {
+      target: { value: VALID_DETAILS.Password },
+    });
+    expect(screen.getByRole('alert').textContent).toBe('');
+    expect(submit.disabled).toBe(false);
+  });
+});

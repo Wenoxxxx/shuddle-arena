@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/Button';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, CalendarDays, Trophy, ChartNoAxesCombined } from 'lucide-react';
 
@@ -17,7 +18,7 @@ export default function Services() {
             <article key={title} className="arena-feature">
               <div className={`arena-feature-art arena-feature-art-${index + 1}`} aria-hidden="true"><span className="arena-feature-number">0{index + 1}</span><Icon strokeWidth={0.8} /><span className="arena-art-label">{label}</span></div>
               <p className="arena-eyebrow">{label}</p><h3>{title}</h3><p className="arena-feature-description">{description}</p><p className="arena-feature-details">{details}</p>
-              <Link to={to} className="arena-text-link">{action}<ArrowUpRight size={20} /></Link>
+              <Button nativeButton={false} render={<Link role="link" to={to} />} variant="link" className="arena-text-link">{action}<ArrowUpRight size={20} /></Button>
             </article>
           ))}
         </div>
