@@ -1,3 +1,4 @@
+import { Button } from '../../components/ui/Button';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import Services from './Services';
@@ -24,7 +25,7 @@ export default function Home() {
           <h1>More play.<br />More connection.<br /><span>More game.</span></h1>
           <div className="arena-hero-bottom">
             <p>Good games start here. Find your court, bring your people, and make every match count.</p>
-            <Link to="/auth/signup" id="hero-book-court-btn" className="arena-button arena-button-light">Book a Court <ArrowUpRight size={20} /></Link>
+            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="secondary" id="hero-book-court-btn" className="arena-button arena-button-light">Book a Court <ArrowUpRight size={20} /></Button>
           </div>
         </div>
         <a className="arena-hero-scroll" href="#about" aria-label="Discover Shuddle Arena"><ArrowDown size={20} /></a>
