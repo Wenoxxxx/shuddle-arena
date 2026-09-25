@@ -1,3 +1,6 @@
+import { Button } from '../ui/Button';
+import { Card } from '../ui/card';
+import { Badge } from '../ui/badge';
 import { Clock, MapPin, Phone } from 'lucide-react';
 import { MAPS_CONFIG, SAMPLE_COURT_HQ, buildDirectionsUrl } from '../../app/maps-config';
 
@@ -40,12 +43,12 @@ export default function CourtMap({
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-stretch">
           {/* Info card */}
-          <div className="rounded-2xl border border-brand-accent/15 bg-brand-bg p-5 sm:p-6 flex flex-col justify-between">
+          <Card className="rounded-2xl border border-brand-accent/15 bg-brand-bg p-5 sm:p-6 gap-0 ring-0 justify-between">
             <div>
-              <p className="inline-flex items-center gap-2 rounded-full bg-brand-accent/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-brand-accent">
+              <Badge variant="secondary" className="h-auto gap-2 bg-brand-accent/10 px-3 py-1 text-[11px] tracking-[0.2em] text-brand-accent uppercase">
                 <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
                 Court location
-              </p>
+              </Badge>
               <h3 className="mt-3 font-display text-lg sm:text-xl font-bold text-brand-text">{court.name}</h3>
               <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex gap-3">
@@ -72,22 +75,21 @@ export default function CourtMap({
               </dl>
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
-              <a
-                href={directionsUrl}
-                target="_blank"
-                rel="noreferrer"
+              <Button
+                nativeButton={false}
+                render={<a role="link" href={directionsUrl} target="_blank" rel="noreferrer" />}
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-2.5 text-xs font-bold text-white hover:bg-[#094d12] transition-colors"
               >
                 Get Directions
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>
-              </a>
+              </Button>
               <span className="inline-flex items-center justify-center rounded-full border border-brand-text/15 px-4 py-2.5 text-xs font-medium text-brand-text-mute">
                 {center.lat.toFixed(4)}, {center.lng.toFixed(4)} Â· z{zoom}
               </span>
             </div>
-          </div>
+          </Card>
 
           {/* Map frame â€” placeholder until API key lands */}
           <div
