@@ -30,23 +30,19 @@ export default function ForgotPassword() {
   return (
     <div className="min-h-dvh flex">
       {/* ── Left panel – branding ── */}
-      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-brand-accent flex-col justify-between p-12">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute -top-32 -left-32 w-96 h-96 bg-white/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-black/20 rounded-full blur-3xl" />
-        </div>
+      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-brand-accent flex-col justify-between p-8">
 
         <div className="relative z-10">
           <Link to="/" id="forgot-logo-link" aria-label="Back to home">
-            <span className="font-display text-3xl text-white font-bold tracking-tight">Shuddle Arena</span>
+            <span className="font-display text-2xl text-white font-bold tracking-tight">Shuddle Arena</span>
           </Link>
         </div>
 
         <div className="relative z-10">
-          <h2 className="font-display text-5xl text-white font-bold leading-tight mb-6">
+          <h2 className="font-display text-3xl text-white font-bold leading-tight mb-4">
             We'll get you<br />back in game.
           </h2>
-          <p className="text-white/70 text-lg leading-relaxed max-w-sm">
+          <p className="text-white/70 text-sm leading-relaxed max-w-sm">
             Enter your account email and we'll send you a secure reset link.
           </p>
         </div>
@@ -57,11 +53,11 @@ export default function ForgotPassword() {
       </div>
 
       {/* ── Right panel – form ── */}
-      <div className="flex-1 flex items-center justify-center px-4 py-8 sm:px-6 sm:py-12 bg-brand-bg">
-        <div className="w-full max-w-md">
+      <div className="flex-1 flex items-center justify-center px-4 py-6 sm:px-6 bg-brand-bg">
+        <div className="w-full max-w-sm">
           <AuthBackNav />
 
-          <div className="lg:hidden mb-8">
+          <div className="lg:hidden mb-6">
             <Link to="/" id="forgot-logo-link-mobile" aria-label="Back to home">
               <Logo />
             </Link>
@@ -69,17 +65,17 @@ export default function ForgotPassword() {
 
           {isSent ? (
             <div className="text-center">
-              <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-accent/10 text-brand-accent">
-                <MailCheck size={26} />
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent">
+                <MailCheck size={22} />
               </div>
-              <h1 className="font-display text-4xl text-brand-text font-bold mb-2">Check your inbox</h1>
-              <p className="text-brand-text-mute text-base">
+              <h1 className="font-display text-2xl text-brand-text font-bold mb-2">Check your inbox</h1>
+              <p className="text-brand-text-mute text-sm">
                 If an account exists for <span className="font-medium text-brand-text">{email}</span>, a reset link is on its way.
               </p>
               <Link
                 to="/auth/login"
                 id="forgot-back-to-login-link"
-                className="mt-8 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-accent px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#094d12] transition-all duration-300"
+                className="mt-6 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#094d12] transition-all duration-300"
               >
                 Back to sign in
               </Link>
@@ -88,23 +84,23 @@ export default function ForgotPassword() {
                 type="button"
                 onClick={handleResend}
                 disabled={isLoading}
-                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full border border-gray-200 bg-white px-6 py-3.5 text-sm font-semibold text-brand-text hover:bg-brand-nav-hover disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300"
+                className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-text hover:bg-brand-nav-hover disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300"
               >
                 {isLoading ? 'Resending…' : 'Resend link'}
               </button>
             </div>
           ) : (
             <>
-              <div className="mb-8">
-                <h1 className="font-display text-4xl text-brand-text font-bold mb-2">Reset password</h1>
-                <p className="text-brand-text-mute text-base">
+              <div className="mb-6">
+                <h1 className="font-display text-2xl text-brand-text font-bold mb-2">Reset password</h1>
+                <p className="text-brand-text-mute text-sm">
                   Enter your account email to receive a reset link
                 </p>
               </div>
 
-              <form id="forgot-password-form" onSubmit={handleSubmit} noValidate className="space-y-4">
+              <form id="forgot-password-form" onSubmit={handleSubmit} noValidate className="space-y-3">
                 <div>
-                  <label htmlFor="forgot-email" className="block text-sm font-medium text-brand-text mb-2">
+                  <label htmlFor="forgot-email" className="block text-xs font-medium text-brand-text mb-1.5">
                     Email address
                   </label>
                   <input
@@ -116,7 +112,7 @@ export default function ForgotPassword() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full px-4 py-3 rounded-2xl border border-gray-200 bg-white text-brand-text text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-accent/40 focus:border-brand-accent transition-all duration-200"
+                    className="h-10 w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-brand-text text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-accent/20 focus:border-brand-accent transition-all duration-200"
                   />
                 </div>
 
@@ -124,7 +120,7 @@ export default function ForgotPassword() {
                   id="forgot-submit-btn"
                   type="submit"
                   disabled={isLoading || !email}
-                  className="w-full mt-2 py-3.5 px-6 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-[#094d12] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300 shadow-[0_4px_20px_rgba(12,96,23,0.35)] hover:shadow-[0_6px_28px_rgba(12,96,23,0.45)] flex items-center justify-center gap-2"
+                  className="w-full mt-2 h-10 py-2.5 px-4 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-[#094d12] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300 shadow-sm flex items-center justify-center gap-2"
                 >
                   {isLoading ? (
                     <>
@@ -140,7 +136,7 @@ export default function ForgotPassword() {
                 </button>
               </form>
 
-              <p className="mt-6 text-center text-sm text-brand-text-mute">
+              <p className="mt-4 text-center text-sm text-brand-text-mute">
                 Remembered it?{' '}
                 <Link to="/auth/login" id="forgot-goto-login-link" className="text-brand-accent font-semibold hover:underline">
                   Sign in

@@ -37,9 +37,21 @@
 | Hero h1 | `text-5xl → sm:text-6xl → md:text-7xl` | 48–72px |
 | Section heading | `text-3xl → md:text-4xl` | 30–36px |
 | Card title | `text-xl → text-2xl` | 20–24px |
-| Body | `text-base → sm:text-lg` | 16–18px |
+| Body | `text-sm md:text-base` | 14–16px |
 | Caption / label | `text-sm` | 14px |
 | Fine print | `text-xs` | 12px |
+
+### Form / auth scale (industry-standard compact)
+
+| Use | Class | Size |
+|---|---|---|
+| Auth title | `text-[22px] md:text-2xl font-bold` | 22–24px |
+| Auth subtitle | `text-[13px] md:text-sm text-brand-text-mute` | 13–14px |
+| Field label | `text-xs md:text-[13px] font-medium` | 12–13px |
+| Input text | `text-sm` (16px on mobile inputs only to stop iOS zoom) | 14px / 16px mobile |
+| Helper / error | `text-xs` | 12px |
+
+Auth titles never use the Hero / Section scale.
 
 ---
 
@@ -106,8 +118,9 @@ All page content must be wrapped in:
 - **Tablet / Desktop**: Show full nav with pill hover links + CTA button.
 
 ### 5.6 — Touch Targets
-All interactive elements (buttons, links, form fields) must be at least **44×44px** on mobile.
-- Use `py-3` minimum on inputs and buttons.
+All interactive elements (buttons, links, form fields) must be at least **44×44px on touch / mobile**.
+- `40px` height (`h-10`) is allowed on desktop / mouse-driven layouts.
+- Use `py-2.5` minimum on inputs and buttons (`py-3` on mobile touch).
 - Increase tap area with padding, not just visual size.
 
 ---
@@ -119,37 +132,40 @@ All interactive elements (buttons, links, form fields) must be at least **44×44
 
 ### Buttons
 ```
-Padding X : --btn-padding-x  → 1.75rem (px-7)
-Padding Y : --btn-padding-y  → 0.625rem (py-2.5)
-Radius    : --btn-radius     → 9999px (rounded-full)
+Padding X : 1.25rem (px-5)
+Padding Y : 0.625rem (py-2.5)
+Height    : h-10 (40px) desktop / h-11 (44px) touch-mobile
+Font      : text-sm (14px) / font-semibold
+Radius    : --btn-radius     → 9999px (rounded-full, kept)
 Hover BG  : #094d12
-Shadow    : 0 4px 14px 0 rgba(12,96,23,0.39)
+Shadow    : 0 1px 2px 0 rgba(12,96,23,0.15)
 ```
-- On mobile, full-width buttons are preferred (`w-full`).
+- On mobile (`< sm`), full-width buttons are preferred (`w-full`).
 - On `sm:` and above, revert to auto-width inline.
 
 ### Form Inputs
 ```
-Border radius : rounded-2xl
+Border radius : rounded-[10px]
 Border        : border border-gray-200
-Focus ring    : ring-2 ring-brand-accent/40 border-brand-accent
-Padding       : px-4 py-3
-Font size     : text-sm
+Focus ring    : border-brand-accent + ring-3 #0c60171a
+Padding       : px-3.5 py-2.5
+Height        : h-10 (40px) desktop / h-11 (44px) touch-mobile
+Font size     : text-sm (14px), 16px on mobile inputs only to stop iOS zoom
 ```
 
 ### Cards
 ```
-Border radius   : rounded-2xl or rounded-3xl
+Border radius   : rounded-xl (12px)
 Background      : bg-white/60 or bg-white
 Backdrop blur   : backdrop-blur-xl (glassmorphism variants)
 Border          : border border-white/40 or border-gray-200
-Shadow          : shadow-xl or shadow-2xl
+Shadow          : shadow-sm or shadow-md
 ```
 
 ### Icons
 - Library: **lucide-react**
-- Default size: `size={20}` with `strokeWidth={1.8}`
-- Inside icon containers: `w-11 h-11 rounded-xl` pill with bg that switches on active state.
+- Default size: `16–18px` with `strokeWidth={1.8}`
+- Inside icon containers: `w-9 h-9 rounded-xl` pill with bg that switches on active state.
 
 ---
 
@@ -179,6 +195,8 @@ Before shipping any page, verify all of the following at every major breakpoint 
 | sm | `py-16` (64px) | `px-6` (24px) |
 | md | `py-20` (80px) | `px-6` (24px) |
 | lg+ | `py-24` (96px) | `px-8` (32px) |
+
+Landing sections keep the scale above. Auth panels use the compact rhythm in §11 instead.
 
 ---
 
@@ -215,6 +233,20 @@ Dark mode is **not in scope for v1**. The app uses a light theme only (`bg-brand
 │  - Form fields       │     │            │   - Submit        │
 │  - Submit            │     │            │                   │
 └──────────────────────┘     └────────────┴───────────────────┘
+```
+
+### Auth compact spec (dashboard parity)
+
+```
+Content width : max-w-[360px]
+Field gap     : 10px / section gap 16px
+Panel padding : px-4 sm:px-6 lg:px-8, py-4–6
+Brand h2      : 28–34px (never hero scale)
+Journey card  : min-h 104px, padding 12px, radius 8–12px
+Title / label : 24px title desktop (22px mobile) / 12px labels
+Inputs        : h-10 (40px), rounded-lg (8px), text-sm
+Submit button : h-10 (40px), pill kept
+Icon boxes    : 32px (h-8 w-8), icons 16–18px
 ```
 
 ---

@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+import { Button } from '../ui/Button';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Logo from '../ui/Logo';
 
@@ -29,25 +30,25 @@ export default function LandingHeader() {
           </nav>
 
           <div className="arena-header-actions hidden">
-            <Link to="/auth/login" id="header-signin-link" className="arena-login-link">
+            <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="header-signin-link" className="arena-login-link">
               Login
-            </Link>
-            <Link to="/auth/signup" id="header-signup-link" className="arena-signup-link">
+            </Button>
+            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" id="header-signup-link" className="arena-signup-link">
               Sign Up
               <svg className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
               </svg>
-            </Link>
+            </Button>
           </div>
 
           <div className="arena-mobile-actions flex items-center gap-2">
-            <Link to="/auth/login" id="mobile-signin-link" className="arena-login-link inline-flex min-h-11 items-center rounded-full px-2 text-sm font-medium text-brand-accent">
+            <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="mobile-signin-link" className="arena-login-link inline-flex min-h-11 items-center rounded-full px-2 text-sm font-medium text-brand-accent">
               Login
-            </Link>
-            <Link to="/auth/signup" id="mobile-signup-link" className="arena-signup-link inline-flex min-h-10 items-center rounded-full px-3 text-xs font-semibold text-white">
+            </Button>
+            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" id="mobile-signup-link" className="arena-signup-link inline-flex min-h-10 items-center rounded-full px-3 text-xs font-semibold text-white">
               Sign Up
-            </Link>
-            <button
+            </Button>
+            <Button variant="ghost" size="icon"
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-expanded={isMenuOpen}
               aria-controls="landing-mobile-navigation"
@@ -63,7 +64,7 @@ export default function LandingHeader() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
                 </svg>
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -76,9 +77,9 @@ export default function LandingHeader() {
                 {item.label}
               </a>
             ))}
-            <Link to="/auth/signup" onClick={() => setIsMenuOpen(false)} className="arena-signup-link mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-3 text-sm font-semibold text-white hover:bg-[#094d12]">
+            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" onClick={() => setIsMenuOpen(false)} className="arena-signup-link mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-3 text-sm font-semibold text-white hover:bg-[#094d12]">
               Book a Court
-            </Link>
+            </Button>
           </nav>
         </div>
       )}
