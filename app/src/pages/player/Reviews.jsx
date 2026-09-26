@@ -33,46 +33,46 @@ export default function ReviewsPage() {
         description="Rate the courts you play on and read your history."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <StatCard title="Reviews written" value="8" icon={Star} trend="+2" trendLabel="this month" />
         <StatCard title="Average given" value="4.7" icon={Star} trendLabel="across all courts" />
         <StatCard title="Helpful votes" value="21" icon={Star} trendLabel="from other players" />
       </div>
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card size="sm" className="bg-card shadow-sm">
         <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">Rate your last session</CardTitle>
+          <CardTitle className="text-base font-semibold text-foreground">Rate your last session</CardTitle>
           <CardDescription>Court 01 · Northside Smash Arena · Today 18:00</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex gap-1.5">
+        <CardContent className="space-y-3">
+          <div className="flex gap-1">
             {[1, 2, 3, 4, 5].map((star) => (
-              <button key={star} type="button" aria-label={`Rate ${star} stars`} className="rounded-md p-1 transition-colors duration-150 hover:text-amber-500">
-                <Star size={26} className="fill-amber-400 text-amber-400" />
+              <button key={star} type="button" aria-label={`Rate ${star} stars`} className="rounded-md p-2 transition-colors duration-150 hover:text-amber-500">
+                <Star size={22} className="fill-amber-400 text-amber-400" />
               </button>
             ))}
           </div>
           <textarea
             rows={3}
             placeholder="How was the court, lighting, and facilities?"
-            className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm text-brand-text placeholder:text-gray-400 focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/40"
+            className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50"
           />
           <div className="flex justify-end">
-            <Button className="bg-brand-accent text-white hover:bg-[#094d12]">
+            <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]">
               <PenLine size={16} /> Submit review
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card size="sm" className="bg-card shadow-sm">
         <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">My reviews</CardTitle>
+          <CardTitle className="text-base font-semibold text-foreground">My reviews</CardTitle>
           <CardDescription>What you have shared with the community.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-2">
           {myReviews.map((review) => (
-            <div key={`${review.court}-${review.date}`} className="rounded-2xl border border-border bg-muted/20 p-4">
+            <div key={`${review.court}-${review.date}`} className="rounded-lg border border-border bg-muted/20 p-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm font-semibold text-foreground">{review.court}</p>
                 <Stars value={review.rating} />

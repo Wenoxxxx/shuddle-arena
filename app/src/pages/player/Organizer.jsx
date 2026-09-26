@@ -50,11 +50,10 @@ export default function OrganizerPage() {
         description="Run your own tournament or join one as a co-organizer."
       />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="border-0 bg-card shadow-sm">
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card size="sm" className="bg-card shadow-sm">
           <CardHeader>
-            <CardTitle className="font-display text-xl text-foreground">Become a Main Organizer</CardTitle>
-            <CardDescription>Ask arena staff to approve you to run your own tournament.</CardDescription>
+            <CardTitle className="text-base font-semibold text-foreground">Become a Main Organizer</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {requestState === 'pending' ? (
@@ -69,10 +68,10 @@ export default function OrganizerPage() {
                   value={requestMessage}
                   onChange={(e) => setRequestMessage(e.target.value)}
                   placeholder="Which tournament do you want to run, and why you?"
-                  className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm text-brand-text placeholder:text-gray-400 focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/40"
+                  className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50"
                 />
                 <div className="flex justify-end">
-                  <Button
+                  <Button size="sm"
                     onClick={submitRequest}
                     disabled={!requestMessage.trim()}
                     className="bg-brand-accent text-white hover:bg-[#094d12] disabled:opacity-40"
@@ -85,22 +84,22 @@ export default function OrganizerPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-0 bg-card shadow-sm">
+        <Card size="sm" className="bg-card shadow-sm">
           <CardHeader>
-            <CardTitle className="font-display text-xl text-foreground">Redeem a co-organizer code</CardTitle>
+            <CardTitle className="text-base font-semibold text-foreground">Redeem a co-organizer code</CardTitle>
             <CardDescription>Got a 6-digit invite from a Main Organizer? Enter it here.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <input
                 value={code}
                 onChange={(e) => { setCode(e.target.value); setRedeemState(null); }}
                 placeholder="e.g. 482916"
                 inputMode="numeric"
                 maxLength={6}
-                className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm tracking-[0.3em] text-brand-text placeholder:text-gray-400 placeholder:tracking-normal focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/40"
+                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm tracking-[0.3em] text-foreground placeholder:text-muted-foreground placeholder:tracking-normal outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50"
               />
-              <Button onClick={redeemCode} className="w-fit shrink-0 bg-brand-accent text-white hover:bg-[#094d12]">
+              <Button size="sm" onClick={redeemCode} className="bg-brand-accent text-white hover:bg-[#094d12]">
                 Redeem
               </Button>
             </div>
