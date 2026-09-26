@@ -58,32 +58,28 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
       {isOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={onClose} />}
 
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-[100dvh] flex-col overflow-hidden bg-[#eef3ed] shadow-2xl transition-[width,transform] duration-200 ease-out lg:sticky lg:top-0 lg:h-full lg:max-h-[calc(100vh-1.5rem)] lg:self-stretch lg:translate-x-0 lg:shadow-none lg:rounded-tl-[20px] w-64 ${
-          isCollapsed ? 'lg:w-16' : 'lg:w-60'
+        className={`fixed left-0 top-0 z-50 flex h-[100dvh] shrink-0 flex-col overflow-hidden bg-[#eef3ed] shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:h-full lg:max-h-[calc(100vh-1.5rem)] lg:self-stretch lg:translate-x-0 lg:shadow-none lg:rounded-tl-[16px] w-60 ${
+          isCollapsed ? 'lg:w-14' : 'lg:w-56'
         } ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className={`flex h-16 shrink-0 items-center px-4 ${isCollapsed ? 'lg:justify-center lg:px-0 justify-between' : 'justify-between'}`}>
+        <div className="flex h-14 shrink-0 items-center justify-between px-3">
           <Link
             to={roleConfig.homePath}
             onClick={onClose}
-            className={`flex items-center transition-all duration-200 ease-out ${
-              isCollapsed
-                ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:gap-0 gap-2.5'
-                : 'gap-2.5'
-            }`}
+            className="flex min-w-0 items-center gap-2 overflow-hidden"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-accent font-display text-xs font-bold text-white shadow-xs">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-accent font-display text-[11px] font-bold text-white shadow-xs">
               SA
             </div>
             <div
-              className={`min-w-0 overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${
-                isCollapsed ? 'lg:hidden max-w-48 opacity-100' : 'max-w-48 opacity-100'
+              className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none ${
+                isCollapsed ? 'max-w-48 opacity-100 lg:max-w-0 lg:opacity-0' : 'max-w-48 opacity-100'
               }`}
             >
-              <p className="truncate font-display text-sm font-bold tracking-tight text-brand-text leading-tight">SHUDDLE ARENA</p>
-              <p className="truncate text-[9px] font-medium uppercase tracking-[0.16em] text-brand-text-mute leading-tight">{roleConfig.label}</p>
+              <p className="truncate font-display text-[13px] font-bold tracking-tight text-brand-text leading-tight">SHUDDLE ARENA</p>
+              <p className="truncate text-[8px] font-medium uppercase tracking-[0.14em] text-brand-text-mute leading-tight">{roleConfig.label}</p>
             </div>
           </Link>
 
@@ -95,19 +91,19 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
         </div>
 
         <nav
-          className={`flex-1 py-4 ${
+          className={`flex-1 ${
             isCollapsed
-              ? 'lg:space-y-3 lg:px-0 space-y-5 px-3 overflow-y-auto lg:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-              : 'space-y-5 px-3 overflow-y-auto'
+              ? 'py-3 lg:space-y-2 lg:px-0 space-y-4 px-2.5 overflow-y-auto lg:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              : 'space-y-2 px-2 py-2 overflow-y-auto'
           }`}
         >
           {roleConfig.navigationGroups.map((group, groupIndex) => (
             <div key={group.label} className={groupIndex > 0 && isCollapsed ? 'lg:border-t lg:border-brand-text-mute/20 lg:pt-3' : ''}>
-              <p className={`mb-2 flex items-center gap-2 px-2 text-[9px] font-semibold uppercase tracking-[0.15em] text-brand-text-mute transition-all duration-200 ${isCollapsed ? 'hidden lg:hidden' : 'block'}`}>
-                <span className="h-1 w-1 rounded-full bg-brand-accent/50" aria-hidden="true" />
+              <p className={isCollapsed ? 'mb-1.5 flex items-center gap-1.5 px-2 text-[8px] font-semibold uppercase tracking-[0.14em] text-brand-text-mute transition-all duration-200 hidden lg:hidden' : 'mb-1 px-2 text-[10px] font-medium leading-4 text-muted-foreground'}>
+                {isCollapsed && <span className="h-1 w-1 rounded-full bg-brand-accent/50" aria-hidden="true" />}
                 {group.label}
               </p>
-              <div className="space-y-1">
+              <div className={isCollapsed ? 'space-y-1' : 'space-y-0.5'}>
                 {group.items.map((item) => {
                   const path = `${roleConfig.homePath.replace(/\/[^/]+$/, '')}/${item.segment}`;
                   const isActive = location.pathname === path;
@@ -119,17 +115,17 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                       to={path}
                       onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`group relative flex h-10 items-center rounded-xl text-[13px] font-medium transition-colors duration-150 ${
+                      className={`group relative flex items-center text-xs font-medium transition-colors duration-150 ${
                         isActive
-                          ? 'bg-brand-accent text-white shadow-[0_6px_16px_rgba(12,96,23,0.22)]'
+                          ? `bg-brand-accent text-white ${isCollapsed ? 'shadow-[0_4px_12px_rgba(12,96,23,0.18)]' : 'shadow-none'}`
                           : 'text-brand-text-mute hover:bg-brand-accent/12 hover:text-brand-accent'
                       } ${
                         isCollapsed
-                          ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:px-0 px-3 gap-3'
-                          : 'px-3 gap-3'
+                          ? 'h-10 rounded-lg lg:h-9 lg:w-9 lg:ml-2.5 lg:justify-center lg:px-0 px-2.5 gap-2.5'
+                          : 'h-11 rounded-md px-2 gap-2 lg:h-8 [@media(pointer:coarse)]:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent'
                       }`}
                     >
-                      <Icon size={17} strokeWidth={isActive ? 2.4 : 1.8} className={`shrink-0 transition-colors duration-150 ${isActive ? 'text-white' : 'group-hover:text-brand-accent'}`} />
+                      <Icon size={16} strokeWidth={isActive ? 2.2 : 1.8} className={`shrink-0 transition-colors duration-150 ${isActive ? 'text-white' : 'group-hover:text-brand-accent'}`} />
                       <span
                         className={`overflow-hidden transition-all duration-200 ease-out ${
                           isCollapsed ? 'lg:hidden max-w-48 opacity-100' : 'max-w-48 opacity-100'
@@ -150,36 +146,36 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
           ))}
         </nav>
 
-        <div className="shrink-0 px-3 pb-2">
+        <div className="shrink-0 px-2.5 pb-1.5">
           <div
-            className={`flex items-center overflow-hidden rounded-xl bg-white/70 transition-all duration-200 ease-out ${
-              isCollapsed
-                ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:p-0 gap-2.5 px-3 py-2'
-                : 'gap-2.5 px-3 py-2'
+            className={`flex h-10 items-center gap-2 overflow-hidden rounded-lg bg-white/70 px-[3.5px] transition-[height] duration-200 ease-out motion-reduce:transition-none ${
+              isCollapsed ? 'lg:h-9' : ''
             }`}
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-accent text-[13px] font-bold text-white">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-accent text-xs font-bold text-white">
               {initial}
             </div>
             <div
-              className={`min-w-0 flex-1 overflow-hidden transition-all duration-200 ease-out ${
-                isCollapsed ? 'lg:hidden max-w-48 opacity-100' : 'max-w-48 opacity-100'
+              className={`min-w-0 flex-1 overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none ${
+                isCollapsed ? 'max-w-48 opacity-100 lg:max-w-0 lg:opacity-0' : 'max-w-48 opacity-100'
               }`}
             >
-              <p className="truncate text-xs font-semibold text-brand-text">{roleConfig.displayName}</p>
-              <p className="truncate text-[10px] uppercase tracking-[0.14em] text-brand-text-mute">{roleConfig.label}</p>
+              <p className="truncate text-[11px] font-semibold text-brand-text">{roleConfig.displayName}</p>
+              <p className="truncate text-[9px] uppercase tracking-[0.12em] text-brand-text-mute">{roleConfig.label}</p>
             </div>
-            {!isCollapsed && <ChevronUp size={15} className="shrink-0 text-brand-text-mute" />}
+            <span className={`flex shrink-0 overflow-hidden transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none ${isCollapsed ? 'w-[15px] opacity-100 lg:w-0 lg:opacity-0' : 'w-[15px] opacity-100'}`}>
+              <ChevronUp size={15} className="shrink-0 text-brand-text-mute" />
+            </span>
           </div>
         </div>
 
-        <div className="shrink-0 px-3 pb-3 pt-2">
+        <div className="shrink-0 px-2.5 pb-2 pt-1.5">
           <button
             onClick={openDialog}
-            className={`group relative flex h-10 items-center rounded-xl text-[13px] font-medium text-brand-text-mute transition-colors duration-150 hover:bg-red-50 hover:text-red-700 ${
+            className={`group relative flex h-10 items-center rounded-lg text-xs font-medium text-brand-text-mute transition-colors duration-150 hover:bg-red-50 hover:text-red-700 lg:h-9 ${
               isCollapsed
-                ? 'lg:h-10 lg:w-10 lg:mx-auto lg:justify-center lg:px-0 w-full px-3 gap-3'
-                : 'w-full px-3 gap-3'
+                ? 'lg:h-9 lg:w-9 lg:justify-center lg:px-0 w-full px-2.5 gap-2.5'
+                : 'w-full px-2.5 gap-2.5'
             }`}
           >
             <DoorOpen size={16} className="shrink-0" />
@@ -211,11 +207,11 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
             aria-labelledby="signout-title"
             aria-describedby="signout-desc"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-[0_24px_60px_rgba(5,5,5,0.25)]"
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-[0_20px_48px_rgba(5,5,5,0.22)]"
           >
             <div className="flex items-start justify-between">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                <LogOut size={19} />
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-600">
+                <LogOut size={18} />
               </div>
               <button
                 onClick={closeDialog}
@@ -227,10 +223,10 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
               </button>
             </div>
 
-            <h2 id="signout-title" className="font-display mt-4 text-lg font-bold tracking-tight text-brand-text">
+            <h2 id="signout-title" className="font-display mt-3 text-base font-bold tracking-tight text-brand-text">
               Sign out?
             </h2>
-            <p id="signout-desc" className="mt-1 text-sm leading-relaxed text-brand-text-mute">
+            <p id="signout-desc" className="mt-1 text-xs leading-relaxed text-brand-text-mute">
               You&apos;ll be signed out of <span className="font-semibold text-brand-text">{roleConfig.displayName}</span> ({roleConfig.label}) on this device.
             </p>
 

@@ -33,77 +33,68 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard title="Today's bookings" value="24" icon={CalendarDays} trend="+8%" trendLabel="vs last week" />
         <StatCard title="Court utilization" value="76%" icon={Home} trend="+5%" trendLabel="this month" />
         <StatCard title="Monthly earnings" value="$8,420" icon={DollarSign} trend="+12%" trendLabel="vs last month" />
         <StatCard title="Active customers" value="318" icon={Users} trend="+21" trendLabel="this month" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <Card className="border-0 bg-card shadow-sm">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <div className="space-y-2">
-                <CardTitle className="font-display text-xl text-foreground">Court performance</CardTitle>
-                <CardDescription>Utilization across your facilities this month</CardDescription>
-              </div>
-              <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Manage courts</Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {courtSummary.map((court) => (
-              <div key={court.name} className="rounded-2xl border border-border bg-muted/20 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-foreground">{court.name}</p>
-                    <p className="text-xs text-muted-foreground">{court.type} · {court.bookings}</p>
-                  </div>
-                  <StatusPill tone={court.status === 'Busy' ? 'warning' : 'success'}>{court.status}</StatusPill>
+      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card size="sm">
+          <CardHeader><CardTitle>Upcoming bookings</CardTitle><CardDescription>Your next scheduled reservations</CardDescription></CardHeader>
+          <CardContent className="divide-y divide-border">
+            {upcomingBookings.map((booking) => (
+              <div key={`${booking.time}-${booking.court}`} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <span className="w-12 shrink-0 text-sm font-semibold tabular-nums">{booking.time}</span>
+                <div className="min-w-0 flex-1 basis-32">
+                  <p className="text-sm font-medium">{booking.customer}</p>
+                  <p className="text-xs text-muted-foreground">{booking.court} · {booking.duration}</p>
                 </div>
-                <div className="mt-3 flex items-center gap-3">
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-brand-accent" style={{ width: court.fill }} />
-                  </div>
-                  <span className="w-10 text-right text-xs font-semibold text-muted-foreground">{court.fill}</span>
-                </div>
+                <StatusPill tone={booking.status === 'Pending' ? 'warning' : 'success'}>{booking.status}</StatusPill>
               </div>
             ))}
           </CardContent>
         </Card>
-
-        <Card className="border-0 bg-card shadow-sm">
-          <CardHeader>
-            <CardTitle className="font-display text-xl text-foreground">Earnings overview</CardTitle>
-            <CardDescription>Revenue over the last seven days</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-end justify-between gap-2 border-b border-border pb-4 pt-8">
-              {[44, 58, 48, 74, 62, 86, 68].map((height, index) => (
-                <div key={index} className="h-40 flex-1 rounded-t-sm bg-brand-accent/5">
-                  <div className="h-full rounded-t-sm bg-brand-accent" style={{ height: `${height}%`, marginTop: `${100 - height}%` }} />
+        <div className="min-w-0 space-y-3">
+          <Card size="sm">
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-1"><CardTitle>Court performance</CardTitle><CardDescription>Utilization this month</CardDescription></div>
+                <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Manage courts</Button>
+              </div>
+            </CardHeader>
+            <CardContent className="divide-y divide-border">
+              {courtSummary.map((court) => (
+                <div key={court.name} className="py-2.5 first:pt-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0"><p className="text-sm font-medium">{court.name}</p><p className="text-xs text-muted-foreground">{court.type} · {court.bookings}</p></div>
+                    <StatusPill tone={court.status === 'Busy' ? 'warning' : 'success'}>{court.status}</StatusPill>
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand-accent" style={{ width: court.fill }} /></div>
+                    <span className="text-xs tabular-nums text-muted-foreground">{court.fill}</span>
+                  </div>
                 </div>
               ))}
-            </div>
-            <div className="mt-3 flex justify-between text-xs text-muted-foreground"><span>Mon</span><span>Sun</span></div>
-            <div className="mt-6 flex items-center gap-2 text-sm text-brand-accent"><ArrowUpRight size={16} /><span>12.4% increase this week</span></div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+          <Card size="sm">
+            <CardHeader><CardTitle>Earnings overview</CardTitle><CardDescription>Revenue over the last seven days</CardDescription></CardHeader>
+            <CardContent>
+              <div className="flex h-28 items-end gap-2 border-b border-border">
+                {[44, 58, 48, 74, 62, 86, 68].map((height, index) => (
+                  <div key={index} className="flex h-full flex-1 items-end rounded-t-sm bg-brand-accent/5">
+                    <div className="w-full rounded-t-sm bg-brand-accent" style={{ height: `${height}%` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Mon</span><span>Sun</span></div>
+              <div className="mt-3 flex items-center gap-1 text-xs text-brand-accent"><ArrowUpRight size={14} /><span>12.4% increase this week</span></div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
-
-      <Card className="border-0 bg-card shadow-sm">
-        <CardHeader><CardTitle className="font-display text-xl text-foreground">Upcoming bookings</CardTitle><CardDescription>Your next scheduled reservations</CardDescription></CardHeader>
-        <CardContent className="space-y-2">
-          {upcomingBookings.map((booking) => (
-            <div key={`${booking.time}-${booking.court}`} className="grid gap-3 rounded-2xl border border-border bg-muted/20 p-3 sm:grid-cols-[80px_1fr_1fr_100px] sm:items-center">
-              <span className="font-display text-lg font-bold text-foreground">{booking.time}</span>
-              <div><p className="text-sm font-semibold text-foreground">{booking.court}</p><p className="text-xs text-muted-foreground">{booking.duration}</p></div>
-              <p className="text-sm text-muted-foreground">{booking.customer}</p>
-              <StatusPill tone={booking.status === 'Pending' ? 'warning' : 'success'}>{booking.status}</StatusPill>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
     </Page>
   );
 }

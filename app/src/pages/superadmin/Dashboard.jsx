@@ -43,15 +43,15 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard title="Total Users" value="52,489" icon={Users} trend="+12%" trendLabel="vs last month" />
         <StatCard title="Total Courts" value="1,204" icon={Building2} trend="+5%" trendLabel="vs last month" />
         <StatCard title="Active Tournaments" value="45" icon={Trophy} trend="+2" trendLabel="new this week" />
         <StatCard title="Platform Revenue" value="$124.5K" icon={DollarSign} trend="+18%" trendLabel="vs last month" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.55fr_0.95fr]">
-        <Card className="border-0 bg-card shadow-sm">
+      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card size="sm">
           <CardHeader>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-2">
@@ -65,23 +65,23 @@ export default function Dashboard() {
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-6">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-2xl border border-border bg-muted/30 p-4">
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-3 gap-2">
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Gross revenue</p>
                 <p className="mt-2 text-2xl font-bold text-foreground">$75.4K</p>
               </div>
-              <div className="rounded-2xl border border-border bg-muted/30 p-4">
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Bookings fulfilled</p>
                 <p className="mt-2 text-2xl font-bold text-foreground">2,481</p>
               </div>
-              <div className="rounded-2xl border border-border bg-muted/30 p-4">
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Conversion rate</p>
                 <p className="mt-2 text-2xl font-bold text-foreground">6.8%</p>
               </div>
             </div>
 
-            <div className="h-64 pb-2 pt-6">
+            <div className="h-40 pt-4">
               <div className="flex h-full items-end justify-between gap-2 border-b border-border/80">
                 {[38, 56, 42, 72, 58, 84, 65].map((height, i) => (
                   <div key={i} className="group relative flex h-full w-full items-end rounded-t-sm bg-brand-accent/5 transition-colors hover:bg-brand-accent/10">
@@ -106,20 +106,20 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-0 bg-card shadow-sm">
+        <Card size="sm">
           <CardHeader>
             <CardTitle className="font-display text-xl text-foreground">Recent activity</CardTitle>
             <CardDescription>Latest platform actions</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="divide-y divide-border">
             {recentActivities.map((activity) => (
-              <div key={activity.id} className="flex items-start gap-3 rounded-2xl border border-border bg-muted/20 p-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent">
+              <div key={activity.id} className="flex flex-wrap items-start gap-2 py-2.5 first:pt-0 last:pb-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent">
                   <UserIcon />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-foreground">{activity.user}</p>
-                  <p className="truncate text-xs text-muted-foreground">{activity.action}</p>
+                <div className="min-w-0 flex-1 basis-28">
+                  <p className="text-sm font-semibold text-foreground">{activity.user}</p>
+                  <p className="text-xs text-muted-foreground">{activity.action}</p>
                 </div>
                 <div className="text-right">
                   <p className="text-[11px] text-muted-foreground">{activity.time}</p>
@@ -129,12 +129,9 @@ export default function Dashboard() {
             ))}
           </CardContent>
         </Card>
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
-        <Card className="border-0 bg-card shadow-sm">
+        <Card size="sm">
           <CardHeader>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-2">
                 <CardTitle className="font-display text-xl text-foreground">Top courts</CardTitle>
                 <CardDescription>Best performing facilities this month</CardDescription>
@@ -145,9 +142,9 @@ export default function Dashboard() {
             </div>
           </CardHeader>
 
-          <CardContent className="space-y-4">
+          <CardContent className="divide-y divide-border">
             {topCourts.map((court) => (
-              <div key={court.name} className="rounded-2xl border border-border bg-muted/20 p-4">
+              <div key={court.name} className="py-2.5 first:pt-0 last:pb-0">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="font-medium text-foreground">{court.name}</p>
@@ -166,12 +163,12 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-0 bg-card shadow-sm">
+        <Card size="sm">
           <CardHeader>
             <CardTitle className="font-display text-xl text-foreground">Audience mix</CardTitle>
             <CardDescription>User segments this month</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-5">
+          <CardContent className="space-y-3">
             {segmentData.map((segment) => (
               <div key={segment.label}>
                 <div className="mb-2 flex items-center justify-between text-sm">

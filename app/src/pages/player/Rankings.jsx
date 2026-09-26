@@ -23,29 +23,29 @@ export default function RankingsPage() {
         description="Open · Singles — where you stand this season."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <StatCard title="My rank" value="#4" icon={Medal} trend="+2" trendLabel="this month" />
         <StatCard title="Rating" value="1620" icon={TrendingUp} trend="+35" trendLabel="this week" />
         <StatCard title="Season record" value="12–3" icon={Trophy} trend="80%" trendLabel="win rate" />
       </div>
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card size="sm" className="bg-card shadow-sm">
         <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">Leaderboard</CardTitle>
+          <CardTitle className="text-base font-semibold text-foreground">Leaderboard</CardTitle>
           <CardDescription>Top athletes in your category.</CardDescription>
         </CardHeader>
         <CardContent>
           <DataTable headers={['Rank', 'Player', 'Rating', 'Record']} minWidth={560}>
             {standings.map((row) => (
               <tr key={row.name} className={`border-b border-border/70 last:border-0 ${row.me ? 'bg-brand-accent/5' : ''}`}>
-                <td className="py-4">
+                <td className="px-3 py-3">
                   <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${row.me ? 'bg-brand-accent text-white' : 'bg-brand-accent/10 text-brand-accent'}`}>
                     {row.rank}
                   </span>
                 </td>
-                <td className="py-4 font-semibold text-foreground">{row.name}</td>
-                <td className="py-4 font-display text-base font-bold text-foreground">{row.rating}</td>
-                <td className="py-4 text-muted-foreground">{row.record}</td>
+                <td className="px-3 py-3 font-semibold text-foreground">{row.name}</td>
+                <td className="px-3 py-3 font-display text-sm font-bold text-foreground">{row.rating}</td>
+                <td className="px-3 py-3 text-muted-foreground">{row.record}</td>
               </tr>
             ))}
           </DataTable>

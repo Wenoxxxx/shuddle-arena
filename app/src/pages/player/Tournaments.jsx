@@ -26,20 +26,20 @@ export default function TournamentsPage() {
         description="Enter events and follow your registrations."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <StatCard title="My entries" value="2" icon={Trophy} trendLabel="1 confirmed" />
         <StatCard title="Open events" value="3" icon={CalendarDays} trendLabel="register before close" />
         <StatCard title="Teammates" value="1" icon={Users} trendLabel="doubles partner" />
       </div>
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card size="sm" className="bg-card shadow-sm">
         <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">My registrations</CardTitle>
+          <CardTitle className="text-base font-semibold text-foreground">My registrations</CardTitle>
           <CardDescription>Events you have entered.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-2">
           {myEntries.map((entry) => (
-            <div key={entry.tournament} className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/20 p-4 sm:flex-row sm:items-center">
+            <div key={entry.tournament} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-foreground">{entry.tournament}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{entry.detail}</p>
@@ -54,12 +54,12 @@ export default function TournamentsPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-3">
         {openTournaments.map((tournament) => (
-          <Card key={tournament.name} className="border-0 bg-card shadow-sm">
+          <Card size="sm" key={tournament.name} className="bg-card shadow-sm">
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
-                <CardTitle className="font-display text-lg text-foreground">{tournament.name}</CardTitle>
+                <CardTitle className="text-base font-semibold text-foreground">{tournament.name}</CardTitle>
                 {tournament.mine && <StatusPill tone="brand">Entered</StatusPill>}
               </div>
               <CardDescription>{tournament.format}</CardDescription>
@@ -70,7 +70,7 @@ export default function TournamentsPage() {
                 <span className="text-sm font-bold text-foreground">{tournament.fee}<span className="text-xs font-normal text-muted-foreground"> entry</span></span>
                 <Button
                   size="sm"
-                  className={`h-8 rounded-full px-3 text-xs font-semibold ${tournament.mine ? 'bg-muted text-muted-foreground' : 'bg-brand-accent text-white hover:bg-[#094d12]'}`}
+                  className={tournament.mine ? 'bg-muted text-muted-foreground' : 'bg-brand-accent text-white hover:bg-[#094d12]'}
                   disabled={tournament.mine}
                 >
                   {tournament.mine ? 'Entered' : 'Register'}

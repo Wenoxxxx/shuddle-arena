@@ -116,6 +116,9 @@ All page content must be wrapped in:
 ### 5.5 — Navigation
 - **Mobile**: Hide desktop nav (`hidden md:flex`). Show a hamburger icon. Provide a "Sign in" text link next to the hamburger for quick access.
 - **Tablet / Desktop**: Show full nav with pill hover links + CTA button.
+- **Expanded dashboard sidebar**: 32px desktop navigation rows, 44px mobile/coarse-pointer targets, 8px group gaps, and 2px gaps between links. Use sentence-case group labels and a flat green active row. Keep sidebar width, header, account footer, and collapsed-mode styling unchanged when adjusting expanded navigation density.
+- **Desktop collapse motion**: Keep the sidebar's left edge anchored and animate its width from 224px to 56px. Use fixed left offsets instead of auto-centering collapsed controls during the transition; preserve the collapsed endpoint styling. Disable the width transition for reduced-motion preferences.
+- **Sidebar identity motion**: Keep the brand mark and profile avatar at fixed left offsets. Animate label width/opacity and the profile chevron over 200ms with `ease-out`, matching the sidebar; avoid `display: none` and `transition-all`. Keep mobile labels visible and disable these transitions under reduced motion.
 
 ### 5.6 — Touch Targets
 All interactive elements (buttons, links, form fields) must be at least **44×44px on touch / mobile**.
