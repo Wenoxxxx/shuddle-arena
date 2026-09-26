@@ -1,21 +1,7 @@
-## Type
-
-<!-- Select exactly one change type. -->
-- [ ] feat
-- [ ] fix
-- [ ] docs
-- [ ] style
-- [ ] refactor
-- [ ] perf
-- [ ] test
-- [ ] chore
-- [ ] ci
-- [ ] build
-- [ ] revert
-
 ## Description
 
 <!-- What does this PR do? Why is the change needed? -->
+
 
 ## Actual Changes
 
@@ -42,6 +28,21 @@ npm test
 npm run lint
 npm run build
 ```
+
+## Type
+
+<!-- Select exactly one change type. -->
+- [ ] feat
+- [ ] fix
+- [ ] docs
+- [ ] style
+- [ ] refactor
+- [ ] perf
+- [ ] test
+- [ ] chore
+- [ ] ci
+- [ ] build
+- [ ] revert
 
 ## Checklist
 
