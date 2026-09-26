@@ -128,6 +128,10 @@ CREATE TABLE IF NOT EXISTS `tournaments` (
   INDEX `idx_tournaments_status_starts` (`status`, `starts_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Mongo parity note: db/schema.js now stores registration amount/currency
+-- snapshots and allows paymentStatus='pending' while a manual payment is
+-- awaiting confirmation. This legacy relational reference is not used by the
+-- backend and remains illustrative.
 CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `id` CHAR(36) NOT NULL DEFAULT (UUID()),
   `tournament_id` CHAR(36) NOT NULL,

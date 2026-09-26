@@ -93,6 +93,18 @@ describe('facility scope and bookings', () => {
     const result = await request(app).get('/api/courts').expect(200);
     assert.equal(result.body.meta.total, 0);
   });
+
+  it('stores and exposes a facility GCash QR image reference without gateway behavior', async () => {
+    const { owner, facility } = await venue();
+    await owner.agent.patch(`/api/facilities/${facility._id}`).send({
+      gcashQrCodeUrl: '/images/facilities/arena-gcash.png',
+    }).expect(200);
+    const result = await request(app).get(`/api/facilities/${facility._id}`).expect(200);
+    assert.equal(result.body.data.gcashQrCodeUrl, '/images/facilities/arena-gcash.png');
+    await owner.agent.patch(`/api/facilities/${facility._id}`).send({
+      gcashQrCodeUrl: 'http://insecure.example/qr.png',
+    }).expect(400);
+  });
   it('serializes simultaneous overlaps, snapshots pricing, permits adjacency and scopes history', async () => {
     const { court } = await venue();
     const player = await account();
@@ -151,7 +163,77 @@ describe('organizer access and registration', () => {
     const player = await account();
     const outsider = await account(['tournament_organizer']);
     await outsider.agent.patch(`/api/tournaments/${tournament._id}`).send({ name: 'Stolen' }).expect(403);
-    await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(201);
+    const registration = await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(201);
+    assert.equal(registration.body.data.amount, 500);
+    assert.equal(registration.body.data.currency, 'PHP');
     await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(409);
+  });
+});
+
+describe('authorization hardening and manual money', () => {
+  it('requires a facility staff link and permission for owner-staff operational actions', async () => {
+    const { owner, facility, court } = await venue();
+    await models.users.updateOne({ _id: owner.user._id }, { $addToSet: { roles: 'staff' } });
+    const player = await account();
+    const booking = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    await owner.agent.patch(`/api/bookings/${booking.body.data._id}/confirm`).send({}).expect(403);
+
+    const staff = await account(['staff']);
+    const [assignment] = await models.facility_staff.create([{ facilityId: facility._id, userId: staff.user._id, status: 'active', permissions: ['bookings'] }]);
+    await staff.agent.patch(`/api/bookings/${booking.body.data._id}/confirm`).send({}).expect(200);
+    await owner.agent.patch(`/api/facility-staff/${assignment._id}`).send({ status: 'inactive' }).expect(200);
+    await staff.agent.patch(`/api/bookings/${booking.body.data._id}/check-in`).send({}).expect(403);
+  });
+
+  it('records, confirms, exposes, and processes a linked booking refund', async () => {
+    const { owner, facility, court } = await venue();
+    const staff = await account(['staff']);
+    await models.facility_staff.create({ facilityId: facility._id, userId: staff.user._id, status: 'active', permissions: ['bookings', 'refunds'] });
+    const player = await account();
+    const booking = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    const payment = await staff.agent.post('/api/payments').send({
+      type: 'booking', bookingId: booking.body.data._id, method: 'cash', provider: 'counter',
+    }).expect(201);
+    assert.equal(payment.body.data.amount, 450);
+    await staff.agent.post('/api/payments').send({
+      type: 'booking', bookingId: booking.body.data._id, method: 'cash', provider: 'counter',
+    }).expect(409);
+    await staff.agent.patch(`/api/payments/${payment.body.data._id}`).send({ status: 'paid' }).expect(200);
+    await player.agent.patch(`/api/bookings/${booking.body.data._id}/cancel`).send({ reason: 'Schedule conflict' }).expect(200);
+
+    const playerRefunds = await player.agent.get('/api/refunds').expect(200);
+    assert.equal(playerRefunds.body.meta.total, 1);
+    const facilityRefunds = await staff.agent.get(`/api/refunds?facilityId=${facility._id}`).expect(200);
+    const refundId = facilityRefunds.body.data[0]._id;
+    await staff.agent.patch(`/api/refunds/${refundId}`).send({ status: 'approved' }).expect(200);
+    await staff.agent.patch(`/api/refunds/${refundId}`).send({ status: 'processed' }).expect(200);
+    const storedPayment = await models.payments.findById(payment.body.data._id).lean();
+    assert.equal(storedPayment.status, 'refunded');
+    const storedBooking = await models.bookings.findById(booking.body.data._id).lean();
+    assert.equal(storedBooking.paymentStatus, 'refunded');
+    await owner.agent.get(`/api/refunds?facilityId=${facility._id}`).expect(200);
+  });
+});
+
+describe('resource ordering and tournament timing', () => {
+  it('returns rankings in rank order instead of insertion id order', async () => {
+    const first = await account();
+    const second = await account();
+    await models.player_rankings.create([
+      { playerId: first.user._id, category: 'Open Singles', rating: 1800, rank: 2, updatedAt: new Date() },
+      { playerId: second.user._id, category: 'Open Singles', rating: 1900, rank: 1, updatedAt: new Date() },
+    ]);
+    const result = await request(app).get('/api/rankings?category=Open%20Singles').expect(200);
+    assert.deepEqual(result.body.data.map(item => item.rank), [1, 2]);
+  });
+
+  it('rejects opening registration outside its configured time window', async () => {
+    const organizer = await account(['player', 'tournament_organizer']);
+    const tournament = await models.tournaments.create({
+      organizerId: organizer.user._id, name: 'Future Open', format: 'singles', status: 'draft',
+      registration: { opensAt: new Date(Date.now() + 3600000), closesAt: new Date(Date.now() + 7200000), fee: 500, capacity: 8 },
+    });
+    await models.tournament_organizers.create({ tournamentId: tournament._id, userId: organizer.user._id, role: 'main' });
+    await organizer.agent.patch(`/api/tournaments/${tournament._id}`).send({ status: 'registration_open' }).expect(409);
   });
 });

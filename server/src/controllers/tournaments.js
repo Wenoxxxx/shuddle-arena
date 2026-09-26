@@ -5,6 +5,18 @@ import { tournamentAccess } from '../middleware/authorization.js';
 import { rotateSession } from '../services/auth.js';
 import { publicStatuses, transitions } from '../validators/tournaments.js';
 
+function validateTransitionTiming(tournament, nextStatus, now = new Date()) {
+  if (nextStatus === 'registration_open' && (now < tournament.registration.opensAt || now >= tournament.registration.closesAt)) {
+    fail(409, 'CONFLICT', 'Registration cannot open outside its configured window');
+  }
+  if (nextStatus === 'in_progress' && (!tournament.startsAt || now < tournament.startsAt || now < tournament.registration.closesAt)) {
+    fail(409, 'CONFLICT', 'Tournament cannot start before its scheduled start and registration close');
+  }
+  if (nextStatus === 'completed' && (!tournament.endsAt || now < tournament.endsAt)) {
+    fail(409, 'CONFLICT', 'Tournament cannot complete before its scheduled end');
+  }
+}
+
 /** Request handlers for tournaments; dependencies are injected for testing. */
 export function createTournamentsController(models, connection) {
 
@@ -30,6 +42,7 @@ export function createTournamentsController(models, connection) {
     patchTournamentsById: async (req, res) => {
       const tournament = await tournamentAccess(models, req.user, req.params.id);
       if (req.input.status && !transitions[tournament.status].includes(req.input.status)) fail(409, 'CONFLICT', 'Invalid tournament status transition');
+      if (req.input.status) validateTransitionTiming(tournament, req.input.status);
       const updated = await models.tournaments.findOneAndUpdate({ _id: tournament._id, status: tournament.status }, { $set: req.input }, { new: true, runValidators: true });
       if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
       res.json({ data: updated });
@@ -48,7 +61,11 @@ export function createTournamentsController(models, connection) {
         if (await models.tournament_registrations.exists({ tournamentId, playerIds: req.user._id, status: { $ne: 'withdrawn' } }).session(session)) fail(409, 'CONFLICT', 'Already registered');
         const count = await models.tournament_registrations.countDocuments({ tournamentId, status: { $in: ['pending', 'confirmed'] } }).session(session);
         if (tournament.registration.capacity && count >= tournament.registration.capacity) fail(409, 'CONFLICT', 'Tournament is full');
-        const [created] = await models.tournament_registrations.create([{ tournamentId, playerIds: [req.user._id], registeredBy: req.user._id, status: 'pending', paymentStatus: 'unpaid' }], { session });
+        const [created] = await models.tournament_registrations.create([{
+          tournamentId, playerIds: [req.user._id], registeredBy: req.user._id,
+          amount: Math.round(tournament.registration.fee * 100) / 100, currency: 'PHP',
+          status: 'pending', paymentStatus: 'unpaid',
+        }], { session });
         return created;
       });
       res.status(201).json({ data: registration });

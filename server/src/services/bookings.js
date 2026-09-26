@@ -1,5 +1,5 @@
 import { fail } from '../utils/http.js';
-
+import { queueBookingRefund } from './payments.js';
 export const activeStatuses = ['pending', 'confirmed', 'checked_in'];
 
 /** Reserve a priced slot atomically; conflicting reservations fail with 409. */
@@ -31,7 +31,7 @@ export async function cancelBooking(models, connection, user, booking, reason) {
   return connection.transaction(async session => {
     const cancelled = await models.bookings.findOneAndUpdate({ _id: booking._id, status: { $in: ['pending', 'confirmed'] } }, { $set: { status: 'cancelled', cancellationReason: reason } }, { new: true, session });
     if (!cancelled) fail(409, 'CONFLICT', 'Only pending or confirmed bookings may be cancelled');
-    if (cancelled.paymentStatus === 'paid') await models.refund_requests.create([{ bookingId: booking._id, requestedBy: user._id, amount: cancelled.amount, reason: reason, status: 'pending' }], { session });
+    if (cancelled.paymentStatus === 'paid') await queueBookingRefund(models, cancelled, user._id, session);
     return cancelled;
   });
 }
