@@ -17,8 +17,11 @@ email verification; recovery returns an explicit unavailable response until mail
 delivery exists. Staff assignment currently uses administrator-provisioned
 accounts. Approval grants an organizer role; a main link is created when the
 approved player creates a tournament, since requests have no tournamentId.
-Full seed parity, bracket/scoring, manual payment/refund writes, report generation,
-and the remaining security roadmap are not yet implemented.
+Manual booking/tournament payment recording, payment transitions, linked booking
+refund review/processing, facility assignment updates, ranking ordering, and
+tournament transition timing are implemented. Full seed parity, bracket/scoring,
+manual team registration, report generation, and the remaining security roadmap
+are not yet implemented.
 
 > Living plan. Followed throughout backend development. When the plan changes,
 > update this file in the same commit as the code change.
