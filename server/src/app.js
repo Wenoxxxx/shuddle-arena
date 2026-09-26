@@ -30,7 +30,7 @@ export async function createApp({ connection, models, config }) {
   app.use('/api', facilityRouter(models, auth));
   app.use('/api', bookingRouter(models, connection, auth));
   app.use('/api', tournamentRouter(models, connection, auth, limit(60 * 60000, 10)));
-  app.use('/api', resourceRouter(models, auth));
+  app.use('/api', resourceRouter(models, connection, auth));
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found')));
   app.use(errorHandler);
   return app;

@@ -99,6 +99,7 @@ const collections = {
       contactPhone: { bsonType: 'string', description: 'Maps placeholder +63 (2) 8555 0100 shape' },
       openingHours: { bsonType: 'string', description: 'e.g. Mon-Sun 7:00 AM - 10:00 PM' },
       coverImageUrl: { bsonType: 'string' },
+      gcashQrCodeUrl: { bsonType: 'string', description: 'Static GCash QR image URL or app-served asset path' },
       amenities: { bsonType: 'array', items: { bsonType: 'string' }, description: 'Parking, Locker rooms, Pro shop...' },
       status: { enum: ['pending_review', 'active', 'suspended', 'archived'], description: 'UI Verified=active, Review=pending_review' },
       createdAt: { bsonType: 'date' },
@@ -239,10 +240,12 @@ const collections = {
         description: '1=singles, 2=doubles (with R. Diaz), N=team of 4'
       },
       registeredBy: { bsonType: 'objectId' },
+      amount: { bsonType: ['double', 'int', 'decimal'], description: 'PHP entry-fee snapshot at registration' },
+      currency: { bsonType: 'string', description: 'Currency snapshot, currently PHP' },
       teamName: { bsonType: 'string', description: 'Smash Duo / Junior Stars / solo player display name' },
       seed: { bsonType: ['int', 'null'], description: '1,2,3... null until organizer seeds' },
       status: { enum: ['pending', 'confirmed', 'waitlisted', 'withdrawn'] },
-      paymentStatus: { enum: ['unpaid', 'paid', 'refunded'] },
+      paymentStatus: { enum: ['unpaid', 'pending', 'paid', 'refunded'] },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: ['date', 'null'] }
     }
