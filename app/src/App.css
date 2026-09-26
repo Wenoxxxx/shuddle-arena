@@ -26,6 +26,73 @@
   line-height: 1.25rem;
 }
 
+/* Compact density for shadcn dashboard-style workspaces. */
+
+.dashboard-shell [data-slot='button'] {
+  font-size: 0.75rem;
+}
+.dashboard-shell [data-slot='card-description'] {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.dashboard-shell .text-4xl {
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+}
+
+.dashboard-shell .text-3xl {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+
+.dashboard-shell .text-2xl {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+
+.dashboard-shell .text-xl {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.dashboard-shell .text-lg {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+
+.dashboard-shell .p-8 {
+  padding: 1.25rem;
+}
+
+.dashboard-shell .p-6 {
+  padding: 1rem;
+}
+
+.dashboard-shell .p-4 {
+  padding: 0.75rem;
+}
+
+.dashboard-shell .gap-6 {
+  gap: 1rem;
+}
+
+.dashboard-shell .space-y-6 > :not(:first-child) {
+  margin-top: 1rem;
+}
+
+.dashboard-shell .space-y-5 > :not(:first-child) {
+  margin-top: 0.875rem;
+}
+
+.dashboard-shell .rounded-3xl {
+  border-radius: 0.875rem;
+}
+
+.dashboard-shell .rounded-2xl {
+  border-radius: 0.75rem;
+}
+
 @font-face {
   font-family: 'Google Sans';
   src: url('./assets/fonts/google-sans/GoogleSans-Italic.ttf') format('truetype');
