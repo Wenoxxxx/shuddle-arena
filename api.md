@@ -50,8 +50,19 @@ Then, from `server/`:
 
 ```powershell
 npm.cmd run db:setup
+$env:SEED_PASSWORD = 'change-this-local-password'
+npm.cmd run db:seed
 npm.cmd run dev
 ```
+
+`db:seed` is local-only, accepts only localhost MongoDB URIs, and upserts
+development records without deleting unrelated data. It creates one account for
+each requested role: `superadmin`, `court_owner`, `staff`, and `player`, plus a
+facility, court, staff assignment, and future booking. All four accounts use
+the `SEED_PASSWORD` value.
+
+The API connection URI must include `?replicaSet=rs0`; MongoDB Compass can use
+the same URI to browse `shuddle_arena`.
 
 `db:setup` applies validators and indexes without deleting documents. Run it
 before the first start and after schema changes. Existing duplicate data can

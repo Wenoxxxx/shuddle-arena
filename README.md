@@ -89,7 +89,7 @@ shuddle-arena/
 
 Requirements:
 
-- Node.js 18 or newer
+- Node.js 22.13+ or Node.js 24+
 - npm
 
 Install dependencies and start the development server:
@@ -102,9 +102,12 @@ npm run dev
 
 The Vite development server will print the local URL in the terminal.
 
+For complete backend, MongoDB replica-set, seed-account, Compass, and
+collaborator instructions, see [context/LOCAL_SETUP.md](context/LOCAL_SETUP.md).
+
 ## Available Scripts
 
-Run these commands from the `frontend` directory:
+Run these commands from the `app` directory:
 
 ```bash
 npm run dev       # Start the Vite development server
