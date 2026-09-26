@@ -40,9 +40,30 @@ and test it. Change persistent fields in `db/schema.js`, not a second model copy
 ```powershell
 npm.cmd ci
 Copy-Item .env.example .env
-# Configure the database URI and a random session secret first.
+# Set MONGODB_URI to the local replica-set URI and add a random SESSION_SECRET.
 npm.cmd run db:setup
+
+# Set SEED_PASSWORD temporarily in .env or the shell. This is local-only data.
+$env:SEED_PASSWORD = 'change-this-local-password'
+npm.cmd run db:seed
+
 npm.cmd run dev
 ```
+
+`db:seed` only accepts a localhost MongoDB URI and refuses to run in
+production. It upserts one superadmin, court owner, staff member, player,
+facility, court, facility-staff assignment, and future booking. It does not
+delete unrelated data. Seed accounts are:
+
+```text
+superadmin@shuddle.local
+owner@shuddle.local
+staff@shuddle.local
+player@shuddle.local
+```
+
+All seeded accounts use the `SEED_PASSWORD` value. Do not commit that value.
+The local MongoDB process must run as a replica set because the API uses
+transactions.
 
 Tests: `npm.cmd test`. Lint: `npm.cmd run lint`.
