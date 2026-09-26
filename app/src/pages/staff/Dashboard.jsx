@@ -32,45 +32,50 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard title="Today's check-ins" value="42" icon={UserCheck} trend="+9%" trendLabel="vs yesterday" />
         <StatCard title="Active courts" value="8 / 10" icon={Activity} trend="+1" trendLabel="since opening" />
         <StatCard title="Next booking" value="09:30" icon={Clock3} trendLabel="Northside Smash Club" />
         <StatCard title="Members today" value="86" icon={Users} trend="+14" trendLabel="from scheduled bookings" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
-        <Card className="border-0 bg-card shadow-sm">
-          <CardHeader><CardTitle className="font-display text-xl text-foreground">Court status</CardTitle><CardDescription>Live operational status</CardDescription></CardHeader>
-          <CardContent className="space-y-3">
+      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-3">
+          <Card size="sm">
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-1"><CardTitle>Check-in queue</CardTitle><CardDescription>Players arriving this morning</CardDescription></div>
+                <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View all</Button>
+              </div>
+            </CardHeader>
+            <CardContent className="divide-y divide-border">
+              {checkIns.map((checkIn) => (
+                <div key={`${checkIn.time}-${checkIn.name}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <span className="w-12 shrink-0 text-sm font-semibold tabular-nums">{checkIn.time}</span>
+                  <div className="min-w-0 flex-1"><p className="text-sm font-medium">{checkIn.name}</p><p className="text-xs text-muted-foreground">{checkIn.court}</p></div>
+                  {checkIn.state === 'Checked in' ? <CheckCircle2 className="shrink-0 text-green-600" size={18} /> : <CalendarDays className="shrink-0 text-brand-text-mute" size={18} />}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card size="sm">
+            <CardHeader><CardTitle>Shift notes</CardTitle><CardDescription>Keep the next handoff clear</CardDescription></CardHeader>
+            <CardContent className="text-sm leading-relaxed text-muted-foreground">Court 03 needs a quick clean after the 09:30 club booking. The tournament equipment delivery is expected at 13:00.</CardContent>
+          </Card>
+        </div>
+        <Card size="sm">
+          <CardHeader><CardTitle>Court status</CardTitle><CardDescription>Live operational status</CardDescription></CardHeader>
+          <CardContent className="divide-y divide-border">
             {courtStatus.map((court) => (
-              <div key={court.name} className="flex items-center gap-3 rounded-2xl border border-border bg-muted/20 p-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent"><Activity size={18} /></div>
-                <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-foreground">{court.name}</p><p className="truncate text-xs text-muted-foreground">{court.detail}</p></div>
+              <div key={court.name} className="flex flex-wrap items-center gap-2 py-2.5 first:pt-0 last:pb-0">
+                <Activity size={16} className="shrink-0 text-brand-accent" />
+                <div className="min-w-0 flex-1 basis-28"><p className="text-sm font-medium">{court.name}</p><p className="text-xs leading-relaxed text-muted-foreground">{court.detail}</p></div>
                 <StatusPill tone={court.tone}>{court.status}</StatusPill>
               </div>
             ))}
           </CardContent>
         </Card>
-
-        <Card className="border-0 bg-card shadow-sm">
-          <CardHeader><div className="flex items-center justify-between gap-3"><div className="space-y-2"><CardTitle className="font-display text-xl text-foreground">Check-in queue</CardTitle><CardDescription>Players arriving this morning</CardDescription></div><Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View all</Button></div></CardHeader>
-          <CardContent className="space-y-2">
-            {checkIns.map((checkIn) => (
-              <div key={`${checkIn.time}-${checkIn.name}`} className="flex items-center gap-3 rounded-2xl border border-border bg-muted/20 p-3">
-                <span className="w-12 font-display text-sm font-bold text-foreground">{checkIn.time}</span>
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-foreground">{checkIn.name}</p><p className="text-xs text-muted-foreground">{checkIn.court}</p></div>
-                {checkIn.state === 'Checked in' ? <CheckCircle2 className="text-green-600" size={18} /> : <CalendarDays className="text-brand-text-mute" size={18} />}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
       </div>
-
-      <Card className="border-0 bg-card shadow-sm">
-        <CardHeader><CardTitle className="font-display text-xl text-foreground">Shift notes</CardTitle><CardDescription>Keep the next handoff clear</CardDescription></CardHeader>
-        <CardContent><div className="rounded-2xl border border-brand-accent/20 bg-brand-accent/5 p-4 text-sm text-muted-foreground">Court 03 needs a quick clean after the 09:30 club booking. The tournament equipment delivery is expected at 13:00.</div></CardContent>
-      </Card>
     </Page>
   );
 }
