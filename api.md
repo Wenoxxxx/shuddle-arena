@@ -169,8 +169,8 @@ revocation takes effect immediately. Identity never includes password hashes.
 | `GET /facilities` | Public, active only | Optional `city` |
 | `GET /facilities/mine` | Owner/staff/admin | Owned or assigned facilities; admin sees all statuses |
 | `GET /facilities/:id` | Public, active only | Facility |
-| `POST /facilities` | Owner/admin | `{name,location:{address,city,latitude?,longitude?},description?,contactPhone?,openingHours?,amenities?,coverImageUrl?}`; 201, initially `pending_review` |
-| `PATCH /facilities/:id` | Owning owner/admin | Partial creation fields, optional `status`; only admin can activate/suspend; owner may archive |
+| `POST /facilities` | Owner/admin | `{name,location:{address,city,latitude?,longitude?},description?,contactPhone?,openingHours?,amenities?,coverImageUrl?,gcashQrCodeUrl?}`; 201, initially `pending_review` |
+| `PATCH /facilities/:id` | Owning owner/admin | Partial creation fields, including `gcashQrCodeUrl`, optional `status`; only admin can activate/suspend; owner may archive |
 | `GET /courts` | Public | Optional `facilityId`; active facilities and `available`/`booked` courts only |
 | `GET /courts/:id` | Public | Same visibility rules |
 | `POST /courts` | Owning owner/admin | `{facilityId,name,courtNumber,type,hourlyRate}`; 201 |
@@ -178,6 +178,10 @@ revocation takes effect immediately. Identity never includes password hashes.
 | `GET /courts/:id/availability` | Public | Required `startAt,endAt`; returns `{courtId,startAt,endAt,available}` without player details |
 | `GET /facilities/:id/staff` | Owning owner/admin | Assigned staff |
 | `POST /facilities/:id/staff` | Owning owner/admin | `{userId,permissions}`; assigns an already-provisioned staff account; 201 |
+`gcashQrCodeUrl` is a facility-owned static image reference. It may be an
+app-served asset path such as `/images/facilities/northside-gcash.png` or an
+HTTPS URL. It is displayed as payment instructions; it does not initiate a
+GCash transaction, verify payment, or replace manual staff confirmation.
 
 Court types: `standard,tournament,vip`. Hourly rates: 0–1,000,000 PHP.
 Court PATCH status: `available,maintenance,inactive`. Taking a court offline
@@ -222,7 +226,7 @@ check-in/out merely by holding the owner role.
 | `PATCH /tournaments/:id` | Linked organizer/admin | Partial `{name,description,rules,status}` |
 | `GET /registrations` | Signed in | Registrations where current user is a player |
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Tournament entries |
-| `POST /tournaments/:id/registrations` | Player/organizer/admin | `{}`; singles only, self-registration; 201 pending/unpaid |
+| `POST /tournaments/:id/registrations` | Player/organizer/admin | `{}`; singles only, self-registration; 201 pending/unpaid with server-copied amount/currency snapshot |
 | `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |
 | `POST /organizer-requests` | Player/admin | `{message}`; 201 pending; duplicate pending request → 409 |
 | `PATCH /organizer-requests/:id` | Staff/admin | `{status:"approved"}` or `"rejected"`; approval atomically grants organizer role |
@@ -267,14 +271,18 @@ organizer link cannot be downgraded by redeeming another code.
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
-| `GET /rankings` | Public | Optional `category` |
+| `GET /rankings` | Public | Optional `category`; results ordered by ascending rank |
 | `GET /reviews` | Public | Optional `courtId` |
 | `POST /reviews` | Player/organizer/admin | `{bookingId,rating,comment?}`; own completed booking, integer rating 1–5; one per booking; 201 |
 | `GET /notifications` | Signed in | Own notifications |
 | `PATCH /notifications/:id` | Notification owner | `{read:true}` |
-| `GET /payments` | Signed in | Own payment records |
-| `GET /refunds` | Signed in | Own requested refunds |
+| `GET /payments` | Signed in; `facilityId` for authorized facility staff/owners/admin | Own payment records or facility booking payments |
+| `POST /payments` | Facility owner/staff with `bookings` permission/admin | `{type,bookingId|registrationId,method,provider,providerReference?}`; server derives payer, amount, and currency; creates pending payment after any facility QR instructions are followed |
+| `PATCH /payments/:id` | Authorized facility owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition synchronizes the booking/registration |
+| `GET /refunds` | Signed in; `facilityId` for authorized facility staff/owners/admin | Own booking refunds or facility refund queue |
+| `PATCH /refunds/:id` | Facility owner/staff with `refunds` permission/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance |
 | `GET /reports` | Signed in | Own report records |
+| `PATCH /facility-staff/:id` | Facility owner/admin | `{permissions?,status?}`; deactivates or changes an existing facility assignment |
 | `GET /issues` | Facility owner/staff (`issues`)/admin | Required `facilityId` |
 | `POST /issues` | Facility owner/staff (`issues`)/admin | `{facilityId,title,description,priority}`; priority low/medium/high/critical; 201 open issue |
 | `GET /users` | Admin | Paginated users without password hashes |
@@ -323,12 +331,13 @@ recovery-unavailable error. Other dashboards still use their existing demo data.
 
 Remaining planned workflows: email verification/reset delivery and reset-token
 consumption; staff email invitations; team/doubles entry and entry management;
-bracket generation, match scoring and ranking recalculation; payment recording
-and refund processing; issue updates; report generation/download; persistent
-audit logging; session concurrency caps and rotation on administrator-issued
-role grants. Unlisted endpoints return 404. Recovery explicitly returns 503
-instead of claiming to send an email. Payment gateways are out of scope by the
-existing project design; future payments are manual staff records.
+bracket generation, match scoring and ranking recalculation; issue updates;
+report generation/download; persistent audit logging; session concurrency caps
+and rotation on administrator-issued role grants; distributed rate-limit storage.
+Unlisted endpoints return 404. Recovery explicitly returns 503 instead of
+claiming to send an email. Payment gateways are out of scope by the existing
+project design; payments are manual staff records and booking refunds are
+linked to their payment ledger entries.
 
 ## Verification
 
