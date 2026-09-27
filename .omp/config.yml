@@ -1,0 +1,6 @@
+# Compact earlier to reduce the context carried through long sessions.
+compaction:
+  enabled: true
+  thresholdTokens: 50000
+  keepRecentTokens: 12000
+  v2RetainedMessageBudget: 16000
