@@ -16,3 +16,14 @@ Note: This will impact Vite dev & build performances.
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+
+## Dashboard content spacing
+
+- `DashboardLayout` owns the content inset: 16px on mobile, 24px from the
+  `sm` breakpoint, equally on all four sides.
+- Shared `Page` sections and dashboard card grids/stacks use 16px gaps
+  (`space-y-4` / `gap-4`).
+- Dashboard cards use a 16px `--card-spacing` inset for their header, body,
+  footer, and vertical padding. The organizer live-event panel uses `p-4`.
+- Keep smaller spacing within related labels and controls. Do not redefine
+  Tailwind padding, gap, or `space-y` utilities in dashboard CSS.

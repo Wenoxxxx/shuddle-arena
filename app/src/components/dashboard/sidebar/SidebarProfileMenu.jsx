@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronsUpDown, CreditCard, LogOut, User } from 'lucide-react';
+
+/**
+ * User card with popover menu (profile / billing / sign out).
+ * @param {{displayName: string, roleLabel: string, userEmail: string, profilePath: string, onSignOutRequest: () => void}} props
+ */
+export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, profilePath, onSignOutRequest }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) setOpen(false);
+    };
+    const onKey = (event) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('click', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const initial = (displayName || 'S').charAt(0).toUpperCase();
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        data-tip={displayName}
+        onClick={(event) => { event.stopPropagation(); setOpen((prev) => !prev); }}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="sv1-tip flex h-[52px] w-full items-center gap-2.5 rounded-[14px] px-1.5 text-left transition-colors hover:bg-muted"
+      >
+        <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-brand-text text-[13px] font-bold text-white">
+          {initial}
+        </span>
+        <span className="sv1-fade min-w-0 flex-1 leading-tight">
+          <b className="block truncate text-[13px] font-semibold text-brand-text">{displayName}</b>
+          <span className="block truncate text-xs text-brand-text-mute">{roleLabel}</span>
+        </span>
+        <ChevronsUpDown size={16} className="sv1-fade mr-2 shrink-0 text-brand-text-mute" />
+      </button>
+
+      {open && (
+        <div role="menu" className="absolute bottom-[-6px] left-[calc(100%+26px)] z-40 w-56 rounded-2xl border border-border bg-white p-1.5 shadow-xl">
+          <p className="mb-1.5 border-b border-border px-2.5 pb-2.5 pt-2 text-xs text-brand-text-mute">
+            <b className="block text-sm font-semibold text-brand-text">{displayName}</b>
+            {userEmail}
+          </p>
+          <Link
+            to={profilePath}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm text-brand-text transition-colors hover:bg-muted"
+          >
+            <User size={18} className="text-brand-text-mute" /> Your profile
+          </Link>
+          <Link
+            to={profilePath}
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm text-brand-text transition-colors hover:bg-muted"
+          >
+            <CreditCard size={18} className="text-brand-text-mute" /> Billing and plan
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => { setOpen(false); onSignOutRequest(); }}
+            className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm text-brand-text transition-colors hover:bg-muted"
+          >
+            <LogOut size={18} className="text-brand-text-mute" /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

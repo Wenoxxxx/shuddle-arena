@@ -19,6 +19,15 @@ describe('API client contract', () => {
     await expect(apiRequest('/bookings', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 409, code: 'CONFLICT', message: 'Slot taken' });
     await expect(authApi.logout()).resolves.toBeNull();
   });
+  it.each([
+    [502, ''],
+    [503, '<html>Service unavailable</html>'],
+    [200, '<html>Frontend instead of API</html>'],
+  ])('rejects non-JSON responses without losing HTTP status %s', async (status, body) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status })));
+    await expect(authApi.login({ email: 'player@example.com', password: 'sample-password' }))
+      .rejects.toMatchObject({ status });
+  });
   it('routes to a workspace using server-issued roles', () => {
     expect(dashboardPath({ roles: ['player', 'staff'] })).toBe('/staff/dashboard');
     expect(dashboardPath({ roles: ['court_owner'] })).toBe('/court-owner/dashboard');

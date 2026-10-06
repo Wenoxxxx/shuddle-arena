@@ -3,11 +3,40 @@ import { connectDatabase } from './config/db.js';
 import { createModels } from './models/index.js';
 import { createApp } from './app.js';
 
-const config = readConfig();
-const connection = await connectDatabase(config.MONGODB_URI);
+function firstIssue(error) {
+  const issue = error?.issues?.[0];
+  if (issue) return `${issue.path.join('.') || 'config'}: ${issue.message}`;
+  return error?.message || String(error);
+}
+
+let config;
+try {
+  config = readConfig();
+} catch (error) {
+  console.error(`[shuddle] Invalid server configuration: ${firstIssue(error)}`);
+  console.error('[shuddle] Fix: copy server/.env.example to server/.env, then set SESSION_SECRET to 32+ random chars (node -e "console.log(require(\'node:crypto\').randomBytes(48).toString(\'hex\'))") and MONGODB_URI to your replica-set URI.');
+  process.exit(1);
+}
+
+let connection;
+try {
+  connection = await connectDatabase(config.MONGODB_URI);
+} catch (error) {
+  console.error(`[shuddle] Cannot reach MongoDB: ${error.message}`);
+  console.error('[shuddle] Fix: start a replica set with `mongod --dbpath .local/mongo --port 27018 --replSet rs0 --bind_ip 127.0.0.1`, initiate it once with rs.initiate, and match the port in MONGODB_URI.');
+  process.exit(1);
+}
+
 const models = createModels(connection);
 const app = await createApp({ connection, models, config });
 const server = app.listen(config.PORT, () => console.log(`Shuddle Arena API listening on port ${config.PORT}`));
+server.on('error', (error) => {
+  if (error?.code === 'EADDRINUSE') {
+    console.error(`[shuddle] Port ${config.PORT} is already in use — stop the other API process or set PORT in server/.env.`);
+    process.exit(1);
+  }
+  throw error;
+});
 server.requestTimeout = 30000;
 server.headersTimeout = 35000;
 for (const signal of ['SIGINT', 'SIGTERM']) {
