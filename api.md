@@ -29,7 +29,9 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 Set `SESSION_SECRET` in `.env` to the generated value and `MONGODB_URI` to your
 database, including its database name, for example
 `mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0`.
-Do not commit `.env`.
+Do not commit `.env`. For local dev only, `.env` is optional: without it the
+server uses the local replica-set URI and an ephemeral session secret (sessions
+reset on restart), and refuses to boot this way in production.
 
 For a new local database, run these commands from the repository root in a
 separate terminal. This uses port 27018 and a dedicated directory, leaving

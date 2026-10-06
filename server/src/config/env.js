@@ -1,7 +1,31 @@
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
-/** Validate startup configuration; invalid or insecure production values stop startup. */
+const DEV_MONGODB_URI = 'mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0';
+const SECRET_PLACEHOLDER_PREFIX = 'replace-';
+
+/**
+ * Validate startup configuration; invalid or insecure production values stop startup.
+ * Outside production, a missing MongoDB URI or session secret falls back to local
+ * dev defaults with a loud warning so `npm run dev` boots instead of crashing.
+ * Production keeps hard requirements: no fallback, no placeholder, no insecure cookies.
+ */
 export function readConfig(env = process.env) {
+  const production = env.NODE_ENV === 'production';
+  let sessionSecret = env.SESSION_SECRET;
+  let mongodbUri = env.MONGODB_URI;
+
+  if (!production) {
+    if (!sessionSecret || sessionSecret.length < 32 || sessionSecret.startsWith(SECRET_PLACEHOLDER_PREFIX)) {
+      sessionSecret = randomBytes(48).toString('hex');
+      console.warn('[shuddle] SESSION_SECRET missing or placeholder — using an ephemeral dev secret; sessions reset on restart. Set server/.env for persistence.');
+    }
+    if (!mongodbUri) {
+      mongodbUri = DEV_MONGODB_URI;
+      console.warn(`[shuddle] MONGODB_URI unset — defaulting to ${DEV_MONGODB_URI}`);
+    }
+  }
+
   const config = z.object({
     MONGODB_URI: z.string().startsWith('mongodb'),
     SESSION_SECRET: z.string().min(32).refine(value => !value.startsWith('replace-'), 'Set a random session secret'),
@@ -11,8 +35,8 @@ export function readConfig(env = process.env) {
     TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
     SESSION_MAX_AGE_MS: z.coerce.number().int().min(60000).max(2592000000).default(86400000),
     BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
-  }).parse(env);
-  if (env.NODE_ENV === 'production' && !config.COOKIE_SECURE) {
+  }).parse({ ...env, SESSION_SECRET: sessionSecret, MONGODB_URI: mongodbUri });
+  if (production && !config.COOKIE_SECURE) {
     throw new Error('COOKIE_SECURE=true is required in production');
   }
   return config;
