@@ -41,22 +41,27 @@ cd ..
 
 ## Start MongoDB as a replica set
 
-The API requires transactions, so MongoDB must run as a replica set. Use a
-separate local data directory and port to avoid interfering with an existing
-MongoDB service:
+The API uses MongoDB transactions. MongoDB must therefore run as a
+single-node replica set; starting the normal MongoDB Windows service without
+`--replSet rs0` will not work.
+
+Use a separate local data directory and port so this setup does not interfere
+with an existing MongoDB service. Open **Terminal 1** at the repository root:
 
 ```powershell
 New-Item -ItemType Directory -Force .local/mongo
 mongod --dbpath .local/mongo --port 27018 --replSet rs0 --bind_ip 127.0.0.1
 ```
 
-Keep this terminal open. In a second terminal, initialize the replica set once:
+Keep this terminal open. Open **Terminal 2** and initialize the replica set
+the first time only:
 
 ```powershell
 mongosh "mongodb://127.0.0.1:27018/?directConnection=true" --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27018"}]})'
 ```
 
-Verify it:
+If you see `already initialized`, that is expected on later setups. Do not run
+`rs.initiate` again; continue with the verification command:
 
 ```powershell
 mongosh "mongodb://127.0.0.1:27018/?replicaSet=rs0" --quiet --eval "rs.status().ok"
@@ -69,16 +74,18 @@ Expected output:
 ```
 
 If port `27018` is already in use, choose another local port and use that
-same port in every MongoDB command and in `server/.env`.
+same port in the `mongod` command, every MongoDB URI below, and `server/.env`.
+
+Do not use `mongodb://localhost:27017` for this setup unless you have
+configured that MongoDB instance as a replica set.
 
 ## Configure and seed the backend
 
-Create the backend environment file:
+From the repository root, create the backend environment file:
 
 ```powershell
-cd server
-Copy-Item .env.example .env
-notepad .env
+Copy-Item server/.env.example server/.env
+notepad server/.env
 ```
 
 Set these values:
@@ -103,14 +110,14 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 Apply the database validators and indexes:
 
 ```powershell
-npm.cmd run db:setup
+npm.cmd --prefix server run db:setup
 ```
 
 Seed local test accounts and development records:
 
 ```powershell
 $env:SEED_PASSWORD = 'ShuddleLocalSeed!2026'
-npm.cmd run db:seed
+npm.cmd --prefix server run db:seed
 ```
 
 The seed is local-only and idempotent. It creates or updates:
@@ -129,10 +136,17 @@ Do not run `db/seed.js` for normal collaboration testing. That legacy
 
 ## Start the backend
 
-In the `server/` directory:
+Open **Terminal 3** at the repository root. Start the backend only after
+MongoDB verification succeeds:
 
 ```powershell
-npm.cmd run dev
+npm.cmd --prefix server run dev
+```
+
+Wait for:
+
+```text
+Shuddle Arena API listening on port 4000
 ```
 
 Verify the API from another terminal:
@@ -151,17 +165,19 @@ Expected response:
 }
 ```
 
+If this health check fails, fix the backend/MongoDB connection before
+starting the frontend.
+
 ## Configure and start the frontend
 
-In another terminal:
+Open **Terminal 4** at the repository root:
 
 ```powershell
-cd app
-Copy-Item .env.example .env
-npm.cmd run dev
+Copy-Item app/.env.example app/.env
+npm.cmd --prefix app run dev
 ```
 
-Open the URL printed by Vite, normally:
+Open:
 
 ```text
 http://localhost:5173
@@ -176,6 +192,33 @@ http://localhost:4000
 The frontend uses same-origin session cookies through this proxy. Do not add
 API tokens or passwords to frontend local storage.
 
+### Subsequent runs
+
+After the one-time replica initialization, database setup, and seed, start
+these commands from the repository root in separate terminals:
+
+```powershell
+# Terminal 1
+mongod --dbpath .local/mongo --port 27018 --replSet rs0 --bind_ip 127.0.0.1
+
+# Terminal 2: wait for "Shuddle Arena API listening on port 4000"
+npm.cmd --prefix server run dev
+
+# Terminal 3
+npm.cmd --prefix app run dev
+```
+
+Do not run `rs.initiate` again during subsequent runs. Do not start the
+frontend before the backend health check passes.
+
+Vite must run on port `5173` because it must match `CORS_ORIGIN`. If port
+`5173` is occupied, stop the other frontend process before starting this one.
+
+Verify login with a seeded account, reload to confirm the session persists,
+then sign out. The dashboard header and sidebar show the authenticated
+account's name; the player greeting uses its first name.
+
+
 ## Compass connection
 
 Use this URI in MongoDB Compass:
@@ -184,7 +227,8 @@ Use this URI in MongoDB Compass:
 mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0
 ```
 
-Browse the `shuddle_arena` database after running `npm.cmd run db:setup`.
+Browse the `shuddle_arena` database after running
+`npm.cmd --prefix server run db:setup`.
 
 ## Test accounts
 
@@ -235,6 +279,11 @@ MongoDB was started without `--replSet rs0`, or the backend URI is missing
 
 The MongoDB terminal is not running, or the port in `MONGODB_URI` does not
 match the port used by `mongod`.
+
+If the browser reports “The API is unavailable”, check
+`http://localhost:4000/api/health` and the backend terminal first. A running
+frontend does not mean the API or MongoDB is ready. Empty proxy errors are
+reported as backend availability failures rather than JSON-parsing errors.
 
 ### `SESSION_SECRET` validation fails
 

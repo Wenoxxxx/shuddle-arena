@@ -61,29 +61,11 @@
   line-height: 1.25rem;
 }
 
-.dashboard-shell .p-8 {
-  padding: 1.25rem;
+/* Keep card insets consistent without redefining Tailwind spacing utilities. */
+.dashboard-shell [data-slot='card'] {
+  --card-spacing: 1rem;
 }
 
-.dashboard-shell .p-6 {
-  padding: 1rem;
-}
-
-.dashboard-shell .p-4 {
-  padding: 0.75rem;
-}
-
-.dashboard-shell .gap-6 {
-  gap: 1rem;
-}
-
-.dashboard-shell .space-y-6 > :not(:first-child) {
-  margin-top: 1rem;
-}
-
-.dashboard-shell .space-y-5 > :not(:first-child) {
-  margin-top: 0.875rem;
-}
 
 .dashboard-shell .rounded-3xl {
   border-radius: 0.875rem;

@@ -8,7 +8,16 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
     ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
   });
   if (response.status === 204) return null;
-  const payload = await response.json();
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    const error = new Error(response.ok
+      ? 'The API returned an invalid response. Check the API URL.'
+      : 'The API is unavailable. Check that MongoDB and the backend are running.');
+    error.status = response.status;
+    throw error;
+  }
   if (!response.ok) {
     const error = new Error(payload.error?.message || 'Request failed');
     error.status = response.status;
