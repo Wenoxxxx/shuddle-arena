@@ -48,34 +48,34 @@ export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, 
       </button>
 
       {open && (
-        <div role="menu" className="absolute bottom-[-6px] left-[calc(100%+26px)] z-40 w-56 rounded-2xl border border-border bg-white p-1.5 shadow-xl">
-          <p className="mb-1.5 border-b border-border px-2.5 pb-2.5 pt-2 text-xs text-brand-text-mute">
-            <b className="block text-sm font-semibold text-brand-text">{displayName}</b>
+        <div role="menu" className="absolute bottom-[-6px] left-[calc(100%+26px)] z-40 w-[184px] rounded-lg border border-border bg-white p-1 shadow-xl">
+          <p className="mb-1 border-b border-border px-2 py-1.5 text-[10px] leading-4 [overflow-wrap:anywhere] text-brand-text-mute">
+            <b className="block truncate text-[11px] font-semibold text-brand-text" title={displayName}>{displayName}</b>
             {userEmail}
           </p>
           <Link
             to={profilePath}
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm text-brand-text transition-colors hover:bg-muted"
+            className="flex h-11 w-full items-center gap-1.5 rounded-md px-2 text-xs text-brand-text transition-colors hover:bg-muted lg:h-7 lg:text-[11px]"
           >
-            <User size={18} className="text-brand-text-mute" /> Your profile
+            <User size={14} className="shrink-0 text-brand-text-mute" /> Your profile
           </Link>
           <Link
             to={profilePath}
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm text-brand-text transition-colors hover:bg-muted"
+            className="flex h-11 w-full items-center gap-1.5 rounded-md px-2 text-xs text-brand-text transition-colors hover:bg-muted lg:h-7 lg:text-[11px]"
           >
-            <CreditCard size={18} className="text-brand-text-mute" /> Billing and plan
+            <CreditCard size={14} className="shrink-0 text-brand-text-mute" /> Billing and plan
           </Link>
           <button
             type="button"
             role="menuitem"
             onClick={() => { setOpen(false); onSignOutRequest(); }}
-            className="flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-sm text-brand-text transition-colors hover:bg-muted"
+            className="flex h-11 w-full items-center gap-1.5 rounded-md px-2 text-xs text-brand-text transition-colors hover:bg-muted lg:h-7 lg:text-[11px]"
           >
-            <LogOut size={18} className="text-brand-text-mute" /> Sign out
+            <LogOut size={14} className="shrink-0 text-brand-text-mute" /> Sign out
           </button>
         </div>
       )}
