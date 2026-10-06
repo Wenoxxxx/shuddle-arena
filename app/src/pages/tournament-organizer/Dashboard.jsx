@@ -53,13 +53,13 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard title="Active tournaments" value="3" icon={Trophy} trend="+1" trendLabel="this season" />
         <StatCard title="Total registrations" value="62" icon={Users} trend="+14" trendLabel="this week" />
         <StatCard title="Matches today" value="5" icon={CalendarDays} trend="2 live" trendLabel="across 2 courts" />
         <StatCard title="Registration revenue" value="₱48,600" icon={DollarSign} trend="+18%" trendLabel="vs last event" />
       </div>
-      <section className="flex flex-col gap-3 rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 lg:flex-row lg:items-center lg:justify-between" aria-label="Live event">
+      <section className="flex flex-col gap-4 rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-4 lg:flex-row lg:items-center lg:justify-between" aria-label="Live event">
         <div className="min-w-0 space-y-1">
           <p className="flex items-center gap-2 text-xs font-medium text-brand-accent"><Radio size={14} /> Live now · Metro Open 2026</p>
           <h2 className="font-sans text-sm font-semibold">Semifinals day — 5 matches across 2 courts</h2>
@@ -72,7 +72,7 @@ export default function Dashboard() {
       </section>
 
 
-      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card size="sm">
           <CardHeader>
             <div className="flex items-center gap-2">

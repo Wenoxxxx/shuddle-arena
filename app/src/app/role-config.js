@@ -83,35 +83,30 @@ const playerNavigationGroups = [
 export const roleConfig = {
   superadmin: {
     label: 'Superadmin',
-    displayName: 'Admin User',
     homePath: '/superadmin/dashboard',
     searchPlaceholder: 'Search users, courts, tournaments...',
     navigationGroups: superadminNavigationGroups,
   },
   courtOwner: {
     label: 'Court owner',
-    displayName: 'Court Owner',
     homePath: '/court-owner/dashboard',
     searchPlaceholder: 'Search bookings, courts, members...',
     navigationGroups: courtOwnerNavigationGroups,
   },
   staff: {
     label: 'Staff',
-    displayName: 'Arena Staff',
     homePath: '/staff/dashboard',
     searchPlaceholder: 'Search members, bookings, courts...',
     navigationGroups: staffNavigationGroups,
   },
   organizer: {
     label: 'Organizer',
-    displayName: 'Tournament Organizer',
     homePath: '/organizer/dashboard',
     searchPlaceholder: 'Search tournaments, players, matches...',
     navigationGroups: organizerNavigationGroups,
   },
   player: {
     label: 'Player',
-    displayName: 'Alex Rivera',
     homePath: '/player/dashboard',
     searchPlaceholder: 'Search courts, tournaments, matches...',
     navigationGroups: playerNavigationGroups,

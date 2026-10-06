@@ -10,7 +10,22 @@ const __dirname = path.dirname(__filename)
 
 export default defineConfig({
   server: {
-    proxy: { '/api': 'http://localhost:4000' },
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:4000',
+        configure: (proxy) => {
+          let warned = false;
+          proxy.on('proxyRes', () => { warned = false; });
+          proxy.on('error', () => {
+            if (warned) return;
+            warned = true;
+            console.warn('[shuddle] API unreachable at http://localhost:4000 — start the backend first: npm.cmd --prefix server run dev');
+          });
+        },
+      },
+    },
   },
   plugins: [
     react(),

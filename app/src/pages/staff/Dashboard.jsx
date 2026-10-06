@@ -32,15 +32,15 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard title="Today's check-ins" value="42" icon={UserCheck} trend="+9%" trendLabel="vs yesterday" />
         <StatCard title="Active courts" value="8 / 10" icon={Activity} trend="+1" trendLabel="since opening" />
         <StatCard title="Next booking" value="09:30" icon={Clock3} trendLabel="Northside Smash Club" />
         <StatCard title="Members today" value="86" icon={Users} trend="+14" trendLabel="from scheduled bookings" />
       </div>
 
-      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="min-w-0 space-y-3">
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-4">
           <Card size="sm">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
