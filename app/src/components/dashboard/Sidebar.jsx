@@ -1,17 +1,108 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronUp, DoorOpen, Loader2, LogOut, X } from 'lucide-react';
+import { DoorOpen, Loader2, LogOut, Moon, PanelLeftClose, Search, Sun, X } from 'lucide-react';
 
 import { authApi } from '../../lib/api';
+import { cn } from '../../lib/utils';
+import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
+import SidebarPalette from './sidebar/SidebarPalette';
+import SidebarProfileMenu from './sidebar/SidebarProfileMenu';
+import './Sidebar.css';
 
 const defaultSignOut = authApi.logout;
 
-export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSignOut }) {
+function basePathFor(homePath) {
+  return homePath.replace(/\/[^/]+$/, '');
+}
+
+/**
+ * Sidebar V1 port: floating card, sliding pill + hover ghost,
+ * command palette, theme switch, profile popover.
+ * Keeps dashboard contract: role routes, mobile drawer, collapse, sign-out dialog.
+ */
+export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, userEmail = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { theme, toggleTheme } = useSidebarTheme();
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(null);
+
+  const itemRefs = useRef([]);
+  const pillRef = useRef(null);
+  const ghostRef = useRef(null);
+  const prevCollapsed = useRef(isCollapsed);
+
+  const basePath = useMemo(() => basePathFor(roleConfig.homePath), [roleConfig.homePath]);
+
+  const flatNav = useMemo(
+    () => roleConfig.navigationGroups.flatMap((group) =>
+      group.items.map((item) => ({
+        name: item.name,
+        segment: item.segment,
+        path: `${basePath}/${item.segment}`,
+        Icon: item.icon,
+        badge: item.badge,
+        group: group.label,
+      })),
+    ),
+    [roleConfig.navigationGroups, basePath],
+  );
+
+  const activeIndex = useMemo(
+    () => flatNav.findIndex((entry) => entry.path === location.pathname),
+    [flatNav, location.pathname],
+  );
+
+  const positionPill = useCallback((index, instant) => {
+    const pill = pillRef.current;
+    const ghost = ghostRef.current;
+    const target = itemRefs.current[index];
+    if (!pill || !ghost || !target) return;
+    const y = target.offsetTop;
+    for (const el of [pill, ghost]) {
+      if (instant) el.style.transition = 'none';
+      el.style.transform = `translateY(${y}px)`;
+      if (instant) {
+        // Force reflow so the next move animates again.
+        void el.offsetWidth;
+        el.style.transition = '';
+      }
+    }
+    pill.style.opacity = index >= 0 ? '1' : '0';
+  }, []);
+
+  useLayoutEffect(() => {
+    const instant = prevCollapsed.current !== isCollapsed;
+    prevCollapsed.current = isCollapsed;
+    if (activeIndex >= 0) positionPill(activeIndex, instant);
+  }, [activeIndex, isCollapsed, positionPill]);
+
+  useEffect(() => {
+    const onResize = () => { if (activeIndex >= 0) positionPill(activeIndex, true); };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [activeIndex, positionPill]);
+
+  const hoverItem = useCallback((index) => {
+    const ghost = ghostRef.current;
+    const target = itemRefs.current[index];
+    if (!ghost || !target) return;
+    if (ghost.style.opacity !== '1') {
+      ghost.style.transition = 'none';
+      ghost.style.transform = `translateY(${target.offsetTop}px)`;
+      void ghost.offsetWidth;
+      ghost.style.transition = '';
+    } else {
+      ghost.style.transform = `translateY(${target.offsetTop}px)`;
+    }
+    ghost.style.opacity = '1';
+  }, []);
+
+  const hideGhost = useCallback(() => {
+    if (ghostRef.current) ghostRef.current.style.opacity = '0';
+  }, []);
 
   const openDialog = () => {
     setSignOutError(null);
@@ -27,11 +118,8 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
     setIsSigningOut(true);
     setSignOutError(null);
     try {
-      if (onSignOut) {
-        await onSignOut();
-      } else {
-        await defaultSignOut();
-      }
+      if (onSignOut) await onSignOut();
+      else await defaultSignOut();
       setIsDialogOpen(false);
       onClose?.();
       navigate('/auth/login');
@@ -44,163 +132,202 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
 
   useEffect(() => {
     if (!isDialogOpen) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape') closeDialog();
-    };
+    const onKey = (e) => { if (e.key === 'Escape') closeDialog(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isDialogOpen, closeDialog]);
 
-  const initial = (roleConfig.displayName || 'S').charAt(0).toUpperCase();
+  const paletteEntries = useMemo(() => [
+    ...flatNav.map((entry, index) => ({
+      title: `Go to ${entry.name}`,
+      hint: String(index + 1),
+      run: () => { onClose?.(); navigate(entry.path); },
+    })),
+    { title: 'Switch theme', hint: 'T', run: toggleTheme },
+    { title: 'Collapse or expand sidebar', hint: 'Ctrl B', run: () => onToggleCollapse?.() },
+  ], [flatNav, navigate, onClose, onToggleCollapse, toggleTheme]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      const meta = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+      if (meta && key === 'k') {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+        return;
+      }
+      if (meta && key === 'b') {
+        event.preventDefault();
+        onToggleCollapse?.();
+        return;
+      }
+      if (key === 'escape') {
+        setPaletteOpen(false);
+        return;
+      }
+      if (paletteOpen) return;
+      const tag = event.target?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || event.target?.isContentEditable;
+      if (typing || meta || event.altKey) return;
+      const numeric = Number(key);
+      if (Number.isInteger(numeric) && numeric >= 1 && numeric <= flatNav.length) {
+        onClose?.();
+        navigate(flatNav[numeric - 1].path);
+      }
+      if (key === 't') toggleTheme();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [flatNav, navigate, onClose, onToggleCollapse, paletteOpen, toggleTheme]);
+
+  const displayName = roleConfig.displayName || 'Account';
+  const profilePath = `${basePath}/profile`;
+  const indexByPath = useMemo(() => new Map(flatNav.map((entry, index) => [entry.path, index])), [flatNav]);
 
   return (
     <>
       {isOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={onClose} />}
 
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-[100dvh] shrink-0 flex-col overflow-hidden bg-[#eef3ed] shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:h-full lg:max-h-[calc(100vh-1.5rem)] lg:self-stretch lg:translate-x-0 lg:shadow-none lg:rounded-tl-[16px] w-60 ${
-          isCollapsed ? 'lg:w-14' : 'lg:w-56'
-        } ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        data-theme={theme}
+        aria-label="Main navigation"
+        className={cn(
+          'sv1 fixed left-0 top-0 z-50 flex h-[100dvh] w-[264px] shrink-0 flex-col bg-white p-3 shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:my-3 lg:ml-3 lg:h-[calc(100dvh-24px)] lg:rounded-[24px] lg:border lg:border-border lg:shadow-[0_18px_40px_-16px_rgba(20,23,28,0.22)]',
+          isCollapsed && 'sv1-collapsed lg:w-[72px]',
+          !isCollapsed && 'lg:w-[264px]',
+          isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+        )}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between px-3">
-          <Link
-            to={roleConfig.homePath}
-            onClick={onClose}
-            className="flex min-w-0 items-center gap-2 overflow-hidden"
+        <div className="relative flex h-12 shrink-0 items-center pl-2">
+          <button
+            type="button"
+            aria-label="Shuddle Arena home"
+            onClick={() => { if (isCollapsed) onToggleCollapse?.(); }}
+            className={cn('grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-brand-accent text-[11px] font-bold text-white', isCollapsed && 'cursor-pointer')}
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-accent font-display text-[11px] font-bold text-white shadow-xs">
-              SA
-            </div>
-            <div
-              className={`min-w-0 overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none ${
-                isCollapsed ? 'max-w-48 opacity-100 lg:max-w-0 lg:opacity-0' : 'max-w-48 opacity-100'
-              }`}
-            >
-              <p className="truncate font-display text-[13px] font-bold tracking-tight text-brand-text leading-tight">SHUDDLE ARENA</p>
-              <p className="truncate text-[8px] font-medium uppercase tracking-[0.14em] text-brand-text-mute leading-tight">{roleConfig.label}</p>
-            </div>
-          </Link>
-
-          <button onClick={onClose} aria-label="Close navigation" className="flex size-10 shrink-0 items-center justify-center rounded-md text-brand-text-mute transition-colors duration-150 hover:bg-muted lg:hidden">
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            SA
+          </button>
+          <div className="sv1-fade ml-2.5 min-w-0 leading-tight">
+            <p className="truncate font-display text-[13px] font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
+            <p className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-brand-text-mute">{roleConfig.label}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onToggleCollapse?.()}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title="Collapse (Ctrl/Cmd + B)"
+            className="absolute right-0 top-1.5 grid h-9 w-9 place-items-center rounded-xl text-brand-text-mute transition-colors hover:bg-muted hover:text-brand-text"
+          >
+            <PanelLeftClose size={20} />
           </button>
         </div>
 
-        <nav
-          className={`flex-1 ${
-            isCollapsed
-              ? 'py-3 lg:space-y-2 lg:px-0 space-y-4 px-2.5 overflow-y-auto lg:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-              : 'space-y-2 px-2 py-2 overflow-y-auto'
-          }`}
+        <button
+          type="button"
+          data-tip="Search"
+          aria-label="Search"
+          onClick={() => setPaletteOpen(true)}
+          className="sv1-tip mt-3 flex h-11 w-full shrink-0 items-center gap-3 rounded-xl bg-muted px-3.5 text-sm font-medium text-brand-text-mute transition-colors hover:text-brand-text"
         >
-          {roleConfig.navigationGroups.map((group, groupIndex) => (
-            <div key={group.label} className={groupIndex > 0 && isCollapsed ? 'lg:border-t lg:border-brand-text-mute/20 lg:pt-3' : ''}>
-              <p className={isCollapsed ? 'mb-1.5 flex items-center gap-1.5 px-2 text-[8px] font-semibold uppercase tracking-[0.14em] text-brand-text-mute transition-all duration-200 hidden lg:hidden' : 'mb-1 px-2 text-[10px] font-medium leading-4 text-muted-foreground'}>
-                {isCollapsed && <span className="h-1 w-1 rounded-full bg-brand-accent/50" aria-hidden="true" />}
-                {group.label}
-              </p>
-              <div className={isCollapsed ? 'space-y-1' : 'space-y-0.5'}>
-                {group.items.map((item) => {
-                  const path = `${roleConfig.homePath.replace(/\/[^/]+$/, '')}/${item.segment}`;
-                  const isActive = location.pathname === path;
-                  const Icon = item.icon;
+          <Search size={20} className="shrink-0" />
+          <span className="sv1-fade">Search</span>
+          <span className="sv1-fade ml-auto">
+            <kbd className="sv1-search-kbd rounded-md border border-border px-1.5 py-0.5 text-[11px] font-medium text-brand-text-mute">Ctrl K</kbd>
+          </span>
+        </button>
 
-                  return (
-                    <Link
-                      key={item.name}
-                      to={path}
-                      onClick={onClose}
-                      aria-current={isActive ? 'page' : undefined}
-                      className={`group relative flex items-center text-xs font-medium transition-colors duration-150 ${
-                        isActive
-                          ? `bg-brand-accent text-white ${isCollapsed ? 'shadow-[0_4px_12px_rgba(12,96,23,0.18)]' : 'shadow-none'}`
-                          : 'text-brand-text-mute hover:bg-brand-accent/12 hover:text-brand-accent'
-                      } ${
-                        isCollapsed
-                          ? 'h-10 rounded-lg lg:h-9 lg:w-9 lg:ml-2.5 lg:justify-center lg:px-0 px-2.5 gap-2.5'
-                          : 'h-11 rounded-md px-2 gap-2 lg:h-8 [@media(pointer:coarse)]:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent'
-                      }`}
-                    >
-                      <Icon size={16} strokeWidth={isActive ? 2.2 : 1.8} className={`shrink-0 transition-colors duration-150 ${isActive ? 'text-white' : 'group-hover:text-brand-accent'}`} />
-                      <span
-                        className={`overflow-hidden transition-all duration-200 ease-out ${
-                          isCollapsed ? 'lg:hidden max-w-48 opacity-100' : 'max-w-48 opacity-100'
-                        }`}
-                      >
-                        {item.name}
-                      </span>
-                      {isCollapsed && (
-                        <span className="pointer-events-none absolute left-full z-50 ml-2.5 hidden whitespace-nowrap rounded-lg bg-brand-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-md lg:group-hover:block">
-                          {item.name}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
+        <nav aria-label="Sidebar navigation" onMouseLeave={hideGhost} className="relative mt-1 flex-1 overflow-y-auto py-1">
+          <div ref={ghostRef} className="sv1-ghost bg-muted/70" style={{ opacity: 0 }} />
+          <div ref={pillRef} className={cn('sv1-pill bg-muted', isCollapsed && 'bg-transparent')} style={{ opacity: 0 }}>
+            {!isCollapsed && <span aria-hidden="true" className="absolute left-2 top-[6px] h-8 w-8 rounded-[10px] bg-[var(--sv1-accent)]" />}
+          </div>
+
+          {roleConfig.navigationGroups.map((group) => (
+            <div key={group.label}>
+              <p className="flex h-[30px] items-center px-3.5 text-xs font-medium text-brand-text-mute/80">
+                <span className="sv1-fade">{group.label}</span>
+              </p>
+              {group.items.map((item) => {
+                const entryPath = `${basePath}/${item.segment}`;
+                const index = indexByPath.get(entryPath) ?? -1;
+                const entry = flatNav[index];
+                if (!entry) return null;
+                const isActive = location.pathname === entry.path;
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.name}
+                    ref={(el) => { itemRefs.current[index] = el; }}
+                    to={entry.path}
+                    onClick={onClose}
+                    onMouseEnter={() => hoverItem(index)}
+                    aria-current={isActive ? 'page' : undefined}
+                    data-tip={item.name}
+                    data-badge={item.badge ? true : undefined}
+                    className={cn(
+                      'sv1-tip sv1-item relative z-[1] flex h-11 w-full items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors',
+                      isActive ? 'font-semibold text-brand-text' : 'text-brand-text-mute hover:text-brand-text',
+                    )}
+                  >
+                    <Icon size={20} strokeWidth={isActive ? 2.2 : 1.8} className={cn('shrink-0', isActive && !isCollapsed ? 'text-white' : '')} />
+                    <span className="sv1-fade" style={{ '--d': index }}>
+                      {item.name}
+                    </span>
+                    <span className="sv1-fade ml-auto flex items-center" style={{ '--d': index }}>
+                      {item.badge
+                        ? <span className="rounded-full bg-[var(--sv1-accent)] px-2 py-1 text-[11px] font-semibold text-white">{item.badge}</span>
+                        : <kbd className="sv1-kbd rounded-md border border-border px-1.5 py-0.5 text-[11px] font-medium text-brand-text-mute">{index + 1}</kbd>}
+                    </span>
+                  </Link>
+                );
+              })}
             </div>
           ))}
         </nav>
 
-        <div className="shrink-0 px-2.5 pb-1.5">
-          <div
-            className={`flex h-10 items-center gap-2 overflow-hidden rounded-lg bg-white/70 px-[3.5px] transition-[height] duration-200 ease-out motion-reduce:transition-none ${
-              isCollapsed ? 'lg:h-9' : ''
-            }`}
-          >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-accent text-xs font-bold text-white">
-              {initial}
-            </div>
-            <div
-              className={`min-w-0 flex-1 overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none ${
-                isCollapsed ? 'max-w-48 opacity-100 lg:max-w-0 lg:opacity-0' : 'max-w-48 opacity-100'
-              }`}
-            >
-              <p className="truncate text-[11px] font-semibold text-brand-text">{roleConfig.displayName}</p>
-              <p className="truncate text-[9px] uppercase tracking-[0.12em] text-brand-text-mute">{roleConfig.label}</p>
-            </div>
-            <span className={`flex shrink-0 overflow-hidden transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none ${isCollapsed ? 'w-[15px] opacity-100 lg:w-0 lg:opacity-0' : 'w-[15px] opacity-100'}`}>
-              <ChevronUp size={15} className="shrink-0 text-brand-text-mute" />
-            </span>
-          </div>
-        </div>
-
-        <div className="shrink-0 px-2.5 pb-2 pt-1.5">
+        <div className="mt-auto shrink-0 border-t border-border pt-2.5">
           <button
-            onClick={openDialog}
-            className={`group relative flex h-10 items-center rounded-lg text-xs font-medium text-brand-text-mute transition-colors duration-150 hover:bg-red-50 hover:text-red-700 lg:h-9 ${
-              isCollapsed
-                ? 'lg:h-9 lg:w-9 lg:justify-center lg:px-0 w-full px-2.5 gap-2.5'
-                : 'w-full px-2.5 gap-2.5'
-            }`}
+            type="button"
+            data-tip="Dark mode"
+            role="switch"
+            aria-checked={theme === 'dark'}
+            aria-label="Dark mode"
+            onClick={toggleTheme}
+            className="sv1-tip sv1-item flex h-11 w-full items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-brand-text-mute transition-colors hover:text-brand-text"
           >
-            <DoorOpen size={16} className="shrink-0" />
-            <span
-              className={`overflow-hidden transition-all duration-200 ease-out ${
-                isCollapsed ? 'lg:hidden max-w-32 opacity-100' : 'max-w-32 opacity-100'
-              }`}
-            >
-              Sign Out
+            {theme === 'dark' ? <Sun size={20} className="shrink-0" /> : <Moon size={20} className="shrink-0" />}
+            <span className="sv1-fade">Dark mode</span>
+            <span className="sv1-fade ml-auto flex h-5 w-[34px] items-center rounded-full bg-brand-text-mute/20 px-0.5">
+              <span className={cn('h-4 w-4 rounded-full bg-white shadow transition-transform', theme === 'dark' && 'translate-x-[14px] bg-[var(--sv1-accent)]')} />
             </span>
-            {isCollapsed && (
-              <span className="pointer-events-none absolute left-full z-50 ml-2.5 hidden whitespace-nowrap rounded-lg bg-brand-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-md lg:group-hover:block">
-                Sign Out
-              </span>
-            )}
+          </button>
+
+          <div className="mt-1">
+            <SidebarProfileMenu
+              displayName={displayName}
+              roleLabel={roleConfig.label}
+              userEmail={userEmail}
+              profilePath={profilePath}
+              onSignOutRequest={openDialog}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={openDialog}
+            data-tip="Sign Out"
+            className="sv1-tip sv1-item mt-1 flex h-10 w-full items-center gap-3 rounded-xl px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:bg-red-50 hover:text-red-700"
+          >
+            <DoorOpen size={20} className="shrink-0" />
+            <span className="sv1-fade">Sign Out</span>
           </button>
         </div>
       </aside>
 
+      {paletteOpen && <SidebarPalette open entries={paletteEntries} onClose={() => setPaletteOpen(false)} />}
+
       {isDialogOpen && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
-          onClick={closeDialog}
-          role="presentation"
-        >
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]" onClick={closeDialog} role="presentation">
           <div
             role="dialog"
             aria-modal="true"
@@ -227,7 +354,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
               Sign out?
             </h2>
             <p id="signout-desc" className="mt-1 text-xs leading-relaxed text-brand-text-mute">
-              You&apos;ll be signed out of <span className="font-semibold text-brand-text">{roleConfig.displayName}</span> ({roleConfig.label}) on this device.
+              You&apos;ll be signed out of <span className="font-semibold text-brand-text">{displayName}</span> ({roleConfig.label}) on this device.
             </p>
 
             {signOutError && (
@@ -259,10 +386,6 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onSi
                 )}
               </button>
             </div>
-
-            <p className="mt-3 text-center text-[11px] text-brand-text-mute">
-              Wired for backend via the <code className="rounded bg-muted px-1 font-mono">onSignOut</code> prop.
-            </p>
           </div>
         </div>
       )}

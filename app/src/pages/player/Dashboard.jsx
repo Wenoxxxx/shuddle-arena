@@ -5,6 +5,7 @@ import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import { useAuth } from '../../app/auth';
 
 const nextUp = [
   { time: 'Today · 18:00', title: 'Court 01 booked', detail: '1 hour · Northside Smash Arena', status: 'Confirmed' },
@@ -18,11 +19,12 @@ const activity = [
 ];
 
 export default function Dashboard() {
+  const { currentUser } = useAuth();
   return (
     <Page>
       <PageHeader
         eyebrow="Game day"
-        title="Ready to play, Alex?"
+        title={`Ready to play, ${currentUser.profile.firstName}?`}
         description="Your bookings, matches, and ranking at a glance."
         actions={
           <Button size="sm" className="bg-brand-accent text-white shadow-sm hover:bg-[#094d12]">
@@ -31,14 +33,14 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <StatCard title="My ranking" value="#4" icon={Medal} trend="+2" trendLabel="this month" />
         <StatCard title="Rating" value="1620" icon={Trophy} trend="+35" trendLabel="this week" />
         <StatCard title="Bookings this month" value="9" icon={CalendarDays} trend="+3" trendLabel="vs last month" />
         <StatCard title="Live matches" value="1" icon={Radio} trendLabel="Metro Open SF2" />
       </div>
 
-      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card size="sm" className="bg-card shadow-sm">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">

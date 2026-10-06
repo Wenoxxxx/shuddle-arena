@@ -10,7 +10,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
   const { currentUser, loading, error, refresh, logout } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const roleConfig = getRoleConfig(role);
+  const roleConfig = { ...getRoleConfig(role), displayName: currentUser?.label };
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   const closeSidebar = () => setIsSidebarOpen(false);
@@ -42,7 +42,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
             isSidebarCollapsed={isSidebarCollapsed}
           />
 
-          <main className="dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] px-4 py-4 [scrollbar-gutter:stable] sm:px-5 sm:py-5 lg:px-6 lg:py-5">
+          <main className="dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] p-4 [scrollbar-gutter:stable] sm:p-6">
             <Outlet />
           </main>
         </div>

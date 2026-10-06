@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env --watch src/index.js",
     "start": "node --env-file-if-exists=.env src/index.js",
+    "db:setup": "node --env-file-if-exists=.env scripts/setup-db.js",
     "db:admin": "node --env-file-if-exists=.env scripts/create-admin.js",
     "db:seed": "node --env-file-if-exists=.env scripts/seed-local.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js",
