@@ -33,13 +33,14 @@ export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, 
         data-tip={displayName}
         onClick={(event) => { event.stopPropagation(); setOpen((prev) => !prev); }}
         aria-haspopup="menu"
+        aria-label={`Account menu for ${displayName}`}
         aria-expanded={open}
         className="sv1-tip flex h-11 w-full items-center gap-2 rounded-lg px-1.5 text-left transition-colors hover:bg-muted lg:h-9"
       >
         <span className="sv1-profile-avatar grid h-7 w-7 flex-none place-items-center rounded-lg bg-brand-text text-xs font-bold text-white lg:h-6 lg:w-6 lg:text-[11px]">
           {initial}
         </span>
-        <span className="sv1-fade min-w-0 flex-1 leading-tight">
+        <span className="sv1-fade min-w-0 flex-1 leading-4">
           <b className="block truncate text-xs font-semibold text-brand-text lg:text-[11px]">{displayName}</b>
           <span className="block truncate text-[10px] text-brand-text-mute">{roleLabel}</span>
         </span>
