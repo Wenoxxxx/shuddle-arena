@@ -1,7 +1,9 @@
 # Local Setup for Collaborators
 
 This guide runs the Shuddle Arena backend, frontend, and local MongoDB database
-for development testing. It is written for Windows PowerShell.
+for development testing. It is written for Windows PowerShell. Run each
+terminal section in a separate terminal and leave the MongoDB, backend, and
+frontend terminals running.
 
 ## Requirements
 
@@ -22,46 +24,42 @@ mongosh --version
 git --version
 ```
 
-## Clone and install dependencies
+## 1. Clone and install dependencies
 
-From the repository root:
+From the repository root, install both dependency sets:
 
 ```powershell
-git clone <repository-url>
-cd shuddle-arena
-
-cd server
-npm.cmd ci
-
-cd ../app
-npm.cmd ci
-
-cd ..
+npm.cmd --prefix server ci
+npm.cmd --prefix app ci
 ```
 
-## Start MongoDB as a replica set
+If `npm ci` reports an `EPERM` error for `bcrypt.node`, stop any running
+backend, tests, or Node processes and run the command again. The file is
+locked while Node is using it.
+
+## 2. Start MongoDB as a replica set
 
 The API uses MongoDB transactions. MongoDB must therefore run as a
 single-node replica set; starting the normal MongoDB Windows service without
 `--replSet rs0` will not work.
 
-Use a separate local data directory and port so this setup does not interfere
-with an existing MongoDB service. Open **Terminal 1** at the repository root:
+This project uses the existing local database directory below and port `27018`.
+Open **Terminal 1** at the repository root:
 
 ```powershell
-New-Item -ItemType Directory -Force .local/mongo
-mongod --dbpath .local/mongo --port 27018 --replSet rs0 --bind_ip 127.0.0.1
+$dbPath = 'C:\Users\oweno\Documents\1-Code\2-School-Projects\shuddle-arena-db'
+New-Item -ItemType Directory -Force $dbPath | Out-Null
+mongod --dbpath $dbPath --port 27018 --replSet rs0 --bind_ip 127.0.0.1
 ```
 
-Keep this terminal open. Open **Terminal 2** and initialize the replica set
-the first time only:
+Keep Terminal 1 open. Open **Terminal 2** and initialize the replica set:
 
 ```powershell
-mongosh "mongodb://127.0.0.1:27018/?directConnection=true" --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27018"}]})'
+mongosh "mongodb://127.0.0.1:27018/?directConnection=true" --eval "try { rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27018'}]}) } catch (e) { print(e.codeName || e.message) }"
 ```
 
-If you see `already initialized`, that is expected on later setups. Do not run
-`rs.initiate` again; continue with the verification command:
+`already initialized` is expected when reusing this database directory. Verify
+the replica set:
 
 ```powershell
 mongosh "mongodb://127.0.0.1:27018/?replicaSet=rs0" --quiet --eval "rs.status().ok"
@@ -73,22 +71,30 @@ Expected output:
 1
 ```
 
+If verification times out or shows the member as `127.0.0.1:27017`, repair the
+old local member address once:
+
+```powershell
+mongosh "mongodb://127.0.0.1:27018/?directConnection=true" --eval "cfg=rs.conf(); cfg.members[0].host='127.0.0.1:27018'; rs.reconfig(cfg,{force:true})"
+```
+
 If port `27018` is already in use, choose another local port and use that
 same port in the `mongod` command, every MongoDB URI below, and `server/.env`.
 
 Do not use `mongodb://localhost:27017` for this setup unless you have
 configured that MongoDB instance as a replica set.
 
-## Configure and seed the backend
+## 3. Configure and seed the backend
 
-From the repository root, create the backend environment file:
+From the repository root, create the backend environment file (optional for
+local dev — without it the server boots with the local replica-set URI and an
+ephemeral session secret, warning about both; sessions reset on restart):
 
 ```powershell
-Copy-Item server/.env.example server/.env
-notepad server/.env
+if (!(Test-Path server/.env)) { Copy-Item server/.env.example server/.env }
 ```
 
-Set these values:
+Set these values for persistent sessions and non-default ports:
 
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0
@@ -134,10 +140,9 @@ The seed is local-only and idempotent. It creates or updates:
 Do not run `db/seed.js` for normal collaboration testing. That legacy
 `mongosh` script is destructive and clears collections.
 
-## Start the backend
+## 4. Start the backend
 
-Open **Terminal 3** at the repository root. Start the backend only after
-MongoDB verification succeeds:
+Open **Terminal 3** at the repository root after MongoDB verification succeeds:
 
 ```powershell
 npm.cmd --prefix server run dev
@@ -168,12 +173,12 @@ Expected response:
 If this health check fails, fix the backend/MongoDB connection before
 starting the frontend.
 
-## Configure and start the frontend
+## 5. Start the frontend
 
 Open **Terminal 4** at the repository root:
 
 ```powershell
-Copy-Item app/.env.example app/.env
+if (!(Test-Path app/.env)) { Copy-Item app/.env.example app/.env }
 npm.cmd --prefix app run dev
 ```
 
@@ -198,13 +203,15 @@ After the one-time replica initialization, database setup, and seed, start
 these commands from the repository root in separate terminals:
 
 ```powershell
-# Terminal 1
-mongod --dbpath .local/mongo --port 27018 --replSet rs0 --bind_ip 127.0.0.1
+# Terminal 1: keep this running
+$dbPath = 'C:\Users\oweno\Documents\1-Code\2-School-Projects\shuddle-arena-db'
+mongod --dbpath $dbPath --port 27018 --replSet rs0 --bind_ip 127.0.0.1
 
-# Terminal 2: wait for "Shuddle Arena API listening on port 4000"
+# Terminal 2: verify MongoDB, then start the backend
+mongosh "mongodb://127.0.0.1:27018/?replicaSet=rs0" --quiet --eval "rs.status().ok"
 npm.cmd --prefix server run dev
 
-# Terminal 3
+# Terminal 3: start after the backend reports that it is listening
 npm.cmd --prefix app run dev
 ```
 

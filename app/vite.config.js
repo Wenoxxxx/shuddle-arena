@@ -12,7 +12,20 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { '/api': 'http://localhost:4000' },
+    proxy: {
+      '/api': {
+        target: 'http://localhost:4000',
+        configure: (proxy) => {
+          let warned = false;
+          proxy.on('proxyRes', () => { warned = false; });
+          proxy.on('error', () => {
+            if (warned) return;
+            warned = true;
+            console.warn('[shuddle] API unreachable at http://localhost:4000 — start the backend first: npm.cmd --prefix server run dev');
+          });
+        },
+      },
+    },
   },
   plugins: [
     react(),
