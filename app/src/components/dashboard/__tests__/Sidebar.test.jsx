@@ -74,7 +74,9 @@ describe('Sidebar V1 port', () => {
 
   it('opens sign-out dialog and confirms via onSignOut prop', async () => {
     const props = renderSidebar();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
+    expect(screen.queryByRole('button', { name: /^sign out$/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu for Test User' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out', exact: true }));
     await screen.findByText('Signing out…');
