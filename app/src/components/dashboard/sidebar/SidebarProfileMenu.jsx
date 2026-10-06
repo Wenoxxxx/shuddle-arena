@@ -34,14 +34,14 @@ export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, 
         onClick={(event) => { event.stopPropagation(); setOpen((prev) => !prev); }}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="sv1-tip flex h-[52px] w-full items-center gap-2.5 rounded-[14px] px-1.5 text-left transition-colors hover:bg-muted"
+        className="sv1-tip flex h-11 w-full items-center gap-2 rounded-lg px-1.5 text-left transition-colors hover:bg-muted lg:h-10"
       >
-        <span className="grid h-9 w-9 flex-none place-items-center rounded-xl bg-brand-text text-[13px] font-bold text-white">
+        <span className="grid h-7 w-7 flex-none place-items-center rounded-lg bg-brand-text text-xs font-bold text-white">
           {initial}
         </span>
         <span className="sv1-fade min-w-0 flex-1 leading-tight">
-          <b className="block truncate text-[13px] font-semibold text-brand-text">{displayName}</b>
-          <span className="block truncate text-xs text-brand-text-mute">{roleLabel}</span>
+          <b className="block truncate text-xs font-semibold text-brand-text">{displayName}</b>
+          <span className="block truncate text-[10px] text-brand-text-mute">{roleLabel}</span>
         </span>
         <ChevronsUpDown size={16} className="sv1-fade mr-2 shrink-0 text-brand-text-mute" />
       </button>
