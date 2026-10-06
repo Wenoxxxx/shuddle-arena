@@ -56,6 +56,7 @@
 }
 
 .sv1-item:hover .sv1-kbd,
+.sv1-item:focus-visible .sv1-kbd,
 .sv1-search-kbd {
   opacity: 1;
 }
@@ -97,6 +98,22 @@
   display: none;
 }
 
+.sv1-group {
+  padding-bottom: 8px;
+}
+
+.sv1-group + .sv1-group {
+  margin-top: 8px;
+}
+
+.sv1-nav .sv1-item {
+  margin-bottom: 4px;
+}
+
+.sv1-nav .sv1-item:last-child {
+  margin-bottom: 0;
+}
+
 @media (min-width: 64rem) {
   .sv1 .sv1-item,
   .sv1 .sv1-search {
@@ -111,6 +128,12 @@
     height: 14px;
   }
 
+  .sv1 .sv1-search {
+    width: calc(100% - 8px);
+    margin-inline: 4px;
+    padding-inline: 8px;
+  }
+
   .sv1 .sv1-group-label {
     height: 18px;
   }
@@ -122,22 +145,42 @@
 
   .sv1-pill,
   .sv1-ghost {
+    left: 4px;
+    right: 4px;
     height: 28px;
   }
 
   .sv1-pill > span {
-    width: 22px;
-    height: 22px;
-    top: 3px;
+    width: 24px;
+    height: 24px;
+    left: 3px;
+    top: 2px;
+    border-radius: 6px;
   }
 
   .sv1-collapsed .sv1-fade {
     display: none;
   }
 
+  .sv1-collapsed .sv1-pill,
+  .sv1-collapsed .sv1-ghost {
+    left: calc(50% - 14px);
+    right: auto;
+    width: 28px;
+  }
+
+  .sv1-collapsed .sv1-group-label {
+    display: none;
+  }
+
   .sv1-collapsed .sv1-tip {
     justify-content: center;
     padding-inline: 0;
+  }
+
+  .sv1-collapsed .sv1-search {
+    width: 28px;
+    margin-inline: auto;
   }
 
   .sv1-collapsed .sv1-profile-avatar {

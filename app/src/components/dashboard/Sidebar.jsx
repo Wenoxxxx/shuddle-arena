@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { DoorOpen, Loader2, LogOut, Moon, PanelLeftClose, Search, Sun, X } from 'lucide-react';
+import { Loader2, LogOut, Moon, PanelLeftClose, Search, Sun, X } from 'lucide-react';
 
 import { authApi } from '../../lib/api';
 import { cn } from '../../lib/utils';
@@ -208,8 +208,8 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
             SA
           </button>
           <div className="sv1-fade ml-2.5 min-w-0 flex-1 pr-8 leading-tight">
-            <p className="truncate font-display text-xs font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
-            <p className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-brand-text-mute">{roleConfig.label}</p>
+            <p className="truncate font-display text-[11px] font-bold leading-4 text-brand-text">Shuddle Arena</p>
+            <p className="truncate text-[10px] leading-4 text-brand-text-mute">{roleConfig.label}</p>
           </div>
           <button
             type="button"
@@ -227,7 +227,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           data-tip="Search"
           aria-label="Search"
           onClick={() => setPaletteOpen(true)}
-          className="sv1-tip sv1-search mt-2 flex h-11 w-full shrink-0 items-center gap-2 rounded-lg bg-muted px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text lg:mt-1 lg:h-8 lg:px-3"
+          className="sv1-tip sv1-search mt-2 flex h-11 w-full shrink-0 items-center gap-2 rounded-lg bg-white inset-ring inset-ring-border px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent lg:mt-1 lg:h-8 lg:px-3"
         >
           <Search size={16} className="shrink-0" />
           <span className="sv1-fade">Search</span>
@@ -243,8 +243,8 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           </div>
 
           {roleConfig.navigationGroups.map((group) => (
-            <div key={group.label}>
-              <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-medium text-brand-text-mute/80 lg:px-3">
+            <div key={group.label} className="sv1-group">
+              <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-brand-text-mute lg:px-3">
                 <span className="sv1-fade">{group.label}</span>
               </p>
               {group.items.map((item) => {
@@ -262,6 +262,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
                     onClick={onClose}
                     onMouseEnter={() => hoverItem(index)}
                     aria-current={isActive ? 'page' : undefined}
+                    aria-label={item.name}
                     data-tip={item.name}
                     data-badge={item.badge ? true : undefined}
                     className={cn(
@@ -270,10 +271,10 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
                     )}
                   >
                     <Icon size={16} strokeWidth={isActive ? 2.2 : 1.8} className={cn('shrink-0', isActive && !isCollapsed ? 'text-white' : '')} />
-                    <span className="sv1-fade" style={{ '--d': index }}>
+                    <span className="sv1-fade min-w-0 truncate leading-4" style={{ '--d': index }}>
                       {item.name}
                     </span>
-                    <span className="sv1-fade ml-auto flex items-center" style={{ '--d': index }}>
+                    <span className="sv1-fade ml-auto flex shrink-0 items-center" style={{ '--d': index }}>
                       {item.badge
                         ? <span className="rounded-full bg-[var(--sv1-accent)] px-2 py-1 text-[11px] font-semibold text-white">{item.badge}</span>
                         : <kbd className="sv1-kbd rounded-md border border-border px-1.5 py-0.5 text-[11px] font-medium text-brand-text-mute">{index + 1}</kbd>}
@@ -312,15 +313,6 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
             />
           </div>
 
-          <button
-            type="button"
-            onClick={openDialog}
-            data-tip="Sign Out"
-            className="sv1-tip sv1-item mt-1 flex h-11 w-full items-center gap-2 rounded-lg px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:bg-red-50 hover:text-red-700 lg:h-8 lg:px-3"
-          >
-            <DoorOpen size={16} className="shrink-0" />
-            <span className="sv1-fade">Sign Out</span>
-          </button>
         </div>
       </aside>
 
