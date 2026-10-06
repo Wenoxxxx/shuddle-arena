@@ -192,13 +192,13 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
         data-theme={theme}
         aria-label="Main navigation"
         className={cn(
-          'sv1 fixed left-0 top-0 z-50 flex h-[100dvh] w-[264px] shrink-0 flex-col bg-white p-3 shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:ml-3 lg:h-auto lg:min-h-0 lg:self-stretch lg:rounded-2xl lg:border lg:border-border lg:p-2 lg:shadow-[0_18px_40px_-16px_rgba(20,23,28,0.22)]',
-          isCollapsed && 'sv1-collapsed lg:w-[72px]',
-          !isCollapsed && 'lg:w-[240px]',
+          'sv1 fixed left-0 top-0 z-50 flex h-[100dvh] w-[264px] shrink-0 flex-col bg-white p-3 shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:mx-3 lg:h-auto lg:min-h-0 lg:self-stretch lg:rounded-2xl lg:border lg:border-border lg:p-2 lg:shadow-[0_18px_40px_-16px_rgba(20,23,28,0.22)]',
+          isCollapsed && 'sv1-collapsed lg:w-[52px]',
+          !isCollapsed && 'lg:w-[220px]',
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
       >
-        <div className="relative flex h-12 shrink-0 items-center pl-2 lg:h-10">
+        <div className={cn('relative flex h-12 shrink-0 items-center pl-2 lg:h-10', isCollapsed && 'lg:justify-center lg:pl-0')}>
           <button
             type="button"
             aria-label="Shuddle Arena home"
@@ -207,7 +207,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           >
             SA
           </button>
-          <div className="sv1-fade ml-2.5 min-w-0 leading-tight">
+          <div className="sv1-fade ml-2.5 min-w-0 flex-1 pr-8 leading-tight">
             <p className="truncate font-display text-xs font-bold tracking-tight text-brand-text">SHUDDLE ARENA</p>
             <p className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-brand-text-mute">{roleConfig.label}</p>
           </div>
@@ -227,7 +227,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           data-tip="Search"
           aria-label="Search"
           onClick={() => setPaletteOpen(true)}
-          className="sv1-tip mt-2 flex h-11 w-full shrink-0 items-center gap-2 rounded-lg bg-muted px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text lg:mt-1 lg:h-8 lg:px-3"
+          className="sv1-tip sv1-search mt-2 flex h-11 w-full shrink-0 items-center gap-2 rounded-lg bg-muted px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text lg:mt-1 lg:h-8 lg:px-3"
         >
           <Search size={16} className="shrink-0" />
           <span className="sv1-fade">Search</span>
@@ -236,7 +236,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           </span>
         </button>
 
-        <nav aria-label="Sidebar navigation" onMouseLeave={hideGhost} className="relative mt-1 min-h-0 flex-1 overflow-y-auto py-1">
+        <nav aria-label="Sidebar navigation" onMouseLeave={hideGhost} className="sv1-nav relative mt-1 min-h-0 flex-1 overflow-y-auto py-1">
           <div ref={ghostRef} className="sv1-ghost bg-muted/70" style={{ opacity: 0 }} />
           <div ref={pillRef} className={cn('sv1-pill bg-muted', isCollapsed && 'bg-transparent')} style={{ opacity: 0 }}>
             {!isCollapsed && <span aria-hidden="true" className="absolute left-2 top-[8px] h-7 w-7 rounded-lg bg-[var(--sv1-accent)] lg:top-1 lg:h-6 lg:w-6" />}
@@ -244,7 +244,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
 
           {roleConfig.navigationGroups.map((group) => (
             <div key={group.label}>
-              <p className="flex h-5 items-center px-3.5 text-[10px] font-medium text-brand-text-mute/80 lg:px-3">
+              <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-medium text-brand-text-mute/80 lg:px-3">
                 <span className="sv1-fade">{group.label}</span>
               </p>
               {group.items.map((item) => {
