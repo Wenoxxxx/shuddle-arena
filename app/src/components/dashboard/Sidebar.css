@@ -30,7 +30,7 @@
   right: 0;
   top: 0;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 8px;
   pointer-events: none;
 }
 
@@ -87,6 +87,22 @@
   opacity: 1;
   transform: translate(0, -50%);
   transition-delay: 0.12s;
+}
+
+@media (min-width: 64rem) {
+  .sv1-pill,
+  .sv1-ghost {
+    height: 32px;
+  }
+
+  .sv1-collapsed .sv1-fade {
+    display: none;
+  }
+
+  .sv1-collapsed .sv1-tip {
+    justify-content: center;
+    padding-inline: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
