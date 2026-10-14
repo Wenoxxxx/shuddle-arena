@@ -207,6 +207,10 @@ these commands from the repository root in separate terminals:
 $dbPath = 'C:\Users\oweno\Documents\1-Code\2-School-Projects\shuddle-arena-db'
 mongod --dbpath $dbPath --port 27018 --replSet rs0 --bind_ip 127.0.0.1
 
+or 
+
+mongod --dbpath C:\Users\oweno\Documents\1-Code\2-School-Projects\shuddle-arena-db --port 27018 --replSet rs0 --bind_ip 127.0.0.1
+
 # Terminal 2: verify MongoDB, then start the backend
 mongosh "mongodb://127.0.0.1:27018/?replicaSet=rs0" --quiet --eval "rs.status().ok"
 npm.cmd --prefix server run dev
