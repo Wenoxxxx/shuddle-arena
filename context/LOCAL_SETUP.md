@@ -1,9 +1,8 @@
 # Local Setup for Collaborators
 
-This guide runs the Shuddle Arena backend, frontend, and local MongoDB database
-for development testing. It is written for Windows PowerShell. Run each
-terminal section in a separate terminal and leave the MongoDB, backend, and
-frontend terminals running.
+This guide runs Shuddle Arena with Windows PowerShell. First-time setup installs
+dependencies and initializes MongoDB once. For each later run, start MongoDB,
+start the backend and wait for its health check, then start the frontend.
 
 ## Requirements
 
@@ -43,11 +42,11 @@ The API uses MongoDB transactions. MongoDB must therefore run as a
 single-node replica set; starting the normal MongoDB Windows service without
 `--replSet rs0` will not work.
 
-This project uses the existing local database directory below and port `27018`.
-Open **Terminal 1** at the repository root:
+This project uses `.local/mongo`, port `27018`, and replica set `rs0`. Open
+**Terminal 1** at the repository root:
 
 ```powershell
-$dbPath = 'C:\Users\oweno\Documents\1-Code\2-School-Projects\shuddle-arena-db'
+$dbPath = Join-Path (Get-Location) '.local/mongo'
 New-Item -ItemType Directory -Force $dbPath | Out-Null
 mongod --dbpath $dbPath --port 27018 --replSet rs0 --bind_ip 127.0.0.1
 ```
@@ -87,8 +86,8 @@ configured that MongoDB instance as a replica set.
 ## 3. Configure and seed the backend
 
 From the repository root, create the backend environment file (optional for
-local dev — without it the server boots with the local replica-set URI and an
-ephemeral session secret, warning about both; sessions reset on restart):
+local dev — without it the server defaults to the local replica-set URI and an
+ephemeral session secret; sessions reset on restart):
 
 ```powershell
 if (!(Test-Path server/.env)) { Copy-Item server/.env.example server/.env }
@@ -175,7 +174,14 @@ starting the frontend.
 
 ## 5. Start the frontend
 
-Open **Terminal 4** at the repository root:
+After the backend starts, verify it before opening the frontend:
+
+```powershell
+Invoke-RestMethod http://localhost:4000/api/health
+```
+
+Continue only when the response reports `ok`. The frontend proxies `/api` to
+port `4000`. Open **Terminal 4** at the repository root:
 
 ```powershell
 if (!(Test-Path app/.env)) { Copy-Item app/.env.example app/.env }

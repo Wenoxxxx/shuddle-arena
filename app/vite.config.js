@@ -21,7 +21,7 @@ export default defineConfig({
           proxy.on('error', () => {
             if (warned) return;
             warned = true;
-            console.warn('[shuddle] API unreachable at http://localhost:4000 — start the backend first: npm.cmd --prefix server run dev');
+              console.warn('[shuddle] API unreachable at http://localhost:4000 — start the backend with `npm.cmd --prefix server run dev` and confirm `/api/health` before using the app.');
           });
         },
       },
