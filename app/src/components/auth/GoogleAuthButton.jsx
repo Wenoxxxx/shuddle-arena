@@ -1,7 +1,16 @@
 import { buttonVariants } from '../ui/Button';
 import { authApi } from '../../lib/api';
+import { useEffect, useState } from 'react';
 
 export default function GoogleAuthButton({ role, disabled = false }) {
+  const [available, setAvailable] = useState(true);
+  useEffect(() => {
+    let active = true;
+    authApi.googleStatus().then(({ data }) => { if (active) setAvailable(data.enabled); })
+      .catch(() => { if (active) setAvailable(false); });
+    return () => { active = false; };
+  }, []);
+  if (!available) return null;
   return (
     <a href={authApi.googleUrl(role)} aria-disabled={disabled} tabIndex={disabled ? -1 : undefined}
       onClick={event => { if (disabled) event.preventDefault(); }}

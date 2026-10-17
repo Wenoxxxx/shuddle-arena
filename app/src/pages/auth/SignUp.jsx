@@ -38,6 +38,7 @@ export default function SignUp() {
     authApi.pendingGoogle().then(({ data }) => {
       if (!active) return;
       setPendingGoogle(data);
+      if (data?.role) setSelectedRole(data.role.replace('_', '-'));
       if (!data) setError('Google sign-up expired. Continue with Google again.');
     }).catch(() => {
       if (active) setError('Could not restore Google sign-up. Please try again.');
@@ -63,11 +64,11 @@ export default function SignUp() {
   };
 
   const finishGoogle = async () => {
-    if (!pendingGoogle || !selectedRole || !agreed || isLoading) return;
+    if (!pendingGoogle || !selectedRole || !agreed || !form.password || form.password !== form.confirmPassword || isLoading) return;
     setIsLoading(true);
     setError('');
     try {
-      const { data } = await authApi.completeGoogle(selectedRole.replace('-', '_'));
+      const { data } = await authApi.completeGoogle(selectedRole.replace('-', '_'), form.password);
       window.location.assign(dashboardPath(data));
     } catch (failure) {
       setError(failure.message);
@@ -198,17 +199,28 @@ export default function SignUp() {
             ))}
           </div>
 
-          {pendingGoogle && (
-            <div className="flex items-start gap-2 mt-4">
+          {pendingGoogle && <div className="mt-4 grid gap-3">
+            <label className="grid gap-1 text-sm">Create Shuddle Arena password
+              <input type="password" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} required
+                value={form.password} onChange={event => setForm(previous => ({ ...previous, password: event.target.value }))}
+                className="rounded border border-border p-2" />
+            </label>
+            <label className="grid gap-1 text-sm">Confirm password
+              <input type="password" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} required
+                value={form.confirmPassword} onChange={event => setForm(previous => ({ ...previous, confirmPassword: event.target.value }))}
+                className="rounded border border-border p-2" />
+            </label>
+            {form.confirmPassword && form.password !== form.confirmPassword && <p role="alert" className="auth-error">Passwords don't match</p>}
+            <div className="flex items-start gap-2">
               <Checkbox id="google-signup-terms" checked={agreed} onCheckedChange={setAgreed} />
               <Label htmlFor="google-signup-terms" className="text-sm">I agree to the Terms of Service and Privacy Policy</Label>
             </div>
-          )}
+          </div>}
           <Button
             id="role-next-btn"
             type="button"
             onClick={pendingGoogle ? finishGoogle : handleRoleNext}
-            disabled={!selectedRole || checkingGoogle || (pendingGoogle && (!agreed || isLoading))}
+            disabled={!selectedRole || checkingGoogle || (pendingGoogle && (!agreed || isLoading || form.password.length < MIN_PASSWORD_LENGTH || form.password !== form.confirmPassword))}
             aria-describedby="role-next-hint"
             className="auth-primary"
           >
