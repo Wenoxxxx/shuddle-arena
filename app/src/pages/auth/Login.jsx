@@ -54,10 +54,7 @@ export default function Login() {
         </p>
       </div>
 
-      {error && <p role="alert" className="auth-error">{error}</p>}
-      {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
-      <GoogleAuthButton />
-      <div className="auth-divider"><span />or continue with email<span /></div>
+
       {/* Form */}
       <form id="login-form" onSubmit={handleSubmit} noValidate className="auth-form">
         {/* Email */}
@@ -137,6 +134,10 @@ export default function Login() {
             Remember me for 30 days
           </Label>
         </div>
+        
+        <div className="auth-divider"><span />or continue with google<span /></div>
+
+
 
         {/* Submit */}
         <Button
@@ -170,6 +171,13 @@ export default function Login() {
             </p>
           )}
         </div>
+
+        {error && <p role="alert" className="auth-error">{error}</p>}
+        {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
+        <GoogleAuthButton />
+
+
+
       </form>
 
     </AuthLayout>
