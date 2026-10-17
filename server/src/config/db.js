@@ -1,9 +1,31 @@
 import mongoose from 'mongoose';
 
-function localReplicaUri(uri) {
-  const parsed = new URL(uri);
-  const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
-  if (localHost && parsed.searchParams.has('replicaSet') && !parsed.searchParams.has('directConnection')) {
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * Parse a single-host URI so its query can be tuned. Multi-host seed lists
+ * (`host1:27017,host2:27017,...`, the atlas "standard connection string" shape)
+ * are not valid URLs and are never local, so they pass through untouched.
+ */
+function parseSingleHostUri(uri) {
+  if (uri.includes(',')) return null;
+  try {
+    return new URL(uri);
+  } catch {
+    return null;
+  }
+}
+
+/** True only for a single-host URI that points at the local machine. */
+export function isLocalMongoUri(uri) {
+  const parsed = parseSingleHostUri(uri);
+  return parsed ? LOCAL_HOSTS.has(parsed.hostname) : false;
+}
+
+export function localReplicaUri(uri) {
+  const parsed = parseSingleHostUri(uri);
+  if (!parsed || !LOCAL_HOSTS.has(parsed.hostname)) return uri;
+  if (parsed.searchParams.has('replicaSet') && !parsed.searchParams.has('directConnection')) {
     // Local development uses one replica-set member; avoid stale advertised ports from older setups.
     parsed.searchParams.set('directConnection', 'true');
   }

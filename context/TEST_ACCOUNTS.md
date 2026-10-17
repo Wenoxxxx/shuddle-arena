@@ -40,7 +40,7 @@ The application role value for **Superadmin** is `superadmin`.
 From `server/`:
 
 ```powershell
-$env:SEED_PASSWORD = 'ShuddleLocalSeed!2026'
+$env:SEED_PASSWORD = 'sa.aago123'
 npm.cmd run db:seed
 ```
 
