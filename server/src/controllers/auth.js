@@ -9,12 +9,12 @@ export async function createAuthController(models, config) {
 
   return {
     startGoogle: async (req, res) => {
-      if (!config.GOOGLE_CLIENT_ID || !config.GOOGLE_CLIENT_SECRET) {
-        return res.redirect(`${config.CORS_ORIGIN}/auth/login?error=google_unavailable`);
-      }
       const role = req.query.role;
       if (role !== undefined && !['player', 'court_owner'].includes(role)) {
         return res.redirect(`${config.CORS_ORIGIN}/auth/signup?error=google_role`);
+      }
+      if (!config.GOOGLE_CLIENT_ID || !config.GOOGLE_CLIENT_SECRET) {
+        return res.redirect(`${config.CORS_ORIGIN}/auth/${role ? 'signup' : 'login'}?error=google_unavailable`);
       }
       req.session.googleOAuthState = randomBytes(32).toString('hex');
       req.session.googleOAuthRole = role || null;
@@ -26,10 +26,10 @@ export async function createAuthController(models, config) {
     },
     finishGoogle: async (req, res) => {
       const frontend = config.CORS_ORIGIN;
-      const redirectError = error => res.redirect(`${frontend}/auth/login?error=${error}`);
       const { code, state, error } = req.query;
       const expectedState = req.session.googleOAuthState;
       const role = req.session.googleOAuthRole;
+      const redirectError = error => res.redirect(`${frontend}/auth/${role ? 'signup' : 'login'}?error=${error}`);
       delete req.session.googleOAuthState;
       delete req.session.googleOAuthRole;
       await sessionCall(req.session, 'save');
@@ -39,10 +39,14 @@ export async function createAuthController(models, config) {
           method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ code, client_id: config.GOOGLE_CLIENT_ID, client_secret: config.GOOGLE_CLIENT_SECRET,
             redirect_uri: config.GOOGLE_REDIRECT_URI, grant_type: 'authorization_code' }),
+          signal: AbortSignal.timeout(10000),
         });
         if (!tokenResponse.ok) return redirectError('google_failed');
         const { access_token: accessToken } = await tokenResponse.json();
-        const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${accessToken}` } });
+        if (!accessToken) return redirectError('google_failed');
+        const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+          headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000),
+        });
         if (!profileResponse.ok) return redirectError('google_failed');
         const profile = await profileResponse.json();
         if (!profile.sub || !profile.email || profile.email_verified !== true) return redirectError('google_failed');

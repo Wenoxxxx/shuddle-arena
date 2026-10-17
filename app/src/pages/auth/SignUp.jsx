@@ -30,6 +30,10 @@ export default function SignUp() {
   const [isCreated, setIsCreated] = useState(false);
   const [error, setError] = useState('');
   const oauthError = new URLSearchParams(window.location.search).get('error');
+  const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
+    : oauthError === 'google_account_exists' ? 'An account with this email already exists. Sign in with your password first.'
+      : oauthError === 'google_role' ? 'Choose a role before continuing with Google.'
+        : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
   const canSubmit = Boolean(
     selectedRole && agreed && !isLoading && form.firstName.trim() && form.lastName.trim()
@@ -76,7 +80,7 @@ export default function SignUp() {
   return (
     <AuthLayout mode="signup">
       {error && <p role="alert" className="auth-error">{error}</p>}
-      {oauthError && <p role="alert" className="auth-error">{oauthError === 'google_unavailable' ? 'Google sign-in is not configured.' : 'Google sign-in could not be completed. Please try again.'}</p>}
+      {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
       {/* Progress indicator — step 1 clickable once past it */}
       <div className="auth-progress" aria-label="Signup progress">
         {[1, 2].map((s) => {
@@ -186,8 +190,10 @@ export default function SignUp() {
             </p>
           )}
 
-          <div className="auth-divider"><span />or sign up with<span /></div>
-          <GoogleAuthButton role={selectedRole.replace('-', '_')} disabled={!selectedRole} />
+           <div className="auth-social">
+             <div className="auth-divider"><span />or continue with<span /></div>
+             <GoogleAuthButton role={selectedRole.replace('-', '_')} disabled={!selectedRole} />
+           </div>
 
           <p className="auth-note">
             Want to run tournaments? Join as a Player — organizer access unlocks
@@ -417,6 +423,10 @@ export default function SignUp() {
               )}
             </Button>
           </form>
+          <div className="auth-social">
+            <div className="auth-divider"><span />or continue with<span /></div>
+            <GoogleAuthButton role={selectedRole.replace('-', '_')} />
+          </div>
         </div>
       )}
 

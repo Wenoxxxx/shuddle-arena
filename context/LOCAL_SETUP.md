@@ -93,7 +93,8 @@ ephemeral session secret; sessions reset on restart):
 if (!(Test-Path server/.env)) { Copy-Item server/.env.example server/.env }
 ```
 
-Set these values for persistent sessions and non-default ports:
+Set these values for persistent sessions and non-default ports. Google sign-in
+is optional; email/password login and seeded accounts work without it:
 
 ```env
 MONGODB_URI=mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0
@@ -105,6 +106,19 @@ TRUST_PROXY=0
 SESSION_MAX_AGE_MS=86400000
 BCRYPT_ROUNDS=12
 ```
+
+To enable Google sign-in, create a Google Cloud OAuth **Web application**
+client and authorize `http://localhost:4000/api/auth/google/callback` as a
+redirect URI. Add these values to `server/.env` (not `app/.env`):
+
+```env
+GOOGLE_CLIENT_ID=your-web-client-id
+GOOGLE_CLIENT_SECRET=your-web-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:4000/api/auth/google/callback
+```
+
+Keep client secret out of version control. If backend port changes, update
+redirect URI in both Google Cloud and `server/.env`.
 
 Generate a session secret with:
 
@@ -210,18 +224,15 @@ these commands from the repository root in separate terminals:
 
 ```powershell
 # Terminal 1: keep this running
-$dbPath = 'C:\Users\oweno\Documents\1-Code\2-School-Projects\shuddle-arena-db'
+$dbPath = Join-Path (Get-Location) '.local/mongo'
 mongod --dbpath $dbPath --port 27018 --replSet rs0 --bind_ip 127.0.0.1
-
-or 
-
-mongod --dbpath C:\Users\oweno\Documents\1-Code\2-School-Projects\shuddle-arena-db --port 27018 --replSet rs0 --bind_ip 127.0.0.1
 
 # Terminal 2: verify MongoDB, then start the backend
 mongosh "mongodb://127.0.0.1:27018/?replicaSet=rs0" --quiet --eval "rs.status().ok"
 npm.cmd --prefix server run dev
 
-# Terminal 3: start after the backend reports that it is listening
+# Terminal 3: start after the API health check succeeds
+Invoke-RestMethod http://localhost:4000/api/health
 npm.cmd --prefix app run dev
 ```
 
@@ -267,21 +278,19 @@ reseeding instructions.
 
 ## Run checks before sharing changes
 
-Backend:
+From repository root, run backend checks:
 
 ```powershell
-cd server
-npm.cmd test
-npm.cmd run lint
+npm.cmd --prefix server test
+npm.cmd --prefix server run lint
 ```
 
-Frontend:
+Then frontend checks:
 
 ```powershell
-cd app
-npm.cmd test
-npm.cmd run lint
-npm.cmd run build
+npm.cmd --prefix app test
+npm.cmd --prefix app run lint
+npm.cmd --prefix app run build
 ```
 
 ## Common problems
@@ -317,7 +326,7 @@ Set `SEED_PASSWORD` to the password documented above before running the seed:
 
 ```powershell
 $env:SEED_PASSWORD = 'ShuddleLocalSeed!2026'
-npm.cmd run db:seed
+npm.cmd --prefix server run db:seed
 ```
 
 Each collaborator should use a separate local MongoDB data directory. Do not

@@ -105,9 +105,21 @@ describe('HTTP and authentication', () => {
       await invalidState.get('/api/auth/google').expect(302);
       const invalid = await invalidState.get('/api/auth/google/callback?code=auth-code&state=invalid').expect(302);
       assert.equal(invalid.headers.location, 'http://localhost:5173/auth/login?error=google_failed');
+
+      const invalidSignup = request.agent(app);
+      await invalidSignup.get('/api/auth/google?role=player').expect(302);
+      const signupError = await invalidSignup.get('/api/auth/google/callback?code=auth-code&state=invalid').expect(302);
+      assert.equal(signupError.headers.location, 'http://localhost:5173/auth/signup?error=google_failed');
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+  it('explains when Google sign-in is not configured', async () => {
+    const unconfigured = await createApp({ connection, models, config: { ...config, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' } });
+    await request(unconfigured).get('/api/auth/google').expect(302)
+      .expect('Location', 'http://localhost:5173/auth/login?error=google_unavailable');
+    await request(unconfigured).get('/api/auth/google?role=player').expect(302)
+      .expect('Location', 'http://localhost:5173/auth/signup?error=google_unavailable');
   });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);
