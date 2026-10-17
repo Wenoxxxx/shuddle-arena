@@ -33,6 +33,14 @@ describe('signup submission validation', () => {
     expect(google.getAttribute('href')).toBe('/api/auth/google?role=court_owner');
     expect(google.getAttribute('aria-disabled')).not.toBe('true');
   });
+  it('offers Google below account creation on the details step', () => {
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('radio', { name: /Player/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    const google = screen.getByRole('link', { name: 'Continue with Google' });
+    expect(google.getAttribute('href')).toBe('/api/auth/google?role=player');
+    expect(screen.getByRole('button', { name: 'Create account' }).compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it.each([
     ['empty first name', { 'First name': '' }],
     ['whitespace first name', { 'First name': '   ' }],
