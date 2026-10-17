@@ -1,10 +1,32 @@
 import { Button } from '../ui/Button';
 import { Card } from '../ui/card';
 import { Badge } from '../ui/badge';
-import { Clock, MapPin, Phone } from 'lucide-react';
-import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { Clock, MapPin, Minus, Phone, Plus } from 'lucide-react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
+import { divIcon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import './court-map.css';
 import { MAPS_CONFIG, SAMPLE_COURT_HQ, buildDirectionsUrl } from '../../app/maps-config';
+
+const courtIcon = divIcon({
+  className: 'arena-map-marker',
+  html: renderToStaticMarkup(<MapPin size={46} strokeWidth={2.5} fill="currentColor" aria-hidden="true" />),
+  iconSize: [46, 46],
+  iconAnchor: [23, 44],
+  popupAnchor: [0, -42],
+});
+
+function MapZoomControls() {
+  const map = useMap();
+
+  return (
+    <div className="arena-map-zoom" aria-label="Map zoom controls">
+      <button type="button" aria-label="Zoom in" onClick={() => map.zoomIn()}><Plus size={19} aria-hidden="true" /></button>
+      <button type="button" aria-label="Zoom out" onClick={() => map.zoomOut()}><Minus size={19} aria-hidden="true" /></button>
+    </div>
+  );
+}
 
 export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.zoom }) {
   const center = Number.isFinite(court.lat) && Number.isFinite(court.lng) &&
@@ -50,14 +72,15 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
           </Card>
 
           <div data-testid={center ? 'court-map-ready' : 'court-map-placeholder'}
-            className="relative min-h-[280px] sm:min-h-[320px] overflow-hidden rounded-2xl border border-brand-accent/15 bg-brand-bg"
+            className="arena-map-frame relative min-h-[280px] sm:min-h-[320px] overflow-hidden rounded-2xl border border-brand-accent/15 bg-brand-bg"
             aria-label={`Map for ${court.name}`}>
             {center ? (
-              <MapContainer key={`${center.lat},${center.lng}`} center={center} zoom={zoom} scrollWheelZoom={false}
+              <MapContainer key={`${center.lat},${center.lng}`} center={center} zoom={zoom} zoomControl={false} scrollWheelZoom={false}
                 className="h-full min-h-[280px] sm:min-h-[320px] w-full" aria-label={`Location of ${court.name}`}>
+                <MapZoomControls />
                 <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                <Marker position={center}><Popup>{court.name}<br />{court.address}</Popup></Marker>
+                <Marker position={center} icon={courtIcon}><Popup><strong>{court.name}</strong><br />{court.address}</Popup></Marker>
               </MapContainer>
             ) : (
               <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-brand-text-mute">Court location awaiting verified coordinates.</p>
