@@ -4,15 +4,17 @@ import { Link } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
 import Logo from '../../components/ui/Logo';
 import AuthBackNav from '../../components/auth/AuthBackNav';
+import { useIntegrationStatus } from '../../lib/use-integration-status';
 
 export default function ForgotPassword() {
+  const resendAvailable = useIntegrationStatus('resend');
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSent, setIsSent] = useState(false);
   const [error, setError] = useState('');
 
   const sendReset = async () => {
-    if (!email || isLoading) return;
+    if (!email || isLoading || !resendAvailable) return;
     setIsLoading(true);
     setError('');
     try {
@@ -60,6 +62,7 @@ export default function ForgotPassword() {
         <div className="w-full max-w-sm">
           <AuthBackNav />
           {error && <p role="alert" className="auth-error">{error}</p>}
+          {!resendAvailable && <p role="status" className="auth-error">Password recovery is currently unavailable or under maintenance.</p>}
 
           <div className="lg:hidden mb-6">
             <Link to="/" id="forgot-logo-link-mobile" aria-label="Back to home">
@@ -87,7 +90,7 @@ export default function ForgotPassword() {
                 id="forgot-resend-btn"
                 type="button"
                 onClick={handleResend}
-                disabled={isLoading}
+                 disabled={isLoading || !resendAvailable}
                 className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-text hover:bg-brand-nav-hover disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300"
               >
                 {isLoading ? 'Resending…' : 'Resend link'}
@@ -123,7 +126,7 @@ export default function ForgotPassword() {
                 <button
                   id="forgot-submit-btn"
                   type="submit"
-                  disabled={isLoading || !email}
+                   disabled={isLoading || !email || !resendAvailable}
                   className="w-full mt-2 h-10 py-2.5 px-4 rounded-full bg-brand-accent text-white text-sm font-semibold hover:bg-[#094d12] disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-300 shadow-sm flex items-center justify-center gap-2"
                 >
                   {isLoading ? (

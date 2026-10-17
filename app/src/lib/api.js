@@ -42,7 +42,10 @@ export const authApi = {
 
 export const integrationApi = {
   list: () => apiRequest('/auth/integrations'),
+  history: () => apiRequest('/auth/integrations/history'),
+  status: () => apiRequest('/auth/integrations/status'),
   setGoogle: enabled => apiRequest('/auth/integrations/google', { method: 'PATCH', body: { enabled } }),
+  setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
 };
 
 /** Resolve a workspace from server-issued roles. */

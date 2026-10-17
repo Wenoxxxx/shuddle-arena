@@ -44,8 +44,8 @@ const slot = court => {
 };
 
 describe('HTTP and authentication', () => {
-  it('uses all 20 source collections with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 20);
+  it('uses all 21 source collections with database-level validation', async () => {
+    assert.equal(Object.keys(models).length, 21);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -191,6 +191,30 @@ describe('HTTP and authentication', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+  it('restricts Leaflet and Resend toggles and blocks recovery mail while disabled', async () => {
+    const recoveryApp = await createApp({ connection, models, config: { ...config, RESEND_API_KEY: 'resend-test', RESEND_FROM_EMAIL: 'noreply@example.com' } });
+    const player = await account();
+    const admin = await account(['superadmin']);
+    await player.agent.patch('/api/auth/integrations/leaflet').send({ enabled: false }).expect(403);
+    await request(recoveryApp).get('/api/auth/integrations/status').expect(200)
+      .expect(res => { assert.equal(res.body.data.leaflet, true); assert.equal(res.body.data.resend, true); });
+    await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: false }).expect(200);
+    await admin.agent.patch('/api/auth/integrations/resend').send({ enabled: false }).expect(200);
+    await player.agent.get('/api/auth/integrations/history').expect(403);
+    const changes = await admin.agent.get('/api/auth/integrations/history').expect(200);
+    assert.equal(changes.body.data.length, 2);
+    assert.equal(changes.body.data[0].key, 'resend');
+    assert.equal(changes.body.data[0].enabled, false);
+    assert.equal(changes.body.data[0].previousEnabled, true);
+    assert.equal(changes.body.data[0].changedByEmail, admin.user.email);
+    assert.ok(changes.body.data[0].changedByName);
+    assert.ok(changes.body.data[0].changedAt);
+    await request(recoveryApp).get('/api/auth/integrations/status').expect(200)
+      .expect(res => { assert.equal(res.body.data.leaflet, false); assert.equal(res.body.data.resend, false); });
+    await request(recoveryApp).post('/api/auth/forgot-password').send({ email: player.user.email }).expect(503);
+    await admin.agent.patch('/api/auth/integrations/resend').send({ enabled: true }).expect(409);
+    await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(200);
   });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);

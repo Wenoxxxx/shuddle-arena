@@ -1,14 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { fail } from '../utils/http.js';
-import { recoveryConfigured } from './integrations.js';
+import { resendEnabled } from './integrations.js';
 
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 
 export function passwordRecovery(models, config) {
   return {
     request: async (req, res) => {
-      if (!recoveryConfigured(config)) fail(503, 'NOT_CONFIGURED', 'Password recovery is not configured.');
+      if (!await resendEnabled(models, config)) fail(503, 'INTEGRATION_UNAVAILABLE', 'Password recovery is currently unavailable or under maintenance.');
       const user = await models.users.findOne({ email: req.input.email, status: 'active' });
       if (user) {
         const recent = await models.password_resets.findOne({ userId: user._id, createdAt: { $gt: new Date(Date.now() - 60000) } });
