@@ -120,6 +120,25 @@ GOOGLE_REDIRECT_URI=http://localhost:4000/api/auth/google/callback
 Keep client secret out of version control. If backend port changes, update
 redirect URI in both Google Cloud and `server/.env`.
 
+New Google users choose a role and create a **Shuddle Arena password** after
+Google verifies their identity. They can then sign in using either method.
+Accounts created before this flow may still lack a usable password. To let
+those accounts set one, configure password recovery using a Resend API key and
+a verified sender/domain in `server/.env`:
+
+```env
+RESEND_API_KEY=your-resend-api-key
+RESEND_FROM_EMAIL=Shuddle Arena <noreply@your-verified-domain.example>
+```
+
+Replace example domain with your verified Resend sender. Never commit real
+keys. Use **Forgot password?** to email a single-use 15-minute link; Google
+accounts must set an application password before Google sign-in is disabled.
+Superadmins manage Google sign-in in **Settings → Integrations**. Disabling is
+blocked while active Google-only users remain. Current sessions remain active.
+After pulling this feature into an existing local database, rerun
+`npm.cmd --prefix server run db:setup` to add integration settings and indexes.
+
 Generate a session secret with:
 
 ```powershell

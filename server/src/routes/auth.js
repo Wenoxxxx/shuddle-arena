@@ -5,15 +5,34 @@ import { fail } from '../utils/http.js';
 import { text } from '../validators/common.js';
 import { email, password } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
+import { passwordRecovery } from '../services/password-recovery.js';
+import { googleConfigured, googleEnabled, googleOnlyAccounts, recoveryConfigured } from '../services/integrations.js';
+import { roles } from '../middleware/require-role.js';
 
 export async function authRouter(models, config, requireAuth, authLimit) {
   const router = Router();
   const controller = await createAuthController(models, config);
+  const recovery = passwordRecovery(models, config);
+
+  router.get('/google/status', async (_req, res) => res.json({ data: { enabled: await googleEnabled(models, config) } }));
+  router.get('/integrations', requireAuth, roles('superadmin'), async (_req, res) => res.json({ data: {
+    google: { enabled: await googleEnabled(models, config), configured: googleConfigured(config),
+      recoveryConfigured: recoveryConfigured(config), googleOnlyAccounts: await googleOnlyAccounts(models) },
+  } }));
+  router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(z.object({ enabled: z.boolean() }).strict()), async (req, res) => {
+    if (req.input.enabled && !googleConfigured(config)) fail(409, 'NOT_CONFIGURED', 'Configure Google OAuth before enabling it.');
+    if (!req.input.enabled && await googleOnlyAccounts(models) > 0) {
+      fail(409, 'ACCESS_AT_RISK', 'Google-only users must set passwords through verified email recovery before disabling Google.');
+    }
+    await models.integration_settings.findOneAndUpdate({ key: 'google_auth' },
+      { $set: { enabled: req.input.enabled, updatedAt: new Date(), updatedBy: req.user._id } }, { upsert: true });
+    res.json({ data: { enabled: req.input.enabled } });
+  });
 
   router.get('/google', controller.startGoogle);
   router.get('/google/callback', controller.finishGoogle);
   router.get('/google/pending', controller.getPendingGoogle);
-  router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']) }).strict()), controller.completeGoogle);
+  router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password }).strict()), controller.completeGoogle);
 
   router.post('/signup', authLimit, (req, _res, next) => {
     if (req.body?.role && !['player', 'court_owner'].includes(req.body.role)) fail(422, 'VALIDATION_ERROR', 'Only players and court owners may sign up');
@@ -22,7 +41,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.post('/login', authLimit, validate(z.object({ email, password: z.string().min(1).max(256) }).strict()), controller.postLogin);
   router.get('/me', requireAuth, controller.getMe);
   router.post('/logout', controller.postLogout);
-  // No mail transport has been configured; do not claim a reset email was sent.
-  router.post('/forgot-password', authLimit, validate(z.object({ email }).strict()), controller.postForgotPassword);
+  router.post('/forgot-password', authLimit, validate(z.object({ email }).strict()), recovery.request);
+  router.post('/reset-password', authLimit, validate(z.object({ token: z.string().regex(/^[a-f0-9]{64}$/), password }).strict()), recovery.reset);
   return router;
 }
