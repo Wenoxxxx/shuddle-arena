@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import SignUp from './SignUp';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
 
 const VALID_DETAILS = {
   'First name': 'Alex',
@@ -25,6 +25,20 @@ function renderDetails(overrides = {}, acceptTerms = true) {
 }
 
 describe('signup submission validation', () => {
+  it('restores Google sign-up and requires role and agreement without asking for a password', async () => {
+    window.history.replaceState({}, '', '/auth/signup?google=complete');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ data: { email: 'google@example.com' } }) });
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    expect(await screen.findByText(/Choose a role for google@example.com/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/google/pending', expect.objectContaining({ credentials: 'include' }));
+    const submit = screen.getByRole('button', { name: 'Create account with Google' });
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /Player/ }));
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(submit.disabled).toBe(false);
+    expect(screen.queryByLabelText('Password', { exact: true })).toBeNull();
+  });
   it('requires a role before starting Google signup and passes that role to OAuth', () => {
     render(<MemoryRouter><SignUp /></MemoryRouter>);
     const google = screen.getByRole('link', { name: 'Continue with Google' });
