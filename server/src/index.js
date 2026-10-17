@@ -23,7 +23,7 @@ try {
   connection = await connectDatabase(config.MONGODB_URI);
 } catch (error) {
   console.error(`[shuddle] Cannot reach MongoDB: ${error.message}`);
-  console.error('[shuddle] Fix: start a replica set with `mongod --dbpath .local/mongo --port 27018 --replSet rs0 --bind_ip 127.0.0.1`, initiate it once with rs.initiate, and match the port in MONGODB_URI.');
+  console.error('[shuddle] Fix: use the local setup in context/LOCAL_SETUP.md (`.local/mongo`, port 27018, replica set rs0), or set MONGODB_URI in server/.env to a reachable Atlas mongodb+srv URI.');
   process.exit(1);
 }
 
