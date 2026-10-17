@@ -8,6 +8,7 @@ import { divIcon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './court-map.css';
 import { MAPS_CONFIG, SAMPLE_COURT_HQ, buildDirectionsUrl } from '../../app/maps-config';
+import { useIntegrationStatus } from '../../lib/use-integration-status';
 
 const courtIcon = divIcon({
   className: 'arena-map-marker',
@@ -29,6 +30,7 @@ function MapZoomControls() {
 }
 
 export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.zoom }) {
+  const mapEnabled = useIntegrationStatus('leaflet');
   const center = Number.isFinite(court.lat) && Number.isFinite(court.lng) &&
     Math.abs(court.lat) <= 90 && Math.abs(court.lng) <= 180
     ? { lat: court.lat, lng: court.lng }
@@ -63,7 +65,7 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
                 ))}
               </dl>
             </div>
-            {center && <div className="mt-6">
+            {center && mapEnabled && <div className="mt-6">
               <Button nativeButton={false} render={<a role="link" href={buildDirectionsUrl(center)} target="_blank" rel="noreferrer" />}
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-2.5 text-xs font-bold text-white hover:bg-[#094d12] transition-colors">
                 Get Directions
@@ -71,10 +73,10 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
             </div>}
           </Card>
 
-          <div data-testid={center ? 'court-map-ready' : 'court-map-placeholder'}
+          <div data-testid={center && mapEnabled ? 'court-map-ready' : 'court-map-placeholder'}
             className="arena-map-frame relative min-h-[280px] sm:min-h-[320px] overflow-hidden rounded-2xl border border-brand-accent/15 bg-brand-bg"
             aria-label={`Map for ${court.name}`}>
-            {center ? (
+            {center && mapEnabled ? (
               <MapContainer key={`${center.lat},${center.lng}`} center={center} zoom={zoom} zoomControl={false} scrollWheelZoom={false}
                 className="h-full min-h-[280px] sm:min-h-[320px] w-full" aria-label={`Location of ${court.name}`}>
                 <MapZoomControls />
@@ -83,7 +85,7 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
                 <Marker position={center} icon={courtIcon}><Popup><strong>{court.name}</strong><br />{court.address}</Popup></Marker>
               </MapContainer>
             ) : (
-              <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-brand-text-mute">Court location awaiting verified coordinates.</p>
+              <p role="status" className="absolute inset-0 flex items-center justify-center p-6 text-center text-brand-text-mute">{!mapEnabled ? 'Map is currently unavailable or under maintenance.' : 'Court location awaiting verified coordinates.'}</p>
             )}
           </div>
         </div>

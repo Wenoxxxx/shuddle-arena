@@ -62,10 +62,23 @@ const collections = {
   integration_settings: {
     required: ['key', 'enabled', 'updatedAt', 'updatedBy'],
     properties: {
-      key: { enum: ['google_auth'] },
+      key: { enum: ['google_auth', 'leaflet', 'resend'] },
       enabled: { bsonType: 'bool' },
       updatedAt: { bsonType: 'date' },
       updatedBy: { bsonType: 'objectId' }
+    }
+  },
+
+  integration_audit: {
+    required: ['key', 'previousEnabled', 'enabled', 'changedAt', 'changedBy', 'changedByName', 'changedByEmail'],
+    properties: {
+      key: { enum: ['google_auth', 'leaflet', 'resend'] },
+      previousEnabled: { bsonType: 'bool' },
+      enabled: { bsonType: 'bool' },
+      changedAt: { bsonType: 'date' },
+      changedBy: { bsonType: 'objectId' },
+      changedByName: { bsonType: 'string' },
+      changedByEmail: { bsonType: 'string' }
     }
   },
 
@@ -412,6 +425,7 @@ const collections = {
 
 const indexes = [
   { collection: 'integration_settings', keys: { key: 1 }, options: { unique: true } },
+  { collection: 'integration_audit', keys: { changedAt: -1, _id: -1 }, options: {} },
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
