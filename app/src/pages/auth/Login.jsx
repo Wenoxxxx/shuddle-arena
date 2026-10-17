@@ -17,7 +17,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const oauthError = new URLSearchParams(window.location.search).get('error');
   const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
-    : oauthError === 'google_account_exists' ? 'An account with this email already exists. Sign in with your password first.'
+    : oauthError === 'google_account_exists' ? 'This email already has a password account. Sign in with your password; Google accounts are not linked automatically.'
       : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);

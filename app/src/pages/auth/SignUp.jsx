@@ -2,8 +2,8 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Checkbox } from '../../components/ui/checkbox';
-import { authApi } from '../../lib/api';
-import { useState } from 'react';
+import { authApi, dashboardPath } from '../../lib/api';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Zap, Building2 } from 'lucide-react';
 import AuthLayout from '../../components/auth/AuthLayout';
@@ -29,9 +29,24 @@ export default function SignUp() {
   const [isLoading, setIsLoading] = useState(false);
   const [isCreated, setIsCreated] = useState(false);
   const [error, setError] = useState('');
+  const googleReturn = new URLSearchParams(window.location.search).get('google') === 'complete';
+  const [pendingGoogle, setPendingGoogle] = useState(null);
+  const [checkingGoogle, setCheckingGoogle] = useState(googleReturn);
+  useEffect(() => {
+    if (!googleReturn) return;
+    let active = true;
+    authApi.pendingGoogle().then(({ data }) => {
+      if (!active) return;
+      setPendingGoogle(data);
+      if (!data) setError('Google sign-up expired. Continue with Google again.');
+    }).catch(() => {
+      if (active) setError('Could not restore Google sign-up. Please try again.');
+    }).finally(() => { if (active) setCheckingGoogle(false); });
+    return () => { active = false; };
+  }, [googleReturn]);
   const oauthError = new URLSearchParams(window.location.search).get('error');
   const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
-    : oauthError === 'google_account_exists' ? 'An account with this email already exists. Sign in with your password first.'
+    : oauthError === 'google_account_exists' ? 'This email already has a password account. Sign in with your password; Google accounts are not linked automatically.'
       : oauthError === 'google_role' ? 'Choose a role before continuing with Google.'
         : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
@@ -45,6 +60,19 @@ export default function SignUp() {
 
   const handleRoleNext = () => {
     if (selectedRole) setStep(2);
+  };
+
+  const finishGoogle = async () => {
+    if (!pendingGoogle || !selectedRole || !agreed || isLoading) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      const { data } = await authApi.completeGoogle(selectedRole.replace('-', '_'));
+      window.location.assign(dashboardPath(data));
+    } catch (failure) {
+      setError(failure.message);
+      setIsLoading(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -82,7 +110,7 @@ export default function SignUp() {
       {error && <p role="alert" className="auth-error">{error}</p>}
       {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
       {/* Progress indicator — step 1 clickable once past it */}
-      <div className="auth-progress" aria-label="Signup progress">
+      {!pendingGoogle && <div className="auth-progress" aria-label="Signup progress">
         {[1, 2].map((s) => {
           const isClickable = s === 1 && step === 2;
           const circle = (
@@ -122,14 +150,14 @@ export default function SignUp() {
             </div>
           );
         })}
-      </div>
+      </div>}
 
       {/* ── Step 1: Role Selection ── */}
       {step === 1 && (
         <div>
           <div className="auth-heading">
-            <h1 className="auth-title">Join as…</h1>
-            <p className="text-brand-text-mute text-sm">Select the role that best describes you</p>
+            <h1 className="auth-title">{pendingGoogle ? 'Finish Google sign-up' : 'Join as…'}</h1>
+            <p className="text-brand-text-mute text-sm">{pendingGoogle ? `Choose a role for ${pendingGoogle.email}` : 'Select the role that best describes you'}</p>
           </div>
 
           <div className="auth-stack" role="radiogroup" aria-label="Account role">
@@ -170,15 +198,21 @@ export default function SignUp() {
             ))}
           </div>
 
+          {pendingGoogle && (
+            <div className="flex items-start gap-2 mt-4">
+              <Checkbox id="google-signup-terms" checked={agreed} onCheckedChange={setAgreed} />
+              <Label htmlFor="google-signup-terms" className="text-sm">I agree to the Terms of Service and Privacy Policy</Label>
+            </div>
+          )}
           <Button
             id="role-next-btn"
             type="button"
-            onClick={handleRoleNext}
-            disabled={!selectedRole}
+            onClick={pendingGoogle ? finishGoogle : handleRoleNext}
+            disabled={!selectedRole || checkingGoogle || (pendingGoogle && (!agreed || isLoading))}
             aria-describedby="role-next-hint"
             className="auth-primary"
           >
-            Continue
+            {pendingGoogle ? (isLoading ? 'Creating account…' : 'Create account with Google') : 'Continue'}
           </Button>
           {!selectedRole ? (
             <p id="role-next-hint" className="mt-2 min-h-[16px] text-center text-xs text-brand-text-mute">
@@ -190,10 +224,10 @@ export default function SignUp() {
             </p>
           )}
 
-           <div className="auth-social">
-             <div className="auth-divider"><span />or continue with<span /></div>
-             <GoogleAuthButton role={selectedRole.replace('-', '_')} disabled={!selectedRole} />
-           </div>
+           {!pendingGoogle && <div className="auth-social">
+              <div className="auth-divider"><span />or continue with<span /></div>
+              <GoogleAuthButton role={selectedRole.replace('-', '_')} disabled={!selectedRole} />
+            </div>}
 
           <p className="auth-note">
             Want to run tournaments? Join as a Player — organizer access unlocks

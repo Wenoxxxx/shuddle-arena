@@ -12,6 +12,8 @@ export async function authRouter(models, config, requireAuth, authLimit) {
 
   router.get('/google', controller.startGoogle);
   router.get('/google/callback', controller.finishGoogle);
+  router.get('/google/pending', controller.getPendingGoogle);
+  router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']) }).strict()), controller.completeGoogle);
 
   router.post('/signup', authLimit, (req, _res, next) => {
     if (req.body?.role && !['player', 'court_owner'].includes(req.body.role)) fail(422, 'VALIDATION_ERROR', 'Only players and court owners may sign up');

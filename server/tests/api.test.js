@@ -114,6 +114,33 @@ describe('HTTP and authentication', () => {
       globalThis.fetch = originalFetch;
     }
   });
+  it('lets a first-time Google sign-in choose a role without repeating OAuth', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async url => String(url).includes('/token')
+      ? Response.json({ access_token: 'verified-google-token' })
+      : Response.json({ sub: 'new-google-sub', email: 'new-google@example.com', email_verified: true, name: 'New Player', given_name: 'New', family_name: 'Player' });
+    try {
+      const agent = request.agent(app);
+      await agent.post('/api/auth/google/complete').send({ role: 'player' }).expect(400);
+      const start = await agent.get('/api/auth/google').expect(302);
+      const state = new URL(start.headers.location).searchParams.get('state');
+      await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302)
+        .expect('Location', 'http://localhost:5173/auth/signup?google=complete');
+      assert.equal(await models.users.countDocuments({ email: 'new-google@example.com' }), 0);
+      await agent.get('/api/auth/me').expect(401);
+      const pending = await agent.get('/api/auth/google/pending').expect(200);
+      assert.deepEqual(pending.body.data, { email: 'new-google@example.com' });
+      await agent.post('/api/auth/google/complete').send({ role: 'superadmin' }).expect(400);
+      const created = await agent.post('/api/auth/google/complete').send({ role: 'player' }).expect(201);
+      assert.deepEqual(created.body.data.roles, ['player']);
+      assert.equal((await models.users.findOne({ email: 'new-google@example.com' })).googleId, 'new-google-sub');
+      await agent.get('/api/auth/me').expect(200);
+      await agent.get('/api/auth/google/pending').expect(200).expect(res => assert.equal(res.body.data, null));
+      await agent.post('/api/auth/google/complete').send({ role: 'player' }).expect(400);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
   it('explains when Google sign-in is not configured', async () => {
     const unconfigured = await createApp({ connection, models, config: { ...config, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' } });
     await request(unconfigured).get('/api/auth/google').expect(302)

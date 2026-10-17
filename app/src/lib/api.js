@@ -29,6 +29,8 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
 
 export const authApi = {
   googleUrl: role => `${API_URL}/auth/google${role ? `?role=${encodeURIComponent(role)}` : ''}`,
+  pendingGoogle: () => apiRequest('/auth/google/pending'),
+  completeGoogle: role => apiRequest('/auth/google/complete', { method: 'POST', body: { role } }),
   me: () => apiRequest('/auth/me'),
   signup: body => apiRequest('/auth/signup', { method: 'POST', body }),
   login: body => apiRequest('/auth/login', { method: 'POST', body }),
