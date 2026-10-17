@@ -49,14 +49,28 @@ The database model already supports tournament organizers and players through to
 
 ## Technology Stack
 
-- React 19
-- Vite
-- React Router
+### Frontend
+
+- React 19 and React Router 7
+- Vite 8 with the React Compiler
 - Tailwind CSS v4
-- shadcn/ui and Base UI components
-- Lucide React icons
-- Recharts
-- MongoDB schema validators and indexes
+- Base UI and shadcn/ui components
+- TanStack Table, dnd-kit, and Recharts
+- Lucide React icons, Geist, next-themes, and Sonner
+
+### Backend and data
+
+- Node.js 22.13+ and Express 5
+- MongoDB with Mongoose 8; transactions require a replica set
+- Express sessions stored in MongoDB with connect-mongo
+- Zod validation, bcrypt password hashing, Helmet, CORS, and express-rate-limit
+
+### Development and testing
+
+- npm, with separate packages in `app/` and `server/`
+- ESLint
+- Vitest and Testing Library for frontend tests
+- Node.js test runner, Supertest, and mongodb-memory-server for API tests
 
 ## Project Structure
 
