@@ -8,7 +8,7 @@ import { createModels, setupDatabase } from '../src/models/index.js';
 import { createApp } from '../src/app.js';
 
 let replica, connection, models, app;
-const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10 };
+const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10, GOOGLE_CLIENT_ID: 'google-client-id', GOOGLE_CLIENT_SECRET: 'google-client-secret', GOOGLE_REDIRECT_URI: 'http://localhost:4000/api/auth/google/callback' };
 let hash;
 before(async () => {
   replica = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: process.env.MONGOMS_SYSTEM_BINARY ? { systemBinary: process.env.MONGOMS_SYSTEM_BINARY } : undefined });
@@ -64,6 +64,50 @@ describe('HTTP and authentication', () => {
     await agent.get('/api/auth/me').expect(200);
     await agent.post('/api/auth/logout').send({}).expect(204);
     await agent.get('/api/auth/me').expect(401);
+  });
+  it('creates a role-selected Google account and blocks automatic linking by email', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async url => String(url).includes('/token')
+      ? Response.json({ access_token: 'verified-google-token' })
+      : Response.json({ sub: 'google-sub-1', email: 'google@example.com', email_verified: true, name: 'Google Player', given_name: 'Google', family_name: 'Player' });
+    try {
+      const agent = request.agent(app);
+      const start = await agent.get('/api/auth/google?role=court_owner').expect(302);
+      assert.match(start.headers.location, /^https:\/\/accounts\.google\.com\//);
+      const state = new URL(start.headers.location).searchParams.get('state');
+      const callback = await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302);
+      assert.equal(callback.headers.location, 'http://localhost:5173/court-owner/dashboard');
+      const me = await agent.get('/api/auth/me').expect(200);
+      assert.deepEqual(me.body.data.roles, ['court_owner']);
+      const user = await models.users.findOne({ email: 'google@example.com' }).lean();
+      assert.equal(user.googleId, 'google-sub-1');
+      assert.ok(user.emailVerifiedAt);
+
+      const returning = request.agent(app);
+      const returningStart = await returning.get('/api/auth/google').expect(302);
+      const returningState = new URL(returningStart.headers.location).searchParams.get('state');
+      await returning.get(`/api/auth/google/callback?code=auth-code&state=${returningState}`).expect(302)
+        .expect('Location', 'http://localhost:5173/court-owner/dashboard');
+      await returning.get('/api/auth/me').expect(200);
+
+      await models.users.create({ email: 'password@example.com', passwordHash: hash, profile: { firstName: 'Password', lastName: 'Account' }, roles: ['player'], status: 'active' });
+      globalThis.fetch = async url => String(url).includes('/token')
+        ? Response.json({ access_token: 'verified-google-token' })
+        : Response.json({ sub: 'google-sub-2', email: 'password@example.com', email_verified: true, name: 'Password Account' });
+      const second = request.agent(app);
+      const secondStart = await second.get('/api/auth/google').expect(302);
+      const secondState = new URL(secondStart.headers.location).searchParams.get('state');
+      const rejected = await second.get(`/api/auth/google/callback?code=auth-code&state=${secondState}`).expect(302);
+      assert.equal(rejected.headers.location, 'http://localhost:5173/auth/login?error=google_account_exists');
+      assert.equal(await models.users.countDocuments({ email: 'password@example.com' }), 1);
+
+      const invalidState = request.agent(app);
+      await invalidState.get('/api/auth/google').expect(302);
+      const invalid = await invalidState.get('/api/auth/google/callback?code=auth-code&state=invalid').expect(302);
+      assert.equal(invalid.headers.location, 'http://localhost:5173/auth/login?error=google_failed');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);

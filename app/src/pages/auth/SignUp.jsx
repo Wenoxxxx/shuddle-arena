@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Zap, Building2 } from 'lucide-react';
 import AuthLayout from '../../components/auth/AuthLayout';
+import GoogleAuthButton from '../../components/auth/GoogleAuthButton';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -28,6 +29,7 @@ export default function SignUp() {
   const [isLoading, setIsLoading] = useState(false);
   const [isCreated, setIsCreated] = useState(false);
   const [error, setError] = useState('');
+  const oauthError = new URLSearchParams(window.location.search).get('error');
 
   const canSubmit = Boolean(
     selectedRole && agreed && !isLoading && form.firstName.trim() && form.lastName.trim()
@@ -74,6 +76,7 @@ export default function SignUp() {
   return (
     <AuthLayout mode="signup">
       {error && <p role="alert" className="auth-error">{error}</p>}
+      {oauthError && <p role="alert" className="auth-error">{oauthError === 'google_unavailable' ? 'Google sign-in is not configured.' : 'Google sign-in could not be completed. Please try again.'}</p>}
       {/* Progress indicator — step 1 clickable once past it */}
       <div className="auth-progress" aria-label="Signup progress">
         {[1, 2].map((s) => {
@@ -182,6 +185,9 @@ export default function SignUp() {
               Role selected
             </p>
           )}
+
+          <div className="auth-divider"><span />or sign up with<span /></div>
+          <GoogleAuthButton role={selectedRole.replace('-', '_')} disabled={!selectedRole} />
 
           <p className="auth-note">
             Want to run tournaments? Join as a Player — organizer access unlocks
