@@ -21,6 +21,7 @@ const collections = {
     properties: {
       email: { bsonType: 'string', description: 'Unique login email' },
       passwordHash: { bsonType: 'string' },
+      googleId: { bsonType: 'string' },
       roles: {
         bsonType: 'array',
         minItems: 1,
@@ -400,6 +401,7 @@ const collections = {
 
 const indexes = [
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
+  { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },

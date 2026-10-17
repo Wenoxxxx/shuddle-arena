@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import { readConfig } from '../src/config/env.js';
-import { connectDatabase } from '../src/config/db.js';
+import { connectDatabase, isLocalMongoUri } from '../src/config/db.js';
 import { createModels, setupDatabase } from '../src/models/index.js';
 
 const config = readConfig();
@@ -10,8 +10,7 @@ const seedInput = z.object({
 }).parse(process.env);
 
 if (process.env.NODE_ENV === 'production') throw new Error('The local seed refuses to run in production');
-const databaseUrl = new URL(config.MONGODB_URI);
-if (!['127.0.0.1', 'localhost', '[::1]'].includes(databaseUrl.hostname)) {
+if (!isLocalMongoUri(config.MONGODB_URI)) {
   throw new Error('The local seed only accepts a localhost MongoDB URI');
 }
 
