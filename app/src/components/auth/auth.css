@@ -247,10 +247,11 @@
   display: grid;
   gap: var(--auth-field-gap);
 }
-.auth-google { width: 100%; min-height: var(--auth-control-height); border-color: var(--border); border-radius: 999px; background: #fff; color: var(--color-brand-text); font-weight: 500; }
+.auth-social { display: grid; gap: var(--auth-field-gap); margin-top: var(--auth-section-gap); }
+.auth-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: var(--auth-control-height); padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--color-brand-text); font-size: 14px; font-weight: 500; line-height: 20px; text-decoration: none; }
 .auth-google:hover { background: var(--color-brand-nav-hover); }
 .auth-google[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
-.auth-divider { display: flex; align-items: center; gap: 10px; margin-block: 12px; color: var(--color-brand-text-mute); text-align: center; font-size: 11px; }
+.auth-divider { display: flex; align-items: center; gap: 10px; color: var(--color-brand-text-mute); text-align: center; font-size: 11px; }
 .auth-divider span { flex: 1; height: 1px; background: var(--border); }
 .auth-form > * { min-width: 0; }
 

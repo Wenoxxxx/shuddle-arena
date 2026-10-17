@@ -29,11 +29,20 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
 
 export const authApi = {
   googleUrl: role => `${API_URL}/auth/google${role ? `?role=${encodeURIComponent(role)}` : ''}`,
+  googleStatus: () => apiRequest('/auth/google/status'),
+  pendingGoogle: () => apiRequest('/auth/google/pending'),
+  completeGoogle: (role, password) => apiRequest('/auth/google/complete', { method: 'POST', body: { role, password } }),
   me: () => apiRequest('/auth/me'),
   signup: body => apiRequest('/auth/signup', { method: 'POST', body }),
   login: body => apiRequest('/auth/login', { method: 'POST', body }),
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
   forgotPassword: email => apiRequest('/auth/forgot-password', { method: 'POST', body: { email } }),
+  resetPassword: body => apiRequest('/auth/reset-password', { method: 'POST', body }),
+};
+
+export const integrationApi = {
+  list: () => apiRequest('/auth/integrations'),
+  setGoogle: enabled => apiRequest('/auth/integrations/google', { method: 'PATCH', body: { enabled } }),
 };
 
 /** Resolve a workspace from server-issued roles. */

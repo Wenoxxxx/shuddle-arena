@@ -8,15 +8,13 @@ production, demos exposed to the internet, or real user accounts.
 
 ## Database
 
-The database URI depends on the local MongoDB port. The currently seeded
-workspace uses:
+Use the same local replica-set URI as `LOCAL_SETUP.md`:
 
 ```text
-mongodb://127.0.0.1:27017/shuddle_arena?replicaSet=rs0
+mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0
 ```
 
-Collaborators following `LOCAL_SETUP.md` use the dedicated port `27018`
-instead.
+If you chose another port, update `server/.env` and this URI accordingly.
 
 ## Accounts
 
@@ -37,14 +35,15 @@ The application role value for **Superadmin** is `superadmin`.
 
 ## Reseed locally
 
-From `server/`:
+From repository root:
 
 ```powershell
-$env:SEED_PASSWORD = 'sa.aago123'
-npm.cmd run db:seed
+$env:SEED_PASSWORD = 'ShuddleLocalSeed!2026'
+npm.cmd --prefix server run db:seed
 ```
 
-The local seed upserts these records and does not delete unrelated data. The
+The local seed upserts these records and does not delete unrelated data. Seeded
+booking is moved to tomorrow on each run. The
 seed script refuses to run when `NODE_ENV=production` or when the MongoDB URI
 is not localhost.
 

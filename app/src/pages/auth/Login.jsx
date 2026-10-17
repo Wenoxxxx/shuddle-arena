@@ -17,7 +17,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const oauthError = new URLSearchParams(window.location.search).get('error');
   const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
-    : oauthError === 'google_account_exists' ? 'An account with this email already exists. Sign in with your password first.'
+    : oauthError === 'google_account_exists' ? 'This email already has a password account. Sign in with your password; Google accounts are not linked automatically.'
       : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
@@ -53,8 +53,6 @@ export default function Login() {
           Sign in to your account to continue
         </p>
       </div>
-
-
       {/* Form */}
       <form id="login-form" onSubmit={handleSubmit} noValidate className="auth-form">
         {/* Email */}
@@ -104,7 +102,7 @@ export default function Login() {
             <Button
               type="button"
               variant="ghost"
-                  id="toggle-password-btn"
+              id="toggle-password-btn"
               onClick={() => setShowPassword(!showPassword)}
               className="auth-password-toggle"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
@@ -129,16 +127,11 @@ export default function Login() {
             id="remember-me"
             name="remember"
             className="w-4 h-4 accent-brand-accent rounded"
-              />
+          />
           <Label htmlFor="remember-me" className="block text-sm leading-normal text-brand-text-mute select-none cursor-pointer">
             Remember me for 30 days
           </Label>
         </div>
-        
-        <div className="auth-divider"><span />or continue with google<span /></div>
-
-
-
         {/* Submit */}
         <Button
           id="login-submit-btn"
@@ -174,12 +167,11 @@ export default function Login() {
 
         {error && <p role="alert" className="auth-error">{error}</p>}
         {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
-        <GoogleAuthButton />
-
-
-
       </form>
-
+      <div className="auth-social">
+        <div className="auth-divider"><span />or continue with<span /></div>
+        <GoogleAuthButton />
+      </div>
     </AuthLayout>
   );
 }

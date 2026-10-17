@@ -22,6 +22,7 @@ const collections = {
       email: { bsonType: 'string', description: 'Unique login email' },
       passwordHash: { bsonType: 'string' },
       googleId: { bsonType: 'string' },
+      passwordSetAt: { bsonType: 'date', description: 'Google account has a usable password after verified reset' },
       roles: {
         bsonType: 'array',
         minItems: 1,
@@ -55,6 +56,16 @@ const collections = {
       expiresAt: { bsonType: 'date' },
       usedAt: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' }
+    }
+  },
+
+  integration_settings: {
+    required: ['key', 'enabled', 'updatedAt', 'updatedBy'],
+    properties: {
+      key: { enum: ['google_auth'] },
+      enabled: { bsonType: 'bool' },
+      updatedAt: { bsonType: 'date' },
+      updatedBy: { bsonType: 'objectId' }
     }
   },
 
@@ -400,6 +411,7 @@ const collections = {
 };
 
 const indexes = [
+  { collection: 'integration_settings', keys: { key: 1 }, options: { unique: true } },
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },

@@ -44,8 +44,8 @@ const slot = court => {
 };
 
 describe('HTTP and authentication', () => {
-  it('uses all 19 source collections with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 19);
+  it('uses all 20 source collections with database-level validation', async () => {
+    assert.equal(Object.keys(models).length, 20);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -76,12 +76,15 @@ describe('HTTP and authentication', () => {
       assert.match(start.headers.location, /^https:\/\/accounts\.google\.com\//);
       const state = new URL(start.headers.location).searchParams.get('state');
       const callback = await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302);
-      assert.equal(callback.headers.location, 'http://localhost:5173/court-owner/dashboard');
+      assert.equal(callback.headers.location, 'http://localhost:5173/auth/signup?google=complete');
+      await agent.post('/api/auth/google/complete').send({ role: 'court_owner', password: 'GooglePassword123!' }).expect(201);
       const me = await agent.get('/api/auth/me').expect(200);
       assert.deepEqual(me.body.data.roles, ['court_owner']);
       const user = await models.users.findOne({ email: 'google@example.com' }).lean();
       assert.equal(user.googleId, 'google-sub-1');
       assert.ok(user.emailVerifiedAt);
+      assert.ok(user.passwordSetAt);
+      await request(app).post('/api/auth/login').send({ email: 'google@example.com', password: 'GooglePassword123!' }).expect(200);
 
       const returning = request.agent(app);
       const returningStart = await returning.get('/api/auth/google').expect(302);
@@ -105,6 +108,86 @@ describe('HTTP and authentication', () => {
       await invalidState.get('/api/auth/google').expect(302);
       const invalid = await invalidState.get('/api/auth/google/callback?code=auth-code&state=invalid').expect(302);
       assert.equal(invalid.headers.location, 'http://localhost:5173/auth/login?error=google_failed');
+
+      const invalidSignup = request.agent(app);
+      await invalidSignup.get('/api/auth/google?role=player').expect(302);
+      const signupError = await invalidSignup.get('/api/auth/google/callback?code=auth-code&state=invalid').expect(302);
+      assert.equal(signupError.headers.location, 'http://localhost:5173/auth/signup?error=google_failed');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+  it('lets a first-time Google sign-in choose a role without repeating OAuth', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async url => String(url).includes('/token')
+      ? Response.json({ access_token: 'verified-google-token' })
+      : Response.json({ sub: 'new-google-sub', email: 'new-google@example.com', email_verified: true, name: 'New Player', given_name: 'New', family_name: 'Player' });
+    try {
+      const agent = request.agent(app);
+      await agent.post('/api/auth/google/complete').send({ role: 'player' }).expect(400);
+      const start = await agent.get('/api/auth/google').expect(302);
+      const state = new URL(start.headers.location).searchParams.get('state');
+      await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302)
+        .expect('Location', 'http://localhost:5173/auth/signup?google=complete');
+      assert.equal(await models.users.countDocuments({ email: 'new-google@example.com' }), 0);
+      await agent.get('/api/auth/me').expect(401);
+      const pending = await agent.get('/api/auth/google/pending').expect(200);
+      assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: null });
+      await agent.post('/api/auth/google/complete').send({ role: 'superadmin', password: 'GooglePassword123!' }).expect(400);
+      const created = await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(201);
+      assert.deepEqual(created.body.data.roles, ['player']);
+      assert.equal((await models.users.findOne({ email: 'new-google@example.com' })).googleId, 'new-google-sub');
+      await agent.get('/api/auth/me').expect(200);
+      await agent.get('/api/auth/google/pending').expect(200).expect(res => assert.equal(res.body.data, null));
+      await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(400);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+  it('explains when Google sign-in is not configured', async () => {
+    const unconfigured = await createApp({ connection, models, config: { ...config, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' } });
+    await request(unconfigured).get('/api/auth/google').expect(302)
+      .expect('Location', 'http://localhost:5173/auth/login?error=google_unavailable');
+    await request(unconfigured).get('/api/auth/google?role=player').expect(302)
+      .expect('Location', 'http://localhost:5173/auth/signup?error=google_unavailable');
+  });
+  it('restricts integration controls and blocks disabling while Google-only users lack passwords', async () => {
+    await request(app).get('/api/auth/integrations').expect(401);
+    const player = await account();
+    await player.agent.get('/api/auth/integrations').expect(403);
+    await player.agent.patch('/api/auth/integrations/google').send({ enabled: false }).expect(403);
+    const admin = await account(['superadmin']);
+    await models.users.create({ email: 'legacy-google@example.com', googleId: 'legacy-sub', passwordHash: hash,
+      profile: { firstName: 'Legacy', lastName: 'Google' }, roles: ['player'], status: 'active' });
+    const status = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(status.body.data.google.googleOnlyAccounts, 1);
+    await admin.agent.patch('/api/auth/integrations/google').send({ enabled: false }).expect(409);
+    await models.users.updateOne({ googleId: 'legacy-sub' }, { $set: { passwordSetAt: new Date() } });
+    await admin.agent.patch('/api/auth/integrations/google').send({ enabled: false }).expect(200);
+    await request(app).get('/api/auth/google/status').expect(200).expect(res => assert.equal(res.body.data.enabled, false));
+    await request(app).get('/api/auth/google').expect(302)
+      .expect('Location', 'http://localhost:5173/auth/login?error=google_unavailable');
+    await admin.agent.patch('/api/auth/integrations/google').send({ enabled: true }).expect(200);
+    await request(app).get('/api/auth/google/status').expect(200).expect(res => assert.equal(res.body.data.enabled, true));
+  });
+  it('delivers a single-use password link and enables manual login for legacy Google accounts', async () => {
+    const recoveryApp = await createApp({ connection, models, config: { ...config, RESEND_API_KEY: 'resend-test', RESEND_FROM_EMAIL: 'noreply@example.com' } });
+    const user = await models.users.create({ email: 'legacy@example.com', googleId: 'legacy-google', passwordHash: hash,
+      profile: { firstName: 'Legacy', lastName: 'User' }, roles: ['player'], status: 'active' });
+    const originalFetch = globalThis.fetch;
+    let link;
+    globalThis.fetch = async (_url, options) => {
+      link = JSON.parse(options.body).text.match(/http:\/\/\S+/)[0];
+      return Response.json({ id: 'sent' });
+    };
+    try {
+      await request(recoveryApp).post('/api/auth/forgot-password').send({ email: user.email }).expect(200);
+      assert.match(link, /\/auth\/reset-password\?token=/);
+      const token = new URL(link).searchParams.get('token');
+      await request(recoveryApp).post('/api/auth/reset-password').send({ token, password: 'NewPassword123!' }).expect(200);
+      await request(recoveryApp).post('/api/auth/reset-password').send({ token, password: 'AnotherPassword123!' }).expect(400);
+      await request(recoveryApp).post('/api/auth/login').send({ email: user.email, password: 'NewPassword123!' }).expect(200);
+      assert.ok((await models.users.findById(user._id)).passwordSetAt);
     } finally {
       globalThis.fetch = originalFetch;
     }

@@ -8,7 +8,9 @@ afterEach(cleanup);
 describe('login controls', () => {
   it('offers Google sign-in through the backend OAuth route', () => {
     render(<MemoryRouter><Login /></MemoryRouter>);
-    expect(screen.getByRole('link', { name: 'Continue with Google' }).getAttribute('href')).toBe('/api/auth/google');
+    const google = screen.getByRole('link', { name: 'Continue with Google' });
+    expect(google.getAttribute('href')).toBe('/api/auth/google');
+    expect(screen.getByRole('button', { name: 'Sign in' }).compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it('retains input validation, password visibility, and the remember checkbox', () => {
     render(<MemoryRouter><Login /></MemoryRouter>);
