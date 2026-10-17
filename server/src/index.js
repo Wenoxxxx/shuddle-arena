@@ -23,7 +23,11 @@ try {
   connection = await connectDatabase(config.MONGODB_URI);
 } catch (error) {
   console.error(`[shuddle] Cannot reach MongoDB: ${error.message}`);
-  console.error('[shuddle] Fix: use the local setup in context/LOCAL_SETUP.md (`.local/mongo`, port 27018, replica set rs0), or set MONGODB_URI in server/.env to a reachable Atlas mongodb+srv URI.');
+  const serverErrors = [...(error.reason?.servers?.values() ?? [])]
+    .map(server => server.error?.message)
+    .filter(Boolean);
+  if (serverErrors.length) console.error(`[shuddle] Server detail: ${serverErrors[0]}`);
+  console.error('[shuddle] Check Atlas Network Access for your current public IP and cluster status; verify the database URI in server/.env. For local development, see context/LOCAL_SETUP.md.');
   process.exit(1);
 }
 

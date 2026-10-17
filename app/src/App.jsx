@@ -7,6 +7,7 @@ import Home from './pages/landing/Home';
 import Login from './pages/auth/Login';
 import SignUp from './pages/auth/SignUp';
 import ForgotPassword from './pages/auth/ForgotPassword';
+import ResetPassword from './pages/auth/ResetPassword';
 import SuperadminDashboard from './pages/superadmin/Dashboard';
 import CourtOwnerDashboard from './pages/court-owner/Dashboard';
 import CourtOwnerCourts from './pages/court-owner/Courts';
@@ -58,6 +59,7 @@ function App() {
         <Route path="/auth/login" element={<Login />} />
         <Route path="/auth/signup" element={<SignUp />} />
         <Route path="/auth/forgot-password" element={<ForgotPassword />} />
+        <Route path="/auth/reset-password" element={<ResetPassword />} />
 
         {/* Superadmin Dashboard */}
         <Route path="/superadmin" element={<DashboardLayout role="superadmin" />}>

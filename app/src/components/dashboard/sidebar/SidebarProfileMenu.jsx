@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronsUpDown, CreditCard, LogOut, User } from 'lucide-react';
+import { ChevronsUpDown, LogOut, User } from 'lucide-react';
 
 /**
- * User card with popover menu (profile / billing / sign out).
+ * User card with popover menu (profile / sign out).
  * @param {{displayName: string, roleLabel: string, userEmail: string, profilePath: string, onSignOutRequest: () => void}} props
  */
 export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, profilePath, onSignOutRequest }) {
@@ -60,14 +60,6 @@ export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, 
             className="flex h-11 w-full items-center gap-1.5 rounded-md px-2 text-xs text-brand-text transition-colors hover:bg-muted lg:h-7 lg:text-[11px]"
           >
             <User size={14} className="shrink-0 text-brand-text-mute" /> Your profile
-          </Link>
-          <Link
-            to={profilePath}
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            className="flex h-11 w-full items-center gap-1.5 rounded-md px-2 text-xs text-brand-text transition-colors hover:bg-muted lg:h-7 lg:text-[11px]"
-          >
-            <CreditCard size={14} className="shrink-0 text-brand-text-mute" /> Billing and plan
           </Link>
           <button
             type="button"
