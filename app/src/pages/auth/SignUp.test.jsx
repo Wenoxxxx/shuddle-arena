@@ -25,6 +25,14 @@ function renderDetails(overrides = {}, acceptTerms = true) {
 }
 
 describe('signup submission validation', () => {
+  it('requires a role before starting Google signup and passes that role to OAuth', () => {
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    const google = screen.getByRole('link', { name: 'Continue with Google' });
+    expect(google.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: /Court Owner/ }));
+    expect(google.getAttribute('href')).toBe('/api/auth/google?role=court_owner');
+    expect(google.getAttribute('aria-disabled')).not.toBe('true');
+  });
   it.each([
     ['empty first name', { 'First name': '' }],
     ['whitespace first name', { 'First name': '   ' }],

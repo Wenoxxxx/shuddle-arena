@@ -6,6 +6,10 @@ import Login from './Login';
 afterEach(cleanup);
 
 describe('login controls', () => {
+  it('offers Google sign-in through the backend OAuth route', () => {
+    render(<MemoryRouter><Login /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: 'Continue with Google' }).getAttribute('href')).toBe('/api/auth/google');
+  });
   it('retains input validation, password visibility, and the remember checkbox', () => {
     render(<MemoryRouter><Login /></MemoryRouter>);
     const submit = screen.getByRole('button', { name: 'Sign in' });

@@ -6,6 +6,7 @@ import { authApi, dashboardPath } from '../../lib/api';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
+import GoogleAuthButton from '../../components/auth/GoogleAuthButton';
 
 /** Render the login form with cookie-based API authentication; accepts no props and returns JSX. */
 export default function Login() {
@@ -14,6 +15,10 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [error, setError] = useState('');
+  const oauthError = new URLSearchParams(window.location.search).get('error');
+  const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
+    : oauthError === 'google_account_exists' ? 'An account with this email already exists. Sign in with your password first.'
+      : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
   const canSubmit = isEmailValid && form.password.length > 0 && !isLoading;
@@ -50,6 +55,9 @@ export default function Login() {
       </div>
 
       {error && <p role="alert" className="auth-error">{error}</p>}
+      {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
+      <GoogleAuthButton />
+      <div className="auth-divider"><span />or continue with email<span /></div>
       {/* Form */}
       <form id="login-form" onSubmit={handleSubmit} noValidate className="auth-form">
         {/* Email */}

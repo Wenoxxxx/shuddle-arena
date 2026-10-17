@@ -35,6 +35,9 @@ export function readConfig(env = process.env) {
     TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
     SESSION_MAX_AGE_MS: z.coerce.number().int().min(60000).max(2592000000).default(86400000),
     BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
+    GOOGLE_CLIENT_ID: z.string().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().default(''),
+    GOOGLE_REDIRECT_URI: z.string().url().default('http://localhost:4000/api/auth/google/callback'),
   }).parse({ ...env, SESSION_SECRET: sessionSecret, MONGODB_URI: mongodbUri });
   if (production && !config.COOKIE_SECURE) {
     throw new Error('COOKIE_SECURE=true is required in production');

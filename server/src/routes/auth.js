@@ -10,6 +10,9 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   const router = Router();
   const controller = await createAuthController(models, config);
 
+  router.get('/google', controller.startGoogle);
+  router.get('/google/callback', controller.finishGoogle);
+
   router.post('/signup', authLimit, (req, _res, next) => {
     if (req.body?.role && !['player', 'court_owner'].includes(req.body.role)) fail(422, 'VALIDATION_ERROR', 'Only players and court owners may sign up');
     next();

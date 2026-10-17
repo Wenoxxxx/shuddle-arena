@@ -1,4 +1,5 @@
 import bcrypt from 'bcrypt';
+import { randomBytes } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { identity, rotateSession, sessionCall } from '../services/auth.js';
 
@@ -7,6 +8,67 @@ export async function createAuthController(models, config) {
   const dummyHash = await bcrypt.hash('dummy-password-for-timing-only', config.BCRYPT_ROUNDS);
 
   return {
+    startGoogle: async (req, res) => {
+      if (!config.GOOGLE_CLIENT_ID || !config.GOOGLE_CLIENT_SECRET) {
+        return res.redirect(`${config.CORS_ORIGIN}/auth/login?error=google_unavailable`);
+      }
+      const role = req.query.role;
+      if (role !== undefined && !['player', 'court_owner'].includes(role)) {
+        return res.redirect(`${config.CORS_ORIGIN}/auth/signup?error=google_role`);
+      }
+      req.session.googleOAuthState = randomBytes(32).toString('hex');
+      req.session.googleOAuthRole = role || null;
+      await sessionCall(req.session, 'save');
+      const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      url.search = new URLSearchParams({ client_id: config.GOOGLE_CLIENT_ID, redirect_uri: config.GOOGLE_REDIRECT_URI,
+        response_type: 'code', scope: 'openid email profile', state: req.session.googleOAuthState, prompt: 'select_account' });
+      res.redirect(url.toString());
+    },
+    finishGoogle: async (req, res) => {
+      const frontend = config.CORS_ORIGIN;
+      const redirectError = error => res.redirect(`${frontend}/auth/login?error=${error}`);
+      const { code, state, error } = req.query;
+      const expectedState = req.session.googleOAuthState;
+      const role = req.session.googleOAuthRole;
+      delete req.session.googleOAuthState;
+      delete req.session.googleOAuthRole;
+      await sessionCall(req.session, 'save');
+      if (error || !code || !state || !expectedState || state !== expectedState) return redirectError('google_failed');
+      try {
+        const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ code, client_id: config.GOOGLE_CLIENT_ID, client_secret: config.GOOGLE_CLIENT_SECRET,
+            redirect_uri: config.GOOGLE_REDIRECT_URI, grant_type: 'authorization_code' }),
+        });
+        if (!tokenResponse.ok) return redirectError('google_failed');
+        const { access_token: accessToken } = await tokenResponse.json();
+        const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${accessToken}` } });
+        if (!profileResponse.ok) return redirectError('google_failed');
+        const profile = await profileResponse.json();
+        if (!profile.sub || !profile.email || profile.email_verified !== true) return redirectError('google_failed');
+        let user = await models.users.findOne({ googleId: profile.sub });
+        if (!user) {
+          if (role !== null) {
+            if (!['player', 'court_owner'].includes(role)) return redirectError('google_failed');
+            const existing = await models.users.findOne({ email: profile.email.toLowerCase() });
+            if (existing) return redirectError('google_account_exists');
+            const [firstName = '', ...lastParts] = String(profile.name || '').trim().split(/\s+/);
+            user = await models.users.create({ email: profile.email.toLowerCase(), googleId: profile.sub,
+              passwordHash: await bcrypt.hash(randomBytes(32).toString('hex'), config.BCRYPT_ROUNDS),
+              roles: [role], profile: { firstName: profile.given_name || firstName || 'Google', lastName: profile.family_name || lastParts.join(' ') || 'User', ...(profile.picture ? { avatarUrl: profile.picture } : {}) },
+              status: 'active', emailVerifiedAt: new Date() });
+          } else return redirectError('google_account_exists');
+        }
+        if (user.status !== 'active') return redirectError('google_failed');
+        await rotateSession(req, user._id);
+        await models.users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+        const path = [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']]
+          .find(([candidate]) => user.roles.includes(candidate))?.[1];
+        return res.redirect(`${frontend}/${path || 'auth/login'}/dashboard`);
+      } catch {
+        return redirectError('google_failed');
+      }
+    },
     postSignup: async (req, res) => {
       const input = req.input;
       const user = await models.users.create({
