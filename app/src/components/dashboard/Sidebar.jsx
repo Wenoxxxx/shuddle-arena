@@ -192,7 +192,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
         data-theme={theme}
         aria-label="Main navigation"
         className={cn(
-          'sv1 fixed left-0 top-0 z-50 flex h-[100dvh] w-[264px] shrink-0 flex-col bg-white p-3 shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:mx-3 lg:h-auto lg:min-h-0 lg:self-stretch lg:rounded-2xl lg:border lg:border-border lg:p-2 lg:shadow-[0_18px_40px_-16px_rgba(20,23,28,0.22)]',
+           'sv1 fixed left-0 top-0 z-50 flex h-[100dvh] w-[264px] shrink-0 flex-col bg-white p-3 shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:mx-3 lg:h-auto lg:min-h-0 lg:self-stretch lg:rounded-2xl lg:border lg:border-border lg:p-2 lg:shadow-[0_18px_40px_-16px_rgba(20,23,28,0.22)] dark:bg-card',
           isCollapsed && 'sv1-collapsed lg:w-[52px]',
           !isCollapsed && 'lg:w-[220px]',
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
@@ -227,7 +227,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           data-tip="Search"
           aria-label="Search"
           onClick={() => setPaletteOpen(true)}
-          className="sv1-tip sv1-search mt-2 flex h-11 w-full shrink-0 items-center gap-2 rounded-lg bg-white inset-ring inset-ring-border px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent lg:mt-1 lg:h-8 lg:px-3"
+           className="sv1-tip sv1-search mt-2 flex h-11 w-full shrink-0 items-center gap-2 rounded-lg bg-white dark:bg-card inset-ring inset-ring-border px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent lg:mt-1 lg:h-8 lg:px-3"
         >
           <Search size={16} className="shrink-0" />
           <span className="sv1-fade">Search</span>
@@ -296,11 +296,10 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
             onClick={toggleTheme}
             className="sv1-tip sv1-item flex h-11 w-full items-center gap-2 rounded-lg px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text lg:h-8 lg:px-3"
           >
-            {theme === 'dark' ? <Sun size={16} className="shrink-0" /> : <Moon size={16} className="shrink-0" />}
-            <span className="sv1-fade">Dark mode</span>
-            <span className="sv1-fade ml-auto flex h-5 w-[34px] items-center rounded-full bg-brand-text-mute/20 px-0.5">
-              <span className={cn('h-4 w-4 rounded-full bg-white shadow transition-transform', theme === 'dark' && 'translate-x-[14px] bg-[var(--sv1-accent)]')} />
-            </span>
+             <Moon size={16} className="sv1-moon shrink-0" />
+             <Sun size={16} className="sv1-sun shrink-0" />
+             <span className="sv1-fade">Dark mode</span>
+             <span aria-hidden="true" className="sv1-fade sv1-switch ml-auto" />
           </button>
 
           <div className="mt-1">
@@ -326,7 +325,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
             aria-labelledby="signout-title"
             aria-describedby="signout-desc"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-[0_20px_48px_rgba(5,5,5,0.22)]"
+             className="w-full max-w-sm rounded-xl bg-white dark:bg-card p-5 shadow-[0_20px_48px_rgba(5,5,5,0.22)]"
           >
             <div className="flex items-start justify-between">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-600">
