@@ -7,22 +7,22 @@ const DARK = 'dark';
 function readInitialTheme() {
   if (typeof window === 'undefined') return LIGHT;
   try {
-    return window.localStorage.getItem(STORAGE_KEY) || LIGHT;
+    return window.localStorage.getItem(STORAGE_KEY) === DARK ? DARK : LIGHT;
   } catch {
     return LIGHT;
   }
 }
 
 /**
- * Sidebar-scoped theme state, persisted to localStorage.
- * Scoped to sidebar only for now; promote to a global ThemeProvider
- * when dark tokens land for header/pages.
+ * Dashboard theme state, persisted to localStorage.
  * @returns {{theme: string, toggleTheme: () => void}}
  */
 export function useSidebarTheme() {
   const [theme, setTheme] = useState(readInitialTheme);
 
   useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === DARK);
+    document.documentElement.style.colorScheme = theme;
     try {
       window.localStorage.setItem(STORAGE_KEY, theme);
     } catch {
