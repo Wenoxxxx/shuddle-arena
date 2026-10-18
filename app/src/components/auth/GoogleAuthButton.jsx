@@ -1,20 +1,14 @@
 import { buttonVariants } from '../ui/Button';
 import { authApi } from '../../lib/api';
-import { useEffect, useState } from 'react';
+import { useIntegrationStatus } from '../../lib/use-integration-status';
 
 export default function GoogleAuthButton({ role, disabled = false }) {
-  const [available, setAvailable] = useState(true);
-  useEffect(() => {
-    let active = true;
-    authApi.googleStatus().then(({ data }) => { if (active) setAvailable(data.enabled); })
-      .catch(() => { if (active) setAvailable(false); });
-    return () => { active = false; };
-  }, []);
-  if (!available) return null;
+  const available = useIntegrationStatus('google');
   return (
-    <a href={authApi.googleUrl(role)} aria-disabled={disabled} tabIndex={disabled ? -1 : undefined}
-      onClick={event => { if (disabled) event.preventDefault(); }}
-      className={`${buttonVariants({ variant: 'outline' })} auth-google`}>
+    <div className="flex flex-col gap-2">
+    <a href={authApi.googleUrl(role)} aria-disabled={disabled || !available} tabIndex={disabled || !available ? -1 : undefined}
+      onClick={event => { if (disabled || !available) event.preventDefault(); }}
+      className={`${buttonVariants({ variant: 'outline' })} auth-google ${!available ? 'pointer-events-none opacity-60' : ''}`}>
       <svg aria-hidden="true" viewBox="0 0 48 48" width="18" height="18">
         <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z" />
         <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.6-5c-1.8 1.2-4 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.2A20 20 0 0 0 24 44Z" />
@@ -23,5 +17,7 @@ export default function GoogleAuthButton({ role, disabled = false }) {
       </svg>
       Continue with Google
     </a>
+    {!available && <p role="status" className="text-xs text-brand-text-mute">Google sign-in is currently unavailable or under maintenance.</p>}
+    </div>
   );
 }
