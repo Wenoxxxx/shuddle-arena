@@ -7,9 +7,39 @@
 }
 
 .sv1[data-theme='dark'] {
-  --sv1-accent: #4caf50;
-  --sv1-accent-ink: #06130a;
+  --sv1-accent: #0c6017;
+  --sv1-accent-ink: #ffffff;
 }
+
+.sv1-switch {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--color-brand-text-mute) 20%, transparent);
+  transition: background 0.3s;
+}
+
+.sv1-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition: transform 0.45s var(--sv1-spring), background 0.3s;
+}
+
+.sv1[data-theme='dark'] .sv1-switch { background: var(--sv1-accent); }
+.sv1[data-theme='dark'] .sv1-switch::after { transform: translateX(14px); background: var(--sv1-accent-ink); }
+.sv1-sun { display: none; }
+.sv1[data-theme='dark'] .sv1-sun { display: block; }
+.sv1[data-theme='dark'] .sv1-moon { display: none; }
 
 .sv1-fade {
   opacity: 1;
