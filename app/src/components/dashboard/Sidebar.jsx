@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Loader2, LogOut, Moon, PanelLeftClose, Search, Sun, X } from 'lucide-react';
+import { Loader2, LogOut, Moon, PanelLeftClose, Search, Sun } from 'lucide-react';
 
 import { authApi } from '../../lib/api';
 import { cn } from '../../lib/utils';
@@ -325,21 +325,13 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
             aria-labelledby="signout-title"
             aria-describedby="signout-desc"
             onClick={(e) => e.stopPropagation()}
-             className="w-full max-w-sm rounded-xl bg-white dark:bg-card p-5 shadow-[0_20px_48px_rgba(5,5,5,0.22)]"
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-600">
-                <LogOut size={18} />
-              </div>
-              <button
-                onClick={closeDialog}
-                disabled={isSigningOut}
-                aria-label="Close sign out dialog"
-                className="flex size-10 shrink-0 items-center justify-center rounded-md text-brand-text-mute transition-colors hover:bg-muted disabled:opacity-50"
-              >
-                <X size={17} />
-              </button>
-            </div>
+             className="w-full max-w-sm rounded-xl bg-white dark:bg-card p-5 text-center shadow-[0_20px_48px_rgba(5,5,5,0.22)]"
+           >
+             <div className="flex justify-center">
+               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-600">
+                 <LogOut size={18} />
+               </div>
+             </div>
 
             <h2 id="signout-title" className="font-display mt-3 text-base font-bold tracking-tight text-brand-text">
               Sign out?
