@@ -2,7 +2,7 @@ import { Bell, Menu, Search, User, ChevronDown, PanelLeftClose, PanelLeftOpen } 
 
 export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-white/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-border bg-white/80 dark:bg-card/90 backdrop-blur-xl">
       <div className="flex h-14 items-center justify-between gap-2 px-4 sm:px-5 lg:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <button
@@ -34,12 +34,12 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button aria-label="Notifications" className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-brand-text-mute transition-colors duration-150 hover:bg-muted hover:text-brand-text">
             <Bell size={17} />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-red-500" />
+             <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white dark:border-card bg-red-500" />
           </button>
 
           <div className="h-8 w-px bg-border" />
 
-          <button className="flex items-center gap-1.5 rounded-full border border-border bg-white px-1.5 py-1 text-left shadow-sm transition-colors duration-150 hover:bg-muted">
+           <button className="flex items-center gap-1.5 rounded-full border border-border bg-white dark:bg-card px-1.5 py-1 text-left shadow-sm transition-colors duration-150 hover:bg-muted">
             <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent">
               <User size={16} />
             </div>
