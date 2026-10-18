@@ -71,7 +71,7 @@ export default function SettingsPage() {
                    <p className="text-sm text-muted-foreground">{integration ? <>{integration.enabled ? 'Enabled' : 'Disabled'}{!integration.configured && ' · Not configured'}{key === 'google' && ` · ${integration.googleOnlyAccounts} active Google-only accounts`}</> : 'Status unavailable'}</p>
                 </div>
               </div>
-               <Button type="button" variant={integration?.enabled ? 'outline' : 'default'} onClick={() => setConfirm(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className="min-w-36 rounded-full">
+               <Button type="button" onClick={() => setConfirm(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className={`min-w-36 rounded-full ${integration?.enabled ? 'bg-red-600 text-white hover:bg-red-700' : ''}`}>
                  {integration?.enabled ? 'Disable' : 'Enable'}
               </Button>
             </div>
@@ -99,12 +99,12 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
       {confirm && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setConfirm(null); }}>
-        <div role="alertdialog" aria-modal="true" aria-labelledby="integration-confirm-title" aria-describedby="integration-confirm-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setConfirm(null); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 shadow-2xl">
+         <div role="alertdialog" aria-modal="true" aria-labelledby="integration-confirm-title" aria-describedby="integration-confirm-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setConfirm(null); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 text-center shadow-2xl">
           <h2 id="integration-confirm-title" className="font-display text-xl font-bold text-brand-text">{integrations[confirm].enabled ? 'Disable' : 'Enable'} {integrationLabels[confirm]}?</h2>
           <p id="integration-confirm-description" className="mt-2 text-sm text-brand-text-mute">{integrations[confirm].enabled ? 'This feature will become unavailable and users will see a maintenance notice.' : 'This feature will become available to users.'}{confirm === 'google' && ' Existing sessions remain active.'}</p>
-          <div className="mt-6 flex justify-end gap-2">
-            <Button type="button" variant="outline" autoFocus onClick={() => setConfirm(null)} disabled={busy}>Cancel</Button>
-            <Button type="button" onClick={update} disabled={busy}>{busy ? 'Saving…' : `Confirm ${integrations[confirm].enabled ? 'disable' : 'enable'}`}</Button>
+           <div className="mt-6 flex justify-center gap-2">
+             <Button type="button" variant="outline" autoFocus onClick={() => setConfirm(null)} disabled={busy} className="rounded-full">Cancel</Button>
+             <Button type="button" onClick={update} disabled={busy} className={`rounded-full ${integrations[confirm].enabled ? 'bg-red-600 text-white hover:bg-red-700' : ''}`}>{busy ? 'Saving…' : 'Confirm'}</Button>
           </div>
         </div>
       </div>}
