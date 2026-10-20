@@ -13,8 +13,8 @@
   --color-brand-text: #f4f7f1;
   --color-brand-text-mute: #b9c9ba;
   --color-brand-nav-hover: #23382a;
-  --color-brand-accent: #8cd797;
-  --arena-line: #8cd79740;
+  --color-brand-accent: #0c6017;
+  --arena-line: #0c601740;
   color-scheme: dark;
 }
 
@@ -170,9 +170,6 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
 .arena-mobile-menu a:hover { background: var(--color-brand-nav-hover); }
 .arena-mobile-menu .arena-signup-link:hover { background: #094d12; }
 .arena-landing[data-theme="dark"] .arena-mobile-menu a { color: var(--color-brand-text); }
-.arena-landing[data-theme="dark"] .arena-mobile-menu .arena-signup-link { color: #101a13; }
-.arena-landing[data-theme="dark"] .arena-signup-link { background: #8cd797; color: #101a13; }
-.arena-landing[data-theme="dark"] .arena-signup-link:hover { background: #b4ebba; }
 .arena-button svg, .arena-text-link svg { width: 16px; height: 16px; }
 
 /* 3. Hero: fit the first screen below the sticky header. */
@@ -276,6 +273,7 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   aspect-ratio: 1.65;
   margin-bottom: 18px;
   overflow: hidden;
+  border-radius: 20px;
   background: var(--color-brand-accent);
   color: var(--color-brand-bg);
 }
@@ -284,6 +282,7 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   position: absolute;
   inset: 18px;
   border: 1px solid currentColor;
+  border-radius: 12px;
   opacity: .25;
   transition: inset .35s ease, opacity .35s ease;
 }
@@ -294,11 +293,11 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
 .arena-feature:focus-within .arena-feature-art > svg { transform: scale(1.16); }
 .arena-feature-number { position: absolute; top: 28px; left: 30px; font-size: 12px; }
 .arena-art-label { position: absolute; bottom: 28px; right: 30px; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
-.arena-landing[data-theme="dark"] .arena-feature-art { background: #fff; color: #0c6017; }
+.arena-landing[data-theme="dark"] .arena-feature-art { background: #fff; color: var(--color-brand-accent); }
 .arena-landing[data-theme="dark"] #locations { background: var(--color-brand-bg); border-color: var(--arena-line); }
 .arena-landing[data-theme="dark"] #locations .arena-map-frame,
 .arena-landing[data-theme="dark"] #locations .rounded-2xl { border-color: var(--arena-line); }
-.arena-landing[data-theme="dark"] #locations a.bg-brand-accent { color: #101a13; }
+.arena-landing[data-theme="dark"] #locations a.bg-brand-accent { color: #fff; }
 .arena-feature > .arena-eyebrow { font-size: 10px; color: var(--color-brand-accent); }
 .arena-feature h3 { margin-top: 12px; font-size: clamp(20px, 1.9vw, 24px); line-height: 1.15; letter-spacing: -.03em; }
 .arena-feature-description { margin-top: 14px; font-size: 14px; line-height: 1.7; color: var(--color-brand-text-mute); }
