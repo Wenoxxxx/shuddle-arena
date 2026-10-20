@@ -6,6 +6,7 @@ import Sidebar from '../components/dashboard/Sidebar';
 import Header from '../components/dashboard/Header';
 import FloatingScrollbar from '../components/shared/FloatingScrollbar';
 import { getRoleConfig } from '../app/role-config';
+import '../pages/superadmin/superadmin.css';
 
 export default function DashboardLayout({ role = 'superadmin' }) {
   const { currentUser, loading, error, refresh, logout } = useAuth();
@@ -44,7 +45,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
             isSidebarCollapsed={isSidebarCollapsed}
           />
 
-          <main ref={contentRef} className="dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6">
+          <main ref={contentRef} className={`dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6 ${role === 'superadmin' ? 'superadmin-shell' : ''}`}>
             <Outlet />
           </main>
           <FloatingScrollbar scrollRef={contentRef} />

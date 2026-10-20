@@ -86,14 +86,6 @@ export function createResourcesController(models, connection) {
       await facilityAccess(models, req.user, req.input.facilityId, 'issues');
       res.status(201).json({ data: await models.issue_reports.create({ ...req.input, reportedBy: req.user._id, status: 'open' }) });
     },
-    getUsers: (req, res) => list(models.users, {}, req, res, '-passwordHash'),
-    patchUsersById: async (req, res) => {
-      if (sameId(req.user._id, req.params.id)) fail(403, 'FORBIDDEN', 'Administrators cannot change their own roles or status');
-      const user = await get(models.users, req.params.id);
-      Object.assign(user, req.input);
-      await user.save();
-      res.json({ data: user });
-    },
     patchFacilityStaffById: async (req, res) => {
       const assignment = await get(models.facility_staff, req.params.id);
       await facilityAccess(models, req.user, assignment.facilityId, null, true);
