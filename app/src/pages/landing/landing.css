@@ -18,6 +18,35 @@
   color-scheme: dark;
 }
 
+/* Page scrollbar belongs to html, outside the landing theme wrapper. */
+html:has(.arena-landing[data-theme="dark"]) {
+  color-scheme: dark;
+  scrollbar-color: rgba(140, 215, 151, 0.45) transparent;
+}
+
+.arena-landing[data-theme="dark"] * {
+  scrollbar-color: rgba(140, 215, 151, 0.45) transparent;
+}
+
+html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-track,
+.arena-landing[data-theme="dark"] *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb,
+.arena-landing[data-theme="dark"] *::-webkit-scrollbar-thumb {
+  background: rgba(140, 215, 151, 0.45);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
+.arena-landing[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(140, 215, 151, 0.7);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
 .arena-landing section[id] { scroll-margin-top: 90px; }
 .arena-landing a:focus-visible,
 .arena-landing button:focus-visible {

@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { revealThemeChange } from '../hooks/theme-view-transition';
 import LandingHeader from '../components/landing/LandingHeader';
 import LandingFooter from '../components/landing/LandingFooter';
+import FloatingScrollbar from '../components/shared/FloatingScrollbar';
 import '../pages/landing/landing.css';
 
 export default function LandingLayouts() {
@@ -40,6 +41,7 @@ export default function LandingLayouts() {
       </main>
 
       <LandingFooter />
+      <FloatingScrollbar />
     </div>
   );
 }
