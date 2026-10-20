@@ -48,6 +48,22 @@ export const integrationApi = {
   setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
 };
 
+export const adminApi = {
+  users: (page = 1) => apiRequest(`/admin/users?page=${page}&limit=50`),
+  updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  audit: () => apiRequest('/admin/audit?limit=50'),
+  facilities: (page = 1) => apiRequest(`/admin/facilities?page=${page}&limit=100`),
+  tournaments: () => apiRequest('/admin/tournaments?limit=100'),
+  reviewFacility: (id, body) => apiRequest(`/admin/facilities/${encodeURIComponent(id)}/verification`, { method: 'PATCH', body }),
+  overview: () => apiRequest('/admin/overview'),
+  reports: params => apiRequest(`/admin/reports?${new URLSearchParams(params)}`),
+  reportUrl: params => `${API_URL}/admin/reports?${new URLSearchParams({ ...params, format: 'csv' })}`,
+  staff: () => apiRequest('/admin/staff'),
+  oversight: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/oversight`, { method: 'POST', body }),
+  disputes: () => apiRequest('/admin/disputes'),
+  decideDispute: (kind, id, body) => apiRequest(`/admin/disputes/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+};
+
 /** Resolve a workspace from server-issued roles. */
 export function dashboardPath(user) {
   for (const [role, path] of [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']]) {

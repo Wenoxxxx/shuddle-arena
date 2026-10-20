@@ -1,215 +1,78 @@
-import { ArrowUpRight, Building2, DollarSign, FileText, Trophy, Users, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight, Building2, CalendarDays, DollarSign, FileText, Mail, MapPinned, PlugZap, ShieldCheck, Trophy, Users } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
 import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
 import StatusPill from '../../components/shared/StatusPill';
+import { adminApi, integrationApi } from '../../lib/api';
 
-const recentActivities = [
-  { id: 1, user: 'Juan dela Cruz', action: 'Registered as Player', time: '10 mins ago', status: 'Success' },
-  { id: 2, user: 'Maria Clara', action: 'Booked Court #3', time: '2 hours ago', status: 'Pending' },
-  { id: 3, user: 'Smashville Arena', action: 'Listed 5 new courts', time: '1 day ago', status: 'Success' },
-  { id: 4, user: 'Summer Cup 2026', action: 'Tournament published', time: '2 days ago', status: 'Success' },
-];
-
-const topCourts = [
-  { name: 'North Field Arena', bookings: '184 bookings', revenue: '$18.4K', fill: 'bg-brand-accent' },
-  { name: 'Skyline Sports Hub', bookings: '146 bookings', revenue: '$15.7K', fill: 'bg-[#1f8f3b]' },
-  { name: 'Harbor Courts', bookings: '98 bookings', revenue: '$10.9K', fill: 'bg-[#7dc77f]' },
-];
-
-const segmentData = [
-  { label: 'Players', value: 58, color: 'bg-brand-accent' },
-  { label: 'Owners', value: 27, color: 'bg-[#1f8f3b]' },
-  { label: 'Organizers', value: 15, color: 'bg-[#a7d69b]' },
-];
+const integrationLabels = { google: 'Google sign-in', leaflet: 'Leaflet map', resend: 'Resend recovery' };
+const integrationIcons = { google: ShieldCheck, leaflet: MapPinned, resend: Mail };
 
 export default function Dashboard() {
-  return (
-    <Page>
-      <PageHeader
-        eyebrow="Platform overview"
-        title="Dashboard"
-        actions={
-          <>
-            <Button variant="outline" size="sm" className="h-9 rounded-full border-border bg-background px-4 text-sm font-medium">
-              Export Report
-            </Button>
-            <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
-              Generate Insights
-            </Button>
-          </>
-        }
-      />
-
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard title="Total Users" value="52,489" icon={Users} trend="+12%" trendLabel="vs last month" />
-        <StatCard title="Total Courts" value="1,204" icon={Building2} trend="+5%" trendLabel="vs last month" />
-        <StatCard title="Active Tournaments" value="45" icon={Trophy} trend="+2" trendLabel="new this week" />
-        <StatCard title="Platform Revenue" value="$124.5K" icon={DollarSign} trend="+18%" trendLabel="vs last month" />
-      </div>
-
-      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Card size="sm">
-          <CardHeader>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-2">
-                <CardTitle className="font-display text-xl text-foreground">Revenue overview</CardTitle>
-                <CardDescription>Performance across the last seven days</CardDescription>
-              </div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-brand-accent/10 px-2.5 py-1.5 text-xs font-medium text-brand-accent">
-                <ArrowUpRight size={14} />
-                18.2% increase
-              </div>
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-3">
-            <div className="grid grid-cols-3 gap-2">
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Gross revenue</p>
-                <p className="mt-2 text-2xl font-bold text-foreground">$75.4K</p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Bookings fulfilled</p>
-                <p className="mt-2 text-2xl font-bold text-foreground">2,481</p>
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs text-muted-foreground">Conversion rate</p>
-                <p className="mt-2 text-2xl font-bold text-foreground">6.8%</p>
-              </div>
-            </div>
-
-            <div className="h-40 pt-4">
-              <div className="flex h-full items-end justify-between gap-2 border-b border-border/80">
-                {[38, 56, 42, 72, 58, 84, 65].map((height, i) => (
-                  <div key={i} className="group relative flex h-full w-full items-end rounded-t-sm bg-brand-accent/5 transition-colors hover:bg-brand-accent/10">
-                    <div className="w-full rounded-t-sm bg-brand-accent transition-all duration-500" style={{ height: `${height}%` }} />
-                    <div className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 rounded bg-gray-900 px-2 py-1 text-[10px] text-white opacity-0 transition-opacity group-hover:opacity-100">
-                      ${height}k
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Mon</span>
-              <span>Tue</span>
-              <span>Wed</span>
-              <span>Thu</span>
-              <span>Fri</span>
-              <span>Sat</span>
-              <span>Sun</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle className="font-display text-xl text-foreground">Recent activity</CardTitle>
-            <CardDescription>Latest platform actions</CardDescription>
-          </CardHeader>
-          <CardContent className="divide-y divide-border">
-            {recentActivities.map((activity) => (
-              <div key={activity.id} className="flex flex-wrap items-start gap-2 py-2.5 first:pt-0 last:pb-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent">
-                  <UserIcon />
-                </div>
-                <div className="min-w-0 flex-1 basis-28">
-                  <p className="text-sm font-semibold text-foreground">{activity.user}</p>
-                  <p className="text-xs text-muted-foreground">{activity.action}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] text-muted-foreground">{activity.time}</p>
-                  <span className={`mt-2 inline-block h-2.5 w-2.5 rounded-full ${activity.status === 'Success' ? 'bg-green-500' : 'bg-amber-500'}`} />
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-2">
-                <CardTitle className="font-display text-xl text-foreground">Top courts</CardTitle>
-                <CardDescription>Best performing facilities this month</CardDescription>
-              </div>
-              <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">
-                View all
-              </Button>
-            </div>
-          </CardHeader>
-
-          <CardContent className="divide-y divide-border">
-            {topCourts.map((court) => (
-              <div key={court.name} className="py-2.5 first:pt-0 last:pb-0">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="font-medium text-foreground">{court.name}</p>
-                    <p className="text-xs text-muted-foreground">{court.bookings}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-semibold text-foreground">{court.revenue}</p>
-                    <p className="text-[11px] text-muted-foreground">this month</p>
-                  </div>
-                </div>
-                <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-muted">
-                  <div className={`h-full rounded-full ${court.fill}`} style={{ width: '72%' }} />
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle className="font-display text-xl text-foreground">Audience mix</CardTitle>
-            <CardDescription>User segments this month</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {segmentData.map((segment) => (
-              <div key={segment.label}>
-                <div className="mb-2 flex items-center justify-between text-sm">
-                  <span className="text-foreground">{segment.label}</span>
-                  <span className="font-medium text-muted-foreground">{segment.value}%</span>
-                </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                  <div className={`h-full rounded-full ${segment.color}`} style={{ width: `${segment.value}%` }} />
-                </div>
-              </div>
-            ))}
-
-            <div className="rounded-2xl border border-brand-accent/20 bg-brand-accent/5 p-4">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2 text-brand-accent">
-                  <Zap size={16} />
-                  <span className="text-sm font-medium">Platform health</span>
-                </div>
-                <StatusPill tone="success">Stable</StatusPill>
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">System uptime is strong and all critical services are operating within target thresholds.</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    </Page>
-  );
+  const [overview, setOverview] = useState(null);
+  const [error, setError] = useState('');
+  const [integrations, setIntegrations] = useState(null);
+  const [integrationHistory, setIntegrationHistory] = useState([]);
+  const [integrationError, setIntegrationError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    adminApi.overview().then(({ data }) => { if (active) setOverview(data); }).catch(failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    integrationApi.list().then(({ data }) => { if (active) setIntegrations(data); })
+      .catch(failure => { if (active) setIntegrationError(failure.message); });
+    integrationApi.history().then(({ data }) => { if (active) setIntegrationHistory(data); })
+      .catch(failure => { if (active) setIntegrationError(failure.message); })
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, []);
+  return <Page className="admin-dashboard">
+    <PageHeader eyebrow="Platform overview" title="Dashboard" description="A live snapshot of accounts, venues, bookings, and administrative activity."
+      actions={<Button nativeButton={false} render={<Link to="/superadmin/reports" />} variant="outline" className="gap-2">View reports <ArrowUpRight size={16} aria-hidden="true" /></Button>} />
+    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {!overview && !error && <p role="status" className="text-sm">Loading platform overview…</p>}
+    <div className="admin-dashboard-stats" aria-label="Platform statistics">
+      <StatCard title="Users" value={String(overview?.users ?? '—')} icon={Users} />
+      <StatCard title="Facilities" value={String(overview?.facilities ?? '—')} icon={Building2} />
+      <StatCard title="Courts" value={String(overview?.courts ?? '—')} icon={Building2} />
+      <StatCard title="Bookings" value={String(overview?.bookings ?? '—')} icon={CalendarDays} />
+      <StatCard title="Tournaments" value={String(overview?.tournaments ?? '—')} icon={Trophy} />
+      <StatCard title="Paid payments" value={String(overview ? overview.paymentTotals.reduce((sum, item) => sum + item.count, 0) : '—')} icon={DollarSign} />
+    </div>
+    <div className="admin-dashboard-primary grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]">
+      <Card><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Recent administration activity</CardTitle><p className="mt-1 text-xs text-muted-foreground">Latest decisions recorded across the platform</p></div><Link to="/superadmin/audit" className="admin-dashboard-link">Audit history <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>
+        <CardContent>
+          {overview?.recent.length ? <ol className="divide-y divide-border">{overview.recent.map(entry => <li key={entry._id} className="py-4 first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-start justify-between gap-2"><p className="text-sm font-semibold capitalize text-foreground">{entry.action.replaceAll('_', ' ')} · {entry.targetType}</p><time dateTime={entry.createdAt} className="text-xs text-muted-foreground">{new Date(entry.createdAt).toLocaleString()}</time></div>
+            <p className="mt-1 break-words text-sm leading-relaxed text-muted-foreground">{entry.reason}</p>
+          </li>)}</ol> : <p className="py-8 text-center text-sm text-muted-foreground">No administration activity yet.</p>}
+        </CardContent></Card>
+      <Card><CardHeader><CardTitle>Manage platform</CardTitle><p className="text-xs text-muted-foreground">Common oversight tasks</p></CardHeader><CardContent className="grid gap-2">
+        {[[Users, 'Manage users', '/superadmin/users'], [Building2, 'Review venues', '/superadmin/courts'], [ShieldCheck, 'Resolve disputes', '/superadmin/disputes'], [FileText, 'View reports', '/superadmin/reports']].map(([Icon, label, to]) =>
+          <Link key={to} to={to} className="admin-dashboard-shortcut"><span className="admin-dashboard-shortcut-icon"><Icon size={17} aria-hidden="true" /></span><span className="flex-1">{label}</span><ArrowUpRight size={16} aria-hidden="true" /></Link>)}
+      </CardContent></Card>
+    </div>
+    <Card><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><PlugZap size={18} className="text-brand-accent dark:text-green-300" aria-hidden="true" /> Integration status</CardTitle><p className="mt-1 text-xs text-muted-foreground">Service availability and recent configuration changes</p></div><Link to="/superadmin/settings" className="admin-dashboard-link">Manage integrations <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>
+      <CardContent className="admin-dashboard-integrations grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <section className="min-w-0" aria-label="Service status"><h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Services</h3>
+          <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
+            {integrations ? Object.entries(integrationLabels).map(([key, label]) => {
+              const Icon = integrationIcons[key];
+              const service = integrations[key];
+              return <div key={key} className="admin-dashboard-service"><span className="admin-dashboard-service-icon"><Icon size={18} aria-hidden="true" /></span><span className="min-w-0 flex-1 text-sm font-medium">{label}</span><StatusPill tone={service?.enabled ? 'success' : 'neutral'}>{service?.enabled ? 'Enabled' : service?.configured ? 'Disabled' : 'Not configured'}</StatusPill></div>;
+            }) : <p role="status" className="py-4 text-sm text-muted-foreground">{integrationError ? 'Integration status unavailable.' : 'Loading integration status…'}</p>}
+          </div>
+        </section>
+        <section className="min-w-0" aria-label="Integration history"><h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Recent changes</h3>
+          {integrationHistory.length ? <ol className="admin-dashboard-history">{integrationHistory.slice(0, 3).map(entry => <li key={entry._id} className="relative pb-4 pl-6 last:pb-0"><span className="admin-dashboard-history-dot" aria-hidden="true" /><div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1"><p className="text-sm font-medium">{integrationLabels[entry.key === 'google_auth' ? 'google' : entry.key] ?? entry.key} <span className="font-normal text-muted-foreground">{entry.enabled ? 'enabled' : 'disabled'}</span></p><time className="text-xs text-muted-foreground" dateTime={entry.changedAt}>{new Date(entry.changedAt).toLocaleDateString()}</time></div><p className="mt-1 text-xs text-muted-foreground">By {entry.changedByName || 'Administrator'}</p></li>)}</ol> : <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{historyLoading ? 'Loading recent changes…' : integrationError ? 'Integration history unavailable.' : 'No integration changes recorded.'}</p>}
+        </section>
+      </CardContent></Card>
+  </Page>;
 }
-
-function UserIcon() {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-      <circle cx="12" cy="7" r="4" />
-    </svg>
-  );
-}
-
-const quickMetrics = [
-  { label: 'Bookings', value: '2.8K', change: '+14%', icon: FileText },
-  { label: 'Revenue', value: '$124.5K', change: '+18%', icon: DollarSign },
-];
-
-quickMetrics;

@@ -22,8 +22,6 @@ export function resourceRouter(models, connection, auth) {
   router.get('/reports', auth, controller.listOwnedRecords('reports', 'reports', 'requestedBy'));
   router.get('/issues', auth, controller.getIssues);
   router.post('/issues', auth, validate(z.object({ facilityId: id, title: text.max(255), description: text, priority: z.enum(['low', 'medium', 'high', 'critical']) }).strict()), controller.postIssues);
-  router.get('/users', auth, roles('superadmin'), controller.getUsers);
-  router.patch('/users/:id', auth, roles('superadmin'), validate(z.object({ status: z.enum(['active', 'suspended', 'deleted']).optional(), roles: z.array(z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin'])).min(1).optional() }).strict()), controller.patchUsersById);
   router.patch('/facility-staff/:id', auth, validate(z.object({
     permissions: z.array(z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds'])).min(1).optional(),
     status: z.enum(['invited', 'active', 'inactive']).optional(),
