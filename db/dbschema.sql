@@ -29,6 +29,19 @@ CREATE TABLE IF NOT EXISTS `users` (
   CHECK (JSON_TYPE(`roles`) = 'ARRAY' AND JSON_LENGTH(`roles`) >= 1)
 );
 
+CREATE TABLE IF NOT EXISTS `admin_audit` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `actor_id` CHAR(24) NOT NULL,
+  `target_id` CHAR(24) NOT NULL,
+  `target_type` ENUM('user','facility','staff','refund','issue') NOT NULL,
+  `action` VARCHAR(255) NOT NULL,
+  `reason` TEXT NOT NULL,
+  `before` TEXT NOT NULL,
+  `after` TEXT NOT NULL,
+  `created_at` DATETIME(3) NOT NULL,
+  KEY `idx_admin_audit_created` (`created_at` DESC)
+);
+
 CREATE TABLE IF NOT EXISTS `password_resets` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `user_id` CHAR(24) NOT NULL,
@@ -92,7 +105,7 @@ CREATE TABLE IF NOT EXISTS `facilities` (
   `cover_image_url` TEXT NULL,
   `gcash_qr_code_url` TEXT NULL,
   `amenities` JSON NULL,
-  `status` ENUM('pending_review','active','suspended','archived') NOT NULL,
+  `status` ENUM('pending_review','corrections_requested','rejected','active','suspended','archived') NOT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
   KEY `idx_facilities_owner_status` (`owner_id`, `status`),

@@ -71,9 +71,63 @@ describe('staff invitations', () => {
   });
 });
 
+describe('superadmin management', () => {
+  it('restricts account changes, requires reasons, records audit, and blocks privilege escalation', async () => {
+    const admin = await account(['superadmin']);
+    const target = await account();
+    await target.agent.get('/api/admin/users').expect(403);
+    await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ status: 'suspended' }).expect(400);
+    await admin.agent.patch(`/api/admin/users/${admin.user.id}`).send({ status: 'suspended', reason: 'Test self access' }).expect(403);
+    await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ roles: ['superadmin'], reason: 'Test role escalation' }).expect(400);
+    await admin.agent.patch(`/api/users/${target.user.id}`).send({ status: 'suspended' }).expect(404);
+    await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ status: 'suspended', reason: 'Policy violation' }).expect(200);
+    assert.equal((await models.users.findById(target.user.id)).status, 'suspended');
+    assert.equal((await models.admin_audit.findOne({ targetId: target.user._id })).reason, 'Policy violation');
+    await target.agent.get('/api/auth/me').expect(401);
+    await admin.agent.get('/api/admin/overview').expect(200);
+  });
+
+  it('reviews a facility, notifies owner, and reports real booking/payment data', async () => {
+    const admin = await account(['superadmin']);
+    const owner = await account(['court_owner']);
+    const facility = await models.facilities.create({ ownerId: owner.user._id, name: 'Review Arena', location: { address: 'Market street', city: 'Manila' }, status: 'pending_review' });
+    assert.equal((await admin.agent.get('/api/admin/overview').expect(200)).body.data.pendingFacilities, 1);
+    await owner.agent.patch(`/api/admin/facilities/${facility.id}/verification`).send({ decision: 'approved', reason: 'Documents checked' }).expect(403);
+    await admin.agent.patch(`/api/admin/facilities/${facility.id}/verification`).send({ decision: 'approved', reason: 'Documents checked' }).expect(200);
+    assert.equal((await models.facilities.findById(facility.id)).status, 'active');
+    assert.equal(await models.notifications.countDocuments({ userId: owner.user._id }), 1);
+    const summary = await admin.agent.get('/api/admin/reports').expect(200);
+    assert.equal(summary.body.data.bookings, 0);
+    assert.deepEqual(summary.body.data.paidTotals, []);
+    const court = await models.courts.create({ facilityId: facility._id, name: 'Court 1', courtNumber: '1', status: 'available' });
+    const booking = await models.bookings.create({ facilityId: facility._id, courtId: court._id, playerId: owner.user._id, startAt: new Date(Date.now() + 86400000), endAt: new Date(Date.now() + 90000000), status: 'completed', paymentStatus: 'paid' });
+    await models.payments.create({ userId: owner.user._id, type: 'booking', bookingId: booking._id, amount: 450, currency: 'PHP', method: 'cash', status: 'paid' });
+    const filtered = await admin.agent.get(`/api/admin/reports?facilityId=${facility.id}&status=paid`).expect(200);
+    assert.equal(filtered.body.data.bookings, 1);
+    assert.deepEqual(filtered.body.data.paidTotals, [{ currency: 'PHP', amount: 450 }]);
+    await admin.agent.get('/api/admin/reports?from=2026-01-01&to=2026-12-31').expect(200);
+    const csv = await admin.agent.get('/api/admin/reports?format=csv').expect(200);
+    assert.match(csv.text, /"Date","Status"/);
+  });
+  it('restricts staff oversight and dispute decisions, retaining action history', async () => {
+    const admin = await account(['superadmin']);
+    const outsider = await account();
+    const { owner, facility } = await venue();
+    const assignment = await models.facility_staff.create({ userId: outsider.user._id, facilityId: facility._id, status: 'active', permissions: ['bookings'] });
+    await outsider.agent.get('/api/admin/staff').expect(403);
+    await admin.agent.post(`/api/admin/staff/${assignment.id}/oversight`).send({ action: 'investigated', reason: 'Reviewed records' }).expect(201);
+    const issue = await models.issue_reports.create({ facilityId: facility._id, reportedBy: owner.user._id, title: 'Damaged net', description: 'Net damaged', priority: 'high', status: 'open' });
+    await outsider.agent.get('/api/admin/disputes').expect(403);
+    await admin.agent.patch(`/api/admin/disputes/issue/${issue.id}`).send({ status: 'resolved', reason: 'Replacement ordered' }).expect(200);
+    assert.equal((await models.issue_reports.findById(issue.id)).status, 'resolved');
+    assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id }), 2);
+    assert.equal(await models.notifications.countDocuments({ userId: owner.user._id }), 1);
+  });
+});
+
 describe('HTTP and authentication', () => {
-  it('uses all 22 source collections with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 22);
+  it('uses all 23 source collections with database-level validation', async () => {
+    assert.equal(Object.keys(models).length, 23);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -254,9 +308,9 @@ describe('HTTP and authentication', () => {
     assert.ok(limited.headers['retry-after']);
   });
   it('enforces authentication and current database roles', async () => {
-    for (const path of ['/bookings', '/users', '/payments', '/refunds', '/notifications', '/reports', '/registrations', '/organizer-requests']) await request(app).get(`/api${path}`).expect(401);
+    for (const path of ['/bookings', '/admin/users', '/payments', '/refunds', '/notifications', '/reports', '/registrations', '/organizer-requests']) await request(app).get(`/api${path}`).expect(401);
     const { agent, user } = await account();
-    await agent.get('/api/users').expect(403);
+    await agent.get('/api/admin/users').expect(403);
     await models.users.updateOne({ _id: user._id }, { $set: { status: 'suspended' } });
     await agent.get('/api/auth/me').expect(401);
   });
