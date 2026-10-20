@@ -1,24 +1,34 @@
 import { Button } from '../ui/Button';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import Logo from '../ui/Logo';
+import arenaLogo from '../../assets/sa-logo-transparent.svg';
+import arenaLogoWhite from '../../assets/sa-logo-transparent-white.svg';
+import { Moon, Sun } from 'lucide-react';
 
 const navItems = [
   { label: 'Home', href: '#home' },
-  { label: 'Services', href: '#services' },
-  { label: 'Locations', href: '#locations' },
   { label: 'About', href: '#about' },
+  { label: 'Services', href: '#services' },
+  { label: 'Location', href: '#locations' },
+
 ];
 
-export default function LandingHeader() {
+export default function LandingHeader({ theme = 'light', onToggleTheme = () => {} }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const themeToggle = (
+    <button type="button" className="arena-theme-toggle" onClick={onToggleTheme}
+      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+      {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+    </button>
+  );
 
   return (
     <header className="arena-header">
       <div className="arena-container">
         <div className="arena-header-inner">
           <Link to="/" id="header-logo-link" onClick={() => setIsMenuOpen(false)}>
-            <Logo />
+            <img src={theme === 'dark' ? arenaLogoWhite : arenaLogo} alt="Shuddle Arena" className="arena-header-logo" />
           </Link>
 
           <nav aria-label="Main navigation" className="arena-desktop-nav hidden">
@@ -30,24 +40,20 @@ export default function LandingHeader() {
           </nav>
 
           <div className="arena-header-actions hidden">
+            {themeToggle}
             <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="header-signin-link" className="arena-login-link">
               Login
             </Button>
             <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" id="header-signup-link" className="arena-signup-link">
               Sign Up
-              <svg className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
               </svg>
             </Button>
           </div>
 
           <div className="arena-mobile-actions flex items-center gap-2">
-            <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="mobile-signin-link" className="arena-login-link inline-flex min-h-11 items-center rounded-full px-2 text-sm font-medium text-brand-accent">
-              Login
-            </Button>
-            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" id="mobile-signup-link" className="arena-signup-link inline-flex min-h-10 items-center rounded-full px-3 text-xs font-semibold text-white">
-              Sign Up
-            </Button>
+            {themeToggle}
             <Button variant="ghost" size="icon"
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-expanded={isMenuOpen}
