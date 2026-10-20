@@ -3,7 +3,7 @@ import { Card } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Clock, MapPin, Minus, Phone, Plus } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, Marker, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './court-map.css';
@@ -15,7 +15,7 @@ const courtIcon = divIcon({
   html: renderToStaticMarkup(<MapPin size={46} strokeWidth={2.5} fill="currentColor" aria-hidden="true" />),
   iconSize: [46, 46],
   iconAnchor: [23, 44],
-  popupAnchor: [0, -42],
+  tooltipAnchor: [0, -42],
 });
 
 function MapZoomControls() {
@@ -23,8 +23,8 @@ function MapZoomControls() {
 
   return (
     <div className="arena-map-zoom" aria-label="Map zoom controls">
-      <button type="button" aria-label="Zoom in" onClick={() => map.zoomIn()}><Plus size={19} aria-hidden="true" /></button>
-      <button type="button" aria-label="Zoom out" onClick={() => map.zoomOut()}><Minus size={19} aria-hidden="true" /></button>
+      <button type="button" aria-label="Zoom in" onClick={() => map.zoomIn()}><Plus size={19} strokeWidth={3} aria-hidden="true" /></button>
+      <button type="button" aria-label="Zoom out" onClick={() => map.zoomOut()}><Minus size={19} strokeWidth={3} aria-hidden="true" /></button>
     </div>
   );
 }
@@ -37,19 +37,19 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
     : MAPS_CONFIG.center;
 
   return (
-    <section id="locations" className="w-full py-11 sm:py-14 lg:py-15 bg-white border-t border-brand-accent/10 flex justify-center scroll-mt-20">
+    <section id="locations" className="arena-locations w-full bg-white border-t border-brand-accent/10">
       <div className="arena-container">
-        <div className="flex flex-col mb-8 sm:mb-10">
-          <div className="max-w-2xl">
-            <p className="arena-eyebrow text-brand-accent mb-3">03 / Find us</p>
+        <div className="arena-location-heading">
+          <p className="arena-eyebrow text-brand-accent">03 / Find us</p>
+          <div>
             <h2 className="text-brand-text">One hub. Easy to reach.</h2>
+            <p className="max-w-2xl text-sm text-brand-text-mute leading-relaxed">
+              Drop by for open play, league nights, and tournaments. Find your way to your next game.
+            </p>
           </div>
-          <p className="mt-3 max-w-2xl text-sm text-brand-text-mute leading-relaxed">
-            Drop by for open play, league nights, and tournaments. Find your way to your next game.
-          </p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-stretch">
+        <div className="arena-location-content grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-stretch">
           <Card className="rounded-2xl border border-brand-accent/15 bg-brand-bg p-5 sm:p-6 gap-0 ring-0 justify-between">
             <div>
               <Badge variant="secondary" className="h-auto gap-2 bg-brand-accent/10 px-3 py-1 text-[11px] tracking-[0.2em] text-brand-accent uppercase">
@@ -82,7 +82,11 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
                 <MapZoomControls />
                 <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                <Marker position={center} icon={courtIcon}><Popup><strong>{court.name}</strong><br />{court.address}</Popup></Marker>
+                <Marker position={center} icon={courtIcon}>
+                  <Tooltip permanent direction="top" className="arena-map-label">
+                    <strong>{court.name}</strong><span>{court.address}</span>
+                  </Tooltip>
+                </Marker>
               </MapContainer>
             ) : (
               <p role="status" className="absolute inset-0 flex items-center justify-center p-6 text-center text-brand-text-mute">{!mapEnabled ? 'Map is currently unavailable or under maintenance.' : 'Court location awaiting verified coordinates.'}</p>
