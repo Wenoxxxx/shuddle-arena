@@ -347,6 +347,29 @@ describe('organizer access and registration', () => {
     assert.equal(registration.body.data.currency, 'PHP');
     await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(409);
   });
+  it('restricts organizer invites to main organizers, revokes codes and scoped co access', async () => {
+    const { organizer, tournament } = await tournamentFixture();
+    const first = await account();
+    const second = await account();
+    const base = `/api/tournaments/${tournament._id}`;
+    const code = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
+    const listed = await organizer.agent.get(`${base}/invites`).expect(200);
+    assert.equal(listed.body.data[0].code, undefined);
+    await organizer.agent.patch(`${base}/invites/${code.body.data.id}/revoke`).send({}).expect(200);
+    await first.agent.post('/api/invites/redeem').send({ code: code.body.data.code }).expect(409);
+    const active = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
+    await first.agent.post('/api/invites/redeem').send({ code: active.body.data.code }).expect(200);
+    await first.agent.post(`${base}/invites`).send({}).expect(403);
+    await first.agent.get(`${base}/organizers`).expect(403);
+    await organizer.agent.patch(`${base}/organizers/${first.user._id}/revoke`).send({}).expect(200);
+    await first.agent.patch(base).send({ name: 'Stolen' }).expect(403);
+    const me = await first.agent.get('/api/auth/me').expect(200);
+    assert.equal(me.body.data.organizerTournaments.length, 0);
+    const again = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
+    await first.agent.post('/api/invites/redeem').send({ code: again.body.data.code }).expect(200);
+    await first.agent.patch(base).send({ name: 'Allowed' }).expect(200);
+    await second.agent.get(`${base}/invites`).expect(403);
+  });
 });
 
 describe('authorization hardening and manual money', () => {

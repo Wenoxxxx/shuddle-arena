@@ -313,6 +313,8 @@ const collections = {
       code: { bsonType: 'string', description: '6-digit invite code, unique' },
       status: { enum: ['active', 'redeemed', 'expired', 'revoked'] },
       redeemedBy: { bsonType: ['objectId', 'null'] },
+      revokedBy: { bsonType: ['objectId', 'null'] },
+      revokedAt: { bsonType: ['date', 'null'] },
       expiresAt: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' },
       redeemedAt: { bsonType: ['date', 'null'] }
@@ -325,6 +327,10 @@ const collections = {
       tournamentId: { bsonType: 'objectId' },
       userId: { bsonType: 'objectId', description: 'Player account with unlocked organizer access' },
       role: { enum: ['main', 'co'], description: 'main = staff-assigned; co = invite-code' },
+      status: { enum: ['active', 'revoked'] },
+      invitedBy: { bsonType: ['objectId', 'null'] },
+      revokedBy: { bsonType: ['objectId', 'null'] },
+      revokedAt: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' }
     }
   },

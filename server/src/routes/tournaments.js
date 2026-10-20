@@ -21,6 +21,10 @@ export function tournamentRouter(models, connection, auth, inviteLimit) {
   router.get('/organizer-requests', auth, controller.getOrganizerRequests);
   router.patch('/organizer-requests/:id', auth, roles('staff'), validate(z.object({ status: z.enum(['approved', 'rejected']) }).strict()), controller.patchOrganizerRequestsById);
   router.post('/tournaments/:id/invites', auth, roles('tournament_organizer'), inviteLimit, validate(z.object({}).strict()), controller.postTournamentsByIdInvites);
+  router.get('/tournaments/:id/invites', auth, roles('tournament_organizer'), controller.getTournamentsByIdInvites);
+  router.patch('/tournaments/:id/invites/:inviteId/revoke', auth, roles('tournament_organizer'), validate(z.object({}).strict()), controller.revokeTournamentInvite);
+  router.get('/tournaments/:id/organizers', auth, roles('tournament_organizer'), controller.getTournamentOrganizers);
+  router.patch('/tournaments/:id/organizers/:userId/revoke', auth, roles('tournament_organizer'), validate(z.object({}).strict()), controller.revokeTournamentOrganizer);
   router.post('/invites/redeem', auth, roles('player'), inviteLimit, validate(z.object({ code: z.string().regex(/^\d{6}$/) }).strict()), controller.postInvitesRedeem);
   router.get('/matches', controller.getMatches);
   return router;
