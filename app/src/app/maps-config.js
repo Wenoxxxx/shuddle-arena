@@ -12,8 +12,8 @@ export const MAPS_CONFIG = {
 // Replace with verified client details before launch.
 export const SAMPLE_COURT_HQ = {
   id: 'hq',
-  name: 'Shuddle Arena — court location pending',
-  address: 'Court address pending confirmation',
+  name: 'Shuddle Arena',
+  address: 'Zone 1 Sayre Hwy, Malaybalay City, Bukidnon',
   hours: 'Hours pending confirmation',
   phone: 'Contact pending confirmation',
 };

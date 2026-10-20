@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../app/auth';
 import { dashboardPath } from '../lib/api';
 import Sidebar from '../components/dashboard/Sidebar';
 import Header from '../components/dashboard/Header';
+import FloatingScrollbar from '../components/shared/FloatingScrollbar';
 import { getRoleConfig } from '../app/role-config';
 
 export default function DashboardLayout({ role = 'superadmin' }) {
   const { currentUser, loading, error, refresh, logout } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const contentRef = useRef(null);
   const roleConfig = { ...getRoleConfig(role), displayName: currentUser?.label };
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
@@ -34,7 +36,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           onToggleCollapse={toggleSidebarCollapse}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-[#101a13] transition-all duration-200">
+        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-[#101a13] transition-all duration-200">
           <Header
             roleConfig={roleConfig}
             onMenuClick={toggleSidebar}
@@ -42,9 +44,10 @@ export default function DashboardLayout({ role = 'superadmin' }) {
             isSidebarCollapsed={isSidebarCollapsed}
           />
 
-          <main className="dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6">
+          <main ref={contentRef} className="dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6">
             <Outlet />
           </main>
+          <FloatingScrollbar scrollRef={contentRef} />
         </div>
       </div>
     </div>
