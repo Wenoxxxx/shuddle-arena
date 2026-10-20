@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapPinned, Mail, ShieldCheck } from 'lucide-react';
+import { Activity, MapPinned, Mail, Power, PowerOff, ShieldCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import Page from '../../components/shared/Page';
@@ -82,20 +82,42 @@ export default function SettingsPage() {
       </Card>
       <Card className="mt-6 border-0 bg-card shadow-sm">
         <CardHeader>
-          <CardTitle className="font-display text-xl">Integration activity</CardTitle>
+          <CardTitle className="flex items-center gap-2 font-display text-xl text-foreground"><Activity size={19} className="text-brand-accent" /> Integration activity</CardTitle>
           <CardDescription>Recent changes, newest first. Times shown in your local timezone.</CardDescription>
         </CardHeader>
         <CardContent>
-          {history.length === 0 ? <p className="text-sm text-muted-foreground">No integration changes recorded yet.</p> :
-            <ol className="divide-y divide-border">
-              {history.map(entry => <li key={entry._id} className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
-                <div><span className="font-semibold text-brand-text">{integrationLabels[entry.key === 'google_auth' ? 'google' : entry.key]}</span>
-                  <span className="text-muted-foreground"> · {entry.previousEnabled ? 'Enabled' : 'Disabled'} → {entry.enabled ? 'Enabled' : 'Disabled'}</span>
-                  <p className="text-muted-foreground">By {entry.changedByName} ({entry.changedByEmail})</p>
-                </div>
-                <time dateTime={entry.changedAt} className="text-muted-foreground">{new Date(entry.changedAt).toLocaleString()}</time>
-              </li>)}
-            </ol>}
+          {history.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-brand-accent/20 bg-brand-bg px-5 py-10 text-center">
+              <Activity size={24} className="mx-auto text-brand-text-mute" aria-hidden="true" />
+              <p className="mt-3 text-sm font-medium text-brand-text">No activity yet</p>
+              <p className="mt-1 text-xs text-brand-text-mute">Integration changes will appear here.</p>
+            </div>
+          ) : (
+            <ol className="space-y-3">
+              {history.map(entry => {
+                const label = integrationLabels[entry.key === 'google_auth' ? 'google' : entry.key] || entry.key;
+                const Icon = entry.enabled ? Power : PowerOff;
+                return (
+                  <li key={entry._id} className="flex items-start gap-3 rounded-2xl border border-brand-accent/15 bg-brand-bg p-4 sm:p-5">
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
+                      <Icon size={18} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-brand-text">{label}</span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
+                          {entry.enabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                      </div>
+                      <p className="mt-1 break-words text-xs text-brand-text-mute">By {entry.changedByName} ({entry.changedByEmail})</p>
+                      <time dateTime={entry.changedAt} className="mt-2 block text-xs text-brand-text-mute sm:hidden">{new Date(entry.changedAt).toLocaleString()}</time>
+                    </div>
+                    <time dateTime={entry.changedAt} className="hidden shrink-0 text-xs text-brand-text-mute sm:block">{new Date(entry.changedAt).toLocaleString()}</time>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </CardContent>
       </Card>
       {confirm && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setConfirm(null); }}>
