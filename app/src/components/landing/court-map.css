@@ -1,4 +1,10 @@
 /* Leaflet chrome only; keep map tiles legible and attribution visible. */
+.arena-map-frame {
+  /* Contain Leaflet's high-z-index panes/controls below the sticky header. */
+  isolation: isolate;
+  z-index: 0;
+}
+
 .arena-map-frame .leaflet-container {
   background: var(--color-brand-bg);
   font-family: var(--font-sans);
