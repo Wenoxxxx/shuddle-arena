@@ -2,6 +2,7 @@ import { Button } from '../ui/Button';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Logo from '../ui/Logo';
+import { Moon, Sun } from 'lucide-react';
 
 const navItems = [
   { label: 'Home', href: '#home' },
@@ -10,8 +11,15 @@ const navItems = [
   { label: 'About', href: '#about' },
 ];
 
-export default function LandingHeader() {
+export default function LandingHeader({ theme = 'light', onToggleTheme = () => {} }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const themeToggle = (
+    <button type="button" className="arena-theme-toggle" onClick={onToggleTheme}
+      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+      {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+    </button>
+  );
 
   return (
     <header className="arena-header">
@@ -30,6 +38,7 @@ export default function LandingHeader() {
           </nav>
 
           <div className="arena-header-actions hidden">
+            {themeToggle}
             <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="header-signin-link" className="arena-login-link">
               Login
             </Button>
@@ -42,6 +51,7 @@ export default function LandingHeader() {
           </div>
 
           <div className="arena-mobile-actions flex items-center gap-2">
+            {themeToggle}
             <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="mobile-signin-link" className="arena-login-link inline-flex min-h-11 items-center rounded-full px-2 text-sm font-medium text-brand-accent">
               Login
             </Button>

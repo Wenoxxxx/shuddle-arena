@@ -5,6 +5,17 @@
 /* 1. Shared layout and controls */
 .arena-landing {
   --arena-line: color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
+  color-scheme: light;
+}
+.arena-landing[data-theme="dark"] {
+  --color-brand-bg: #101a13;
+  --color-brand-card: #27372b;
+  --color-brand-text: #f4f7f1;
+  --color-brand-text-mute: #b9c9ba;
+  --color-brand-nav-hover: #23382a;
+  --color-brand-accent: #8cd797;
+  --arena-line: #8cd79740;
+  color-scheme: dark;
 }
 
 .arena-landing section[id] { scroll-margin-top: 90px; }
@@ -98,6 +109,10 @@
 .arena-desktop-nav { gap: 2px; padding: 4px; border: 1px solid var(--arena-line); border-radius: 999px; background: #0c601705; }
 .arena-desktop-nav a { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 16px; border-radius: 999px; color: var(--color-brand-text-mute); font-size: 12px; font-weight: 500; transition: background .2s, color .2s; }
 .arena-desktop-nav a:hover, .arena-desktop-nav a:focus-visible { background: white; color: var(--color-brand-accent); }
+.arena-landing[data-theme="dark"] .arena-desktop-nav a:hover,
+.arena-landing[data-theme="dark"] .arena-desktop-nav a:focus-visible { background: var(--color-brand-nav-hover); }
+.arena-theme-toggle { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border: 1px solid var(--arena-line); border-radius: 50%; color: var(--color-brand-accent); cursor: pointer; }
+.arena-theme-toggle:hover { background: var(--color-brand-nav-hover); }
 .arena-header-actions { gap: 8px; }
 .arena-header-actions a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 8px 16px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .2s; }
 .arena-login-link { color: var(--color-brand-accent); }
@@ -115,6 +130,10 @@
 .arena-mobile-menu a { display: flex; min-height: 44px; align-items: center; padding-inline: 12px; border-radius: 8px; font-size: 13px; }
 .arena-mobile-menu a:hover { background: var(--color-brand-nav-hover); }
 .arena-mobile-menu .arena-signup-link:hover { background: #094d12; }
+.arena-landing[data-theme="dark"] .arena-mobile-menu a { color: var(--color-brand-text); }
+.arena-landing[data-theme="dark"] .arena-mobile-menu .arena-signup-link { color: #101a13; }
+.arena-landing[data-theme="dark"] .arena-signup-link { background: #8cd797; color: #101a13; }
+.arena-landing[data-theme="dark"] .arena-signup-link:hover { background: #b4ebba; }
 .arena-button svg, .arena-text-link svg { width: 16px; height: 16px; }
 
 /* 3. Hero: fit the first screen below the sticky header. */
@@ -129,6 +148,12 @@
   background: var(--color-brand-accent);
   color: var(--color-brand-bg);
 }
+.arena-landing[data-theme="dark"] .arena-hero,
+.arena-landing[data-theme="dark"] .arena-community { background: #163e25; color: #f4f7f1; }
+.arena-landing[data-theme="dark"] .arena-hero::after { background: linear-gradient(90deg, #163e25, transparent 85%); }
+.arena-landing[data-theme="dark"] .arena-hero h1 span { color: #a9e9ad; }
+.arena-landing[data-theme="dark"] .arena-button-light { background: #e8f3e6; color: #164b25; }
+.arena-landing[data-theme="dark"] .arena-button-light:hover { background: #fff; }
 .arena-court-art {
   position: absolute;
   z-index: -1;
@@ -240,6 +265,13 @@
 .arena-art-label { position: absolute; bottom: 28px; right: 30px; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
 .arena-feature-art-2 { background: var(--color-brand-text); }
 .arena-feature-art-3 { background: var(--color-brand-card); color: var(--color-brand-accent); }
+.arena-landing[data-theme="dark"] .arena-feature-art { background: #205333; color: #f4f7f1; }
+.arena-landing[data-theme="dark"] .arena-feature-art-2 { background: #294131; }
+.arena-landing[data-theme="dark"] .arena-feature-art-3 { background: #354c3c; }
+.arena-landing[data-theme="dark"] #locations { background: var(--color-brand-bg); border-color: var(--arena-line); }
+.arena-landing[data-theme="dark"] #locations .arena-map-frame,
+.arena-landing[data-theme="dark"] #locations .rounded-2xl { border-color: var(--arena-line); }
+.arena-landing[data-theme="dark"] #locations a.bg-brand-accent { color: #101a13; }
 .arena-feature > .arena-eyebrow { font-size: 10px; color: var(--color-brand-accent); }
 .arena-feature h3 { margin-top: 12px; font-size: clamp(20px, 1.9vw, 24px); line-height: 1.15; letter-spacing: -.03em; }
 .arena-feature-description { margin-top: 14px; font-size: 14px; line-height: 1.7; color: var(--color-brand-text-mute); }
