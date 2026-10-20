@@ -11,7 +11,16 @@ export default function Home() {
       <section id="home" className="arena-hero">
         <div className="arena-container arena-hero-content">
           <p className="arena-eyebrow">Your badminton & pickleball community</p>
-          <h1>More play.<br />More connection.<br /><span>More game.</span></h1>
+          <h1 className="arena-hero-title" aria-label="More play. More connection. More game.">
+            <span className="arena-hero-phrase-window" aria-hidden="true">
+              <span className="arena-hero-phrase-track">
+                <span>More play.</span>
+                <span>More game.</span>
+                <span>More connection.</span>
+                <span>More play.</span>
+              </span>
+            </span>
+          </h1>
           <div className="arena-hero-bottom">
             <p>Good games start here. Find your court, bring your people, and make every match count.</p>
             <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="secondary" id="hero-book-court-btn" className="arena-button arena-button-light">Book a Court <ArrowUpRight size={20} /></Button>
