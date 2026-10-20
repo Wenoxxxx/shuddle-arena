@@ -191,6 +191,8 @@ revocation takes effect immediately. Identity never includes password hashes.
 | `GET /courts/:id/availability` | Public | Required `startAt,endAt`; returns `{courtId,startAt,endAt,available}` without player details |
 | `GET /facilities/:id/staff` | Owning owner/admin | Assigned staff |
 | `POST /facilities/:id/staff` | Owning owner/admin | `{userId,permissions}`; assigns an already-provisioned staff account; 201 |
+
+Staff invitation option (existing active account, no email delivery): `POST /facilities/:id/staff-invitations` accepts `{inviteeId,permissions}` from owning owner/admin and creates a seven-day pending invitation. `GET /facilities/:id/staff-invitations` lists venue invitations for owner/admin; `GET /staff-invitations` lists invitations addressed to current account. `PATCH /staff-invitations/:id` accepts `{status:"accepted"|"declined"}` from invitee or `{status:"revoked"}` from owner/admin. Accepting transactionally creates/activates facility assignment and adds staff role. Revoking pending invitation does not remove accepted assignment; use `PATCH /facility-staff/:id` for that. Existing direct staff assignment endpoint remains available; invitations do not send email. Expired pending invitations return 409 on response and are marked expired when same target is re-invited.
 `gcashQrCodeUrl` is a facility-owned static image reference. It may be an
 app-served asset path such as `/images/facilities/northside-gcash.png` or an
 HTTPS URL. It is displayed as payment instructions; it does not initiate a
@@ -201,8 +203,7 @@ Court PATCH status: `available,maintenance,inactive`. Taking a court offline
 requires `statusNote`. Existing bookings are retained, not silently cancelled.
 Staff permissions: `bookings,check_ins,reports,issues,refunds`. Staff must have
 both the staff role and an active facility link for operational access.
-For now an administrator grants the staff role to an existing account through
-`PATCH /users/:id`; email invitations and staff-shell signup are planned.
+Direct assignment still requires an administrator-provisioned staff role. New invitation acceptance can grant staff role to an existing active account; email invitation delivery and staff-shell signup remain planned.
 
 ### Bookings
 
@@ -342,8 +343,7 @@ Implemented frontend calls: signup, login, identity, logout, organizer request
 and redemption, court browsing, booking creation/history/cancellation, and the
 recovery-unavailable error. Other dashboards still use their existing demo data.
 
-Remaining planned workflows: email verification/reset delivery and reset-token
-consumption; staff email invitations; team/doubles entry and entry management;
+Remaining planned workflows: email verification; staff email invitations and new-account signup; team/doubles entry and entry management;
 bracket generation, match scoring and ranking recalculation; issue updates;
 report generation/download; persistent audit logging; session concurrency caps
 and rotation on administrator-issued role grants; distributed rate-limit storage.
