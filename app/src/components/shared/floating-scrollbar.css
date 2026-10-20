@@ -1,0 +1,52 @@
+.floating-scrollbar {
+  position: fixed;
+  inset: 96px 14px 96px auto;
+  z-index: 40;
+  display: none;
+  width: 20px;
+  padding: 0 8px;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  touch-action: none;
+  color: var(--color-brand-accent);
+}
+.floating-scrollbar.is-visible { opacity: 1; }
+.floating-scrollbar:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.floating-scrollbar__rail {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-brand-accent) 12%, transparent);
+  transition: background 160ms ease;
+}
+.floating-scrollbar:hover .floating-scrollbar__rail,
+.floating-scrollbar:focus-visible .floating-scrollbar__rail {
+  background: color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
+}
+.floating-scrollbar__thumb {
+  position: absolute;
+  left: 0;
+  width: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: .38;
+  cursor: grab;
+  transition: opacity 160ms ease, width 160ms ease;
+}
+.floating-scrollbar:hover .floating-scrollbar__thumb,
+.floating-scrollbar:focus-visible .floating-scrollbar__thumb { opacity: .8; width: 5px; }
+.floating-scrollbar__thumb:active { cursor: grabbing; }
+.floating-scrollbar--panel { position: absolute; inset: 96px 8px 24px auto; z-index: 20; }
+.dark .floating-scrollbar { color: #8cd797; }
+.dark .floating-scrollbar__rail { background: rgb(140 215 151 / 12%); }
+.dark .floating-scrollbar:hover .floating-scrollbar__rail,
+.dark .floating-scrollbar:focus-visible .floating-scrollbar__rail { background: rgb(140 215 151 / 20%); }
+
+@media (min-width: 768px) and (pointer: fine) {
+  .floating-scrollbar { display: block; }
+  html:has(.arena-landing .floating-scrollbar),
+  .dashboard-shell:has(+ .floating-scrollbar) { scrollbar-width: none; }
+  html:has(.arena-landing .floating-scrollbar)::-webkit-scrollbar,
+  .dashboard-shell:has(+ .floating-scrollbar)::-webkit-scrollbar { display: none; }
+}

@@ -37,7 +37,7 @@
   html {
     scroll-behavior: smooth;
     @apply font-sans;
-    scrollbar-color: rgba(12, 96, 23, 0.45) transparent;
+    scrollbar-color: rgba(12, 96, 23, 0.4) transparent;
     scrollbar-width: thin;
   }
 
@@ -67,12 +67,12 @@
   * {
     @apply border-border outline-ring/50;
     scrollbar-width: thin;
-    scrollbar-color: rgba(12, 96, 23, 0.45) transparent;
+    scrollbar-color: rgba(12, 96, 23, 0.4) transparent;
   }
 
   *::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 9px;
+    height: 9px;
   }
 
   *::-webkit-scrollbar-track {
@@ -80,15 +80,34 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background: rgba(12, 96, 23, 0.42);
+    background: rgba(12, 96, 23, 0.4);
     border-radius: 9999px;
-    border: 2px solid transparent;
+    border: 3px solid transparent;
     background-clip: padding-box;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(12, 96, 23, 0.62);
-    border: 2px solid transparent;
+    background: rgba(12, 96, 23, 0.65);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  html.dark,
+  .dark * {
+    scrollbar-color: rgba(140, 215, 151, 0.45) transparent;
+  }
+
+  html.dark::-webkit-scrollbar-thumb,
+  .dark *::-webkit-scrollbar-thumb {
+    background: rgba(140, 215, 151, 0.45);
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+
+  html.dark::-webkit-scrollbar-thumb:hover,
+  .dark *::-webkit-scrollbar-thumb:hover {
+    background: rgba(140, 215, 151, 0.7);
+    border: 3px solid transparent;
     background-clip: padding-box;
   }
 }
