@@ -104,13 +104,11 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
-  transition: background .2s, transform .2s;
+  transition: background .2s;
 }
-.arena-button:hover { transform: translateY(-3px); }
-.arena-hero .arena-button:hover { transform: none; }
-.arena-hero .arena-button svg { transition: transform .2s; }
-.arena-hero .arena-button:hover svg,
-.arena-hero .arena-button:focus-visible svg { transform: translate(3px, -3px); }
+.arena-button svg { transition: transform .2s; }
+.arena-button:hover svg,
+.arena-button:focus-visible svg { transform: translate(3px, -3px); }
 .arena-button-light { background: var(--color-brand-bg); color: var(--color-brand-accent); }
 .arena-button-light:hover { background: var(--color-brand-nav-hover); }
 
