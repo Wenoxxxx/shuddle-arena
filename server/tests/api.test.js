@@ -43,9 +43,37 @@ const slot = court => {
   return { courtId: String(court._id), startAt: new Date(start).toISOString(), endAt: new Date(start + 3600000).toISOString() };
 };
 
+describe('staff invitations', () => {
+  it('activates facility-scoped staff only after acceptance and handles decline and revocation', async () => {
+    const { owner, facility } = await venue();
+    const invitee = await account();
+    const outsider = await account();
+    const path = `/api/facilities/${facility.id}/staff-invitations`;
+    await outsider.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['bookings'] }).expect(403);
+    const created = await owner.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['check_ins'] }).expect(201);
+    const invitationId = created.body.data._id;
+    await owner.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['check_ins'] }).expect(409);
+    await outsider.agent.patch(`/api/staff-invitations/${invitationId}`).send({ status: 'accepted' }).expect(403);
+    assert.equal(await models.facility_staff.countDocuments({ facilityId: facility._id }), 0);
+    await invitee.agent.patch(`/api/staff-invitations/${invitationId}`).send({ status: 'accepted' }).expect(200);
+    const assignment = await models.facility_staff.findOne({ facilityId: facility._id, userId: invitee.user._id });
+    assert.equal(assignment.status, 'active');
+    assert.deepEqual(assignment.permissions, ['check_ins']);
+    assert.ok((await models.users.findById(invitee.user._id)).roles.includes('staff'));
+    await invitee.agent.patch(`/api/staff-invitations/${invitationId}`).send({ status: 'declined' }).expect(409);
+    await owner.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['bookings'] }).expect(409);
+    const second = await account();
+    const pending = await owner.agent.post(path).send({ inviteeId: String(second.user._id), permissions: ['bookings'] }).expect(201);
+    await second.agent.patch(`/api/staff-invitations/${pending.body.data._id}`).send({ status: 'declined' }).expect(200);
+    const retry = await owner.agent.post(path).send({ inviteeId: String(second.user._id), permissions: ['bookings'] }).expect(201);
+    await owner.agent.patch(`/api/staff-invitations/${retry.body.data._id}`).send({ status: 'revoked' }).expect(200);
+    assert.equal(await models.facility_staff.countDocuments({ facilityId: facility._id, userId: second.user._id }), 0);
+  });
+});
+
 describe('HTTP and authentication', () => {
-  it('uses all 21 source collections with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 21);
+  it('uses all 22 source collections with database-level validation', async () => {
+    assert.equal(Object.keys(models).length, 22);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -318,6 +346,29 @@ describe('organizer access and registration', () => {
     assert.equal(registration.body.data.amount, 500);
     assert.equal(registration.body.data.currency, 'PHP');
     await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(409);
+  });
+  it('restricts organizer invites to main organizers, revokes codes and scoped co access', async () => {
+    const { organizer, tournament } = await tournamentFixture();
+    const first = await account();
+    const second = await account();
+    const base = `/api/tournaments/${tournament._id}`;
+    const code = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
+    const listed = await organizer.agent.get(`${base}/invites`).expect(200);
+    assert.equal(listed.body.data[0].code, undefined);
+    await organizer.agent.patch(`${base}/invites/${code.body.data.id}/revoke`).send({}).expect(200);
+    await first.agent.post('/api/invites/redeem').send({ code: code.body.data.code }).expect(409);
+    const active = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
+    await first.agent.post('/api/invites/redeem').send({ code: active.body.data.code }).expect(200);
+    await first.agent.post(`${base}/invites`).send({}).expect(403);
+    await first.agent.get(`${base}/organizers`).expect(403);
+    await organizer.agent.patch(`${base}/organizers/${first.user._id}/revoke`).send({}).expect(200);
+    await first.agent.patch(base).send({ name: 'Stolen' }).expect(403);
+    const me = await first.agent.get('/api/auth/me').expect(200);
+    assert.equal(me.body.data.organizerTournaments.length, 0);
+    const again = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
+    await first.agent.post('/api/invites/redeem').send({ code: again.body.data.code }).expect(200);
+    await first.agent.patch(base).send({ name: 'Allowed' }).expect(200);
+    await second.agent.get(`${base}/invites`).expect(403);
   });
 });
 
