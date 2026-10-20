@@ -109,6 +109,7 @@ const collections = {
     required: ['ownerId', 'name', 'location', 'status', 'createdAt', 'updatedAt'],
     properties: {
       ownerId: { bsonType: 'objectId', description: 'users._id with court_owner role' },
+      invitationRevision: { bsonType: 'int', description: 'Serializes staff invitation creation per facility' },
       name: { bsonType: 'string', description: 'e.g. Northside Smash Arena' },
       description: { bsonType: 'string' },
       location: {
@@ -162,6 +163,22 @@ const collections = {
       status: { enum: ['invited', 'active', 'inactive'] },
       createdAt: { bsonType: 'date', description: 'UI Joined column' },
       updatedAt: { bsonType: ['date', 'null'] }
+    }
+  },
+
+  staff_invitations: {
+    required: ['facilityId', 'inviteeId', 'invitedBy', 'permissions', 'status', 'createdAt', 'updatedAt'],
+    properties: {
+      facilityId: { bsonType: 'objectId' },
+      inviteeId: { bsonType: 'objectId' },
+      invitedBy: { bsonType: 'objectId' },
+      permissions: { bsonType: 'array', minItems: 1, items: { enum: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] } },
+      status: { enum: ['pending', 'accepted', 'declined', 'revoked', 'expired'] },
+      expiresAt: { bsonType: 'date' },
+      respondedAt: { bsonType: ['date', 'null'] },
+      revokedAt: { bsonType: ['date', 'null'] },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
     }
   },
 
@@ -296,6 +313,8 @@ const collections = {
       code: { bsonType: 'string', description: '6-digit invite code, unique' },
       status: { enum: ['active', 'redeemed', 'expired', 'revoked'] },
       redeemedBy: { bsonType: ['objectId', 'null'] },
+      revokedBy: { bsonType: ['objectId', 'null'] },
+      revokedAt: { bsonType: ['date', 'null'] },
       expiresAt: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' },
       redeemedAt: { bsonType: ['date', 'null'] }
@@ -308,6 +327,10 @@ const collections = {
       tournamentId: { bsonType: 'objectId' },
       userId: { bsonType: 'objectId', description: 'Player account with unlocked organizer access' },
       role: { enum: ['main', 'co'], description: 'main = staff-assigned; co = invite-code' },
+      status: { enum: ['active', 'revoked'] },
+      invitedBy: { bsonType: ['objectId', 'null'] },
+      revokedBy: { bsonType: ['objectId', 'null'] },
+      revokedAt: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' }
     }
   },
@@ -438,6 +461,8 @@ const indexes = [
   { collection: 'courts', keys: { facilityId: 1, name: 1 }, options: { unique: true } },
   { collection: 'facility_staff', keys: { facilityId: 1, userId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'facility_staff', keys: { inviteEmail: 1 }, options: {} },
+  { collection: 'staff_invitations', keys: { facilityId: 1, inviteeId: 1, status: 1 }, options: {} },
+  { collection: 'staff_invitations', keys: { inviteeId: 1, createdAt: -1 }, options: {} },
   { collection: 'bookings', keys: { courtId: 1, startAt: 1, endAt: 1 }, options: {} },
   { collection: 'bookings', keys: { playerId: 1, startAt: -1 }, options: {} },
   { collection: 'bookings', keys: { facilityId: 1, startAt: 1, status: 1 }, options: {} },

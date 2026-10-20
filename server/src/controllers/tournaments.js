@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { fail, isAdmin, list } from '../utils/http.js';
+import { fail, isAdmin, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { rotateSession } from '../services/auth.js';
@@ -23,7 +23,7 @@ export function createTournamentsController(models, connection) {
   return {
     getTournaments: (req, res) => list(models.tournaments, { status: { $in: publicStatuses } }, req, res),
     getTournamentsMine: async (req, res) => {
-      const ids = await models.tournament_organizers.find({ userId: req.user._id }).distinct('tournamentId');
+      const ids = await models.tournament_organizers.find({ userId: req.user._id, status: { $ne: 'revoked' } }).distinct('tournamentId');
       await list(models.tournaments, isAdmin(req.user) ? {} : { _id: { $in: ids } }, req, res);
     },
     getTournamentsById: async (req, res) => {
@@ -34,7 +34,7 @@ export function createTournamentsController(models, connection) {
     postTournaments: async (req, res) => {
       const tournament = await connection.transaction(async session => {
         const [created] = await models.tournaments.create([{ ...req.input, organizerId: req.user._id, status: 'draft', bracketType: 'single_elimination' }], { session });
-        await models.tournament_organizers.create([{ tournamentId: created._id, userId: req.user._id, role: 'main' }], { session });
+        await models.tournament_organizers.create([{ tournamentId: created._id, userId: req.user._id, role: 'main', status: 'active' }], { session });
         return created;
       });
       res.status(201).json({ data: tournament });
@@ -90,17 +90,47 @@ export function createTournamentsController(models, connection) {
       res.json({ data: request });
     },
     postTournamentsByIdInvites: async (req, res) => {
-      await tournamentAccess(models, req.user, req.params.id);
+      await tournamentAccess(models, req.user, req.params.id, true);
       // The unique index handles rare collisions; callers may retry a 409.
       const invite = await models.organizer_invites.create({ tournamentId: req.params.id, createdBy: req.user._id, code: String(randomInt(100000, 1000000)), status: 'active', expiresAt: new Date(Date.now() + 86400000) });
       res.status(201).json({ data: { id: invite._id, code: invite.code, expiresAt: invite.expiresAt } });
+    },
+    getTournamentsByIdInvites: async (req, res) => {
+      await tournamentAccess(models, req.user, req.params.id, true);
+      await list(models.organizer_invites, { tournamentId: id.parse(req.params.id) }, req, res, '-code');
+    },
+    revokeTournamentInvite: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      await tournamentAccess(models, req.user, tournamentId, true);
+      const invite = await models.organizer_invites.findOneAndUpdate(
+        { _id: id.parse(req.params.inviteId), tournamentId, status: 'active' },
+        { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } }, { new: true });
+      if (!invite) fail(409, 'CONFLICT', 'Invitation missing or no longer active');
+      res.json({ data: { id: invite._id, status: invite.status } });
+    },
+    getTournamentOrganizers: async (req, res) => {
+      await tournamentAccess(models, req.user, req.params.id, true);
+      await list(models.tournament_organizers, { tournamentId: id.parse(req.params.id) }, req, res);
+    },
+    revokeTournamentOrganizer: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      await tournamentAccess(models, req.user, tournamentId, true);
+      if (sameId(req.user._id, req.params.userId)) fail(409, 'CONFLICT', 'Cannot remove yourself');
+      const link = await models.tournament_organizers.findOneAndUpdate(
+        { tournamentId, userId: id.parse(req.params.userId), role: 'co', status: { $ne: 'revoked' } },
+        { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } }, { new: true });
+      if (!link) fail(409, 'CONFLICT', 'Active co-organizer assignment not found');
+      res.json({ data: link });
     },
     postInvitesRedeem: async (req, res) => {
       const link = await connection.transaction(async session => {
         const invite = await models.organizer_invites.findOneAndUpdate({ code: req.input.code, status: 'active', expiresAt: { $gt: new Date() } }, { $set: { status: 'redeemed', redeemedBy: req.user._id, redeemedAt: new Date() } }, { new: true, session });
         if (!invite) fail(409, 'CONFLICT', 'Code is invalid, expired, or already redeemed');
-        if (await models.tournament_organizers.exists({ tournamentId: invite.tournamentId, userId: req.user._id }).session(session)) fail(409, 'CONFLICT', 'You already organize this tournament');
-        const [created] = await models.tournament_organizers.create([{ tournamentId: invite.tournamentId, userId: req.user._id, role: 'co' }], { session });
+        if (await models.tournament_organizers.exists({ tournamentId: invite.tournamentId, userId: req.user._id, status: { $ne: 'revoked' } }).session(session)) fail(409, 'CONFLICT', 'You already organize this tournament');
+        const created = await models.tournament_organizers.findOneAndUpdate(
+          { tournamentId: invite.tournamentId, userId: req.user._id },
+          { $set: { role: 'co', status: 'active', invitedBy: invite.createdBy }, $unset: { revokedAt: 1, revokedBy: 1 }, $setOnInsert: { createdAt: new Date() } },
+          { upsert: true, new: true, session, runValidators: true });
         await models.users.updateOne({ _id: req.user._id }, { $addToSet: { roles: 'tournament_organizer' } }, { session });
         return created;
       });

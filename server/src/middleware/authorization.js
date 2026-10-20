@@ -24,7 +24,7 @@ export async function facilityOperationalAccess(models, user, facilityId, permis
 export async function tournamentAccess(models, user, tournamentId, mainOnly = false) {
   const tournament = await get(models.tournaments, String(tournamentId));
   if (isAdmin(user)) return tournament;
-  const filter = { tournamentId, userId: user._id };
+  const filter = { tournamentId, userId: user._id, status: { $ne: 'revoked' } };
   if (mainOnly) filter.role = 'main';
   if (!user.roles.includes('tournament_organizer') || !await models.tournament_organizers.exists(filter)) {
     fail(403, 'FORBIDDEN', 'This tournament is outside your account scope');

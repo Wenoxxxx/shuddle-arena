@@ -4,7 +4,7 @@ export async function identity(user, models) {
   return {
     id: String(user._id), email: user.email, roles: user.roles, profile: user.profile,
     status: user.status, label: `${user.profile.firstName} ${user.profile.lastName}`,
-    organizerTournaments: await models.tournament_organizers.find({ userId: user._id }).select('tournamentId role -_id').lean(),
+    organizerTournaments: await models.tournament_organizers.find({ userId: user._id, status: { $ne: 'revoked' } }).select('tournamentId role -_id').lean(),
   };
 }
 
