@@ -47,7 +47,7 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   background-clip: padding-box;
 }
 
-.arena-landing section[id] { scroll-margin-top: 90px; }
+.arena-landing section[id] { scroll-margin-top: 80px; }
 .arena-landing a:focus-visible,
 .arena-landing button:focus-visible {
   outline: 3px solid currentColor;
@@ -131,9 +131,9 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--arena-line);
 }
-.arena-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 68px; }
+.arena-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 60px; }
 .arena-header #header-logo-link { min-width: 0; }
-.arena-header #header-logo-link span { font-size: 19px; }
+.arena-header-logo { display: block; width: 90px; height: 42px; object-fit: cover; }
 .arena-desktop-nav, .arena-header-actions { flex-shrink: 0; align-items: center; }
 .arena-desktop-nav { gap: 2px; padding: 4px; border: 1px solid var(--arena-line); border-radius: 999px; background: #0c601705; }
 .arena-desktop-nav a { display: inline-flex; align-items: center; min-height: 32px; padding: 6px 16px; border-radius: 999px; color: var(--color-brand-text-mute); font-size: 12px; font-weight: 500; transition: background .2s, color .2s; }
@@ -154,7 +154,7 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
 .arena-menu-toggle { display: grid; place-items: center; min-height: 44px; min-width: 44px; border: 1px solid var(--arena-line); border-radius: 50%; color: var(--color-brand-accent); }
 .arena-menu-toggle:hover { background: var(--color-brand-nav-hover); }
 .arena-menu-toggle svg { width: 18px; height: 18px; }
-.arena-mobile-menu { position: absolute; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 69px); overflow-y: auto; overscroll-behavior: contain; background: var(--color-brand-bg); border-bottom: 1px solid var(--arena-line); box-shadow: 0 12px 24px #05050508; }
+.arena-mobile-menu { position: absolute; top: 100%; left: 0; right: 0; max-height: calc(100dvh - 61px); overflow-y: auto; overscroll-behavior: contain; background: var(--color-brand-bg); border-bottom: 1px solid var(--arena-line); box-shadow: 0 12px 24px #05050508; }
 .arena-mobile-menu nav { padding-block: 12px 16px; }
 .arena-mobile-menu a { display: flex; min-height: 44px; align-items: center; padding-inline: 12px; border-radius: 8px; font-size: 13px; }
 .arena-mobile-menu a:hover { background: var(--color-brand-nav-hover); }
@@ -167,38 +167,25 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
 
 /* 3. Hero: fit the first screen below the sticky header. */
 .arena-hero {
-  --hero-header-height: 69px;
+  --hero-header-height: 61px;
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
   min-height: min(680px, calc(88svh - var(--hero-header-height)));
   overflow: hidden;
-  background: var(--color-brand-accent);
-  color: var(--color-brand-bg);
+  background: #101713 url('../../assets/img/sa-bg.png') center 54% / cover no-repeat;
+  color: #fff;
 }
-.arena-landing[data-theme="dark"] .arena-hero,
 .arena-landing[data-theme="dark"] .arena-community { background: #163e25; color: #f4f7f1; }
-.arena-landing[data-theme="dark"] .arena-hero::after { background: linear-gradient(90deg, #163e25, transparent 85%); }
-.arena-landing[data-theme="dark"] .arena-hero h1 span { color: #a9e9ad; }
 .arena-landing[data-theme="dark"] .arena-button-light { background: #e8f3e6; color: #164b25; }
 .arena-landing[data-theme="dark"] .arena-button-light:hover { background: #fff; }
-.arena-court-art {
-  position: absolute;
-  z-index: -1;
-  top: -15%;
-  right: -8%;
-  width: 72%;
-  height: 130%;
-  opacity: .23;
-}
-.arena-court-art svg { width: 100%; height: 100%; }
 .arena-hero::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, var(--color-brand-accent), transparent 85%);
+  background: linear-gradient(90deg, rgba(5, 14, 9, .88) 0%, rgba(5, 14, 9, .68) 42%, rgba(5, 14, 9, .2) 100%);
 }
 .arena-hero-content { padding-block: clamp(24px, 4svh, 48px) 80px; }
 .arena-hero h1 {
@@ -208,7 +195,7 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   line-height: 1.02;
   letter-spacing: -.045em;
 }
-.arena-hero h1 span { color: var(--color-brand-nav-hover); }
+.arena-hero h1 span { color: #a9e9ad; }
 .arena-hero-bottom { display: flex; align-items: center; gap: clamp(20px, 4vw, 56px); }
 .arena-hero-bottom p { max-width: 345px; font-size: 14px; line-height: 1.7; }
 .arena-hero-scroll {
@@ -365,7 +352,8 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   .arena-hero-content { padding-block: 24px 76px; }
   .arena-hero h1 { font-size: clamp(28px, min(7.2vw, 7.5svh), 44px); margin-block: 16px; }
   .arena-hero .arena-eyebrow { font-size: 9px; letter-spacing: .09em; }
-  .arena-court-art { width: 120%; right: -45%; opacity: .22; }
+  .arena-hero { background-position: 49% center; }
+  .arena-hero::after { background: linear-gradient(90deg, rgba(5, 14, 9, .86), rgba(5, 14, 9, .58)); }
   .arena-hero-bottom { width: 100%; flex-direction: column; align-items: start; gap: 16px; }
   .arena-hero-bottom p { font-size: 14px; line-height: 1.5; }
   .arena-hero .arena-button { padding-block: 10px; }
@@ -388,7 +376,6 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
 }
 
 @media (max-width: 374px) {
-  .arena-header #header-logo-link span { font-size: 20px; }
   .arena-header > div > div { gap: 8px; }
   .arena-feature h3 { font-size: 23px; }
   .arena-footer-top { grid-template-columns: 1fr; }
@@ -396,7 +383,7 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
 
 @media (max-width: 480px) {
   .arena-header-inner { gap: 4px; }
-  .arena-header #header-logo-link span { font-size: 17px; }
+  .arena-header-logo { width: 72px; height: 34px; }
   .arena-header-actions a { padding-inline: 8px; font-size: 12px; }
   .arena-header-actions { gap: 2px; }
 }

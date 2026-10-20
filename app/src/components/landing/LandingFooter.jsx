@@ -11,7 +11,7 @@ export default function LandingFooter() {
           <div><h3>Join in</h3><Link to="/auth/signup" id="footer-signup-link">Create an account <ArrowUpRight size={14} /></Link><Link to="/auth/login" id="footer-login-link">Sign in</Link><a href="#about">About Shuddle</a></div>
         </div>
         <p className="arena-footer-wordmark" aria-hidden="true">Shuddle Arena</p>
-        <div className="arena-footer-bottom"><span>&copy; {new Date().getFullYear()} Shuddle Arena</span><span>Badminton. Pickleball. Community.</span><a href="#home">Back to top</a></div>
+        <div className="arena-footer-bottom"><span>&copy; {new Date().getFullYear()} AAGO SYSTEMS</span><span>Badminton. Pickleball. Community.</span><a href="#home">Back to top</a></div>
       </div>
     </footer>
   );
