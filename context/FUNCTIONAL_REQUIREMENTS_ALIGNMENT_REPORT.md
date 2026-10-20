@@ -4,6 +4,8 @@
 **Input:** [FUNCTIONAL_REQUIREMENTS.md](FUNCTIONAL_REQUIREMENTS.md), draft v1.1.  
 **Purpose:** Read this before implementing requirements. This is a snapshot of repository design, not approval to change scope or schema. Recheck code and requirements after changes.
 
+> **Update (2026-10-20):** Staff-invitation slice implemented after this baseline: `staff_invitations` collection, venue-owner create/list/revoke and existing-account invitee list/accept/decline API; acceptance transactionally grants scoped staff assignment and staff role. See `server/src/routes/staff-invitations.js` and `api.md`. Schema now exports **22** collections. Staff invitation email delivery, new-account registration, organizer/umpire shared mechanism and universal audit/removal remain open. Original matrix below records pre-slice baseline; use this update when planning further work.
+
 ## Baseline and how to read this report
 
 - Running stack: React/Vite `app/` → Express `server/src/app.js` → MongoDB/Mongoose. Routes → auth/validation → controllers → services/models; sessions stored in MongoDB. `server/src/models/index.js` builds models and database validators/indexes from **`db/schema.js`** (currently **21** domain collections, verified from exported `collections`; `api.md` and `context/BACKEND_PLAN.md` still say 19). `db/dbschema.sql` explicitly labels itself a legacy reference, **not** a second running database. `server/README.md` and `api.md` document setup; route definitions are authoritative if documentation drifts.
