@@ -48,6 +48,20 @@ const collections = {
     }
   },
 
+  admin_audit: {
+    required: ['actorId', 'targetId', 'targetType', 'action', 'reason', 'before', 'after', 'createdAt'],
+    properties: {
+      actorId: { bsonType: 'objectId' },
+      targetId: { bsonType: 'objectId' },
+      targetType: { enum: ['user', 'facility', 'staff', 'refund', 'issue'] },
+      action: { bsonType: 'string' },
+      reason: { bsonType: 'string' },
+      before: { bsonType: 'string' },
+      after: { bsonType: 'string' },
+      createdAt: { bsonType: 'date' }
+    }
+  },
+
   password_resets: {
     required: ['userId', 'tokenHash', 'expiresAt', 'createdAt'],
     properties: {
@@ -127,7 +141,7 @@ const collections = {
       coverImageUrl: { bsonType: 'string' },
       gcashQrCodeUrl: { bsonType: 'string', description: 'Static GCash QR image URL or app-served asset path' },
       amenities: { bsonType: 'array', items: { bsonType: 'string' }, description: 'Parking, Locker rooms, Pro shop...' },
-      status: { enum: ['pending_review', 'active', 'suspended', 'archived'], description: 'UI Verified=active, Review=pending_review' },
+      status: { enum: ['pending_review', 'corrections_requested', 'rejected', 'active', 'suspended', 'archived'], description: 'Verification review status and publication state' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }
@@ -451,6 +465,7 @@ const indexes = [
   { collection: 'integration_audit', keys: { changedAt: -1, _id: -1 }, options: {} },
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },

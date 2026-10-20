@@ -39,9 +39,12 @@ import PlayerReviews from './pages/player/Reviews';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
 import SuperadminUsers from './pages/superadmin/Users';
+import SuperadminStaff from './pages/superadmin/Staff';
+import SuperadminDisputes from './pages/superadmin/Disputes';
 import SuperadminCourts from './pages/superadmin/Courts';
 import SuperadminTournaments from './pages/superadmin/Tournaments';
 import SuperadminReports from './pages/superadmin/Reports';
+import SuperadminAudit from './pages/superadmin/Audit';
 import SuperadminSettings from './pages/superadmin/Settings';
 import './App.css'; // Global fonts
 
@@ -65,9 +68,12 @@ function App() {
         <Route path="/superadmin" element={<DashboardLayout role="superadmin" />}>
           <Route path="dashboard" element={<SuperadminDashboard />} />
           <Route path="users" element={<SuperadminUsers />} />
+          <Route path="staff" element={<SuperadminStaff />} />
           <Route path="courts" element={<SuperadminCourts />} />
+          <Route path="disputes" element={<SuperadminDisputes />} />
           <Route path="tournaments" element={<SuperadminTournaments />} />
           <Route path="reports" element={<SuperadminReports />} />
+          <Route path="audit" element={<SuperadminAudit />} />
           <Route path="settings" element={<SuperadminSettings />} />
           <Route path="profile" element={<Profile role="Superadmin" />} />
         </Route>

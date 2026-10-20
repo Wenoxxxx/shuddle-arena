@@ -1,13 +1,15 @@
-import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, LayoutDashboard, Medal, Network, Radio, Settings, Star, Swords, Trophy, UserCircle, Users } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, LayoutDashboard, Medal, Network, Radio, Settings, ShieldAlert, Star, Swords, Trophy, UserCircle, Users } from 'lucide-react';
 
 const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
   { label: 'Management', items: [
     { name: 'Users', segment: 'users', icon: Users },
+    { name: 'Staff oversight', segment: 'staff', icon: ClipboardCheck },
     { name: 'Courts', segment: 'courts', icon: Home },
+    { name: 'Disputes', segment: 'disputes', icon: ShieldAlert },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
   ] },
-  { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
+  { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }, { name: 'Audit history', segment: 'audit', icon: ClipboardList }] },
   { label: 'Account', items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },
