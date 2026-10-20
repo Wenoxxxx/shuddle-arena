@@ -2,13 +2,15 @@ import { Button } from '../ui/Button';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import arenaLogo from '../../assets/sa-logo-transparent.svg';
+import arenaLogoWhite from '../../assets/sa-logo-transparent-white.svg';
 import { Moon, Sun } from 'lucide-react';
 
 const navItems = [
   { label: 'Home', href: '#home' },
+  { label: 'About', href: '#about' },
   { label: 'Services', href: '#services' },
   { label: 'Locations', href: '#locations' },
-  { label: 'About', href: '#about' },
+
 ];
 
 export default function LandingHeader({ theme = 'light', onToggleTheme = () => {} }) {
@@ -26,7 +28,7 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
       <div className="arena-container">
         <div className="arena-header-inner">
           <Link to="/" id="header-logo-link" onClick={() => setIsMenuOpen(false)}>
-            <img src={arenaLogo} alt="Shuddle Arena" className="arena-header-logo" />
+            <img src={theme === 'dark' ? arenaLogoWhite : arenaLogo} alt="Shuddle Arena" className="arena-header-logo" />
           </Link>
 
           <nav aria-label="Main navigation" className="arena-desktop-nav hidden">
