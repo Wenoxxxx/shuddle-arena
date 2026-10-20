@@ -306,7 +306,7 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
 .arena-feature:focus-within .arena-feature-art > svg { transform: scale(1.16); }
 .arena-feature-number { position: absolute; top: 28px; left: 30px; font-size: 12px; }
 .arena-art-label { position: absolute; bottom: 28px; right: 30px; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
-.arena-landing[data-theme="dark"] .arena-feature-art { background: #205333; color: #f4f7f1; }
+.arena-landing[data-theme="dark"] .arena-feature-art { background: #102d19; color: #f4f7f1; }
 .arena-landing[data-theme="dark"] #locations { background: var(--color-brand-bg); border-color: var(--arena-line); }
 .arena-landing[data-theme="dark"] #locations .arena-map-frame,
 .arena-landing[data-theme="dark"] #locations .rounded-2xl { border-color: var(--arena-line); }
