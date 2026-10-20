@@ -9,7 +9,7 @@ const navItems = [
   { label: 'Home', href: '#home' },
   { label: 'About', href: '#about' },
   { label: 'Services', href: '#services' },
-  { label: 'Locations', href: '#locations' },
+  { label: 'Location', href: '#locations' },
 
 ];
 
@@ -46,7 +46,7 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
             </Button>
             <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" id="header-signup-link" className="arena-signup-link">
               Sign Up
-              <svg className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
               </svg>
             </Button>
@@ -54,12 +54,6 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
 
           <div className="arena-mobile-actions flex items-center gap-2">
             {themeToggle}
-            <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="mobile-signin-link" className="arena-login-link inline-flex min-h-11 items-center rounded-full px-2 text-sm font-medium text-brand-accent">
-              Login
-            </Button>
-            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" id="mobile-signup-link" className="arena-signup-link inline-flex min-h-10 items-center rounded-full px-3 text-xs font-semibold text-white">
-              Sign Up
-            </Button>
             <Button variant="ghost" size="icon"
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-expanded={isMenuOpen}
