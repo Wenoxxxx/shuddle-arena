@@ -285,24 +285,16 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   inset: 18px;
   border: 1px solid currentColor;
   opacity: .25;
+  transition: inset .35s ease, opacity .35s ease;
 }
-.arena-feature-art::after {
-  content: '';
-  position: absolute;
-  width: 140%;
-  height: 1px;
-  background: currentColor;
-  opacity: .18;
-  transform: rotate(-35deg);
-}
-.arena-feature-art > svg { width: 64px; height: 64px; }
+.arena-feature-art:hover::before,
+.arena-feature:focus-within .arena-feature-art::before { inset: 12px; opacity: .6; }
+.arena-feature-art > svg { width: 64px; height: 64px; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.arena-feature-art:hover > svg,
+.arena-feature:focus-within .arena-feature-art > svg { transform: scale(1.16); }
 .arena-feature-number { position: absolute; top: 28px; left: 30px; font-size: 12px; }
 .arena-art-label { position: absolute; bottom: 28px; right: 30px; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
-.arena-feature-art-2 { background: var(--color-brand-text); }
-.arena-feature-art-3 { background: var(--color-brand-card); color: var(--color-brand-accent); }
-.arena-landing[data-theme="dark"] .arena-feature-art { background: #205333; color: #f4f7f1; }
-.arena-landing[data-theme="dark"] .arena-feature-art-2 { background: #294131; }
-.arena-landing[data-theme="dark"] .arena-feature-art-3 { background: #354c3c; }
+.arena-landing[data-theme="dark"] .arena-feature-art { background: #fff; color: #0c6017; }
 .arena-landing[data-theme="dark"] #locations { background: var(--color-brand-bg); border-color: var(--arena-line); }
 .arena-landing[data-theme="dark"] #locations .arena-map-frame,
 .arena-landing[data-theme="dark"] #locations .rounded-2xl { border-color: var(--arena-line); }
