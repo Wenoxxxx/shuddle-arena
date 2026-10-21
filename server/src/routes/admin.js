@@ -4,6 +4,7 @@ import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
+import { courtInput } from '../validators/facilities.js';
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer']);
@@ -114,6 +115,43 @@ export function adminRouter(models, connection, auth) {
   router.get('/facilities', (req, res) => {
     const status = z.enum(['pending_review', 'corrections_requested', 'rejected', 'active', 'suspended', 'archived']).optional().parse(req.query.status);
     return list(models.facilities, status ? { status } : {}, req, res);
+  });
+  router.get('/courts', async (_req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 }).lean();
+    const courts = facility ? await models.courts.find({ facilityId: facility._id }).sort({ courtNumber: 1 }).lean() : [];
+    res.json({ data: { facility, courts } });
+  });
+  router.post('/courts', validate(courtInput), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const court = await models.courts.create({ ...req.input, facilityId: facility._id, status: 'available' });
+    res.status(201).json({ data: court });
+  });
+  router.patch('/courts/rates', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const result = await models.courts.updateMany({ facilityId: facility._id }, { $set: { hourlyRate: req.input.hourlyRate } });
+    res.json({ data: { updated: result.matchedCount } });
+  });
+  router.patch('/courts/:id/rate', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const court = await get(models.courts, id.parse(req.params.id));
+    if (!sameId(court.facilityId, facility._id)) fail(404, 'NOT_FOUND', 'Court not found in facility');
+    court.hourlyRate = req.input.hourlyRate;
+    await court.save();
+    res.json({ data: court });
+  });
+  router.patch('/courts/:id/status', validate(z.object({ status: z.enum(['available', 'maintenance', 'inactive']), statusNote: z.string().trim().max(1000).optional() }).strict()), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const court = await get(models.courts, id.parse(req.params.id));
+    if (!sameId(court.facilityId, facility._id)) fail(404, 'NOT_FOUND', 'Court not found in facility');
+    if (req.input.status !== 'available' && !req.input.statusNote?.trim()) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a reason');
+    court.status = req.input.status;
+    court.statusNote = req.input.status === 'available' ? '' : req.input.statusNote;
+    await court.save();
+    res.json({ data: court });
   });
   router.get('/tournaments', (req, res) => list(models.tournaments, {}, req, res));
   router.patch('/facilities/:id/verification', validate(review), async (req, res) => {
