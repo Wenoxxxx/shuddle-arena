@@ -58,7 +58,34 @@ export function adminRouter(models, connection, auth) {
     } finally { await session.endSession(); }
   });
 
-  router.get('/audit', (req, res) => list(models.admin_audit, {}, req, res));
+  router.get('/audit', async (req, res) => {
+    const { page, limit } = z.object({
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      limit: z.coerce.number().int().min(1).max(100).default(20),
+    }).parse(req.query);
+    const [records, total] = await Promise.all([
+      models.admin_audit.find().sort({ _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      models.admin_audit.countDocuments(),
+    ]);
+    const staffIds = records.filter(record => record.targetType === 'staff').map(record => record.targetId);
+    const assignments = staffIds.length
+      ? await models.facility_staff.find({ _id: { $in: staffIds } }).select('userId').lean()
+      : [];
+    const staffUsers = new Map(assignments.map(item => [String(item._id), item.userId]));
+    const userIds = records.flatMap(record => [
+      record.actorId,
+      record.targetType === 'user' ? record.targetId : staffUsers.get(String(record.targetId)),
+    ]).filter(Boolean);
+    const users = userIds.length
+      ? await models.users.find({ _id: { $in: userIds } }).select('email profile.firstName profile.lastName').lean()
+      : [];
+    const usersById = new Map(users.map(user => [String(user._id), user]));
+    res.json({ data: records.map(record => ({
+      ...record,
+      targetUser: usersById.get(String(record.targetType === 'staff' ? staffUsers.get(String(record.targetId)) : record.targetType === 'user' ? record.targetId : '')) ?? null,
+      actorUser: usersById.get(String(record.actorId)) ?? null,
+    })), meta: { page, limit, total } });
+  });
   router.get('/staff', async (_req, res) => {
     const assignments = await models.facility_staff.find().sort({ createdAt: -1 }).limit(100).lean();
     const [facilities, users] = await Promise.all([

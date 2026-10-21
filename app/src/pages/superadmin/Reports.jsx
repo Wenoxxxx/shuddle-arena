@@ -1,47 +1,74 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Download, FileText } from 'lucide-react';
+import { BarChart3, CalendarDays, Download, FileText, RotateCcw } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { adminApi } from '../../lib/api';
 
+const emptyFilters = { from: '', to: '', facilityId: '', status: '' };
+const paymentStatuses = ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'];
+const toQuery = filters => Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+
 export default function ReportsPage() {
-  const [filters, setFilters] = useState({ from: '', to: '', facilityId: '', status: '' });
+  const [filters, setFilters] = useState(emptyFilters);
+  const [applied, setApplied] = useState(emptyFilters);
   const [report, setReport] = useState(null);
   const [facilities, setFacilities] = useState([]);
   const [error, setError] = useState('');
-  const query = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
+  const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
-  useEffect(() => { adminApi.facilities().then(({ data }) => setFacilities(data)).catch(failure => setError(failure.message)); }, []);
-  const load = () => adminApi.reports(query).then(({ data }) => { setReport(data); setError(''); }).catch(failure => setError(failure.message));
-  useEffect(() => { adminApi.reports({}).then(({ data }) => setReport(data)).catch(failure => setError(failure.message)); }, []);
-  const exportCsv = async () => {
+  useEffect(() => {
+    let active = true;
+    adminApi.facilities().then(({ data }) => { if (active) setFacilities(data); }).catch(failure => { if (active) setError(failure.message); });
+    adminApi.reports({}).then(({ data }) => { if (active) setReport(data); }).catch(failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+
+  const load = async next => {
+    if (next.from && next.to && next.from > next.to) { setError('Start date must be before end date.'); return; }
+    setLoading(true);
     try {
-      const response = await fetch(adminApi.reportUrl(query), { credentials: 'include' });
+      const { data } = await adminApi.reports(toQuery(next));
+      setReport(data); setApplied(next); setError('');
+    } catch (failure) { setError(failure.message); }
+    finally { setLoading(false); }
+  };
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const response = await fetch(adminApi.reportUrl(toQuery(applied)), { credentials: 'include' });
       if (!response.ok) throw new Error('Could not export report');
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a'); link.href = url; link.download = 'platform-payments.csv'; link.click();
       URL.revokeObjectURL(url);
+      setError('');
     } catch (failure) { setError(failure.message); }
+    finally { setExporting(false); }
   };
   const peakBookings = Math.max(1, ...(report?.daily ?? []).map(day => day.bookings));
   const peakRevenue = Math.max(1, ...(report?.daily ?? []).map(day => day.revenue));
+  const filtered = Object.values(applied).some(Boolean);
+
   return <Page>
-    <PageHeader eyebrow="Insights" title="Reports" description="Live platform bookings and recorded payment activity." actions={<Button variant="outline" onClick={exportCsv}><Download size={16} /> Export CSV</Button>} />
-     <Card><CardContent className="grid gap-4 pt-5 sm:grid-cols-2 xl:grid-cols-5">
-      <label className="grid gap-1 text-sm">From<input type="date" className="rounded-lg border border-border bg-background p-2" value={filters.from} onChange={event => setFilters({ ...filters, from: event.target.value })} /></label>
-      <label className="grid gap-1 text-sm">To<input type="date" className="rounded-lg border border-border bg-background p-2" value={filters.to} onChange={event => setFilters({ ...filters, to: event.target.value })} /></label>
-      <label className="grid gap-1 text-sm">Venue<select className="rounded-lg border border-border bg-background p-2" value={filters.facilityId} onChange={event => setFilters({ ...filters, facilityId: event.target.value })}><option value="">All venues</option>{facilities.map(facility => <option key={facility._id} value={facility._id}>{facility.name}</option>)}</select></label>
-      <label className="grid gap-1 text-sm">Payment status<select className="rounded-lg border border-border bg-background p-2" value={filters.status} onChange={event => setFilters({ ...filters, status: event.target.value })}><option value="">All statuses</option>{['pending', 'paid', 'failed', 'refunded', 'partially_refunded'].map(status => <option key={status}>{status}</option>)}</select></label>
-      <Button className="self-end" onClick={load}>Apply filters</Button>
+    <PageHeader eyebrow="Insights" title="Reports" description="Explore platform bookings and recorded payment activity." actions={<Button variant="outline" disabled={!report || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</Button>} />
+    <Card><CardHeader><CardTitle className="font-display text-xl">Report filters</CardTitle><p className="text-sm text-muted-foreground">Select period, venue, and payment status to update report.</p></CardHeader><CardContent>
+      <form onSubmit={event => { event.preventDefault(); load(filters); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="grid gap-2 text-sm font-medium">From<input type="date" max={filters.to || undefined} className="rounded-lg border border-border bg-background p-2.5" value={filters.from} onChange={event => setFilters(current => ({ ...current, from: event.target.value }))} /></label>
+        <label className="grid gap-2 text-sm font-medium">To<input type="date" min={filters.from || undefined} className="rounded-lg border border-border bg-background p-2.5" value={filters.to} onChange={event => setFilters(current => ({ ...current, to: event.target.value }))} /></label>
+        <div className="grid gap-2 text-sm font-medium"><span>Venue</span><FormSelect label="Venue" value={filters.facilityId || 'all'} onValueChange={value => setFilters(current => ({ ...current, facilityId: value === 'all' ? '' : value }))} options={[{ value: 'all', label: 'All venues' }, ...facilities.map(facility => ({ value: facility._id, label: facility.name }))]} /></div>
+        <div className="grid gap-2 text-sm font-medium"><span>Payment status</span><FormSelect label="Payment status" value={filters.status || 'all'} onValueChange={value => setFilters(current => ({ ...current, status: value === 'all' ? '' : value }))} options={[{ value: 'all', label: 'All statuses' }, ...paymentStatuses.map(status => ({ value: status, label: status.replaceAll('_', ' ') }))]} /></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4"><Button type="submit" disabled={loading}>{loading ? 'Loading…' : 'Apply filters'}</Button><Button type="button" variant="outline" disabled={loading} onClick={() => { setFilters(emptyFilters); load(emptyFilters); }}><RotateCcw size={15} /> Reset</Button><span className="text-xs text-muted-foreground">{filtered ? 'Showing filtered results' : 'Showing all activity'}{applied.from || applied.to ? ` · ${applied.from || 'Start'} to ${applied.to || 'Today'}` : ''}</span></div>
+      </form>
     </CardContent></Card>
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-    <div className="grid gap-4 sm:grid-cols-3"><StatCard title="Bookings" value={String(report?.bookings ?? '—')} icon={FileText} /><StatCard title="Payments" value={String(report?.paymentCount ?? '—')} icon={BarChart3} />{report?.paidTotals.length ? report.paidTotals.map(total => <StatCard key={total.currency} title={`Paid (${total.currency})`} value={`${total.currency} ${total.amount.toLocaleString()}`} icon={BarChart3} />) : <StatCard title="Paid amount" value={report ? '0' : '—'} icon={BarChart3} />}</div>
-     <Card><CardHeader><CardTitle>Activity by day</CardTitle></CardHeader><CardContent className="space-y-4">
-       {report?.daily.length ? report.daily.map(day => <div key={day.date} className="grid grid-cols-[95px_1fr] items-center gap-3 text-xs"><span className="text-muted-foreground">{day.date}</span><div className="space-y-2"><div className="h-3 overflow-hidden rounded-full bg-muted/70"><div className="h-full rounded-full bg-brand-accent" style={{ width: `${day.bookings / peakBookings * 100}%` }} title={`${day.bookings} bookings`} /></div><div className="h-3 overflow-hidden rounded-full bg-muted/70"><div className="h-full rounded-full bg-green-300 dark:bg-green-400" style={{ width: `${day.revenue / peakRevenue * 100}%` }} title={`${day.revenue} revenue`} /></div></div></div>) : <p className="text-sm text-muted-foreground">No activity in selected period.</p>}
-      <p className="text-xs text-muted-foreground">Dark green: bookings · Light green: paid revenue (PHP). Each series scaled independently.</p>
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><StatCard title="Bookings" value={report?.bookings.toLocaleString() ?? '—'} icon={CalendarDays} /><StatCard title="Payments" value={report?.paymentCount.toLocaleString() ?? '—'} icon={FileText} />{report?.paidTotals.length ? report.paidTotals.map(total => <StatCard key={total.currency} title={`Paid (${total.currency})`} value={`${total.currency} ${total.amount.toLocaleString()}`} icon={BarChart3} />) : <StatCard title="Paid amount (PHP)" value={report ? 'PHP 0' : '—'} icon={BarChart3} />}</div>
+    <Card><CardHeader><CardTitle className="font-display text-xl">Daily activity</CardTitle><p className="text-sm text-muted-foreground">Bookings and paid revenue in PHP. Bars scaled separately for each metric.</p></CardHeader><CardContent>
+      <div className="mb-4 flex flex-wrap gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-brand-accent" /> Bookings</span><span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-green-300 dark:bg-green-400" /> Paid revenue</span></div>
+      {report?.daily.length ? <div className="max-h-[32rem] space-y-4 overflow-y-auto pr-1">{report.daily.map(day => <div key={day.date} className="grid gap-2 border-b border-border/60 pb-4 last:border-0 sm:grid-cols-[110px_1fr] sm:items-center"><time dateTime={day.date} className="text-xs font-medium text-foreground">{day.date}</time><div className="grid gap-2"><div className="flex items-center gap-3"><div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand-accent" style={{ width: `${day.bookings / peakBookings * 100}%` }} /></div><span className="w-24 text-right text-xs text-muted-foreground">{day.bookings} bookings</span></div><div className="flex items-center gap-3"><div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-green-300 dark:bg-green-400" style={{ width: `${day.revenue / peakRevenue * 100}%` }} /></div><span className="w-24 text-right text-xs text-muted-foreground">PHP {day.revenue.toLocaleString()}</span></div></div></div>)}</div> : <p className="py-8 text-center text-sm text-muted-foreground">No activity in selected period.</p>}
     </CardContent></Card>
   </Page>;
 }
