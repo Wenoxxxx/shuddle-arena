@@ -31,6 +31,10 @@ export default function Dashboard() {
   const [historyError, setHistoryError] = useState('');
   const [integrationsLoading, setIntegrationsLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [report, setReport] = useState(null);
+  const [reportLoading, setReportLoading] = useState(true);
+  const [audience, setAudience] = useState(null);
+  const [audienceLoading, setAudienceLoading] = useState(true);
   useEffect(() => {
     let active = true;
     adminApi.overview().then(({ data }) => { if (active) setOverview(data); }).catch(failure => { if (active) setError(failure.message); })
@@ -47,6 +51,22 @@ export default function Dashboard() {
       .finally(() => { if (active) setHistoryLoading(false); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    const today = new Date();
+    const from = new Date(today);
+    from.setUTCDate(from.getUTCDate() - 6);
+    adminApi.reports({ from: from.toISOString().slice(0, 10), to: today.toISOString().slice(0, 10) })
+      .then(({ data }) => { if (active) setReport(data); })
+      .catch(() => { if (active) setReport(null); })
+      .finally(() => { if (active) setReportLoading(false); });
+    adminApi.userStats().then(({ data }) => { if (active) setAudience(data); })
+      .catch(() => { if (active) setAudience(null); })
+      .finally(() => { if (active) setAudienceLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const daily = report?.daily ?? [];
+  const maxRevenue = Math.max(1, ...daily.map(day => day.revenue));
   return <Page className="admin-dashboard">
     <PageHeader eyebrow="Platform overview" title="Dashboard" description="A live snapshot of accounts, venues, bookings, and administrative activity."
       actions={<Button nativeButton={false} render={<Link to="/superadmin/reports" />} variant="outline" className="gap-2">View reports <ArrowUpRight size={16} aria-hidden="true" /></Button>} />
@@ -61,6 +81,14 @@ export default function Dashboard() {
       <StatCard title="Tournaments" value={String(overview?.tournaments ?? '—')} icon={Trophy} />
       <StatCard title="Paid payments" value={String(overview ? overview.paymentTotals.reduce((sum, item) => sum + item.count, 0) : '—')} icon={DollarSign} />
       </>}
+    </div>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(260px,2fr)]">
+      <Card size="sm"><CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3"><div><CardTitle>Revenue overview</CardTitle><p className="mt-1 text-xs text-muted-foreground">Paid revenue in PHP across the last seven days</p></div><Link to="/superadmin/reports" className="admin-dashboard-link">Full report <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader><CardContent>
+        {reportLoading ? <div role="status" aria-label="Loading revenue overview" className="flex h-40 items-end gap-2">{Array.from({ length: 7 }, (_, index) => <Skeleton key={index} className="h-2/3 flex-1" />)}</div> : daily.length ? <div className="flex h-40 items-end gap-2 border-b border-border/80">{daily.slice(-7).map(day => <div key={day.date} className="group flex h-full min-w-0 flex-1 flex-col justify-end gap-2" title={`${day.date}: PHP ${day.revenue.toLocaleString()}`}><div className="w-full rounded-t-sm bg-brand-accent" style={{ height: `${Math.max(day.revenue / maxRevenue * 100, day.revenue ? 4 : 0)}%` }} /><time dateTime={day.date} className="truncate pb-1 text-center text-[10px] text-muted-foreground">{day.date.slice(5)}</time></div>)}</div> : <p className="py-10 text-center text-sm text-muted-foreground">{report ? 'No paid activity in the last seven days.' : 'Revenue overview unavailable.'}</p>}
+      </CardContent></Card>
+      <Card size="sm"><CardHeader><CardTitle>Audience overview</CardTitle><p className="mt-1 text-xs text-muted-foreground">Current accounts by role; users may hold multiple roles</p></CardHeader><CardContent className="space-y-4">
+        {audienceLoading ? Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-7 w-full" />) : audience ? [['Players', audience.players], ['Owners', audience.owners], ['Organizers', audience.organizers], ['Staff', audience.staff]].map(([title, count]) => <div key={title} className="flex items-center justify-between border-b border-border/70 pb-2 text-sm last:border-0"><span className="text-muted-foreground">{title}</span><span className="font-semibold tabular-nums">{count.toLocaleString()}</span></div>) : <p className="py-8 text-center text-sm text-muted-foreground">Audience overview unavailable.</p>}
+      </CardContent></Card>
     </div>
     <div className="admin-dashboard-primary grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]">
       <Card><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Recent administration activity</CardTitle><p className="mt-1 text-xs text-muted-foreground">Latest decisions recorded across the platform</p></div><Link to="/superadmin/audit" className="admin-dashboard-link">Audit history <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>

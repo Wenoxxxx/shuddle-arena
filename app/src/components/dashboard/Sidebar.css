@@ -86,8 +86,7 @@
 }
 
 .sv1-item:hover .sv1-kbd,
-.sv1-item:focus-visible .sv1-kbd,
-.sv1-search-kbd {
+.sv1-item:focus-visible .sv1-kbd {
   opacity: 1;
 }
 

@@ -4,9 +4,9 @@
 
 ## Theme boundary and behavior
 
-- `app/src/layouts/LandingLayouts.jsx`: root `.arena-landing` carries `data-theme="light"|"dark"`; toggle in `LandingHeader` updates React state and stores `arena-landing-theme` in `localStorage`. Default is light; storage errors fall back to light.
+- `app/src/layouts/LandingLayouts.jsx`: root `.arena-landing` carries `data-theme="light"|"dark"`; the shared theme hook stores `shuddle-theme` in `localStorage`. Old `arena-landing-theme` is read once when no shared preference exists, then removed. Default is light; storage errors fall back to light. Successful sign-out resets the shared preference to light.
 - `app/src/hooks/theme-view-transition.js`: bottom-left circular reveal via View Transitions API; reduced-motion/unsupported browsers switch immediately. `app/src/pages/landing/landing.css` gives transition pseudo-element viewport coverage above landing header/map chrome.
-- Landing theme is **scoped**, not the app-wide `.dark` class. `app/src/index.css` defines shared brand variables and separate shadcn `:root`/`.dark` tokens; dashboard uses `.dark` classes and sidebar has its own `data-theme`. Do not assume toggling landing theme updates auth/dashboard preference.
+- Landing colors remain scoped to `.arena-landing[data-theme]`; the shared theme also sets the app-wide `.dark` class for dashboard/shadcn controls. Auth uses `.auth-page[data-theme]` for branded colors. Landing, auth and dashboard now share a preference.
 
 ## Palette actually used in landing dark mode
 
