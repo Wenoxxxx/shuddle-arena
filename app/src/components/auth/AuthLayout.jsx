@@ -6,11 +6,12 @@ import './auth.css';
 
 /**
  * Render the shared responsive auth shell.
- * @param {{mode: 'login' | 'signup', children: import('react').ReactNode}} props - Page variant and form content.
+ * @param {{mode: 'login' | 'signup' | 'forgot' | 'reset', children: import('react').ReactNode}} props - Page variant and form content.
  * @returns {import('react').ReactElement} Split desktop layout or a single mobile panel; does not throw intentionally.
  */
 export default function AuthLayout({ mode, children }) {
   const isLogin = mode === 'login';
+  const isRecovery = mode === 'forgot' || mode === 'reset';
   const { theme, toggleTheme } = useSidebarTheme();
 
   return (
@@ -19,12 +20,12 @@ export default function AuthLayout({ mode, children }) {
       <aside className="auth-brand" aria-label="Shuddle Arena">
         <Link to="/" className="auth-wordmark" aria-label="Shuddle Arena home"><img src={arenaLogoWhite} alt="" /></Link>
         <div className="auth-brand-copy">
-          <p className="auth-eyebrow">{isLogin ? 'Your court is calling' : 'Join us on the court'}</p>
-          <h2>{isLogin ? 'Your next game awaits.' : 'The court is yours.'}</h2>
-          <p>{isLogin ? 'Pick up where you left off.' : 'A place to play, connect, and belong.'}</p>
+          <p className="auth-eyebrow">{isRecovery ? 'Back in the game' : isLogin ? 'Your court is calling' : 'Join us on the court'}</p>
+          <h2>{isRecovery ? 'See you on court.' : isLogin ? 'Your next game awaits.' : 'The court is yours.'}</h2>
+          <p>{isRecovery ? 'A fresh start is only a moment away.' : isLogin ? 'Pick up where you left off.' : 'A place to play, connect, and belong.'}</p>
         </div>
       </aside>
-      <section className="auth-panel" aria-label={isLogin ? 'Sign in' : 'Create an account'}>
+      <section className="auth-panel" aria-label={mode === 'forgot' ? 'Request password reset' : mode === 'reset' ? 'Set new password' : isLogin ? 'Sign in' : 'Create an account'}>
         <header className="auth-topbar">
            <Link to="/" className="auth-home"><ArrowLeft size={16} /><span>Home</span></Link>
            <button type="button" className="auth-theme-toggle" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
@@ -34,10 +35,10 @@ export default function AuthLayout({ mode, children }) {
         <div className="auth-form-viewport">
           <div className="auth-content">
             {children}
-            <p className="auth-switch-copy">
+            {!isRecovery && <p className="auth-switch-copy">
               {isLogin ? 'New to Shuddle Arena? ' : 'Already have an account? '}
               <Link to={isLogin ? '/auth/signup' : '/auth/login'} className="auth-switch">{isLogin ? 'Create account' : 'Sign in'}</Link>
-            </p>
+            </p>}
             <div className="auth-footer-note"><span />Made for the love of the game<span /></div>
           </div>
         </div>

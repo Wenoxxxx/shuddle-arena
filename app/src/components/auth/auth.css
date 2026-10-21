@@ -290,6 +290,7 @@
 }
 .auth-primary:hover { background: #094d12; }
 .auth-primary:disabled { opacity: 0.6; }
+.auth-secondary { width: 100%; min-height: var(--auth-control-height); border-radius: 999px; }
 
 .auth-content label { font-size: 12px; }
 .auth-content svg,
