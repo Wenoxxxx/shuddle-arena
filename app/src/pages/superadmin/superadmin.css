@@ -13,16 +13,10 @@
 .superadmin-shell > div > :first-child p:last-child { line-height: 1.6; }
 
 .superadmin-shell [data-slot="card"] {
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--card);
-  box-shadow: 0 8px 28px rgb(12 96 23 / 5%);
+  min-width: 0;
 }
-.superadmin-shell [data-slot="card-header"] { padding-bottom: 4px; }
 .superadmin-shell [data-slot="card-title"] {
   overflow-wrap: anywhere;
-  font-weight: 650;
-  letter-spacing: -.02em;
 }
 .superadmin-shell [data-slot="card-content"] { min-width: 0; }
 
@@ -56,13 +50,12 @@
 }
 .superadmin-shell [role="status"]:not([data-slot]) { color: var(--muted-foreground); }
 
-.dark .superadmin-shell [data-slot="card"] { box-shadow: 0 8px 28px rgb(0 0 0 / 13%); }
 .dark .superadmin-shell > div > :first-child p:first-child { color: #8cd797; }
 
-.admin-dashboard-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(160px, 1fr); gap: 16px; overflow-x: auto; padding-bottom: 4px; }
-.admin-dashboard-stats [data-slot="card"] { min-width: 0; min-height: 110px; }
-.admin-dashboard-stats [data-slot="card-content"] { height: 100%; display: flex; align-items: center; }
-.admin-dashboard-stats h3 { overflow-wrap: anywhere; font-size: clamp(1.25rem, 2vw, 1.7rem); }
+.admin-dashboard-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (min-width: 768px) { .admin-dashboard-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .admin-dashboard-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.admin-dashboard-stats [data-slot="card"] { min-width: 0; }
 .admin-dashboard-primary { align-items: stretch; }
 .admin-dashboard-primary > [data-slot="card"] { height: 100%; }
 .admin-dashboard-link {
@@ -123,6 +116,4 @@
 
 @media (max-width: 640px) {
   .superadmin-shell > div > * + * { margin-top: 20px; }
-  .superadmin-shell [data-slot="card"] { border-radius: 14px; }
-  .superadmin-shell [data-slot="card-title"] { font-size: 1rem; }
 }
