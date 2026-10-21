@@ -5,7 +5,6 @@ import { Loader2, LogOut, Moon, Sun } from 'lucide-react';
 import { authApi } from '../../lib/api';
 import { cn } from '../../lib/utils';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
-import SidebarPalette from './sidebar/SidebarPalette';
 import SidebarProfileMenu from './sidebar/SidebarProfileMenu';
 import './Sidebar.css';
 
@@ -17,14 +16,13 @@ function basePathFor(homePath) {
 
 /**
  * Sidebar V1 port: floating card, sliding pill + hover ghost,
- * command palette, theme switch, profile popover.
+ * theme switch, profile popover.
  * Keeps dashboard contract: role routes, mobile drawer, collapse, sign-out dialog.
  */
 export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, userEmail = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, toggleTheme } = useSidebarTheme();
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(null);
@@ -137,35 +135,15 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
     return () => window.removeEventListener('keydown', onKey);
   }, [isDialogOpen, closeDialog]);
 
-  const paletteEntries = useMemo(() => [
-    ...flatNav.map((entry, index) => ({
-      title: `Go to ${entry.name}`,
-      hint: String(index + 1),
-      run: () => { onClose?.(); navigate(entry.path); },
-    })),
-    { title: 'Switch theme', hint: 'T', run: toggleTheme },
-    { title: 'Collapse or expand sidebar', hint: 'Ctrl B', run: () => onToggleCollapse?.() },
-  ], [flatNav, navigate, onClose, onToggleCollapse, toggleTheme]);
-
   useEffect(() => {
     const onKey = (event) => {
       const meta = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
-      if (meta && key === 'k') {
-        event.preventDefault();
-        setPaletteOpen((prev) => !prev);
-        return;
-      }
       if (meta && key === 'b') {
         event.preventDefault();
         onToggleCollapse?.();
         return;
       }
-      if (key === 'escape') {
-        setPaletteOpen(false);
-        return;
-      }
-      if (paletteOpen) return;
       const tag = event.target?.tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || event.target?.isContentEditable;
       if (typing || meta || event.altKey) return;
@@ -178,7 +156,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flatNav, navigate, onClose, onToggleCollapse, paletteOpen, toggleTheme]);
+  }, [flatNav, navigate, onClose, onToggleCollapse, toggleTheme]);
 
   const displayName = roleConfig.displayName || 'Account';
   const profilePath = `${basePath}/profile`;
@@ -198,7 +176,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
       >
-         <div className={cn('flex h-14 shrink-0 items-center px-2 lg:h-12', isCollapsed && 'lg:justify-center lg:px-0')}>
+          <div className={cn('flex h-14 shrink-0 items-center px-2 lg:h-12', isCollapsed && 'lg:justify-center lg:px-0')}>
           <button
             type="button"
             aria-label="Shuddle Arena home"
@@ -207,13 +185,13 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           >
             SA
           </button>
-           <div className="sv1-fade ml-2.5 min-w-0 flex-1 leading-tight">
+            <div className="sv1-fade ml-2.5 min-w-0 flex-1 leading-tight">
             <p className="truncate font-display text-[11px] font-bold leading-4 text-brand-text">Shuddle Arena</p>
             <p className="truncate text-[10px] leading-4 text-brand-text-mute">{roleConfig.label}</p>
+           </div>
           </div>
-        </div>
 
-         <nav aria-label="Sidebar navigation" onMouseLeave={hideGhost} className="sv1-nav relative mt-2 min-h-0 flex-1 overflow-y-auto py-1">
+          <nav aria-label="Sidebar navigation" onMouseLeave={hideGhost} className="sv1-nav relative mt-2 min-h-0 flex-1 overflow-y-auto py-1">
           <div ref={ghostRef} className="sv1-ghost bg-muted/70" style={{ opacity: 0 }} />
           <div ref={pillRef} className={cn('sv1-pill bg-muted', isCollapsed && 'bg-transparent')} style={{ opacity: 0 }}>
             {!isCollapsed && <span aria-hidden="true" className="absolute left-2 top-[8px] h-7 w-7 rounded-lg bg-[var(--sv1-accent)] lg:top-1 lg:h-6 lg:w-6" />}
@@ -291,8 +269,6 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
 
         </div>
       </aside>
-
-      {paletteOpen && <SidebarPalette open entries={paletteEntries} onClose={() => setPaletteOpen(false)} />}
 
       {isDialogOpen && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]" onClick={closeDialog} role="presentation">

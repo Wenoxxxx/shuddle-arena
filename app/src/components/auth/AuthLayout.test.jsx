@@ -4,9 +4,18 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Login from '../../pages/auth/Login';
 import SignUp from '../../pages/auth/SignUp';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); document.documentElement.classList.remove('dark'); });
 
 describe('auth route switching', () => {
+  it('uses saved dark preference and can switch back to light', () => {
+    localStorage.setItem('shuddle-theme', 'dark');
+    const { container } = render(<MemoryRouter><Login /></MemoryRouter>);
+    expect(container.querySelector('.auth-page').getAttribute('data-theme')).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
+    expect(container.querySelector('.auth-page').getAttribute('data-theme')).toBe('light');
+    expect(localStorage.getItem('shuddle-theme')).toBe('light');
+  });
+
   it('switches between login and both signup steps without submitting a form', () => {
     render(
       <MemoryRouter initialEntries={['/auth/login']}>

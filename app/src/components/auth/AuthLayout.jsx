@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Hexagon } from 'lucide-react';
+import { ArrowLeft, Hexagon, Moon, Sun } from 'lucide-react';
+import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 import './auth.css';
 
 /**
@@ -9,9 +10,10 @@ import './auth.css';
  */
 export default function AuthLayout({ mode, children }) {
   const isLogin = mode === 'login';
+  const { theme, toggleTheme } = useSidebarTheme();
 
   return (
-    <main className={`auth-page auth-page-${mode}`}>
+    <main className={`auth-page auth-page-${mode}`} data-theme={theme}>
       <div className="auth-shell">
       <aside className="auth-brand" aria-label="Shuddle Arena">
         <Link to="/" className="auth-wordmark"><Hexagon size={18} strokeWidth={2.5} />Shuddle Arena</Link>
@@ -28,8 +30,11 @@ export default function AuthLayout({ mode, children }) {
       </aside>
       <section className="auth-panel" aria-label={isLogin ? 'Sign in' : 'Create an account'}>
         <header className="auth-topbar">
-          <Link to="/" className="auth-home"><ArrowLeft size={16} /><span>Home</span></Link>
-          <Link to="/" className="auth-mobile-brand">Shuddle Arena</Link>
+           <Link to="/" className="auth-home"><ArrowLeft size={16} /><span>Home</span></Link>
+           <Link to="/" className="auth-mobile-brand">Shuddle Arena</Link>
+           <button type="button" className="auth-theme-toggle" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+             {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+           </button>
         </header>
         <div className="auth-form-viewport">
           <div className="auth-content">

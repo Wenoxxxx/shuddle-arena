@@ -71,6 +71,11 @@ export const adminApi = {
 };
 
 /** Resolve a workspace from server-issued roles. */
+export const notificationApi = {
+  list: () => apiRequest('/notifications?limit=20'),
+  markRead: id => apiRequest(`/notifications/${encodeURIComponent(id)}`, { method: 'PATCH' }),
+};
+
 export function dashboardPath(user) {
   for (const [role, path] of [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']]) {
     if (user?.roles.includes(role)) return `/${path}/dashboard`;
