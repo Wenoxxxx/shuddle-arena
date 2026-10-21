@@ -1,54 +1,102 @@
-import { Bell, Menu, Search, User, ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Bell, ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from 'lucide-react';
+import { notificationApi } from '../../lib/api';
 
-export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed }) {
+export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOut }) {
+  const navigate = useNavigate();
+  const [search, setSearch] = useState('');
+  const [activeMenu, setActiveMenu] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationError, setNotificationError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+  const headerRef = useRef(null);
+  const basePath = roleConfig.homePath.replace(/\/[^/]+$/, '');
+  const pages = roleConfig.navigationGroups.flatMap(group => group.items.map(item => ({ ...item, path: `${basePath}/${item.segment}` })));
+  const results = pages.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const unread = notifications.some(item => !item.readAt);
+
+  useEffect(() => {
+    if (!activeMenu) return;
+    const onPointerDown = event => { if (!headerRef.current?.contains(event.target)) setActiveMenu(null); };
+    const onKeyDown = event => { if (event.key === 'Escape') setActiveMenu(null); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+  }, [activeMenu]);
+
+  const toggleNotifications = async () => {
+    if (activeMenu === 'notifications') { setActiveMenu(null); return; }
+    setActiveMenu('notifications');
+    setLoading(true);
+    setNotificationError('');
+    try {
+      const { data } = await notificationApi.list();
+      setNotifications(data);
+    } catch (error) { setNotificationError(error.message); }
+    finally { setLoading(false); }
+  };
+
+  const markRead = async item => {
+    if (item.readAt) return;
+    try {
+      await notificationApi.markRead(item._id);
+      setNotifications(current => current.map(entry => entry._id === item._id ? { ...entry, readAt: new Date().toISOString() } : entry));
+    } catch (error) { setNotificationError(error.message); }
+  };
+
+  const signOut = async () => {
+    setSigningOut(true);
+    setSignOutError('');
+    try { await onSignOut(); navigate('/auth/login'); }
+    catch (error) { setSignOutError(error.message || 'Could not sign out.'); }
+    finally { setSigningOut(false); }
+  };
+
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-white/80 dark:bg-card/90 backdrop-blur-xl">
+    <header ref={headerRef} className="sticky top-0 z-30 border-b border-border bg-white/80 backdrop-blur-xl dark:bg-card/90">
       <div className="flex h-14 items-center justify-between gap-2 px-4 sm:px-5 lg:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <button
-            onClick={onMenuClick}
-            aria-label="Open navigation"
-            className="flex size-9 shrink-0 items-center justify-center rounded-md text-brand-text-mute transition-colors duration-150 hover:bg-muted lg:hidden"
-          >
-            <Menu size={19} />
-          </button>
-
-          <button
-            onClick={onToggleCollapse}
-            className="hidden size-9 shrink-0 items-center justify-center rounded-md text-brand-text-mute transition-colors duration-150 hover:bg-muted lg:flex"
-            aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isSidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          </button>
-
-          <div className="relative hidden w-full max-w-sm sm:block">
+          <button type="button" onClick={onMenuClick} aria-label="Open navigation" className="flex size-9 shrink-0 items-center justify-center rounded-md text-brand-text-mute hover:bg-muted lg:hidden"><Menu size={19} /></button>
+          <button type="button" onClick={onToggleCollapse} className="hidden size-9 shrink-0 items-center justify-center rounded-md text-brand-text-mute hover:bg-muted lg:flex" aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{isSidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
+          <div className="relative min-w-0 flex-1 sm:max-w-sm">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" />
-            <input
-              type="text"
-              placeholder={roleConfig.searchPlaceholder}
-              className="h-9 w-full rounded-full border border-border bg-muted/30 py-1.5 pl-9 pr-3 text-xs text-brand-text placeholder:text-brand-text-mute focus:border-brand-accent focus:outline-none focus:ring-2 focus:ring-brand-accent/20 transition-colors duration-150"
-            />
+            <input type="search" value={search} onChange={event => { setSearch(event.target.value); setActiveMenu('search'); }} onFocus={() => setActiveMenu('search')}
+              onKeyDown={event => { if (event.key === 'Enter' && results.length) { navigate(results[0].path); setActiveMenu(null); setSearch(''); } }}
+              aria-label="Search dashboard pages" aria-expanded={activeMenu === 'search'} placeholder={roleConfig.searchPlaceholder}
+              className="h-9 w-full rounded-full border border-border bg-muted/30 py-1.5 pl-9 pr-3 text-xs text-brand-text placeholder:text-brand-text-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            {activeMenu === 'search' && <div className="absolute left-0 right-0 top-full z-40 mt-2 max-h-72 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg" role="listbox" aria-label="Dashboard pages">
+              {results.length ? results.map(item => <Link key={item.path} to={item.path} role="option" aria-selected="false" onClick={() => { setActiveMenu(null); setSearch(''); }} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted"><item.icon size={16} aria-hidden="true" />{item.name}</Link>) : <p className="px-3 py-2 text-sm text-muted-foreground">No matching pages</p>}
+            </div>}
           </div>
         </div>
-
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button aria-label="Notifications" className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-brand-text-mute transition-colors duration-150 hover:bg-muted hover:text-brand-text">
-            <Bell size={17} />
-             <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white dark:border-card bg-red-500" />
-          </button>
-
+          <div className="relative">
+            <button type="button" onClick={toggleNotifications} aria-label="Notifications" aria-expanded={activeMenu === 'notifications'} aria-haspopup="true" className="relative flex size-9 items-center justify-center rounded-full text-brand-text-mute hover:bg-muted hover:text-brand-text">
+              <Bell size={17} />{unread && <span className="absolute right-2 top-2 size-2 rounded-full border-2 border-white bg-red-500 dark:border-card" />}
+            </button>
+            {activeMenu === 'notifications' && <div className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-2 text-card-foreground shadow-lg">
+              <h2 className="px-2 py-2 text-sm font-semibold">Notifications</h2>
+              {notificationError && <p role="alert" className="px-2 py-2 text-xs text-destructive">{notificationError}</p>}
+              {loading ? <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Loading notifications…</p> : notifications.length ? <ul className="max-h-72 overflow-y-auto divide-y divide-border">{notifications.map(item => <li key={item._id}><button type="button" onClick={() => markRead(item)} className="w-full rounded-md px-2 py-3 text-left hover:bg-muted"><span className="flex items-center gap-2 text-sm font-medium">{!item.readAt && <span className="size-2 shrink-0 rounded-full bg-primary" />}{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.message}</span></button></li>)}</ul> : !notificationError && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
+            </div>}
+          </div>
           <div className="h-8 w-px bg-border" />
-
-           <button className="flex items-center gap-1.5 rounded-full border border-border bg-white dark:bg-card px-1.5 py-1 text-left shadow-sm transition-colors duration-150 hover:bg-muted">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent">
-              <User size={16} />
-            </div>
-            <div className="hidden space-y-0.5 md:block">
-              <p className="text-xs font-semibold text-brand-text leading-tight">{roleConfig.displayName}</p>
-              <p className="text-[10px] text-brand-text-mute leading-tight">{roleConfig.label}</p>
-            </div>
-            <ChevronDown size={16} className="hidden text-brand-text-mute md:block" />
-          </button>
+          <div className="relative">
+            <button type="button" onClick={() => setActiveMenu(activeMenu === 'profile' ? null : 'profile')} aria-label="Account menu" aria-expanded={activeMenu === 'profile'} aria-haspopup="true" className="flex items-center gap-1.5 rounded-full border border-border bg-card px-1.5 py-1 text-left hover:bg-muted">
+              <span className="flex size-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent"><User size={16} /></span>
+              <span className="hidden space-y-0.5 md:block"><span className="block text-xs font-semibold leading-tight text-brand-text">{roleConfig.displayName}</span><span className="block text-[10px] leading-tight text-brand-text-mute">{roleConfig.label}</span></span>
+              <ChevronDown size={16} className="hidden text-brand-text-mute md:block" />
+            </button>
+            {activeMenu === 'profile' && <div className="absolute right-0 top-full z-40 mt-2 w-48 rounded-lg border border-border bg-card p-1 text-sm shadow-lg">
+              <Link to={`${basePath}/profile`} onClick={() => setActiveMenu(null)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted"><User size={16} /> Profile</Link>
+              <Link to={`${basePath}/settings`} onClick={() => setActiveMenu(null)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted"><Settings size={16} /> Settings</Link>
+              <button type="button" disabled={signingOut} onClick={signOut} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-muted disabled:opacity-50"><LogOut size={16} /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
+              {signOutError && <p role="alert" className="px-3 py-2 text-xs text-destructive">{signOutError}</p>}
+            </div>}
+          </div>
         </div>
       </div>
     </header>

@@ -1,6 +1,6 @@
 .floating-scrollbar {
   position: fixed;
-  inset: 96px 14px 96px auto;
+  inset: 96px 8px 96px auto;
   z-index: 40;
   display: none;
   width: 20px;
@@ -37,7 +37,7 @@
 .floating-scrollbar:hover .floating-scrollbar__thumb,
 .floating-scrollbar:focus-visible .floating-scrollbar__thumb { opacity: .8; width: 5px; }
 .floating-scrollbar__thumb:active { cursor: grabbing; }
-.floating-scrollbar--panel { position: absolute; inset: 96px 8px 24px auto; z-index: 20; }
+.floating-scrollbar--panel { position: absolute; inset: 96px 2px 24px auto; z-index: 20; }
 .dark .floating-scrollbar { color: #8cd797; }
 .dark .floating-scrollbar__rail { background: rgb(140 215 151 / 12%); }
 .dark .floating-scrollbar:hover .floating-scrollbar__rail,
