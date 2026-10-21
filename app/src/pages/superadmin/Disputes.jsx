@@ -73,7 +73,7 @@ export default function DisputesPage() {
     {error && !selected && <p role="alert" className="text-sm text-red-600">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
-      <CardHeader><CardTitle className="font-display text-xl">Case queue</CardTitle><p className="text-sm text-muted-foreground">Search and filter loaded cases before reviewing.</p></CardHeader>
+      <CardHeader><CardTitle >Case queue</CardTitle><p className="text-sm text-muted-foreground">Search and filter loaded cases before reviewing.</p></CardHeader>
       <CardContent>
         <div className="mb-5 flex flex-col gap-3 sm:flex-row"><label className="relative min-w-0 flex-1"><span className="sr-only">Search cases</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search cases" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm" /></label><div className="sm:w-44"><FormSelect label="Filter cases" value={filter} onValueChange={setFilter} options={[{ value: 'all', label: 'All cases' }, { value: 'open', label: 'Awaiting action' }, { value: 'refund', label: 'Refund requests' }, { value: 'issue', label: 'Facility issues' }]} /></div></div>
         <div className="grid gap-4 lg:grid-cols-2">{visibleCases.map(item => <div key={`${item.kind}-${item._id}`} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5">

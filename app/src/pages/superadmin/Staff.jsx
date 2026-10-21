@@ -73,7 +73,7 @@ export default function StaffPage() {
     {error && !selected && <p role="alert" className="text-sm text-red-600">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
-      <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle className="font-display text-xl">Staff assignments</CardTitle><p className="mt-1 text-sm text-muted-foreground">Review staff access by venue.</p></div><span className="text-xs text-muted-foreground">{staff.length} loaded</span></CardHeader>
+      <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle >Staff assignments</CardTitle><p className="mt-1 text-sm text-muted-foreground">Review staff access by venue.</p></div><span className="text-xs text-muted-foreground">{staff.length} loaded</span></CardHeader>
       <CardContent>
         <label className="relative mb-5 block max-w-md"><span className="sr-only">Search loaded staff</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search loaded staff or venues" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm" /></label>
         <div className="grid gap-4 md:grid-cols-2">{visibleStaff.map(item => {

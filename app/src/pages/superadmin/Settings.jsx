@@ -49,9 +49,9 @@ export default function SettingsPage() {
   return (
     <Page className="mx-auto max-w-4xl">
       <PageHeader eyebrow="Configuration" title="Settings" description="Manage active platform integrations." />
-      <Card className="border-0 bg-card shadow-sm">
+      <Card >
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 font-display text-xl text-foreground">
+          <CardTitle className="flex items-center gap-2">
             <ShieldCheck size={19} className="text-brand-accent" /> Integrations
           </CardTitle>
           <CardDescription>Changes take effect immediately. Disabled features remain visible with a maintenance notice.</CardDescription>
@@ -62,7 +62,7 @@ export default function SettingsPage() {
            {Object.entries(integrationLabels).map(([key, label]) => {
              const integration = integrations?.[key];
              const Icon = integrationIcons[key];
-            return <div key={key} className="rounded-2xl border border-brand-accent/15 bg-brand-bg p-5 sm:p-6">
+             return <div key={key} className="rounded-lg border border-border bg-background p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={19} aria-hidden="true" /></span>
@@ -71,7 +71,7 @@ export default function SettingsPage() {
                    <p className="text-sm text-muted-foreground">{integration ? <>{integration.enabled ? 'Enabled' : 'Disabled'}{!integration.configured && ' · Not configured'}{key === 'google' && ` · ${integration.googleOnlyAccounts} active Google-only accounts`}</> : 'Status unavailable'}</p>
                 </div>
               </div>
-               <Button type="button" onClick={() => setConfirm(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className={`min-w-36 rounded-full ${integration?.enabled ? 'bg-red-600 text-white hover:bg-red-700' : ''}`}>
+               <Button type="button" variant={integration?.enabled ? 'destructive' : 'default'} onClick={() => setConfirm(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className="min-w-32">
                  {integration?.enabled ? 'Disable' : 'Enable'}
               </Button>
             </div>
@@ -82,12 +82,12 @@ export default function SettingsPage() {
       </Card>
       <Card className="mt-6 border-0 bg-card shadow-sm">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 font-display text-xl text-foreground"><Activity size={19} className="text-brand-accent" /> Integration activity</CardTitle>
+          <CardTitle className="flex items-center gap-2"><Activity size={19} className="text-brand-accent" /> Integration activity</CardTitle>
           <CardDescription>Recent changes, newest first. Times shown in your local timezone.</CardDescription>
         </CardHeader>
         <CardContent>
           {history.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-brand-accent/20 bg-brand-bg px-5 py-10 text-center">
+             <div className="rounded-lg border border-dashed border-border bg-muted/30 px-5 py-10 text-center">
               <Activity size={24} className="mx-auto text-brand-text-mute" aria-hidden="true" />
               <p className="mt-3 text-sm font-medium text-brand-text">No activity yet</p>
               <p className="mt-1 text-xs text-brand-text-mute">Integration changes will appear here.</p>
@@ -98,7 +98,7 @@ export default function SettingsPage() {
                 const label = integrationLabels[entry.key === 'google_auth' ? 'google' : entry.key] || entry.key;
                 const Icon = entry.enabled ? Power : PowerOff;
                 return (
-                  <li key={entry._id} className="flex items-start gap-3 rounded-2xl border border-brand-accent/15 bg-brand-bg p-4 sm:p-5">
+                   <li key={entry._id} className="flex items-start gap-3 rounded-lg border border-border bg-background p-4 sm:p-5">
                     <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
                       <Icon size={18} aria-hidden="true" />
                     </span>
