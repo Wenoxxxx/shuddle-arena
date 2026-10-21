@@ -1,35 +1,95 @@
 import { useEffect, useState } from 'react';
+import { CircleAlert, Clock3, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { FormSelect } from '../../components/ui/FormSelect';
+import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { adminApi } from '../../lib/api';
 
+const openStatuses = ['pending', 'open', 'in_progress'];
+const decisions = {
+  refund: [{ value: 'approved', label: 'Approve refund' }, { value: 'rejected', label: 'Reject refund' }],
+  issue: [{ value: 'in_progress', label: 'In progress' }, { value: 'resolved', label: 'Resolved' }, { value: 'closed', label: 'Closed' }],
+};
+
 export default function DisputesPage() {
   const [cases, setCases] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [decision, setDecision] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
-  const load = () => adminApi.disputes().then(({ data }) => { setCases(data); setError(''); }).catch(failure => setError(failure.message));
-  useEffect(() => { load(); }, []);
-  const decide = async status => {
-    try {
-      await adminApi.decideDispute(selected.kind, selected._id, { status, reason });
-      setSelected(null); setReason(''); await load();
-    } catch (failure) { setError(failure.message); }
+  const [message, setMessage] = useState('');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [busy, setBusy] = useState(false);
+  const [dialogNode, setDialogNode] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi.disputes().then(({ data }) => { if (active) setCases(data); })
+      .catch(failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!dialogNode) return;
+    if (selected && !dialogNode.open) dialogNode.showModal();
+    if (!selected && dialogNode.open) dialogNode.close();
+  }, [selected, dialogNode]);
+
+  const visibleCases = cases.filter(item => {
+    const matchType = filter === 'all' || (filter === 'open' ? openStatuses.includes(item.status) : item.kind === filter);
+    const text = `${item.title ?? ''} ${item.reason ?? ''} ${item.description ?? ''} ${item.status} ${item.kind} ${item.bookingId ?? ''} ${item.facilityId ?? ''}`;
+    return matchType && text.toLowerCase().includes(query.trim().toLowerCase());
+  });
+  const openCase = item => {
+    setSelected(item);
+    setDecision(decisions[item.kind][0].value);
+    setReason(''); setError(''); setMessage('');
   };
-  return <Page><PageHeader eyebrow="Resolution" title="Disputes" description="Review facility issues and refund requests, then record decisions." />
-    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-    <div className="grid gap-4 lg:grid-cols-2">{cases.map(item => <Card key={`${item.kind}-${item._id}`}>
-       <CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><CardTitle className="text-lg">{item.kind === 'refund' ? 'Refund request' : item.title}</CardTitle><StatusPill tone={['resolved', 'approved', 'processed'].includes(item.status) ? 'success' : 'warning'}>{item.status.replaceAll('_', ' ')}</StatusPill></div></CardHeader>
-       <CardContent className="flex flex-1 flex-col gap-4 text-sm"><p className="leading-relaxed">{item.reason ?? item.description}</p><p className="break-words text-xs text-muted-foreground">{item.kind === 'refund' ? `Booking: ${item.bookingId} · Amount: PHP ${item.amount}` : `Facility: ${item.facilityId} · Priority: ${item.priority}`}</p>
-         {['pending', 'open', 'in_progress'].includes(item.status) && <Button variant="outline" className="mt-auto w-fit" onClick={() => { setSelected(item); setReason(''); }}>Review case</Button>}
-       </CardContent></Card>)}</div>
-     {cases.length === 0 && !error && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No reported issues or refund requests.</CardContent></Card>}
-    {selected && <Card><CardHeader><CardTitle>Decide {selected.kind} case</CardTitle></CardHeader><CardContent className="grid gap-3">
-      <label className="grid gap-1 text-sm">Decision and reason (sent to requester)<textarea required minLength={5} maxLength={1000} className="rounded-lg border border-border bg-background p-2" value={reason} onChange={event => setReason(event.target.value)} /></label>
-      <div className="flex flex-wrap gap-2">{(selected.kind === 'refund' ? ['approved', 'rejected'] : ['in_progress', 'resolved', 'closed']).map(status => <Button key={status} type="button" variant="outline" disabled={reason.trim().length < 5} onClick={() => decide(status)}>{status.replaceAll('_', ' ')}</Button>)}<Button variant="ghost" onClick={() => setSelected(null)}>Cancel</Button></div>
-    </CardContent></Card>}
+  const decide = async event => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await adminApi.decideDispute(selected.kind, selected._id, { status: decision, reason: reason.trim() });
+      setSelected(null);
+      setError('');
+      setMessage('Decision recorded and requester notified.');
+      adminApi.disputes().then(({ data }) => setCases(data))
+        .catch(failure => setError(`Decision saved, but case list could not refresh: ${failure.message}`));
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+
+  return <Page>
+    <PageHeader eyebrow="Resolution" title="Disputes" description="Review facility issues and refund requests, then record decisions." />
+    <div className="grid gap-4 sm:grid-cols-3">
+      <StatCard title="Cases shown" value={cases.length} icon={CircleAlert} />
+      <StatCard title="Awaiting action" value={cases.filter(item => openStatuses.includes(item.status)).length} icon={Clock3} />
+      <StatCard title="Closed / decided" value={cases.filter(item => !openStatuses.includes(item.status)).length} icon={ShieldCheck} />
+    </div>
+    {error && !selected && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
+    <Card>
+      <CardHeader><CardTitle className="font-display text-xl">Case queue</CardTitle><p className="text-sm text-muted-foreground">Search and filter loaded cases before reviewing.</p></CardHeader>
+      <CardContent>
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row"><label className="relative min-w-0 flex-1"><span className="sr-only">Search cases</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search cases" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm" /></label><div className="sm:w-44"><FormSelect label="Filter cases" value={filter} onValueChange={setFilter} options={[{ value: 'all', label: 'All cases' }, { value: 'open', label: 'Awaiting action' }, { value: 'refund', label: 'Refund requests' }, { value: 'issue', label: 'Facility issues' }]} /></div></div>
+        <div className="grid gap-4 lg:grid-cols-2">{visibleCases.map(item => <div key={`${item.kind}-${item._id}`} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{item.kind === 'refund' ? 'Refund request' : 'Facility issue'}</p><h3 className="break-words font-display text-lg font-semibold">{item.kind === 'refund' ? `Booking ${item.bookingId}` : item.title}</h3></div><StatusPill tone={['resolved', 'approved', 'processed'].includes(item.status) ? 'success' : 'warning'}>{item.status.replaceAll('_', ' ')}</StatusPill></div>
+          <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{item.reason ?? item.description ?? 'No description provided.'}</p>
+          <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4 text-xs text-muted-foreground"><span className="break-all">{item.kind === 'refund' ? `Amount: PHP ${Number(item.amount ?? 0).toLocaleString()}` : `Priority: ${item.priority ?? 'Not set'} · Facility: ${item.facilityId}`}</span>{openStatuses.includes(item.status) && <Button variant="outline" size="sm" onClick={() => openCase(item)}>Review case</Button>}</div>
+        </div>)}</div>
+        {visibleCases.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{cases.length === 0 ? 'No reported issues or refund requests.' : 'No cases match these filters.'}</p>}
+      </CardContent>
+    </Card>
+    <dialog ref={setDialogNode} aria-labelledby="dispute-dialog-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
+      {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="dispute-dialog-title" className="font-display text-xl font-semibold">Review {selected.kind === 'refund' ? 'refund request' : 'facility issue'}</h2><p className="mt-1 text-sm text-muted-foreground">Your decision and reason will be shared with requester.</p></div><div className="px-6 py-5">
+        {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+        <div className="mb-5 rounded-xl bg-muted/50 p-4 text-sm"><p className="font-semibold">{selected.kind === 'refund' ? `Booking ${selected.bookingId}` : selected.title}</p><p className="mt-2 whitespace-pre-wrap text-muted-foreground">{selected.reason ?? selected.description}</p></div>
+        <form onSubmit={decide} className="grid gap-4"><div className="grid gap-2 text-sm font-medium"><span>Decision</span><FormSelect label="Case decision" value={decision} onValueChange={setDecision} options={decisions[selected.kind]} portalContainer={dialogNode} /></div><label className="grid gap-2 text-sm font-medium">Reason (sent to requester)<textarea required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} className="rounded-lg border border-border bg-background p-3" placeholder="Explain your decision" /></label><div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || reason.trim().length < 5}>{busy ? 'Recording…' : 'Record decision'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div></form>
+      </div></div>}
+    </dialog>
   </Page>;
 }

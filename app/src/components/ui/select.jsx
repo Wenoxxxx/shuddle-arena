@@ -62,6 +62,7 @@ function SelectTrigger({
 function SelectContent({
   className,
   children,
+  portalContainer,
   side = "bottom",
   sideOffset = 4,
   align = "center",
@@ -70,7 +71,7 @@ function SelectContent({
   ...props
 }) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={portalContainer}>
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

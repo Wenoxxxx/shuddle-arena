@@ -4,6 +4,7 @@ import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
+import { courtInput } from '../validators/facilities.js';
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer']);
@@ -19,6 +20,16 @@ export function adminRouter(models, connection, auth) {
   router.use(auth, roles('superadmin'));
 
   router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
+  router.get('/users/stats', async (_req, res) => {
+    const [total, owners, players, staff, organizers] = await Promise.all([
+      models.users.countDocuments(),
+      models.users.countDocuments({ roles: 'court_owner' }),
+      models.users.countDocuments({ roles: 'player' }),
+      models.users.countDocuments({ roles: 'staff' }),
+      models.users.countDocuments({ roles: 'tournament_organizer' }),
+    ]);
+    res.json({ data: { total, owners, players, staff, organizers } });
+  });
   router.patch('/users/:id', validate(accountUpdate), async (req, res) => {
     const targetId = id.parse(req.params.id);
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot change your own account');
@@ -47,7 +58,34 @@ export function adminRouter(models, connection, auth) {
     } finally { await session.endSession(); }
   });
 
-  router.get('/audit', (req, res) => list(models.admin_audit, {}, req, res));
+  router.get('/audit', async (req, res) => {
+    const { page, limit } = z.object({
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      limit: z.coerce.number().int().min(1).max(100).default(20),
+    }).parse(req.query);
+    const [records, total] = await Promise.all([
+      models.admin_audit.find().sort({ _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      models.admin_audit.countDocuments(),
+    ]);
+    const staffIds = records.filter(record => record.targetType === 'staff').map(record => record.targetId);
+    const assignments = staffIds.length
+      ? await models.facility_staff.find({ _id: { $in: staffIds } }).select('userId').lean()
+      : [];
+    const staffUsers = new Map(assignments.map(item => [String(item._id), item.userId]));
+    const userIds = records.flatMap(record => [
+      record.actorId,
+      record.targetType === 'user' ? record.targetId : staffUsers.get(String(record.targetId)),
+    ]).filter(Boolean);
+    const users = userIds.length
+      ? await models.users.find({ _id: { $in: userIds } }).select('email profile.firstName profile.lastName').lean()
+      : [];
+    const usersById = new Map(users.map(user => [String(user._id), user]));
+    res.json({ data: records.map(record => ({
+      ...record,
+      targetUser: usersById.get(String(record.targetType === 'staff' ? staffUsers.get(String(record.targetId)) : record.targetType === 'user' ? record.targetId : '')) ?? null,
+      actorUser: usersById.get(String(record.actorId)) ?? null,
+    })), meta: { page, limit, total } });
+  });
   router.get('/staff', async (_req, res) => {
     const assignments = await models.facility_staff.find().sort({ createdAt: -1 }).limit(100).lean();
     const [facilities, users] = await Promise.all([
@@ -104,6 +142,43 @@ export function adminRouter(models, connection, auth) {
   router.get('/facilities', (req, res) => {
     const status = z.enum(['pending_review', 'corrections_requested', 'rejected', 'active', 'suspended', 'archived']).optional().parse(req.query.status);
     return list(models.facilities, status ? { status } : {}, req, res);
+  });
+  router.get('/courts', async (_req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 }).lean();
+    const courts = facility ? await models.courts.find({ facilityId: facility._id }).sort({ courtNumber: 1 }).lean() : [];
+    res.json({ data: { facility, courts } });
+  });
+  router.post('/courts', validate(courtInput), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const court = await models.courts.create({ ...req.input, facilityId: facility._id, status: 'available' });
+    res.status(201).json({ data: court });
+  });
+  router.patch('/courts/rates', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const result = await models.courts.updateMany({ facilityId: facility._id }, { $set: { hourlyRate: req.input.hourlyRate } });
+    res.json({ data: { updated: result.matchedCount } });
+  });
+  router.patch('/courts/:id/rate', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const court = await get(models.courts, id.parse(req.params.id));
+    if (!sameId(court.facilityId, facility._id)) fail(404, 'NOT_FOUND', 'Court not found in facility');
+    court.hourlyRate = req.input.hourlyRate;
+    await court.save();
+    res.json({ data: court });
+  });
+  router.patch('/courts/:id/status', validate(z.object({ status: z.enum(['available', 'maintenance', 'inactive']), statusNote: z.string().trim().max(1000).optional() }).strict()), async (req, res) => {
+    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
+    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
+    const court = await get(models.courts, id.parse(req.params.id));
+    if (!sameId(court.facilityId, facility._id)) fail(404, 'NOT_FOUND', 'Court not found in facility');
+    if (req.input.status !== 'available' && !req.input.statusNote?.trim()) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a reason');
+    court.status = req.input.status;
+    court.statusNote = req.input.status === 'available' ? '' : req.input.statusNote;
+    await court.save();
+    res.json({ data: court });
   });
   router.get('/tournaments', (req, res) => list(models.tournaments, {}, req, res));
   router.patch('/facilities/:id/verification', validate(review), async (req, res) => {

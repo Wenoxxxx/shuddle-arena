@@ -50,9 +50,15 @@ export const integrationApi = {
 
 export const adminApi = {
   users: (page = 1) => apiRequest(`/admin/users?page=${page}&limit=50`),
+  userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   audit: () => apiRequest('/admin/audit?limit=50'),
   facilities: (page = 1) => apiRequest(`/admin/facilities?page=${page}&limit=100`),
+  courts: () => apiRequest('/admin/courts'),
+  createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
+  setCourtRate: (courtId, hourlyRate) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
+  setAllCourtRates: hourlyRate => apiRequest('/admin/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
+  setCourtStatus: (courtId, body) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/status`, { method: 'PATCH', body }),
   tournaments: () => apiRequest('/admin/tournaments?limit=100'),
   reviewFacility: (id, body) => apiRequest(`/admin/facilities/${encodeURIComponent(id)}/verification`, { method: 'PATCH', body }),
   overview: () => apiRequest('/admin/overview'),
