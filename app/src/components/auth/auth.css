@@ -7,14 +7,12 @@
   --auth-input-padding: 12px;
   --auth-control-height: 40px;
   --auth-control-radius: 8px;
-  --auth-content-width: 360px;
+  --auth-content-width: 420px;
   min-height: 100svh;
   background: var(--color-brand-bg);
   color: var(--color-brand-text);
   font-family: var(--font-sans);
 }
-.auth-page-signup { --auth-content-width: 420px; }
-
 .auth-shell {
   display: grid;
   grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.1fr);
