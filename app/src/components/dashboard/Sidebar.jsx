@@ -19,11 +19,12 @@ function basePathFor(homePath) {
  * theme switch, profile popover.
  * Keeps dashboard contract: role routes, mobile drawer, collapse, sign-out dialog.
  */
-export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, userEmail = '' }) {
+export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, signOutRequest = 0, userEmail = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { theme, toggleTheme } = useSidebarTheme();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [dismissedSignOutRequest, setDismissedSignOutRequest] = useState(0);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(null);
 
@@ -110,7 +111,9 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
     if (isSigningOut) return;
     setSignOutError(null);
     setIsDialogOpen(false);
-  }, [isSigningOut]);
+    setDismissedSignOutRequest(signOutRequest);
+  }, [isSigningOut, signOutRequest]);
+  const showSignOutDialog = isDialogOpen || signOutRequest > dismissedSignOutRequest;
 
   const confirmSignOut = async () => {
     setIsSigningOut(true);
@@ -119,6 +122,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
       if (onSignOut) await onSignOut();
       else await defaultSignOut();
       setIsDialogOpen(false);
+      setDismissedSignOutRequest(signOutRequest);
       onClose?.();
       navigate('/auth/login');
     } catch (err) {
@@ -129,11 +133,11 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
   };
 
   useEffect(() => {
-    if (!isDialogOpen) return;
+    if (!showSignOutDialog) return;
     const onKey = (e) => { if (e.key === 'Escape') closeDialog(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isDialogOpen, closeDialog]);
+  }, [showSignOutDialog, closeDialog]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -270,7 +274,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
         </div>
       </aside>
 
-      {isDialogOpen && (
+       {showSignOutDialog && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]" onClick={closeDialog} role="presentation">
           <div
             role="dialog"
