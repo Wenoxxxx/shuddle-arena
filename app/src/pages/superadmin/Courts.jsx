@@ -79,7 +79,7 @@ export default function CourtsPage() {
   };
 
   return <Page>
-    <PageHeader eyebrow="Facility management" title="Courts" description="Manage playable courts inside your facility and take them offline for maintenance." />
+    <PageHeader eyebrow="Facility management" title="Courts" description="Manage playable courts inside your facility and take them offline for maintenance." actions={facility && <Button onClick={openAdd}><Plus size={16} /> Add court</Button>} />
     {error && !editing && <p role="alert" className="text-sm text-red-600">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <div className="grid gap-4 sm:grid-cols-3">
@@ -87,7 +87,7 @@ export default function CourtsPage() {
       <StatCard title="Available" value={courts.filter(court => court.status === 'available').length} icon={Volleyball} />
       <StatCard title="Offline / maintenance" value={courts.filter(court => ['maintenance', 'inactive'].includes(court.status)).length} icon={Wrench} />
     </div>
-    <Card><CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><CardTitle className="font-display text-xl">{facility?.name ?? 'Facility courts'}</CardTitle><p className="mt-1 text-sm text-muted-foreground">{facility ? 'Courts within this facility' : 'No facility configured yet.'}</p></div>{facility && <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end"><Button variant="outline" disabled={courts.length === 0} onClick={() => openRate(null)}>Set rate for all</Button><Button onClick={openAdd}><Plus size={16} /> Add court</Button></div>}</CardHeader>
+    <Card><CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><CardTitle>{facility?.name ?? 'Facility courts'}</CardTitle><p className="mt-1 text-sm text-muted-foreground">{facility ? 'Courts within this facility' : 'No facility configured yet.'}</p></div>{facility && <Button variant="outline" disabled={courts.length === 0} onClick={() => openRate(null)}>Set rate for all</Button>}</CardHeader>
       <CardContent><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{courts.map(court => <div key={court._id} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-display text-lg font-semibold">{court.name}</h3><p className="text-xs text-muted-foreground">Court {court.courtNumber} · {court.type}</p></div><StatusPill tone={court.status === 'available' ? 'success' : 'warning'}>{court.status}</StatusPill></div>
         <p className="mt-4 text-sm text-muted-foreground">₱{Number(court.hourlyRate).toLocaleString()} / hour</p>
