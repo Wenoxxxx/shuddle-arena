@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import AuthLayout from '../../components/auth/AuthLayout';
 import { authApi } from '../../lib/api';
 
 export default function ResetPassword() {
@@ -9,8 +13,10 @@ export default function ResetPassword() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+
   const submit = async event => {
     event.preventDefault();
+    if (busy || !token || password.length < 8 || password !== confirm) return;
     setBusy(true);
     setError('');
     try {
@@ -22,24 +28,18 @@ export default function ResetPassword() {
       setBusy(false);
     }
   };
-  return <main className="flex min-h-dvh items-center justify-center bg-brand-bg p-5">
-    <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-sm">
-      <h1 className="mb-3 text-2xl font-bold">Set your password</h1>
-      {done ? <p>Password set. <Link to="/auth/login" className="text-brand-accent underline">Sign in</Link>.</p>
-        : !token ? <p>This reset link is invalid. <Link to="/auth/forgot-password" className="underline">Request a new link</Link>.</p>
-          : <form onSubmit={submit} className="grid gap-3">
-            {error && <p role="alert" className="text-destructive">{error}</p>}
-            <label className="grid gap-1">New password
-              <input type="password" autoComplete="new-password" minLength={8} required value={password}
-                onChange={event => setPassword(event.target.value)} className="rounded border p-2" />
-            </label>
-            <label className="grid gap-1">Confirm password
-              <input type="password" autoComplete="new-password" required value={confirm}
-                onChange={event => setConfirm(event.target.value)} className="rounded border p-2" />
-            </label>
-            <button type="submit" disabled={busy || password.length < 8 || password !== confirm}
-              className="rounded bg-brand-accent p-2 text-white disabled:opacity-50">{busy ? 'Saving…' : 'Set password'}</button>
-          </form>}
-    </div>
-  </main>;
+
+  return <AuthLayout mode="reset">
+    <div className="auth-heading"><h1 className="auth-title">Set your password</h1><p>Choose a new password to get back to your account.</p></div>
+    {done ? <div className="auth-success"><p>Your password has been updated.</p><Button nativeButton={false} render={<Link to="/auth/login" />} className="auth-primary">Sign in</Button></div>
+      : !token ? <div className="auth-stack"><p role="alert" className="auth-error">This reset link is invalid.</p><Button nativeButton={false} render={<Link to="/auth/forgot-password" />} className="auth-primary">Request a new link</Button></div>
+        : <form onSubmit={submit} className="auth-form">
+          {error && <p role="alert" className="auth-error">{error}</p>}
+          <div><Label htmlFor="reset-password" className="auth-label">New password</Label><Input id="reset-password" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={event => setPassword(event.target.value)} className="auth-input" /></div>
+          <div><Label htmlFor="reset-confirm" className="auth-label">Confirm password</Label><Input id="reset-confirm" type="password" autoComplete="new-password" required value={confirm} onChange={event => setConfirm(event.target.value)} className="auth-input" /></div>
+          {confirm && password !== confirm && <p role="alert" className="auth-error">Passwords don’t match.</p>}
+          <Button type="submit" disabled={busy || password.length < 8 || password !== confirm} className="auth-primary">{busy ? 'Saving…' : 'Set password'}</Button>
+        </form>}
+    {!done && <p className="auth-switch-copy"><Link to="/auth/login" className="auth-switch">Back to sign in</Link></p>}
+  </AuthLayout>;
 }
