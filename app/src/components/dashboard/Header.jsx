@@ -3,15 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bell, ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from 'lucide-react';
 import { notificationApi } from '../../lib/api';
 
-export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOut }) {
+export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [activeMenu, setActiveMenu] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [notificationError, setNotificationError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [signOutError, setSignOutError] = useState('');
-  const [signingOut, setSigningOut] = useState(false);
   const headerRef = useRef(null);
   const basePath = roleConfig.homePath.replace(/\/[^/]+$/, '');
   const pages = roleConfig.navigationGroups.flatMap(group => group.items.map(item => ({ ...item, path: `${basePath}/${item.segment}` })));
@@ -45,14 +43,6 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
       await notificationApi.markRead(item._id);
       setNotifications(current => current.map(entry => entry._id === item._id ? { ...entry, readAt: new Date().toISOString() } : entry));
     } catch (error) { setNotificationError(error.message); }
-  };
-
-  const signOut = async () => {
-    setSigningOut(true);
-    setSignOutError('');
-    try { await onSignOut(); navigate('/auth/login'); }
-    catch (error) { setSignOutError(error.message || 'Could not sign out.'); }
-    finally { setSigningOut(false); }
   };
 
   return (
@@ -93,8 +83,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             {activeMenu === 'profile' && <div className="absolute right-0 top-full z-40 mt-2 w-48 rounded-lg border border-border bg-card p-1 text-sm shadow-lg">
               <Link to={`${basePath}/profile`} onClick={() => setActiveMenu(null)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted"><User size={16} /> Profile</Link>
               <Link to={`${basePath}/settings`} onClick={() => setActiveMenu(null)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted"><Settings size={16} /> Settings</Link>
-              <button type="button" disabled={signingOut} onClick={signOut} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-muted disabled:opacity-50"><LogOut size={16} /> {signingOut ? 'Signing out…' : 'Sign out'}</button>
-              {signOutError && <p role="alert" className="px-3 py-2 text-xs text-destructive">{signOutError}</p>}
+              <button type="button" onClick={() => { setActiveMenu(null); onSignOutRequest(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-muted"><LogOut size={16} /> Sign out</button>
             </div>}
           </div>
         </div>

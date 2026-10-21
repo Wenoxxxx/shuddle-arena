@@ -12,6 +12,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
   const { currentUser, loading, error, refresh, logout } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [signOutRequest, setSignOutRequest] = useState(0);
   const contentRef = useRef(null);
   const roleConfig = { ...getRoleConfig(role), displayName: currentUser?.label };
 
@@ -35,12 +36,13 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           onClose={closeSidebar}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={toggleSidebarCollapse}
+          signOutRequest={signOutRequest}
         />
 
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-[#101a13] transition-all duration-200">
           <Header
             roleConfig={roleConfig}
-            onSignOut={logout}
+            onSignOutRequest={() => setSignOutRequest(value => value + 1)}
             onMenuClick={toggleSidebar}
             onToggleCollapse={toggleSidebarCollapse}
             isSidebarCollapsed={isSidebarCollapsed}
