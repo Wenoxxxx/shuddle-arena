@@ -19,6 +19,16 @@ export function adminRouter(models, connection, auth) {
   router.use(auth, roles('superadmin'));
 
   router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
+  router.get('/users/stats', async (_req, res) => {
+    const [total, owners, players, staff, organizers] = await Promise.all([
+      models.users.countDocuments(),
+      models.users.countDocuments({ roles: 'court_owner' }),
+      models.users.countDocuments({ roles: 'player' }),
+      models.users.countDocuments({ roles: 'staff' }),
+      models.users.countDocuments({ roles: 'tournament_organizer' }),
+    ]);
+    res.json({ data: { total, owners, players, staff, organizers } });
+  });
   router.patch('/users/:id', validate(accountUpdate), async (req, res) => {
     const targetId = id.parse(req.params.id);
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot change your own account');
