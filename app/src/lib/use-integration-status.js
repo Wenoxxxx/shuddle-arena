@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { integrationApi } from './api';
 
-export function useIntegrationStatus(key) {
-  const [enabled, setEnabled] = useState(false);
+export function useIntegrationStatus(key, initialValue = false) {
+  const [enabled, setEnabled] = useState(initialValue);
   useEffect(() => {
     let active = true;
     integrationApi.status().then(({ data }) => { if (active) setEnabled(data[key] === true); })

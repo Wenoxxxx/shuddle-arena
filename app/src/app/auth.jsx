@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../lib/api';
+import { applyTheme } from '../hooks/theme-storage';
 
 const AuthContext = createContext(null);
 
@@ -21,6 +22,7 @@ export function AuthProvider({ children }) {
   useEffect(() => { void refresh(); }, [refresh]);
   const logout = useCallback(async () => {
     await authApi.logout();
+    applyTheme('light');
     setCurrentUser(null);
   }, []);
   const value = useMemo(() => ({ currentUser, loading, error, refresh, logout }), [currentUser, loading, error, refresh, logout]);

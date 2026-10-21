@@ -47,13 +47,11 @@ describe('Sidebar V1 port', () => {
     expect(screen.getByRole('link', { name: /Book a Court/ }).getAttribute('aria-current')).toBe('page');
   });
 
-  it('opens the palette, filters, and runs a navigation entry', () => {
+  it('does not expose sidebar search or collapse buttons', () => {
     renderSidebar();
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-    const input = screen.getByLabelText('Search pages and actions');
-    fireEvent.change(input, { target: { value: 'book' } });
-    expect(screen.getByText('Go to Book a Court')).toBeTruthy();
-    fireEvent.click(screen.getByText('Go to Book a Court'));
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
     expect(screen.queryByLabelText('Search pages and actions')).toBeNull();
   });
 
