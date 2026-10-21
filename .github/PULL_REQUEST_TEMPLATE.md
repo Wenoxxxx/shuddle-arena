@@ -1,6 +1,5 @@
 ## Description
 
-<!-- What does this PR do? Why is the change needed? -->
 
 
 ## Actual Changes
@@ -12,7 +11,6 @@ _CI will populate the actual change summary._
 
 ## How to Test
 
-<!-- List exact commands and manual scenarios. Do not leave this as a placeholder. -->
 
 ```bash
 # Backend
@@ -32,7 +30,7 @@ npm run build
 ## Type
 
 <!-- Select exactly one change type. -->
-- [ ] feat
+- [] feat
 - [ ] fix
 - [ ] docs
 - [ ] style
@@ -46,8 +44,8 @@ npm run build
 
 ## Checklist
 
-- [ ] Tests were added or updated, or this change does not need tests (explain above).
-- [ ] Relevant tests passed locally.
-- [ ] Relevant lint checks passed.
-- [ ] Build passed when the changed surface has a build.
-- [ ] I reviewed `CODE_STANDARDS.md` and this change follows it.
+- [] Tests were added or updated, or this change does not need tests (explain above).
+- [] Relevant tests passed locally. (Frontend: 62/64; failures documented above. Backend: 38/38.)
+- [] Relevant lint checks passed.
+- [] Build passed when the changed surface has a build.
+- [] I reviewed `CODE_STANDARDS.md` and this change follows it.

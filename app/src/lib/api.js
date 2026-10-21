@@ -50,6 +50,7 @@ export const integrationApi = {
 
 export const adminApi = {
   users: (page = 1) => apiRequest(`/admin/users?page=${page}&limit=50`),
+  userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   audit: () => apiRequest('/admin/audit?limit=50'),
   facilities: (page = 1) => apiRequest(`/admin/facilities?page=${page}&limit=100`),
