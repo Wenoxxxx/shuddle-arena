@@ -6,6 +6,7 @@ import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import DataTable from '../../components/shared/DataTable';
 import { adminApi } from '../../lib/api';
 
 const emptyFilters = { from: '', to: '', facilityId: '', status: '' };
@@ -55,7 +56,7 @@ export default function ReportsPage() {
 
   return <Page>
     <PageHeader eyebrow="Insights" title="Reports" description="Explore platform bookings and recorded payment activity." actions={<Button variant="outline" disabled={!report || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</Button>} />
-    <Card><CardHeader><CardTitle className="font-display text-xl">Report filters</CardTitle><p className="text-sm text-muted-foreground">Select period, venue, and payment status to update report.</p></CardHeader><CardContent>
+    <Card><CardHeader><CardTitle >Report filters</CardTitle><p className="text-sm text-muted-foreground">Select period, venue, and payment status to update report.</p></CardHeader><CardContent>
       <form onSubmit={event => { event.preventDefault(); load(filters); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="grid gap-2 text-sm font-medium">From<input type="date" max={filters.to || undefined} className="rounded-lg border border-border bg-background p-2.5" value={filters.from} onChange={event => setFilters(current => ({ ...current, from: event.target.value }))} /></label>
         <label className="grid gap-2 text-sm font-medium">To<input type="date" min={filters.from || undefined} className="rounded-lg border border-border bg-background p-2.5" value={filters.to} onChange={event => setFilters(current => ({ ...current, to: event.target.value }))} /></label>
@@ -66,9 +67,15 @@ export default function ReportsPage() {
     </CardContent></Card>
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><StatCard title="Bookings" value={report?.bookings.toLocaleString() ?? '—'} icon={CalendarDays} /><StatCard title="Payments" value={report?.paymentCount.toLocaleString() ?? '—'} icon={FileText} />{report?.paidTotals.length ? report.paidTotals.map(total => <StatCard key={total.currency} title={`Paid (${total.currency})`} value={`${total.currency} ${total.amount.toLocaleString()}`} icon={BarChart3} />) : <StatCard title="Paid amount (PHP)" value={report ? 'PHP 0' : '—'} icon={BarChart3} />}</div>
-    <Card><CardHeader><CardTitle className="font-display text-xl">Daily activity</CardTitle><p className="text-sm text-muted-foreground">Bookings and paid revenue in PHP. Bars scaled separately for each metric.</p></CardHeader><CardContent>
+    <Card><CardHeader><CardTitle >Daily activity</CardTitle><p className="text-sm text-muted-foreground">Bookings and paid revenue in PHP. Bars scaled separately for each metric.</p></CardHeader><CardContent>
       <div className="mb-4 flex flex-wrap gap-4 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-brand-accent" /> Bookings</span><span className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-green-300 dark:bg-green-400" /> Paid revenue</span></div>
       {report?.daily.length ? <div className="max-h-[32rem] space-y-4 overflow-y-auto pr-1">{report.daily.map(day => <div key={day.date} className="grid gap-2 border-b border-border/60 pb-4 last:border-0 sm:grid-cols-[110px_1fr] sm:items-center"><time dateTime={day.date} className="text-xs font-medium text-foreground">{day.date}</time><div className="grid gap-2"><div className="flex items-center gap-3"><div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand-accent" style={{ width: `${day.bookings / peakBookings * 100}%` }} /></div><span className="w-24 text-right text-xs text-muted-foreground">{day.bookings} bookings</span></div><div className="flex items-center gap-3"><div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-green-300 dark:bg-green-400" style={{ width: `${day.revenue / peakRevenue * 100}%` }} /></div><span className="w-24 text-right text-xs text-muted-foreground">PHP {day.revenue.toLocaleString()}</span></div></div></div>)}</div> : <p className="py-8 text-center text-sm text-muted-foreground">No activity in selected period.</p>}
+    </CardContent></Card>
+    <Card><CardHeader><CardTitle>Daily results</CardTitle><p className="text-sm text-muted-foreground">Exact figures for the selected period.</p></CardHeader><CardContent>
+      {!!report?.daily.length && <DataTable headers={['Date', { label: 'Bookings', align: 'right' }, { label: 'Paid revenue (PHP)', align: 'right' }]} minWidth={480}>
+        {(report?.daily ?? []).map(day => <tr key={day.date}><td className="px-3 py-3"><time dateTime={day.date}>{day.date}</time></td><td className="px-3 py-3 text-right tabular-nums">{day.bookings.toLocaleString()}</td><td className="px-3 py-3 text-right tabular-nums">{day.revenue.toLocaleString()}</td></tr>)}
+      </DataTable>}
+      {!report?.daily.length && <p className="py-8 text-center text-sm text-muted-foreground">No daily results in selected period.</p>}
     </CardContent></Card>
   </Page>;
 }
