@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AuthLayout from '../../components/auth/AuthLayout';
 import GoogleAuthButton from '../../components/auth/GoogleAuthButton';
+import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
 
 /** Render the login form with cookie-based API authentication; accepts no props and returns JSX. */
 export default function Login() {
@@ -15,13 +16,17 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [error, setError] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const oauthError = new URLSearchParams(window.location.search).get('error');
   const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
     : oauthError === 'google_account_exists' ? 'This email already has a password account. Sign in with your password; Google accounts are not linked automatically.'
       : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
-  const canSubmit = isEmailValid && form.password.length > 0 && !isLoading;
+  const captchaVisible = isEmailValid && form.password.length > 0;
+  const canSubmit = captchaVisible && !isLoading && (!captchaRequired || Boolean(captchaToken));
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -33,12 +38,13 @@ export default function Login() {
     setIsLoading(true);
     setError('');
     try {
-      const { data } = await authApi.login(form);
+      const { data } = await authApi.login({ ...form, ...(captchaToken ? { recaptchaToken: captchaToken } : {}) });
       setIsSignedIn(true);
       // Reload so AuthProvider reads the new cookie before mounting the workspace.
       window.location.assign(dashboardPath(data));
     } catch (failure) {
       setError(failure.message);
+      setCaptchaReset(value => value + 1);
     } finally {
       setIsLoading(false);
     }
@@ -132,6 +138,7 @@ export default function Login() {
             Remember me for 30 days
           </Label>
         </div>
+        <RecaptchaCheckbox onToken={setCaptchaToken} onRequiredChange={setCaptchaRequired} resetSignal={captchaReset} visible={captchaVisible} />
         {/* Submit */}
         <Button
           id="login-submit-btn"

@@ -3,7 +3,7 @@ const clean = value => typeof value === 'string' ? value.trim() : '';
 export const maskSecret = value => {
   const secret = clean(value);
   if (!secret) return '';
-  return secret.length <= 4 ? '••••' : `••••${secret.slice(-4)}`;
+  return secret.length <= 3 ? '••••' : `${secret.slice(0, 3)}${'•'.repeat(secret.length - 3)}`;
 };
 
 export const settingValue = (setting, field, fallback) => clean(setting?.[field]) || clean(fallback);
@@ -28,8 +28,46 @@ export function resendCredentials(setting, config) {
   };
 }
 
-export const googleConfigured = credentials => Boolean(credentials.clientId && credentials.clientSecret);
-export const recoveryConfigured = credentials => Boolean(credentials.apiKey && credentials.fromEmail);
+/**
+ * Registry for availability gating. Every integration resolves credentials from a stored
+ * override or the environment. When `required` fields are missing, `enabled` is forced false
+ * even if an admin previously enabled it, so empty environment defaults disable the service.
+ * Add future integrations here to inherit the same gating and public status reporting.
+ */
+export const integrationCatalog = {
+  google: { key: 'google_auth', credentials: googleCredentials, required: ['clientId', 'clientSecret'] },
+  leaflet: { key: 'leaflet', credentials: () => ({}), required: [] },
+  resend: { key: 'resend', credentials: resendCredentials, required: ['apiKey', 'fromEmail'] },
+  recaptcha: { key: 'recaptcha', credentials: recaptchaCredentials, required: ['siteKey', 'secretKey'] },
+};
+export const integrationNames = Object.keys(integrationCatalog);
+
+export function integrationConfigured(name, credentials) {
+  const definition = integrationCatalog[name];
+  return Boolean(definition) && definition.required.every(field => Boolean(credentials?.[field]));
+}
+
+export async function integrationState(models, config, name) {
+  const definition = integrationCatalog[name];
+  if (!definition) return null;
+  const setting = await models.integration_settings.findOne({ key: definition.key }).lean();
+  const credentials = definition.credentials(setting, config);
+  const configured = integrationConfigured(name, credentials);
+  return { name, key: definition.key, setting, credentials, configured, enabled: configured && setting?.enabled !== false };
+}
+
+export function recaptchaCredentials(setting, config) {
+  const siteKey = settingValue(setting, 'recaptchaSiteKey', config.RECAPTCHA_SITE_KEY);
+  const secretKey = settingValue(setting, 'recaptchaSecretKey', config.RECAPTCHA_SECRET_KEY);
+  return {
+    siteKey, secretKey,
+    siteKeyOverridden: Boolean(clean(setting?.recaptchaSiteKey)),
+    secretKeyOverridden: Boolean(clean(setting?.recaptchaSecretKey)),
+  };
+}
+
+export const googleConfigured = credentials => integrationConfigured('google', credentials);
+export const recoveryConfigured = credentials => integrationConfigured('resend', credentials);
 
 export async function integrationEnabled(models, key) {
   const setting = await models.integration_settings.findOne({ key }).lean();
@@ -37,23 +75,21 @@ export async function integrationEnabled(models, key) {
 }
 
 export async function googleSettings(models, config) {
-  const setting = await models.integration_settings.findOne({ key: 'google_auth' }).lean();
-  return { setting, credentials: googleCredentials(setting, config) };
+  const state = await integrationState(models, config, 'google');
+  return { setting: state.setting, credentials: state.credentials };
 }
 
 export async function resendSettings(models, config) {
-  const setting = await models.integration_settings.findOne({ key: 'resend' }).lean();
-  return { setting, credentials: resendCredentials(setting, config) };
+  const state = await integrationState(models, config, 'resend');
+  return { setting: state.setting, credentials: state.credentials };
 }
 
 export async function resendEnabled(models, config) {
-  const { credentials } = await resendSettings(models, config);
-  return recoveryConfigured(credentials) && integrationEnabled(models, 'resend');
+  return (await integrationState(models, config, 'resend')).enabled;
 }
 
 export async function googleEnabled(models, config) {
-  const { credentials } = await googleSettings(models, config);
-  return googleConfigured(credentials) && integrationEnabled(models, 'google_auth');
+  return (await integrationState(models, config, 'google')).enabled;
 }
 
 export const googleOnlyAccounts = models => models.users.countDocuments({

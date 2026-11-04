@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Login from './Login';
+
+vi.mock('../../components/auth/RecaptchaCheckbox', () => ({ default: () => null }));
 
 afterEach(cleanup);
 

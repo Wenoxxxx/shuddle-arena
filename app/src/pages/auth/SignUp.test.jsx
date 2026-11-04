@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import SignUp from './SignUp';
 
 vi.mock('../../lib/use-integration-status', () => ({ useIntegrationStatus: () => true }));
+vi.mock('../../components/auth/RecaptchaCheckbox', () => ({ default: () => null }));
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
 

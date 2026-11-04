@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Building2, CalendarDays, DollarSign, FileText, Mail, MapPinned, PlugZap, ShieldCheck, Trophy, Users } from 'lucide-react';
+import { ArrowUpRight, Building2, CalendarDays, DollarSign, FileText, PlugZap, ShieldCheck, Trophy, Users } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -9,9 +9,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
 import StatusPill from '../../components/shared/StatusPill';
 import { adminApi, integrationApi } from '../../lib/api';
-
-const integrationLabels = { google: 'Google sign-in', leaflet: 'Leaflet map', resend: 'Resend recovery' };
-const integrationIcons = { google: ShieldCheck, leaflet: MapPinned, resend: Mail };
+import { integrationIcon, integrationKeys, integrationLabel } from '../../lib/integrations';
 
 function StatSkeleton({ title, icon: Icon }) {
   return <Card size="sm" className="min-w-0"><CardHeader className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><p className="text-xs font-medium text-muted-foreground">{title}</p><Icon className="size-4 text-muted-foreground" aria-hidden="true" /></CardHeader><CardContent><Skeleton className="h-7 w-16" /></CardContent></Card>;
@@ -107,15 +105,15 @@ export default function Dashboard() {
       <CardContent className="admin-dashboard-integrations grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="min-w-0" aria-label="Service status"><h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Services</h3>
           <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
-            {integrationsLoading ? <div role="status" aria-label="Loading integration status" className="contents">{Object.keys(integrationLabels).map(key => <div key={key} aria-hidden="true" className="admin-dashboard-service"><Skeleton className="size-9 shrink-0 rounded-lg" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-5 w-20 rounded-full" /></div>)}</div> : integrations ? Object.entries(integrationLabels).map(([key, label]) => {
-              const Icon = integrationIcons[key];
+            {integrationsLoading ? <div role="status" aria-label="Loading integration status" className="contents">{integrationKeys(null).map(key => <div key={key} aria-hidden="true" className="admin-dashboard-service"><Skeleton className="size-9 shrink-0 rounded-lg" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-5 w-20 rounded-full" /></div>)}</div> : integrations ? integrationKeys(integrations).map(key => {
+              const Icon = integrationIcon(key);
               const service = integrations[key];
-              return <div key={key} className="admin-dashboard-service"><span className="admin-dashboard-service-icon"><Icon size={18} aria-hidden="true" /></span><span className="min-w-0 flex-1 text-sm font-medium">{label}</span><StatusPill tone={service?.enabled ? 'success' : 'neutral'}>{service?.enabled ? 'Enabled' : service?.configured ? 'Disabled' : 'Not configured'}</StatusPill></div>;
+              return <div key={key} className="admin-dashboard-service"><span className="admin-dashboard-service-icon"><Icon size={18} aria-hidden="true" /></span><span className="min-w-0 flex-1 text-sm font-medium">{integrationLabel(key)}</span><StatusPill tone={service?.enabled ? 'success' : 'neutral'}>{service?.enabled ? 'Enabled' : service?.configured ? 'Disabled' : 'Not configured'}</StatusPill></div>;
             }) : <p className="py-4 text-sm text-muted-foreground">{integrationError ? 'Integration status unavailable.' : 'No integration status available.'}</p>}
           </div>
         </section>
         <section className="min-w-0" aria-label="Integration history"><h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Recent changes</h3>
-          {historyLoading ? <div role="status" aria-label="Loading integration history"><ol aria-hidden="true" className="admin-dashboard-history">{Array.from({ length: 3 }, (_, index) => <li key={index} className="relative pb-4 pl-6 last:pb-0"><span className="admin-dashboard-history-dot" /><div className="flex items-center justify-between gap-3"><Skeleton className="h-4 w-1/2" /><Skeleton className="h-3 w-16" /></div><Skeleton className="mt-2 h-3 w-24" /></li>)}</ol></div> : integrationHistory.length ? <ol className="admin-dashboard-history">{integrationHistory.slice(0, 3).map(entry => <li key={entry._id} className="relative pb-4 pl-6 last:pb-0"><span className="admin-dashboard-history-dot" aria-hidden="true" /><div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1"><p className="text-sm font-medium">{integrationLabels[entry.key === 'google_auth' ? 'google' : entry.key] ?? entry.key} <span className="font-normal text-muted-foreground">{entry.enabled ? 'enabled' : 'disabled'}</span></p><time className="text-xs text-muted-foreground" dateTime={entry.changedAt}>{new Date(entry.changedAt).toLocaleDateString()}</time></div><p className="mt-1 text-xs text-muted-foreground">By {entry.changedByName || 'Administrator'}</p></li>)}</ol> : <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{historyError ? 'Integration history unavailable.' : 'No integration changes recorded.'}</p>}
+          {historyLoading ? <div role="status" aria-label="Loading integration history"><ol aria-hidden="true" className="admin-dashboard-history">{Array.from({ length: 3 }, (_, index) => <li key={index} className="relative pb-4 pl-6 last:pb-0"><span className="admin-dashboard-history-dot" /><div className="flex items-center justify-between gap-3"><Skeleton className="h-4 w-1/2" /><Skeleton className="h-3 w-16" /></div><Skeleton className="mt-2 h-3 w-24" /></li>)}</ol></div> : integrationHistory.length ? <ol className="admin-dashboard-history">{integrationHistory.slice(0, 3).map(entry => <li key={entry._id} className="relative pb-4 pl-6 last:pb-0"><span className="admin-dashboard-history-dot" aria-hidden="true" /><div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1"><p className="text-sm font-medium">{integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key)} <span className="font-normal text-muted-foreground">{entry.enabled ? 'enabled' : 'disabled'}</span></p><time className="text-xs text-muted-foreground" dateTime={entry.changedAt}>{new Date(entry.changedAt).toLocaleDateString()}</time></div><p className="mt-1 text-xs text-muted-foreground">By {entry.changedByName || 'Administrator'}</p></li>)}</ol> : <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{historyError ? 'Integration history unavailable.' : 'No integration changes recorded.'}</p>}
         </section>
       </CardContent></Card>
   </Page>;
