@@ -78,6 +78,10 @@ const collections = {
     properties: {
       key: { enum: ['google_auth', 'leaflet', 'resend'] },
       enabled: { bsonType: 'bool' },
+      googleClientId: { bsonType: 'string' },
+      googleClientSecret: { bsonType: 'string' },
+      resendApiKey: { bsonType: 'string' },
+      resendFromEmail: { bsonType: 'string' },
       updatedAt: { bsonType: 'date' },
       updatedBy: { bsonType: 'objectId' }
     }
