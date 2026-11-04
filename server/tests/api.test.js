@@ -298,6 +298,67 @@ describe('HTTP and authentication', () => {
     await admin.agent.patch('/api/auth/integrations/resend').send({ enabled: true }).expect(409);
     await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(200);
   });
+  it('requires reCAPTCHA v2 when configured and allows server default or admin override keys', async () => {
+    await request(app).get('/api/auth/recaptcha').expect(200)
+      .expect(res => { assert.equal(res.body.data.enabled, false); assert.equal(res.body.data.siteKey, ''); });
+    const guardedApp = await createApp({ connection, models, config: {
+      ...config, RECAPTCHA_SITE_KEY: 'recaptcha-site', RECAPTCHA_SECRET_KEY: 'recaptcha-secret',
+    } });
+    const user = await models.users.create({ email: 'captcha@example.com', passwordHash: hash,
+      profile: { firstName: 'Captcha', lastName: 'User' }, roles: ['player'], status: 'active' });
+    const originalFetch = globalThis.fetch;
+    let verifications = 0;
+    globalThis.fetch = async url => {
+      assert.match(String(url), /recaptcha\/api\/siteverify/);
+      verifications += 1;
+      return Response.json({ success: true });
+    };
+    try {
+      await request(guardedApp).get('/api/auth/recaptcha').expect(200)
+        .expect(res => { assert.equal(res.body.data.enabled, true); assert.equal(res.body.data.siteKey, 'recaptcha-site'); });
+      await request(guardedApp).post('/api/auth/login')
+        .send({ email: user.email, password: 'test-password-123' }).expect(400);
+      await request(guardedApp).post('/api/auth/login')
+        .send({ email: user.email, password: 'test-password-123', recaptchaToken: 'valid-token' }).expect(200);
+      assert.equal(verifications, 1);
+      globalThis.fetch = async () => Response.json({ success: false });
+      await request(guardedApp).post('/api/auth/login')
+        .send({ email: user.email, password: 'test-password-123', recaptchaToken: 'invalid-token' }).expect(403);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    const admin = await account(['superadmin']);
+    await admin.agent.patch('/api/auth/integrations/recaptcha')
+      .send({ siteKey: 'override-site', secretKey: 'override-secret' }).expect(200);
+    await request(app).get('/api/auth/recaptcha').expect(200)
+      .expect(res => { assert.equal(res.body.data.enabled, true); assert.equal(res.body.data.siteKey, 'override-site'); });
+  });
+  it('disables services when environment credentials are empty, even if previously enabled', async () => {
+    const emptyApp = await createApp({ connection, models, config: {
+      ...config, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', RESEND_API_KEY: '', RESEND_FROM_EMAIL: '',
+    } });
+    const admin = await account(['superadmin']);
+    const agent = request.agent(emptyApp);
+    await agent.post('/api/auth/login').send({ email: admin.user.email, password: 'test-password-123' }).expect(200);
+    await models.integration_settings.create({ key: 'google_auth', enabled: true, updatedAt: new Date(), updatedBy: admin.user._id });
+    await models.integration_settings.create({ key: 'resend', enabled: true, updatedAt: new Date(), updatedBy: admin.user._id });
+    await request(emptyApp).get('/api/auth/integrations/status').expect(200)
+      .expect(res => {
+        assert.equal(res.body.data.google, false);
+        assert.equal(res.body.data.resend, false);
+        assert.equal(res.body.data.leaflet, true);
+      });
+    const listed = await agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.google.configured, false);
+    assert.equal(listed.body.data.google.enabled, false);
+    assert.equal(listed.body.data.resend.configured, false);
+    assert.equal(listed.body.data.resend.enabled, false);
+    await agent.patch('/api/auth/integrations/google').send({ enabled: true }).expect(409);
+    await agent.patch('/api/auth/integrations/resend').send({ enabled: true }).expect(409);
+    await agent.patch('/api/auth/integrations/google').send({ clientId: 'override-client', clientSecret: 'override-secret' }).expect(200);
+    await request(emptyApp).get('/api/auth/integrations/status').expect(200)
+      .expect(res => assert.equal(res.body.data.google, true));
+  });
   it('lets superadmins override Google credentials and falls back to server defaults', async () => {
     const admin = await account(['superadmin']);
     const player = await account();
@@ -320,7 +381,7 @@ describe('HTTP and authentication', () => {
       .send({ apiKey: 're_custom', fromEmail: 'custom@example.com' }).expect(200);
     const listed = await admin.agent.get('/api/auth/integrations').expect(200);
     assert.equal(listed.body.data.resend.apiKey.overridden, true);
-    assert.equal(listed.body.data.resend.apiKey.masked, '••••stom');
+    assert.equal(listed.body.data.resend.apiKey.masked, 're_••••••');
     assert.equal(listed.body.data.resend.fromEmail.value, 'custom@example.com');
     assert.equal(listed.body.data.resend.configured, true);
     const user = await models.users.create({ email: 'override@example.com', passwordHash: hash,

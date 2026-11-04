@@ -6,6 +6,7 @@ import ForgotPassword from './ForgotPassword';
 import ResetPassword from './ResetPassword';
 
 vi.mock('../../lib/use-integration-status', () => ({ useIntegrationStatus: () => true }));
+vi.mock('../../components/auth/RecaptchaCheckbox', () => ({ default: () => null }));
 
 afterEach(() => {
   cleanup();
@@ -23,7 +24,7 @@ describe('password recovery', () => {
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'player@example.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
     expect(await screen.findByText('Check your inbox')).toBeTruthy();
-    expect(send).toHaveBeenCalledWith('player@example.com');
+    expect(send).toHaveBeenCalledWith('player@example.com', '');
     fireEvent.click(screen.getByRole('button', { name: 'Resend link' }));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   });

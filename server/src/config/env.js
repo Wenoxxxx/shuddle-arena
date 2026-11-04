@@ -40,6 +40,8 @@ export function readConfig(env = process.env) {
     GOOGLE_REDIRECT_URI: z.string().url().default('http://localhost:4000/api/auth/google/callback'),
     RESEND_API_KEY: z.string().default(''),
     RESEND_FROM_EMAIL: z.string().default(''),
+    RECAPTCHA_SITE_KEY: z.string().default(''),
+    RECAPTCHA_SECRET_KEY: z.string().default(''),
   }).parse({ ...env, SESSION_SECRET: sessionSecret, MONGODB_URI: mongodbUri });
   if (production && !config.COOKIE_SECURE) {
     throw new Error('COOKIE_SECURE=true is required in production');

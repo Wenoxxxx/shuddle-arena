@@ -259,6 +259,29 @@
 
 .auth-input-password { padding-right: 40px; }
 
+/* Google renders the checkbox in its own iframe; frame it with the same field treatment. */
+.auth-recaptcha {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 94px;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--auth-control-radius);
+  background: #f9f9f9;
+  animation: auth-recaptcha-reveal 180ms ease-out;
+}
+.auth-recaptcha > div:first-child { flex: 0 0 auto; max-width: 100%; }
+.auth-recaptcha .auth-error { margin-top: 0; }
+
+@keyframes auth-recaptcha-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .auth-password-toggle {
   position: absolute;
   right: 0;
@@ -478,6 +501,10 @@
 .auth-page[data-theme='dark'] .auth-input,
 .auth-page[data-theme='dark'] .auth-role-card,
 .auth-page[data-theme='dark'] .auth-google { background: #27372b; color: #f4f7f1; border-color: var(--border); }
+.auth-page[data-theme='dark'] .auth-recaptcha {
+  background: #222;
+  border-color: var(--border);
+}
 .auth-page[data-theme='dark'] .auth-role-card[aria-checked='true'] { background: #205333; border-color: var(--auth-accent-ink); }
 .auth-page[data-theme='dark'] .auth-role-card[aria-checked='false']:hover,
 .auth-page[data-theme='dark'] .auth-google:hover { background: #23382a; }
