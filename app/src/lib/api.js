@@ -44,8 +44,9 @@ export const integrationApi = {
   list: () => apiRequest('/auth/integrations'),
   history: () => apiRequest('/auth/integrations/history'),
   status: () => apiRequest('/auth/integrations/status'),
-  setGoogle: enabled => apiRequest('/auth/integrations/google', { method: 'PATCH', body: { enabled } }),
+  setGoogle: body => apiRequest('/auth/integrations/google', { method: 'PATCH', body: typeof body === 'boolean' ? { enabled: body } : body }),
   setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
+  setResend: body => apiRequest('/auth/integrations/resend', { method: 'PATCH', body }),
 };
 
 export const adminApi = {

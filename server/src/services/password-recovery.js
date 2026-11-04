@@ -1,14 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { fail } from '../utils/http.js';
-import { resendEnabled } from './integrations.js';
+import { integrationEnabled, recoveryConfigured, resendSettings } from './integrations.js';
 
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 
 export function passwordRecovery(models, config) {
   return {
     request: async (req, res) => {
-      if (!await resendEnabled(models, config)) fail(503, 'INTEGRATION_UNAVAILABLE', 'Password recovery is currently unavailable or under maintenance.');
+      const { credentials } = await resendSettings(models, config);
+      if (!recoveryConfigured(credentials) || !await integrationEnabled(models, 'resend')) {
+        fail(503, 'INTEGRATION_UNAVAILABLE', 'Password recovery is currently unavailable or under maintenance.');
+      }
       const user = await models.users.findOne({ email: req.input.email, status: 'active' });
       if (user) {
         const recent = await models.password_resets.findOne({ userId: user._id, createdAt: { $gt: new Date(Date.now() - 60000) } });
@@ -19,8 +22,8 @@ export function passwordRecovery(models, config) {
           try {
             const response = await fetch('https://api.resend.com/emails', {
               method: 'POST', signal: AbortSignal.timeout(10000),
-              headers: { Authorization: `Bearer ${config.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ from: config.RESEND_FROM_EMAIL, to: [user.email], subject: 'Set your Shuddle Arena password',
+              headers: { Authorization: `Bearer ${credentials.apiKey}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ from: credentials.fromEmail, to: [user.email], subject: 'Set your Shuddle Arena password',
                 text: `Use this link within 15 minutes to set your password:\n${config.CORS_ORIGIN}/auth/reset-password?token=${token}\nIf you did not request this, ignore this message.` }),
             });
             if (!response.ok) throw new Error('Resend rejected message');

@@ -6,7 +6,7 @@ import { text } from '../validators/common.js';
 import { email, password } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
-import { googleConfigured, googleEnabled, googleOnlyAccounts, integrationEnabled, recoveryConfigured, resendEnabled, setIntegration } from '../services/integrations.js';
+import { googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationEnabled, maskSecret, recoveryConfigured, resendEnabled, resendSettings, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
 import { roles } from '../middleware/require-role.js';
 
 export async function authRouter(models, config, requireAuth, authLimit) {
@@ -23,26 +23,62 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/integrations/history', requireAuth, roles('superadmin'), async (_req, res) => res.json({ data:
     await models.integration_audit.find().sort({ changedAt: -1, _id: -1 }).limit(50).lean(),
   }));
-  router.get('/integrations', requireAuth, roles('superadmin'), async (_req, res) => res.json({ data: {
-    google: { enabled: await googleEnabled(models, config), configured: googleConfigured(config),
-      recoveryConfigured: recoveryConfigured(config), googleOnlyAccounts: await googleOnlyAccounts(models) },
-    leaflet: { enabled: await integrationEnabled(models, 'leaflet'), configured: true },
-    resend: { enabled: await resendEnabled(models, config), configured: recoveryConfigured(config) },
-  } }));
-  router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(z.object({ enabled: z.boolean() }).strict()), async (req, res) => {
-    if (req.input.enabled && !googleConfigured(config)) fail(409, 'NOT_CONFIGURED', 'Configure Google OAuth before enabling it.');
-    if (!req.input.enabled && await googleOnlyAccounts(models) > 0) {
+  router.get('/integrations', requireAuth, roles('superadmin'), async (_req, res) => {
+    const [{ credentials: google }, { credentials: resend }] = await Promise.all([
+      googleSettings(models, config), resendSettings(models, config),
+    ]);
+    res.json({ data: {
+      google: { enabled: googleConfigured(google) && await integrationEnabled(models, 'google_auth'),
+        configured: googleConfigured(google), recoveryConfigured: recoveryConfigured(resend),
+        googleOnlyAccounts: await googleOnlyAccounts(models),
+        clientId: { value: google.clientId, default: config.GOOGLE_CLIENT_ID, overridden: google.clientIdOverridden },
+        clientSecret: { configured: Boolean(google.clientSecret), overridden: google.clientSecretOverridden } },
+      leaflet: { enabled: await integrationEnabled(models, 'leaflet'), configured: true },
+      resend: { enabled: recoveryConfigured(resend) && await integrationEnabled(models, 'resend'),
+        configured: recoveryConfigured(resend),
+        apiKey: { configured: Boolean(resend.apiKey), overridden: resend.apiKeyOverridden, masked: maskSecret(resend.apiKey) },
+        fromEmail: { value: resend.fromEmail, default: config.RESEND_FROM_EMAIL, overridden: resend.fromEmailOverridden } },
+    } });
+  });
+  const optionalCredentials = z.object({
+    enabled: z.boolean().optional(),
+    clientId: z.union([z.string().trim().max(300), z.null()]).optional(),
+    clientSecret: z.union([z.string().trim().max(500), z.null()]).optional(),
+  }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
+  router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(optionalCredentials), async (req, res) => {
+    if (req.input.clientId !== undefined || req.input.clientSecret !== undefined) {
+      await setIntegrationCredentials(models, 'google_auth',
+        { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret }, req.user);
+    }
+    const { credentials } = await googleSettings(models, config);
+    if (req.input.enabled === true && !googleConfigured(credentials)) fail(409, 'NOT_CONFIGURED', 'Configure Google OAuth before enabling it.');
+    if (req.input.enabled === false && await googleOnlyAccounts(models) > 0) {
       fail(409, 'ACCESS_AT_RISK', 'Google-only users must set passwords through verified email recovery before disabling Google.');
     }
-    await setIntegration(models, 'google_auth', req.input.enabled, req.user);
-    res.json({ data: { enabled: req.input.enabled } });
+    if (req.input.enabled !== undefined) await setIntegration(models, 'google_auth', req.input.enabled, req.user);
+    res.json({ data: { enabled: googleConfigured(credentials) && await integrationEnabled(models, 'google_auth') } });
   });
-  router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(z.object({ enabled: z.boolean() }).strict()), async (req, res) => {
+  const integrationUpdate = z.object({
+    enabled: z.boolean().optional(),
+    apiKey: z.union([z.string().trim().max(500), z.null()]).optional(),
+    fromEmail: z.union([z.string().trim().max(320), z.null()]).optional(),
+  }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
+  router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(integrationUpdate), async (req, res) => {
     const key = req.params.key;
     if (!['leaflet', 'resend'].includes(key)) fail(404, 'NOT_FOUND', 'Unknown integration.');
-    if (key === 'resend' && req.input.enabled && !recoveryConfigured(config)) fail(409, 'NOT_CONFIGURED', 'Configure Resend before enabling it.');
-    await setIntegration(models, key, req.input.enabled, req.user);
-    res.json({ data: { enabled: req.input.enabled } });
+    if (key === 'leaflet' && (req.input.apiKey !== undefined || req.input.fromEmail !== undefined)) {
+      fail(400, 'VALIDATION_ERROR', 'Leaflet has no credentials to configure.');
+    }
+    if (key === 'resend' && (req.input.apiKey !== undefined || req.input.fromEmail !== undefined)) {
+      await setIntegrationCredentials(models, 'resend',
+        { resendApiKey: req.input.apiKey, resendFromEmail: req.input.fromEmail }, req.user);
+    }
+    if (key === 'resend' && req.input.enabled === true) {
+      const { credentials } = await resendSettings(models, config);
+      if (!recoveryConfigured(credentials)) fail(409, 'NOT_CONFIGURED', 'Configure Resend before enabling it.');
+    }
+    if (req.input.enabled !== undefined) await setIntegration(models, key, req.input.enabled, req.user);
+    res.json({ data: { enabled: await integrationEnabled(models, key) } });
   });
 
   router.get('/google', controller.startGoogle);

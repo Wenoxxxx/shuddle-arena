@@ -298,6 +298,49 @@ describe('HTTP and authentication', () => {
     await admin.agent.patch('/api/auth/integrations/resend').send({ enabled: true }).expect(409);
     await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(200);
   });
+  it('lets superadmins override Google credentials and falls back to server defaults', async () => {
+    const admin = await account(['superadmin']);
+    const player = await account();
+    await player.agent.patch('/api/auth/integrations/google').send({ clientId: 'player-client' }).expect(403);
+    await admin.agent.patch('/api/auth/integrations/google')
+      .send({ clientId: 'custom-client', clientSecret: 'custom-secret' }).expect(200);
+    const listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.google.clientId.value, 'custom-client');
+    assert.equal(listed.body.data.google.clientId.overridden, true);
+    assert.equal(listed.body.data.google.clientSecret.overridden, true);
+    const start = await request(app).get('/api/auth/google').expect(302);
+    assert.equal(new URL(start.headers.location).searchParams.get('client_id'), 'custom-client');
+    await admin.agent.patch('/api/auth/integrations/google').send({ clientId: null }).expect(200);
+    const fallback = await request(app).get('/api/auth/google').expect(302);
+    assert.equal(new URL(fallback.headers.location).searchParams.get('client_id'), 'google-client-id');
+  });
+  it('lets superadmins override Resend credentials and uses them for recovery mail', async () => {
+    const admin = await account(['superadmin']);
+    await admin.agent.patch('/api/auth/integrations/resend')
+      .send({ apiKey: 're_custom', fromEmail: 'custom@example.com' }).expect(200);
+    const listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.resend.apiKey.overridden, true);
+    assert.equal(listed.body.data.resend.apiKey.masked, '••••stom');
+    assert.equal(listed.body.data.resend.fromEmail.value, 'custom@example.com');
+    assert.equal(listed.body.data.resend.configured, true);
+    const user = await models.users.create({ email: 'override@example.com', passwordHash: hash,
+      profile: { firstName: 'Override', lastName: 'User' }, roles: ['player'], status: 'active' });
+    const originalFetch = globalThis.fetch;
+    let sent;
+    globalThis.fetch = async (_url, options) => {
+      sent = { from: JSON.parse(options.body).from, authorization: options.headers.Authorization };
+      return Response.json({ id: 'sent' });
+    };
+    try {
+      await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(200);
+      assert.deepEqual(sent, { from: 'custom@example.com', authorization: 'Bearer re_custom' });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    await admin.agent.patch('/api/auth/integrations/resend')
+      .send({ apiKey: null, fromEmail: null }).expect(200);
+    await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(503);
+  });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);
     await request(app).post('/api/auth/login').set('Origin', 'https://evil.example').send({}).expect(403);
