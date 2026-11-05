@@ -1,6 +1,6 @@
 # Superadmin integration controls
 
-Superadmins can enable or disable Google sign-in, Leaflet maps, and Resend password recovery at `/superadmin/settings`. Changes take effect on subsequent integration checks. The controls do not delete accounts, map data, or existing sessions.
+Superadmins can enable or disable Google sign-in, Leaflet maps, Resend password recovery, Google reCAPTCHA, and Cal.com scheduling at `/superadmin/settings`. Changes take effect on subsequent integration checks. The controls do not delete accounts, map data, Cal.com bookings, or existing sessions.
 
 ## Code structure and edit locations
 
@@ -27,6 +27,7 @@ Superadmins can enable or disable Google sign-in, Leaflet maps, and Resend passw
 - **Google sign-in** uses storage key `google_auth` (UI/API key `google`). Enabling requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Disabling is rejected while active Google-only accounts lack passwords; those users must set passwords first. Existing sessions remain active. Server checks availability in `server/src/controllers/auth.js`; UI checks in `app/src/components/auth/GoogleAuthButton.jsx`.
 - **Leaflet map** uses key `leaflet`. Its public availability controls the map/maintenance display in `app/src/components/landing/CourtMap.jsx`.
 - **Resend recovery** uses key `resend`. Enabling requires `RESEND_API_KEY` and `RESEND_FROM_EMAIL`. Server enforces availability in `server/src/services/password-recovery.js`; UI checks in `app/src/pages/auth/ForgotPassword.jsx`.
+- **Cal.com** uses key `calcom`. Enabling requires `CALCOM_API_KEY`, either from the environment or a superadmin override. The read-only endpoint `GET /api/calendar/events?date=YYYY-MM-DD` serves enabled staff and court owners; `app/src/components/shared/CalendarEvents.jsx` renders bookings on both Schedule pages. The key is created under Cal.com → Settings → Developer → API keys.
 - Missing settings default to enabled in `integrationEnabled`, but Google and Resend are effectively disabled unless their required server configuration exists. `GET /api/auth/integrations/status` returns effective public booleans; it does not expose configuration secrets.
 
 To add another integration, update database key enum, server route allowlist and effective-status response, settings labels/icons and API behavior, then gate the actual feature at its point of use. A UI-only toggle does not protect a server-side integration.
