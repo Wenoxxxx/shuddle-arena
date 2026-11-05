@@ -38,8 +38,10 @@ export function readConfig(env = process.env) {
     GOOGLE_CLIENT_ID: z.string().default(''),
     GOOGLE_CLIENT_SECRET: z.string().default(''),
     GOOGLE_REDIRECT_URI: z.string().url().default('http://localhost:4000/api/auth/google/callback'),
-    RESEND_API_KEY: z.string().default(''),
-    RESEND_FROM_EMAIL: z.string().default(''),
+    CALCOM_API_KEY: z.string().default(''),
+    CALCOM_EVENT_TYPE_ID: z.string().default(''),
+    BREVO_API_KEY: z.string().default(''),
+    BREVO_FROM_EMAIL: z.string().default(''),
     RECAPTCHA_SITE_KEY: z.string().default(''),
     RECAPTCHA_SECRET_KEY: z.string().default(''),
   }).parse({ ...env, SESSION_SECRET: sessionSecret, MONGODB_URI: mongodbUri });

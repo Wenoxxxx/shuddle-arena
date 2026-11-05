@@ -1,11 +1,12 @@
-import { Mail, MapPinned, PlugZap, ShieldCheck } from 'lucide-react';
+import { CalendarDays, Mail, MapPinned, PlugZap, ShieldCheck } from 'lucide-react';
 
 /** Display metadata for known integrations; unknown entries get a readable fallback. */
 export const integrationMeta = {
   google: { label: 'Google sign-in', icon: ShieldCheck },
   leaflet: { label: 'Leaflet map', icon: MapPinned },
-  resend: { label: 'Resend password recovery', icon: Mail },
+  resend: { label: 'Brevo password recovery', icon: Mail },
   recaptcha: { label: 'Google reCAPTCHA', icon: ShieldCheck },
+  calcom: { label: 'Cal.com', icon: CalendarDays },
 };
 
 export const integrationLabel = key => integrationMeta[key]?.label

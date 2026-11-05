@@ -35,3 +35,42 @@ export async function cancelBooking(models, connection, user, booking, reason) {
     return cancelled;
   });
 }
+
+/** Move a booking to a conflict-free slot on an active court in the same facility. */
+export async function rescheduleBooking(models, connection, booking, input) {
+  const { courtId, startAt, endAt } = input;
+  const durationMinutes = (endAt - startAt) / 60000;
+  if (startAt <= new Date() || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) {
+    fail(400, 'VALIDATION_ERROR', 'Choose a future slot of 30–480 whole minutes');
+  }
+  return connection.transaction(async session => {
+    const courtIds = [...new Set([String(booking.courtId), String(courtId)])].sort();
+    const courts = new Map();
+    for (const id of courtIds) {
+      const court = await models.courts.findOneAndUpdate(
+        { _id: id, status: { $in: ['available', 'booked'] } },
+        { $inc: { bookingRevision: 1 } },
+        { new: true, session },
+      );
+      if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
+      courts.set(String(court._id), court);
+    }
+    const court = courts.get(String(courtId));
+    if (String(court.facilityId) !== String(booking.facilityId)) fail(400, 'VALIDATION_ERROR', 'Choose a court at this facility');
+    if (!await models.facilities.exists({ _id: booking.facilityId, status: 'active' }).session(session)) {
+      fail(409, 'CONFLICT', 'Facility is unavailable');
+    }
+    if (await models.bookings.exists({
+      _id: { $ne: booking._id }, courtId, status: { $in: activeStatuses },
+      startAt: { $lt: endAt }, endAt: { $gt: startAt },
+    }).session(session)) fail(409, 'CONFLICT', 'This court is already booked during that time');
+
+    const updated = await models.bookings.findOneAndUpdate(
+      { _id: booking._id, status: { $in: ['pending', 'confirmed'] } },
+      { $set: { courtId, startAt, endAt, durationMinutes } },
+      { new: true, runValidators: true, session },
+    );
+    if (!updated) fail(409, 'CONFLICT', 'Only pending or confirmed bookings may be rescheduled');
+    return updated;
+  });
+}

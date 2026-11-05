@@ -49,6 +49,12 @@ export const integrationApi = {
   setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
   setResend: body => apiRequest('/auth/integrations/resend', { method: 'PATCH', body }),
   setRecaptcha: body => apiRequest('/auth/integrations/recaptcha', { method: 'PATCH', body }),
+  setCalendar: body => apiRequest('/auth/integrations/calcom', { method: 'PATCH', body }),
+};
+
+export const calendarApi = {
+  events: date => apiRequest(`/calendar/events?date=${encodeURIComponent(date)}`),
+  book: body => apiRequest('/calendar/bookings', { method: 'POST', body }),
 };
 
 export const adminApi = {

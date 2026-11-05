@@ -67,6 +67,7 @@ export default function SettingsPage() {
     setEditorNotice('');
     if (key === 'google') setDraft({ clientId: integration.clientId.overridden ? integration.clientId.value : '', clientSecret: '' });
     else if (key === 'recaptcha') setDraft({ siteKey: integration.siteKey.overridden ? integration.siteKey.value : '', secretKey: '' });
+    else if (key === 'calcom') setDraft({ apiKey: '', eventTypeId: integration.eventTypeId.overridden ? integration.eventTypeId.value : '' });
     else setDraft({ fromEmail: integration.fromEmail.overridden ? integration.fromEmail.value : '', apiKey: '' });
   };
 
@@ -91,6 +92,12 @@ export default function SettingsPage() {
         const body = { siteKey: draft.siteKey.trim() };
         if (draft.secretKey.trim()) body.secretKey = draft.secretKey.trim();
         await integrationApi.setRecaptcha(body);
+      } else if (editor === 'calcom') {
+        const body = {};
+        if (draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
+        if (draft.eventTypeId.trim()) body.eventTypeId = draft.eventTypeId.trim();
+        if (!Object.keys(body).length) { setEditorError('Enter an API key or event type ID.'); return; }
+        await integrationApi.setCalendar(body);
       } else {
         const body = { fromEmail: draft.fromEmail.trim() };
         if (draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
@@ -113,6 +120,7 @@ export default function SettingsPage() {
     try {
       if (editor === 'google') await integrationApi.setGoogle({ [field]: null });
       else if (editor === 'recaptcha') await integrationApi.setRecaptcha({ [field]: null });
+      else if (editor === 'calcom') await integrationApi.setCalendar({ [field]: null });
       else await integrationApi.setResend({ [field]: null });
       await refresh();
       setDraft(value => ({ ...value, [field]: '' }));
@@ -152,6 +160,12 @@ export default function SettingsPage() {
       return <div className="mt-1 space-y-0.5 text-xs text-brand-text-mute">
         <p className="break-all">Site key: {integration.siteKey.value ? <span className={`font-semibold ${integration.siteKey.overridden ? 'text-brand-text' : ''}`}>{maskSecret(integration.siteKey.value)}</span> : 'not configured'}</p>
         <p>Secret: {integration.secretKey.overridden ? <span className="font-semibold text-brand-text">custom override</span> : integration.secretKey.defaultConfigured ? 'server default' : 'not configured'}</p>
+      </div>;
+    }
+    if (key === 'calcom') {
+      return <div className="mt-1 space-y-0.5 text-xs text-brand-text-mute">
+        <p>API key: {integration.apiKey.overridden ? <span className="font-semibold text-brand-text">{integration.apiKey.masked || 'custom'}</span> : integration.apiKey.configured ? 'server default' : 'not configured'}</p>
+        <p>Event type ID: {integration.eventTypeId.overridden ? <span className="font-semibold text-brand-text">{integration.eventTypeId.value}</span> : integration.eventTypeId.value || 'not configured'}</p>
       </div>;
     }
     return <div className="mt-1 space-y-0.5 text-xs text-brand-text-mute">
@@ -197,16 +211,33 @@ export default function SettingsPage() {
           <p className="text-xs text-brand-text-mute">Server default secret: {integration.secretKey.defaultConfigured ? 'configured' : 'not configured'}</p>
         </div>
         {(integration.siteKey.overridden || integration.secretKey.overridden) && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => setResetRecaptcha(true)}>Use server default site key and secret</Button>}
+      </> : key === 'calcom' ? <>
+        <div className="space-y-1.5">
+          <Label htmlFor="calcom-api-key">Cal.com API key</Label>
+          <SecretInput id="calcom-api-key" autoComplete="new-password" value={draft.apiKey}
+            placeholder={integration.apiKey.overridden ? `Saved ${integration.apiKey.masked} — paste a new key to replace it` : integration.apiKey.masked ? `Server default ${integration.apiKey.masked}` : 'cal_live_...'}
+            onValueChange={apiKey => setDraft(value => ({ ...value, apiKey }))} />
+          <p className="text-xs text-brand-text-mute">Create one in Cal.com under Settings → Developer → API keys.</p>
+          {integration.apiKey.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('apiKey')}>Use server default API key</Button>}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="calcom-event-type-id">Event type ID</Label>
+          <Input id="calcom-event-type-id" inputMode="numeric" autoComplete="off" value={draft.eventTypeId}
+            placeholder={integration.eventTypeId.default || integration.eventTypeId.value || 'e.g. 123456'}
+            onChange={event => setDraft(value => ({ ...value, eventTypeId: event.target.value }))} />
+          <p className="text-xs text-brand-text-mute">Required for players to add bookings. It is the number in the event type URL in Cal.com.</p>
+          {integration.eventTypeId.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('eventTypeId')}>Use server default event type</Button>}
+        </div>
       </> : <>
         <div className="space-y-1.5">
-          <Label htmlFor="resend-api-key">Resend API key</Label>
+          <Label htmlFor="resend-api-key">Brevo API key</Label>
           <SecretInput id="resend-api-key" autoComplete="new-password" value={draft.apiKey}
             placeholder={integration.apiKey.overridden ? `Saved ${integration.apiKey.masked} — leave blank to keep it` : integration.apiKey.masked ? `Server default ${integration.apiKey.masked}` : 're_...'}
             onValueChange={apiKey => setDraft(value => ({ ...value, apiKey }))} />
           {integration.apiKey.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('apiKey')}>Use server default API key</Button>}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="resend-from-email">Resend from email</Label>
+          <Label htmlFor="resend-from-email">Brevo from email</Label>
           <Input id="resend-from-email" type="email" autoComplete="off" value={draft.fromEmail}
             placeholder={integration.fromEmail.default || integration.fromEmail.value || 'noreply@example.com'}
             onChange={event => setDraft(value => ({ ...value, fromEmail: event.target.value }))} />
@@ -241,7 +272,7 @@ export default function SettingsPage() {
              const integration = integrations?.[key];
              const label = integrationLabel(key);
              const Icon = integrationIcon(key);
-             const customisable = ['google', 'resend', 'recaptcha'].includes(key);
+             const customisable = ['google', 'resend', 'recaptcha', 'calcom'].includes(key);
              return <div key={key} className="rounded-lg border border-border bg-background p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start gap-3">
@@ -263,7 +294,7 @@ export default function SettingsPage() {
             </div>
             {integration && customisable && credentialEditor(key, integration)}
              {key === 'google' && integration?.enabled && integration.googleOnlyAccounts > 0 &&
-              <p className="mt-3 text-sm text-amber-700">Disabling is blocked until every Google-only user sets a password. {integrations.resend.enabled ? 'They can request a password link.' : 'Enable Resend first so they can request a password link.'}</p>}
+             <p className="mt-3 text-sm text-amber-700">Disabling is blocked until every Google-only user sets a password. {integrations.resend.enabled ? 'They can request a password link.' : 'Enable Brevo first so they can request a password link.'}</p>}
           </div>; })}
         </CardContent>
       </Card>

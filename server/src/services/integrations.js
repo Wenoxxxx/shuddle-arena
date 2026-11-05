@@ -19,12 +19,22 @@ export function googleCredentials(setting, config) {
 }
 
 export function resendCredentials(setting, config) {
-  const apiKey = settingValue(setting, 'resendApiKey', config.RESEND_API_KEY);
-  const fromEmail = settingValue(setting, 'resendFromEmail', config.RESEND_FROM_EMAIL);
+  const apiKey = settingValue(setting, 'resendApiKey', config.BREVO_API_KEY);
+  const fromEmail = settingValue(setting, 'resendFromEmail', config.BREVO_FROM_EMAIL);
   return {
     apiKey, fromEmail,
     apiKeyOverridden: Boolean(clean(setting?.resendApiKey)),
     fromEmailOverridden: Boolean(clean(setting?.resendFromEmail)),
+  };
+}
+
+export function calcomCredentials(setting, config) {
+  const apiKey = settingValue(setting, 'calcomApiKey', config.CALCOM_API_KEY);
+  const eventTypeId = settingValue(setting, 'calcomEventTypeId', config.CALCOM_EVENT_TYPE_ID);
+  return {
+    apiKey, eventTypeId,
+    apiKeyOverridden: Boolean(clean(setting?.calcomApiKey)),
+    eventTypeIdOverridden: Boolean(clean(setting?.calcomEventTypeId)),
   };
 }
 
@@ -39,6 +49,7 @@ export const integrationCatalog = {
   leaflet: { key: 'leaflet', credentials: () => ({}), required: [] },
   resend: { key: 'resend', credentials: resendCredentials, required: ['apiKey', 'fromEmail'] },
   recaptcha: { key: 'recaptcha', credentials: recaptchaCredentials, required: ['siteKey', 'secretKey'] },
+  calcom: { key: 'calcom', credentials: calcomCredentials, required: ['apiKey'] },
 };
 export const integrationNames = Object.keys(integrationCatalog);
 
