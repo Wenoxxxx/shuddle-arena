@@ -38,6 +38,34 @@ async function venue() {
   const court = await models.courts.create({ facilityId: facility._id, name: 'Court 1', courtNumber: '1', hourlyRate: 450, type: 'standard', status: 'available' });
   return { owner, facility, court };
 }
+describe('password recovery', () => {
+  it('sends a six-digit OTP and accepts it once to change the password', async () => {
+    const originalApiKey = config.BREVO_API_KEY;
+    const originalFromEmail = config.BREVO_FROM_EMAIL;
+    config.BREVO_API_KEY = 'xkeysib-test-key';
+    config.BREVO_FROM_EMAIL = 'noreply@example.com';
+    const originalFetch = globalThis.fetch;
+    let emailRequest;
+    globalThis.fetch = async (_url, options) => {
+      emailRequest = JSON.parse(options.body);
+      return Response.json({ id: 'email-id' });
+    };
+    try {
+      const user = await models.users.create({ email: 'recovery@example.com', passwordHash: hash, profile: { firstName: 'Recovery', lastName: 'User' }, roles: ['player'], status: 'active' });
+      const sent = await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(200);
+      assert.deepEqual(sent.body.data, { sent: true });
+      assert.equal(emailRequest.to[0].email, user.email);
+      const token = emailRequest.textContent.match(/\b\d{6}\b/)[0];
+      await request(app).post('/api/auth/reset-password').send({ token, password: 'new-password-123' }).expect(200);
+      assert.deepEqual((await request(app).post('/api/auth/login').send({ email: user.email, password: 'new-password-123' }).expect(200)).body.data.email, user.email);
+      await request(app).post('/api/auth/reset-password').send({ token, password: 'another-password-123' }).expect(400);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = originalApiKey;
+      config.BREVO_FROM_EMAIL = originalFromEmail;
+    }
+  });
+});
 const slot = court => {
   const start = Date.now() + 86400000;
   return { courtId: String(court._id), startAt: new Date(start).toISOString(), endAt: new Date(start + 3600000).toISOString() };
@@ -253,13 +281,13 @@ describe('HTTP and authentication', () => {
     await request(app).get('/api/auth/google/status').expect(200).expect(res => assert.equal(res.body.data.enabled, true));
   });
   it('delivers a single-use password link and enables manual login for legacy Google accounts', async () => {
-    const recoveryApp = await createApp({ connection, models, config: { ...config, RESEND_API_KEY: 'resend-test', RESEND_FROM_EMAIL: 'noreply@example.com' } });
+    const recoveryApp = await createApp({ connection, models, config: { ...config, BREVO_API_KEY: 'xkeysib-test', BREVO_FROM_EMAIL: 'noreply@example.com' } });
     const user = await models.users.create({ email: 'legacy@example.com', googleId: 'legacy-google', passwordHash: hash,
       profile: { firstName: 'Legacy', lastName: 'User' }, roles: ['player'], status: 'active' });
     const originalFetch = globalThis.fetch;
     let link;
     globalThis.fetch = async (_url, options) => {
-      link = JSON.parse(options.body).text.match(/http:\/\/\S+/)[0];
+      link = JSON.parse(options.body).textContent.match(/http:\/\/\S+/)[0];
       return Response.json({ id: 'sent' });
     };
     try {
@@ -275,7 +303,7 @@ describe('HTTP and authentication', () => {
     }
   });
   it('restricts Leaflet and Resend toggles and blocks recovery mail while disabled', async () => {
-    const recoveryApp = await createApp({ connection, models, config: { ...config, RESEND_API_KEY: 'resend-test', RESEND_FROM_EMAIL: 'noreply@example.com' } });
+    const recoveryApp = await createApp({ connection, models, config: { ...config, BREVO_API_KEY: 'xkeysib-test', BREVO_FROM_EMAIL: 'noreply@example.com' } });
     const player = await account();
     const admin = await account(['superadmin']);
     await player.agent.patch('/api/auth/integrations/leaflet').send({ enabled: false }).expect(403);
@@ -297,6 +325,187 @@ describe('HTTP and authentication', () => {
     await request(recoveryApp).post('/api/auth/forgot-password').send({ email: player.user.email }).expect(503);
     await admin.agent.patch('/api/auth/integrations/resend').send({ enabled: true }).expect(409);
     await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(200);
+  });
+  it('requires reCAPTCHA v2 when configured and allows server default or admin override keys', async () => {
+    await request(app).get('/api/auth/recaptcha').expect(200)
+      .expect(res => { assert.equal(res.body.data.enabled, false); assert.equal(res.body.data.siteKey, ''); });
+    const guardedApp = await createApp({ connection, models, config: {
+      ...config, RECAPTCHA_SITE_KEY: 'recaptcha-site', RECAPTCHA_SECRET_KEY: 'recaptcha-secret',
+    } });
+    const user = await models.users.create({ email: 'captcha@example.com', passwordHash: hash,
+      profile: { firstName: 'Captcha', lastName: 'User' }, roles: ['player'], status: 'active' });
+    const originalFetch = globalThis.fetch;
+    let verifications = 0;
+    globalThis.fetch = async url => {
+      assert.match(String(url), /recaptcha\/api\/siteverify/);
+      verifications += 1;
+      return Response.json({ success: true });
+    };
+    try {
+      await request(guardedApp).get('/api/auth/recaptcha').expect(200)
+        .expect(res => { assert.equal(res.body.data.enabled, true); assert.equal(res.body.data.siteKey, 'recaptcha-site'); });
+      await request(guardedApp).post('/api/auth/login')
+        .send({ email: user.email, password: 'test-password-123' }).expect(400);
+      await request(guardedApp).post('/api/auth/login')
+        .send({ email: user.email, password: 'test-password-123', recaptchaToken: 'valid-token' }).expect(200);
+      assert.equal(verifications, 1);
+      globalThis.fetch = async () => Response.json({ success: false });
+      await request(guardedApp).post('/api/auth/login')
+        .send({ email: user.email, password: 'test-password-123', recaptchaToken: 'invalid-token' }).expect(403);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    const admin = await account(['superadmin']);
+    await admin.agent.patch('/api/auth/integrations/recaptcha')
+      .send({ siteKey: 'override-site', secretKey: 'override-secret' }).expect(200);
+    await request(app).get('/api/auth/recaptcha').expect(200)
+      .expect(res => { assert.equal(res.body.data.enabled, true); assert.equal(res.body.data.siteKey, 'override-site'); });
+  });
+  it('serves Cal.com bookings to scheduling roles and gates them behind the integration', async () => {
+    const admin = await account(['superadmin']);
+    const staff = await account(['staff']);
+    const player = await account();
+    const date = '2026-11-05';
+    const apiKey = 'cal_live_test_key';
+    await player.agent.get(`/api/calendar/events?date=${date}`).expect(403);
+    await player.agent.patch('/api/auth/integrations/calcom').send({ apiKey }).expect(403);
+    await staff.agent.get(`/api/calendar/events?date=${date}`).expect(200)
+      .expect(res => assert.deepEqual(res.body.data, { enabled: false, events: [] }));
+    await admin.agent.patch('/api/auth/integrations/calcom').send({ apiKey }).expect(200);
+    const listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.calcom.configured, true);
+    assert.equal(listed.body.data.calcom.apiKey.overridden, true);
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      const request = new URL(String(url));
+      assert.equal(request.origin + request.pathname, 'https://api.cal.com/v2/bookings');
+      assert.equal(request.searchParams.get('afterStart'), `${date}T00:00:00.000Z`);
+      assert.equal(request.searchParams.get('beforeEnd'), '2026-11-06T00:00:00.000Z');
+      assert.equal(options.headers.Authorization, `Bearer ${apiKey}`);
+      assert.equal(options.headers['cal-api-version'], '2026-05-01');
+      return Response.json({ status: 'success', pagination: { nextCursor: null, hasMore: false }, data: [
+        { id: 1, uid: 'booking-1', title: 'Court 1 session', status: 'accepted', start: '2026-11-05T09:00:00Z', end: '2026-11-05T10:00:00Z', location: 'Court 1', attendees: [{ name: 'Alyssa Morgan' }] },
+        { id: 2, uid: 'booking-2', title: 'Cancelled session', status: 'cancelled', start: '2026-11-05T11:00:00Z', end: '2026-11-05T12:00:00Z' },
+      ] });
+    };
+    try {
+      const events = await staff.agent.get(`/api/calendar/events?date=${date}`).expect(200);
+      assert.equal(events.body.data.enabled, true);
+      assert.deepEqual(events.body.data.events.map(event => event.title), ['Court 1 session']);
+      assert.equal(events.body.data.events[0].location, 'Alyssa Morgan · Court 1');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    await staff.agent.get('/api/calendar/events?date=not-a-date').expect(400);
+    await admin.agent.patch('/api/auth/integrations/calcom').send({ enabled: false }).expect(200);
+    await staff.agent.get(`/api/calendar/events?date=${date}`).expect(200)
+      .expect(res => assert.deepEqual(res.body.data, { enabled: false, events: [] }));
+  });
+  it('lets players add a Cal.com booking without exposing update or cancel routes', async () => {
+    const admin = await account(['superadmin']);
+    const player = await account();
+    const staff = await account(['staff']);
+    await admin.agent.patch('/api/auth/integrations/calcom').send({ apiKey: 'cal_live_test_key', eventTypeId: '123456' }).expect(200);
+    const listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.calcom.eventTypeId.value, '123456');
+    assert.equal(listed.body.data.calcom.eventTypeId.overridden, true);
+    const body = { startAt: '2026-11-06T09:00:00Z', endAt: '2026-11-06T10:00:00Z' };
+    await staff.agent.post('/api/calendar/bookings').send(body).expect(403);
+    await player.agent.post('/api/calendar/bookings').send({ startAt: body.startAt, endAt: body.startAt }).expect(400);
+    await player.agent.post('/api/calendar/bookings').send({ startAt: body.startAt, endAt: '2026-11-06T18:00:00Z' }).expect(400);
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      assert.equal(String(url), 'https://api.cal.com/v2/bookings');
+      assert.equal(options.method, 'POST');
+      assert.equal(options.headers.Authorization, 'Bearer cal_live_test_key');
+      assert.equal(options.headers['cal-api-version'], '2026-02-25');
+      const sent = JSON.parse(options.body);
+      assert.equal(sent.eventTypeId, 123456);
+      assert.equal(sent.start, '2026-11-06T09:00:00.000Z');
+      assert.equal(sent.lengthInMinutes, 60);
+      assert.equal(sent.attendee.email, player.user.email);
+      assert.equal(sent.attendee.timeZone, 'Asia/Manila');
+      return Response.json({ status: 'success', data: { uid: 'booking-uid', title: 'Court session', start: sent.start } }, { status: 201 });
+    };
+    try {
+      const created = await player.agent.post('/api/calendar/bookings').send(body).expect(201);
+      assert.equal(created.body.data.uid, 'booking-uid');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    await player.agent.patch('/api/calendar/bookings/booking-uid/cancel').send({}).expect(404);
+  });
+  it('disables services when environment credentials are empty, even if previously enabled', async () => {
+    const emptyApp = await createApp({ connection, models, config: {
+      ...config, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', BREVO_API_KEY: '', BREVO_FROM_EMAIL: '',
+    } });
+    const admin = await account(['superadmin']);
+    const agent = request.agent(emptyApp);
+    await agent.post('/api/auth/login').send({ email: admin.user.email, password: 'test-password-123' }).expect(200);
+    await models.integration_settings.create({ key: 'google_auth', enabled: true, updatedAt: new Date(), updatedBy: admin.user._id });
+    await models.integration_settings.create({ key: 'resend', enabled: true, updatedAt: new Date(), updatedBy: admin.user._id });
+    await request(emptyApp).get('/api/auth/integrations/status').expect(200)
+      .expect(res => {
+        assert.equal(res.body.data.google, false);
+        assert.equal(res.body.data.resend, false);
+        assert.equal(res.body.data.leaflet, true);
+      });
+    const listed = await agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.google.configured, false);
+    assert.equal(listed.body.data.google.enabled, false);
+    assert.equal(listed.body.data.resend.configured, false);
+    assert.equal(listed.body.data.resend.enabled, false);
+    await agent.patch('/api/auth/integrations/google').send({ enabled: true }).expect(409);
+    await agent.patch('/api/auth/integrations/resend').send({ enabled: true }).expect(409);
+    await agent.patch('/api/auth/integrations/google').send({ clientId: 'override-client', clientSecret: 'override-secret' }).expect(200);
+    await request(emptyApp).get('/api/auth/integrations/status').expect(200)
+      .expect(res => assert.equal(res.body.data.google, true));
+  });
+  it('lets superadmins override Google credentials and falls back to server defaults', async () => {
+    const admin = await account(['superadmin']);
+    const player = await account();
+    await player.agent.patch('/api/auth/integrations/google').send({ clientId: 'player-client' }).expect(403);
+    await admin.agent.patch('/api/auth/integrations/google')
+      .send({ clientId: 'custom-client', clientSecret: 'custom-secret' }).expect(200);
+    const listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.google.clientId.value, 'custom-client');
+    assert.equal(listed.body.data.google.clientId.overridden, true);
+    assert.equal(listed.body.data.google.clientSecret.overridden, true);
+    const start = await request(app).get('/api/auth/google').expect(302);
+    assert.equal(new URL(start.headers.location).searchParams.get('client_id'), 'custom-client');
+    await admin.agent.patch('/api/auth/integrations/google').send({ clientId: null }).expect(200);
+    const fallback = await request(app).get('/api/auth/google').expect(302);
+    assert.equal(new URL(fallback.headers.location).searchParams.get('client_id'), 'google-client-id');
+  });
+  it('lets superadmins override Brevo credentials and uses them for recovery mail', async () => {
+    const admin = await account(['superadmin']);
+    await admin.agent.patch('/api/auth/integrations/resend')
+      .send({ apiKey: 're_custom', fromEmail: 'custom@example.com' }).expect(200);
+    const listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.resend.apiKey.overridden, true);
+    assert.equal(listed.body.data.resend.apiKey.masked, 're_••••••');
+    assert.equal(listed.body.data.resend.fromEmail.value, 'custom@example.com');
+    assert.equal(listed.body.data.resend.configured, true);
+    const user = await models.users.create({ email: 'override@example.com', passwordHash: hash,
+      profile: { firstName: 'Override', lastName: 'User' }, roles: ['player'], status: 'active' });
+    const originalFetch = globalThis.fetch;
+    let sent;
+    globalThis.fetch = async (_url, options) => {
+      const body = JSON.parse(options.body);
+      sent = { from: body.sender.email, apiKey: options.headers['api-key'] };
+      return Response.json({ id: 'sent' });
+    };
+    try {
+      await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(200);
+      assert.deepEqual(sent, { from: 'custom@example.com', apiKey: 're_custom' });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    await admin.agent.patch('/api/auth/integrations/resend')
+      .send({ apiKey: null, fromEmail: null }).expect(200);
+    await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(503);
   });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);

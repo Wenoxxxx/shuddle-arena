@@ -6,43 +6,105 @@ import { text } from '../validators/common.js';
 import { email, password } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
-import { googleConfigured, googleEnabled, googleOnlyAccounts, integrationEnabled, recoveryConfigured, resendEnabled, setIntegration } from '../services/integrations.js';
+import { googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationCatalog, integrationEnabled, integrationNames, integrationState, maskSecret, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
 import { roles } from '../middleware/require-role.js';
+import { recaptchaGuard } from '../middleware/recaptcha.js';
 
 export async function authRouter(models, config, requireAuth, authLimit) {
   const router = Router();
   const controller = await createAuthController(models, config);
   const recovery = passwordRecovery(models, config);
+  const recaptcha = recaptchaGuard(models, config);
 
   router.get('/google/status', async (_req, res) => res.json({ data: { enabled: await googleEnabled(models, config) } }));
-  router.get('/integrations/status', async (_req, res) => res.json({ data: {
-    google: await googleEnabled(models, config),
-    leaflet: await integrationEnabled(models, 'leaflet'),
-    resend: await resendEnabled(models, config),
-  } }));
+  router.get('/recaptcha', async (_req, res) => {
+    const state = await integrationState(models, config, 'recaptcha');
+    res.json({ data: { enabled: state.enabled, siteKey: state.enabled ? state.credentials.siteKey : '' } });
+  });
+  router.get('/integrations/status', async (_req, res) => {
+    const states = await Promise.all(integrationNames.map(name => integrationState(models, config, name)));
+    res.json({ data: Object.fromEntries(states.map(state => [state.name, state.enabled])) });
+  });
   router.get('/integrations/history', requireAuth, roles('superadmin'), async (_req, res) => res.json({ data:
     await models.integration_audit.find().sort({ changedAt: -1, _id: -1 }).limit(50).lean(),
   }));
-  router.get('/integrations', requireAuth, roles('superadmin'), async (_req, res) => res.json({ data: {
-    google: { enabled: await googleEnabled(models, config), configured: googleConfigured(config),
-      recoveryConfigured: recoveryConfigured(config), googleOnlyAccounts: await googleOnlyAccounts(models) },
-    leaflet: { enabled: await integrationEnabled(models, 'leaflet'), configured: true },
-    resend: { enabled: await resendEnabled(models, config), configured: recoveryConfigured(config) },
-  } }));
-  router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(z.object({ enabled: z.boolean() }).strict()), async (req, res) => {
-    if (req.input.enabled && !googleConfigured(config)) fail(409, 'NOT_CONFIGURED', 'Configure Google OAuth before enabling it.');
-    if (!req.input.enabled && await googleOnlyAccounts(models) > 0) {
+  router.get('/integrations', requireAuth, roles('superadmin'), async (_req, res) => {
+    const states = Object.fromEntries((await Promise.all(integrationNames.map(name => integrationState(models, config, name))))
+      .map(state => [state.name, state]));
+    const google = states.google.credentials;
+    const resend = states.resend.credentials;
+    const recaptcha = states.recaptcha.credentials;
+    const calendar = states.calcom.credentials;
+    res.json({ data: {
+      ...Object.fromEntries(integrationNames.map(name => [name, {
+        enabled: states[name].enabled, configured: states[name].configured,
+      }])),
+      google: { enabled: states.google.enabled, configured: states.google.configured,
+        recoveryConfigured: states.resend.configured, googleOnlyAccounts: await googleOnlyAccounts(models),
+        clientId: { value: google.clientId, default: config.GOOGLE_CLIENT_ID, overridden: google.clientIdOverridden },
+        clientSecret: { configured: Boolean(google.clientSecret), overridden: google.clientSecretOverridden } },
+      resend: { enabled: states.resend.enabled, configured: states.resend.configured,
+        apiKey: { configured: Boolean(resend.apiKey), overridden: resend.apiKeyOverridden, masked: maskSecret(resend.apiKey) },
+        fromEmail: { value: resend.fromEmail, default: config.RESEND_FROM_EMAIL, overridden: resend.fromEmailOverridden } },
+      recaptcha: { enabled: states.recaptcha.enabled, configured: states.recaptcha.configured,
+        siteKey: { value: recaptcha.siteKey, default: config.RECAPTCHA_SITE_KEY, overridden: recaptcha.siteKeyOverridden },
+        secretKey: { configured: Boolean(recaptcha.secretKey), overridden: recaptcha.secretKeyOverridden,
+          defaultConfigured: Boolean(config.RECAPTCHA_SECRET_KEY) } },
+      calcom: { enabled: states.calcom.enabled, configured: states.calcom.configured,
+        apiKey: { configured: Boolean(calendar.apiKey), overridden: calendar.apiKeyOverridden, masked: maskSecret(calendar.apiKey) },
+        eventTypeId: { value: calendar.eventTypeId, default: config.CALCOM_EVENT_TYPE_ID, overridden: calendar.eventTypeIdOverridden } },
+    } });
+  });
+  const optionalCredentials = z.object({
+    enabled: z.boolean().optional(),
+    clientId: z.union([z.string().trim().max(300), z.null()]).optional(),
+    clientSecret: z.union([z.string().trim().max(500), z.null()]).optional(),
+  }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
+  router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(optionalCredentials), async (req, res) => {
+    if (req.input.clientId !== undefined || req.input.clientSecret !== undefined) {
+      await setIntegrationCredentials(models, 'google_auth',
+        { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret }, req.user);
+    }
+    const { credentials } = await googleSettings(models, config);
+    if (req.input.enabled === true && !googleConfigured(credentials)) fail(409, 'NOT_CONFIGURED', 'Configure Google OAuth before enabling it.');
+    if (req.input.enabled === false && await googleOnlyAccounts(models) > 0) {
       fail(409, 'ACCESS_AT_RISK', 'Google-only users must set passwords through verified email recovery before disabling Google.');
     }
-    await setIntegration(models, 'google_auth', req.input.enabled, req.user);
-    res.json({ data: { enabled: req.input.enabled } });
+    if (req.input.enabled !== undefined) await setIntegration(models, 'google_auth', req.input.enabled, req.user);
+    res.json({ data: { enabled: googleConfigured(credentials) && await integrationEnabled(models, 'google_auth') } });
   });
-  router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(z.object({ enabled: z.boolean() }).strict()), async (req, res) => {
+  const integrationUpdate = z.object({
+    enabled: z.boolean().optional(),
+    apiKey: z.union([z.string().trim().max(500), z.null()]).optional(),
+    fromEmail: z.union([z.string().trim().max(320), z.null()]).optional(),
+    siteKey: z.union([z.string().trim().max(500), z.null()]).optional(),
+    secretKey: z.union([z.string().trim().max(500), z.null()]).optional(),
+    eventTypeId: z.union([z.string().trim().regex(/^\d+$/), z.null()]).optional(),
+  }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
+  const credentialFields = {
+    resend: { apiKey: 'resendApiKey', fromEmail: 'resendFromEmail' },
+    recaptcha: { siteKey: 'recaptchaSiteKey', secretKey: 'recaptchaSecretKey' },
+    calcom: { apiKey: 'calcomApiKey', eventTypeId: 'calcomEventTypeId' },
+  };
+  router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(integrationUpdate), async (req, res) => {
     const key = req.params.key;
-    if (!['leaflet', 'resend'].includes(key)) fail(404, 'NOT_FOUND', 'Unknown integration.');
-    if (key === 'resend' && req.input.enabled && !recoveryConfigured(config)) fail(409, 'NOT_CONFIGURED', 'Configure Resend before enabling it.');
-    await setIntegration(models, key, req.input.enabled, req.user);
-    res.json({ data: { enabled: req.input.enabled } });
+    const definition = integrationCatalog[key];
+    if (!definition || key === 'google') fail(404, 'NOT_FOUND', 'Unknown integration.');
+    const mapping = credentialFields[key] ?? {};
+    const provided = ['apiKey', 'fromEmail', 'siteKey', 'secretKey', 'eventTypeId'].filter(name => req.input[name] !== undefined);
+    if (provided.some(name => !mapping[name])) fail(400, 'VALIDATION_ERROR', 'This integration has no credentials to configure.');
+    if (provided.length) {
+      await setIntegrationCredentials(models, definition.key,
+        Object.fromEntries(provided.map(name => [mapping[name], req.input[name]])), req.user);
+    }
+    if (req.input.enabled === true || provided.length) {
+      const state = await integrationState(models, config, key);
+      if (req.input.enabled === true && !state.configured) {
+        fail(409, 'NOT_CONFIGURED', `Configure ${key} before enabling it.`);
+      }
+    }
+    if (req.input.enabled !== undefined) await setIntegration(models, definition.key, req.input.enabled, req.user);
+    res.json({ data: { enabled: (await integrationState(models, config, key)).enabled } });
   });
 
   router.get('/google', controller.startGoogle);
@@ -50,14 +112,14 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/google/pending', controller.getPendingGoogle);
   router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password }).strict()), controller.completeGoogle);
 
-  router.post('/signup', authLimit, (req, _res, next) => {
+  router.post('/signup', authLimit, recaptcha, (req, _res, next) => {
     if (req.body?.role && !['player', 'court_owner'].includes(req.body.role)) fail(422, 'VALIDATION_ERROR', 'Only players and court owners may sign up');
     next();
   }, validate(z.object({ firstName: text.max(100), lastName: text.max(100), email, password, role: z.enum(['player', 'court_owner']) }).strict()), controller.postSignup);
-  router.post('/login', authLimit, validate(z.object({ email, password: z.string().min(1).max(256) }).strict()), controller.postLogin);
+  router.post('/login', authLimit, recaptcha, validate(z.object({ email, password: z.string().min(1).max(256) }).strict()), controller.postLogin);
   router.get('/me', requireAuth, controller.getMe);
   router.post('/logout', controller.postLogout);
-  router.post('/forgot-password', authLimit, validate(z.object({ email }).strict()), recovery.request);
-  router.post('/reset-password', authLimit, validate(z.object({ token: z.string().regex(/^[a-f0-9]{64}$/), password }).strict()), recovery.reset);
+  router.post('/forgot-password', authLimit, recaptcha, validate(z.object({ email }).strict()), recovery.request);
+  router.post('/reset-password', authLimit, recaptcha, validate(z.object({ token: z.string().regex(/^\d{6}$/), password }).strict()), recovery.reset);
   return router;
 }

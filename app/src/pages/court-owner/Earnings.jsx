@@ -5,6 +5,7 @@ import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import { downloadReportPdf } from '../../lib/pdf-report';
 
 const weeklyRevenue = [
   { day: 'Mon', value: 44 },
@@ -27,6 +28,42 @@ const reports = [
   { name: 'Court utilization report', type: 'Operations', date: 'Aug 28, 2026', status: 'Ready' },
 ];
 
+const reportColumns = [
+  { label: 'Report', weight: 2 },
+  { label: 'Type' },
+  { label: 'Generated' },
+  { label: 'Status' },
+];
+
+const downloadReport = () => downloadReportPdf({
+  title: 'Earnings report',
+  subtitle: 'Revenue, payouts, and analytics from your courts.',
+  period: 'Period: Current week',
+  summary: [
+    { label: 'Monthly revenue', value: '₱96,200' },
+    { label: 'Collected this week', value: '₱24,860' },
+    { label: 'Outstanding balance', value: '₱8,100' },
+  ],
+  tables: [
+    {
+      title: 'Payment status',
+      columns: [{ label: 'Status', weight: 2 }, { label: 'Detail' }, { label: 'Amount', align: 'right' }],
+      rows: paymentBreakdown.map(row => [row.label, row.detail, row.amount]),
+    },
+    { title: 'Generated reports', columns: reportColumns, rows: reports.map(report => [report.name, report.type, report.date, report.status]) },
+  ],
+  filename: 'earnings-report',
+});
+
+const downloadSingleReport = report => downloadReportPdf({
+  title: report.name,
+  subtitle: `${report.type} report`,
+  period: `Report date: ${report.date}`,
+  summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
+  tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
+  filename: report.name,
+});
+
 export default function EarningsPage() {
   return (
     <Page>
@@ -34,7 +71,7 @@ export default function EarningsPage() {
         eyebrow="Finance"
         title="Earnings"
         description="Revenue, payouts, and analytics from your courts."
-        actions={<><Button variant="outline" className="w-fit"><Download size={16} /> Export</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><FileText size={16} /> Generate report</Button></>}
+        actions={<><Button variant="outline" className="w-fit" onClick={downloadReport}><Download size={16} /> Export PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={downloadReport}><FileText size={16} /> Generate report</Button></>}
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -104,7 +141,7 @@ export default function EarningsPage() {
                 <p className="text-xs text-muted-foreground">{report.type} · Generated {report.date}</p>
               </div>
               <StatusPill tone="success">{report.status}</StatusPill>
-              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent">Open</Button>
+              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => downloadSingleReport(report)}><Download size={14} /> Download</Button>
             </div>
           ))}
         </CardContent>

@@ -76,8 +76,16 @@ const collections = {
   integration_settings: {
     required: ['key', 'enabled', 'updatedAt', 'updatedBy'],
     properties: {
-      key: { enum: ['google_auth', 'leaflet', 'resend'] },
+      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'calcom'] },
       enabled: { bsonType: 'bool' },
+      googleClientId: { bsonType: 'string' },
+      googleClientSecret: { bsonType: 'string' },
+      calcomApiKey: { bsonType: 'string' },
+      calcomEventTypeId: { bsonType: 'string' },
+      resendApiKey: { bsonType: 'string' },
+      resendFromEmail: { bsonType: 'string' },
+      recaptchaSiteKey: { bsonType: 'string' },
+      recaptchaSecretKey: { bsonType: 'string' },
       updatedAt: { bsonType: 'date' },
       updatedBy: { bsonType: 'objectId' }
     }
@@ -86,7 +94,7 @@ const collections = {
   integration_audit: {
     required: ['key', 'previousEnabled', 'enabled', 'changedAt', 'changedBy', 'changedByName', 'changedByEmail'],
     properties: {
-      key: { enum: ['google_auth', 'leaflet', 'resend'] },
+      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'calcom'] },
       previousEnabled: { bsonType: 'bool' },
       enabled: { bsonType: 'bool' },
       changedAt: { bsonType: 'date' },
@@ -208,6 +216,8 @@ const collections = {
       amount: { bsonType: ['double', 'int', 'decimal', 'null'], description: 'PHP snapshot of court.hourlyRate x duration' },
       status: { enum: ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show'], description: 'Checked in / No-show used by staff Check-ins queue' },
       paymentStatus: { enum: ['unpaid', 'pending', 'paid', 'refunded', 'partially_refunded'] },
+      calcomBookingUid: { bsonType: 'string' },
+      calcomSyncStatus: { enum: ['synced', 'failed'] },
       source: { enum: ['online', 'walk_in', 'counter', 'tournament'] },
       cancellationReason: { bsonType: 'string' },
       notes: { bsonType: 'string' },
