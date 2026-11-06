@@ -1,10 +1,11 @@
-import { CircleAlert, FileText, TriangleAlert } from 'lucide-react';
+import { CircleAlert, Download, FileText, TriangleAlert } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import { downloadReportPdf } from '../../lib/pdf-report';
 
 const reports = [
   { name: 'Daily operations summary', type: 'Shift', date: 'Sep 05, 2026', status: 'Ready' },
@@ -21,6 +22,47 @@ const issues = [
 const priorityTones = { Low: 'neutral', Medium: 'warning', High: 'warning', Critical: 'danger' };
 const issueTones = { Open: 'warning', 'In progress': 'info', Resolved: 'success', Closed: 'neutral' };
 
+const summary = [
+  { label: 'Reports ready', value: '12' },
+  { label: 'Open issues', value: '2' },
+  { label: 'Resolved today', value: '4' },
+];
+
+const issueColumns = [
+  { label: 'Issue', weight: 2 },
+  { label: 'Location' },
+  { label: 'Priority' },
+  { label: 'Status' },
+  { label: 'Reported' },
+];
+
+const reportColumns = [
+  { label: 'Report', weight: 2 },
+  { label: 'Type' },
+  { label: 'Generated' },
+  { label: 'Status' },
+];
+
+const downloadPage = () => downloadReportPdf({
+  title: 'Staff operations report',
+  subtitle: 'Shift summaries, on-site issues, and generated reports.',
+  summary,
+  tables: [
+    { title: 'On-site issues', columns: issueColumns, rows: issues.map(issue => [issue.title, issue.court, issue.priority, issue.status, issue.reported]) },
+    { title: 'Recent reports', columns: reportColumns, rows: reports.map(report => [report.name, report.type, report.date, report.status]) },
+  ],
+  filename: 'staff-operations-report',
+});
+
+const downloadReport = report => downloadReportPdf({
+  title: report.name,
+  subtitle: `${report.type} report`,
+  period: `Report date: ${report.date}`,
+  summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
+  tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
+  filename: report.name,
+});
+
 export default function ReportsPage() {
   return (
     <Page>
@@ -28,7 +70,7 @@ export default function ReportsPage() {
         eyebrow="Insights"
         title="Reports"
         description="Shift summaries, on-site issues, and generated reports."
-        actions={<><Button variant="outline" className="w-fit"><TriangleAlert size={16} /> Report issue</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><FileText size={16} /> Generate report</Button></>}
+        actions={<><Button variant="outline" className="w-fit"><TriangleAlert size={16} /> Report issue</Button><Button variant="outline" className="w-fit" onClick={downloadPage}><Download size={16} /> Download PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={downloadPage}><FileText size={16} /> Generate report</Button></>}
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -76,7 +118,7 @@ export default function ReportsPage() {
                 <p className="text-xs text-muted-foreground">{report.type} · Generated {report.date}</p>
               </div>
               <StatusPill tone="success">{report.status}</StatusPill>
-              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent">Open</Button>
+              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => downloadReport(report)}><Download size={14} /> Download</Button>
             </div>
           ))}
         </CardContent>

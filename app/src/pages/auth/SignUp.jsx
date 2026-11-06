@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { Zap, Building2 } from 'lucide-react';
 import AuthLayout from '../../components/auth/AuthLayout';
 import GoogleAuthButton from '../../components/auth/GoogleAuthButton';
+import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -29,6 +30,9 @@ export default function SignUp() {
   const [isLoading, setIsLoading] = useState(false);
   const [isCreated, setIsCreated] = useState(false);
   const [error, setError] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaReset, setCaptchaReset] = useState(0);
   const googleReturn = new URLSearchParams(window.location.search).get('google') === 'complete';
   const [pendingGoogle, setPendingGoogle] = useState(null);
   const [checkingGoogle, setCheckingGoogle] = useState(googleReturn);
@@ -51,10 +55,16 @@ export default function SignUp() {
       : oauthError === 'google_role' ? 'Choose a role before continuing with Google.'
         : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
+  const captchaVisible = Boolean(
+    selectedRole && form.firstName.trim() && form.lastName.trim()
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)
+    && form.password.length >= MIN_PASSWORD_LENGTH && form.password === form.confirmPassword
+  );
   const canSubmit = Boolean(
     selectedRole && agreed && !isLoading && form.firstName.trim() && form.lastName.trim()
     && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)
     && form.password.length >= MIN_PASSWORD_LENGTH && form.password === form.confirmPassword
+    && (!captchaRequired || Boolean(captchaToken))
   );
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
@@ -83,10 +93,12 @@ export default function SignUp() {
     setError('');
     try {
       const { firstName, lastName, email, password } = form;
-      await authApi.signup({ firstName, lastName, email, password, role: selectedRole.replace('-', '_') });
+      await authApi.signup({ firstName, lastName, email, password, role: selectedRole.replace('-', '_'),
+        ...(captchaToken ? { recaptchaToken: captchaToken } : {}) });
       setIsCreated(true);
     } catch (failure) {
       setError(failure.message);
+      setCaptchaReset(value => value + 1);
     } finally {
       setIsLoading(false);
     }
@@ -433,6 +445,7 @@ export default function SignUp() {
               </p>
             </div>
 
+            <RecaptchaCheckbox onToken={setCaptchaToken} onRequiredChange={setCaptchaRequired} resetSignal={captchaReset} visible={captchaVisible} />
             {/* Terms */}
             <div className="flex items-start gap-2">
               <Checkbox

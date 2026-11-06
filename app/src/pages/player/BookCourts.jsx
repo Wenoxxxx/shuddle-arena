@@ -22,8 +22,11 @@ export default function BookCourtsPage() {
     setSaving(true);
     setMessage('');
     try {
-      await apiRequest('/bookings', { method: 'POST', body: { courtId: selected._id, startAt: new Date(startAt).toISOString(), endAt: new Date(endAt).toISOString() } });
-      setMessage('Booking requested. View it in My Bookings.');
+      const start = new Date(startAt).toISOString();
+      const end = new Date(endAt).toISOString();
+      const { data: booking } = await apiRequest('/bookings', { method: 'POST', body: { courtId: selected._id, startAt: start, endAt: end } });
+      const schedule = booking.calendarSyncError ? ` Cal.com sync failed: ${booking.calendarSyncError}` : booking.calcomBookingUid ? ' Added to the Cal.com schedule.' : '';
+      setMessage(`Booking requested.${schedule} View it in My Bookings.`);
       setSelected(null);
     } catch (failure) {
       setMessage(failure.message);

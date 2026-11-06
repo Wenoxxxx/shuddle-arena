@@ -13,6 +13,7 @@ import { tournamentRouter } from './routes/tournaments.js';
 import { resourceRouter } from './routes/resources.js';
 import { staffInvitationRouter } from './routes/staff-invitations.js';
 import { adminRouter } from './routes/admin.js';
+import { calendarRouter } from './routes/calendar.js';
 
 /** Assemble an injectable Express app using an already-connected database. */
 export async function createApp({ connection, models, config }) {
@@ -30,10 +31,11 @@ export async function createApp({ connection, models, config }) {
   app.get('/api/health', (_req, res) => res.status(connection.readyState === 1 ? 200 : 503).json({ data: { status: connection.readyState === 1 ? 'ok' : 'unavailable' } }));
   app.use('/api/auth', await authRouter(models, config, auth, limit(15 * 60000, 5)));
   app.use('/api', facilityRouter(models, auth));
-  app.use('/api', bookingRouter(models, connection, auth));
+  app.use('/api', bookingRouter(models, connection, config, auth));
   app.use('/api', tournamentRouter(models, connection, auth, limit(60 * 60000, 10)));
   app.use('/api', resourceRouter(models, connection, auth));
   app.use('/api', staffInvitationRouter(models, connection, auth));
+  app.use('/api', calendarRouter(models, config, auth));
   app.use('/api/admin', adminRouter(models, connection, auth));
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found')));
   app.use(errorHandler);

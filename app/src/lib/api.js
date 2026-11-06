@@ -30,13 +30,14 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
 export const authApi = {
   googleUrl: role => `${API_URL}/auth/google${role ? `?role=${encodeURIComponent(role)}` : ''}`,
   googleStatus: () => apiRequest('/auth/google/status'),
+  recaptcha: () => apiRequest('/auth/recaptcha'),
   pendingGoogle: () => apiRequest('/auth/google/pending'),
   completeGoogle: (role, password) => apiRequest('/auth/google/complete', { method: 'POST', body: { role, password } }),
   me: () => apiRequest('/auth/me'),
   signup: body => apiRequest('/auth/signup', { method: 'POST', body }),
   login: body => apiRequest('/auth/login', { method: 'POST', body }),
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
-  forgotPassword: email => apiRequest('/auth/forgot-password', { method: 'POST', body: { email } }),
+  forgotPassword: (email, recaptchaToken) => apiRequest('/auth/forgot-password', { method: 'POST', body: { email, ...(recaptchaToken ? { recaptchaToken } : {}) } }),
   resetPassword: body => apiRequest('/auth/reset-password', { method: 'POST', body }),
 };
 
@@ -44,8 +45,16 @@ export const integrationApi = {
   list: () => apiRequest('/auth/integrations'),
   history: () => apiRequest('/auth/integrations/history'),
   status: () => apiRequest('/auth/integrations/status'),
-  setGoogle: enabled => apiRequest('/auth/integrations/google', { method: 'PATCH', body: { enabled } }),
+  setGoogle: body => apiRequest('/auth/integrations/google', { method: 'PATCH', body: typeof body === 'boolean' ? { enabled: body } : body }),
   setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
+  setResend: body => apiRequest('/auth/integrations/resend', { method: 'PATCH', body }),
+  setRecaptcha: body => apiRequest('/auth/integrations/recaptcha', { method: 'PATCH', body }),
+  setCalendar: body => apiRequest('/auth/integrations/calcom', { method: 'PATCH', body }),
+};
+
+export const calendarApi = {
+  events: date => apiRequest(`/calendar/events?date=${encodeURIComponent(date)}`),
+  book: body => apiRequest('/calendar/bookings', { method: 'POST', body }),
 };
 
 export const adminApi = {

@@ -2,11 +2,15 @@ import bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { identity, rotateSession, sessionCall } from '../services/auth.js';
-import { googleEnabled } from '../services/integrations.js';
+import { googleConfigured, googleSettings, integrationEnabled } from '../services/integrations.js';
 
 /** Request handlers for auth; dependencies are injected for testing. */
 export async function createAuthController(models, config) {
   const dummyHash = await bcrypt.hash('dummy-password-for-timing-only', config.BCRYPT_ROUNDS);
+  const googleReady = async () => {
+    const { credentials } = await googleSettings(models, config);
+    return { credentials, ready: googleConfigured(credentials) && await integrationEnabled(models, 'google_auth') };
+  };
 
   return {
     startGoogle: async (req, res) => {
@@ -14,14 +18,15 @@ export async function createAuthController(models, config) {
       if (role !== undefined && !['player', 'court_owner'].includes(role)) {
         return res.redirect(`${config.CORS_ORIGIN}/auth/signup?error=google_role`);
       }
-      if (!await googleEnabled(models, config)) {
+      const { credentials, ready } = await googleReady();
+      if (!ready) {
         return res.redirect(`${config.CORS_ORIGIN}/auth/${role ? 'signup' : 'login'}?error=google_unavailable`);
       }
       req.session.googleOAuthState = randomBytes(32).toString('hex');
       req.session.googleOAuthRole = role || null;
       await sessionCall(req.session, 'save');
       const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-      url.search = new URLSearchParams({ client_id: config.GOOGLE_CLIENT_ID, redirect_uri: config.GOOGLE_REDIRECT_URI,
+      url.search = new URLSearchParams({ client_id: credentials.clientId, redirect_uri: credentials.redirectUri,
         response_type: 'code', scope: 'openid email profile', state: req.session.googleOAuthState, prompt: 'select_account' });
       res.redirect(url.toString());
     },
@@ -36,12 +41,13 @@ export async function createAuthController(models, config) {
       delete req.session.pendingGoogle;
       await sessionCall(req.session, 'save');
       if (error || !code || !state || !expectedState || state !== expectedState) return redirectError('google_failed');
-      if (!await googleEnabled(models, config)) return redirectError('google_unavailable');
+      const { credentials, ready } = await googleReady();
+      if (!ready) return redirectError('google_unavailable');
       try {
         const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
           method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ code, client_id: config.GOOGLE_CLIENT_ID, client_secret: config.GOOGLE_CLIENT_SECRET,
-            redirect_uri: config.GOOGLE_REDIRECT_URI, grant_type: 'authorization_code' }),
+          body: new URLSearchParams({ code, client_id: credentials.clientId, client_secret: credentials.clientSecret,
+            redirect_uri: credentials.redirectUri, grant_type: 'authorization_code' }),
           signal: AbortSignal.timeout(10000),
         });
         if (!tokenResponse.ok) return redirectError('google_failed');
@@ -81,7 +87,7 @@ export async function createAuthController(models, config) {
       res.json({ data: pending && pending.expiresAt > Date.now() ? { email: pending.email, role: pending.role } : null });
     },
     completeGoogle: async (req, res) => {
-      if (!await googleEnabled(models, config)) fail(503, 'GOOGLE_DISABLED', 'Google sign-in is unavailable.');
+      if (!(await googleReady()).ready) fail(503, 'GOOGLE_DISABLED', 'Google sign-in is unavailable.');
       const pending = req.session.pendingGoogle;
       if (!pending || pending.expiresAt <= Date.now()) fail(400, 'GOOGLE_EXPIRED', 'Google sign-up expired. Continue with Google again.');
       if (await models.users.findOne({ $or: [{ googleId: pending.sub }, { email: pending.email }] })) {

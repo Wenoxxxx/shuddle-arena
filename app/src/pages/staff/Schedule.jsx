@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { Activity, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
+import CalendarEvents from '../../components/shared/CalendarEvents';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import { dateKey, formatScheduleDate } from '../../lib/calendar-date';
 
 const courts = ['Court 01', 'Court 02', 'Court 03', 'Court 04'];
 
@@ -32,6 +35,13 @@ const cellStyles = {
 };
 
 export default function SchedulePage() {
+  const [date, setDate] = useState(() => new Date());
+  const shiftDate = days => setDate(current => {
+    const next = new Date(current);
+    next.setDate(next.getDate() + days);
+    return next;
+  });
+
   return (
     <Page>
       <PageHeader
@@ -40,11 +50,11 @@ export default function SchedulePage() {
         description="Today's play and live court availability."
         actions={
           <div className="flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0"><ChevronLeft size={16} /></Button>
+            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
             <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
-              <CalendarDays size={15} className="text-brand-accent" /> Sat, Sep 05
+              <CalendarDays size={15} className="text-brand-accent" /> {formatScheduleDate(date)}
             </span>
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0"><ChevronRight size={16} /></Button>
+            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
           </div>
         }
       />
@@ -117,6 +127,8 @@ export default function SchedulePage() {
           </CardContent>
         </Card>
       </div>
+
+      <CalendarEvents date={dateKey(date)} />
     </Page>
   );
 }
