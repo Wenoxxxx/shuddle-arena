@@ -9,9 +9,10 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
+import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import { adminApi } from '../../lib/api';
 
-const roles = ['player', 'court_owner', 'staff', 'tournament_organizer'];
+const roles = ['player', 'court_owner', 'staff', 'tournament_organizer', 'superadmin'];
 const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'deleted', label: 'Deactivated' }];
 
 export default function UsersPage() {
@@ -29,6 +30,7 @@ export default function UsersPage() {
   const [filter, setFilter] = useState('all');
   const [message, setMessage] = useState('');
   const [dialogNode, setDialogNode] = useState(null);
+  const [verifying, setVerifying] = useState(false);
 
   useEffect(() => {
     const dialog = dialogNode;
@@ -58,8 +60,7 @@ export default function UsersPage() {
   }, []);
 
   const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); };
-  const save = async event => {
-    event.preventDefault();
+  const submit = async () => {
     setBusy(true);
     try {
       await adminApi.updateUser(selected._id, { status, roles: selectedRoles, reason });
@@ -72,6 +73,12 @@ export default function UsersPage() {
       adminApi.userStats().then(summary => setStats(summary.data)).catch(() => setStats(null));
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
+  };
+
+  const save = async event => {
+    event.preventDefault();
+    if (selectedRoles.includes('superadmin')) setVerifying(true);
+    else await submit();
   };
 
   return <Page>
@@ -101,15 +108,17 @@ export default function UsersPage() {
       {visibleUsers.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{users.length === 0 ? 'No accounts found.' : 'No accounts match filters on this page.'}</p>}
        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><span className="text-xs text-muted-foreground">{meta.total.toLocaleString()} accounts · Page {page}</span><div className="flex items-center gap-2"><Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={page * 50 >= meta.total} onClick={() => setPage(page + 1)}>Next</Button></div></div>
       </CardContent></Card>
-     <dialog ref={setDialogNode} aria-labelledby="manage-account-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
+     <dialog ref={setDialogNode} aria-labelledby="manage-account-title" onClose={() => setSelected(null)} onCancel={event => { if (busy || verifying) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
       {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="manage-account-title" className="break-all font-display text-xl font-semibold">Manage {selected.email}</h2><p className="mt-1 text-sm text-muted-foreground">Update status or roles. Changes require a reason and are recorded.</p></div><div className="px-6 py-5">
        {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
        <form onSubmit={save} className="grid max-w-xl gap-4">
          <div className="grid gap-2 text-sm font-medium"><span>Account status</span><FormSelect label="Account status" value={status} onValueChange={setStatus} options={statusOptions} portalContainer={dialogNode} /></div>
-         <fieldset className="grid gap-2 rounded-xl border border-border p-4"><legend className="px-1 text-sm font-medium">Roles</legend>{roles.map(role => <label key={role} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(current => checked ? [...current, role] : current.filter(item => item !== role))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</label>)}</fieldset>
+         <fieldset className="grid gap-2 rounded-xl border border-border p-4"><legend className="px-1 text-sm font-medium">Roles</legend>{roles.map(role => <label key={role} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(current => checked ? [...current, role] : current.filter(item => item !== role))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</label>)}
+          {selectedRoles.includes('superadmin') && <p className="px-3 text-xs text-amber-700">Superadmin has full platform access. Saving requires the admin PIN and an email code.</p>}</fieldset>
         <label className="grid gap-1 text-sm">Reason for change<textarea required minLength={5} maxLength={1000} className="rounded-lg border border-border bg-background p-2" value={reason} onChange={event => setReason(event.target.value)} /></label>
          <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div>
        </form>
+        {verifying && <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />}
       </div></div>}
      </dialog>
   </Page>;

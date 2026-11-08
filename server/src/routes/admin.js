@@ -5,9 +5,10 @@ import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { courtInput } from '../validators/facilities.js';
+import { consumeApproval } from '../services/integration-confirmation.js';
 
 const reason = z.string().trim().min(5).max(1000);
-const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer']);
+const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin']);
 const accountUpdate = z.object({
   status: z.enum(['active', 'suspended', 'deleted']).optional(),
   roles: z.array(role).min(1).optional(),
@@ -33,6 +34,7 @@ export function adminRouter(models, connection, auth) {
   router.patch('/users/:id', validate(accountUpdate), async (req, res) => {
     const targetId = id.parse(req.params.id);
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot change your own account');
+    if (req.input.roles?.includes('superadmin')) consumeApproval(req);
     const session = await connection.startSession();
     try {
       let updated;

@@ -17,6 +17,9 @@ try {
   console.error('[shuddle] Fix: copy server/.env.example to server/.env, then set SESSION_SECRET to 32+ random chars (node -e "console.log(require(\'node:crypto\').randomBytes(48).toString(\'hex\'))") and MONGODB_URI to your replica-set URI.');
   process.exit(1);
 }
+if (!config.CONFIG_ENCRYPTION_KEY_HEX) {
+  console.warn('[shuddle] CONFIG_ENCRYPTION_KEY_HEX is unset — custom integration secret writes are disabled; legacy plaintext overrides remain readable until migrated.');
+}
 
 let connection;
 try {

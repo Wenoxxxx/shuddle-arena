@@ -45,11 +45,27 @@ export const integrationApi = {
   list: () => apiRequest('/auth/integrations'),
   history: () => apiRequest('/auth/integrations/history'),
   status: () => apiRequest('/auth/integrations/status'),
+  requestOtp: () => apiRequest('/auth/integrations/request-otp', { method: 'POST' }),
+  verifyOtp: code => apiRequest('/auth/integrations/verify-otp', { method: 'POST', body: { code } }),
+  verifyPin: pin => apiRequest('/auth/integrations/verify-pin', { method: 'POST', body: { pin } }),
   setGoogle: body => apiRequest('/auth/integrations/google', { method: 'PATCH', body: typeof body === 'boolean' ? { enabled: body } : body }),
   setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
   setResend: body => apiRequest('/auth/integrations/resend', { method: 'PATCH', body }),
   setRecaptcha: body => apiRequest('/auth/integrations/recaptcha', { method: 'PATCH', body }),
   setCalendar: body => apiRequest('/auth/integrations/calcom', { method: 'PATCH', body }),
+};
+
+export const bookingApi = {
+  summary: (facilityId, month) => apiRequest(`/bookings/summary?facilityId=${encodeURIComponent(facilityId)}&month=${month}`),
+  walkIn: body => apiRequest('/bookings/walk-in', { method: 'POST', body }),
+  reschedule: (id, body) => apiRequest(`/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  cancel: (id, reason) => apiRequest(`/bookings/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body: { reason } }),
+};
+
+export const courtApi = {
+  add: facilityId => apiRequest(`/facilities/${encodeURIComponent(facilityId)}/courts`, { method: 'POST', body: {} }),
+  setHours: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/hours`, { method: 'PATCH', body }),
+  remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
 export const calendarApi = {
