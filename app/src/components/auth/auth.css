@@ -1,5 +1,9 @@
 /* Auth pages — follows theme in index.css + landing.css. */
 
+/* Reserve the page scrollbar so a taller step never reflows the split layout
+   (which would re-cover-scale the brand image and shift every element). */
+html:has(.auth-page) { scrollbar-gutter: stable; }
+
 .auth-page {
   --auth-field-gap: 14px;
   --auth-label-gap: 8px;
@@ -8,6 +12,9 @@
   --auth-control-height: 40px;
   --auth-control-radius: 8px;
   --auth-content-width: 420px;
+  /* Theme the shadcn primitives so every auth control shares one look. */
+  --input: var(--border);
+  --ring: var(--color-brand-accent);
   min-height: 100svh;
   background: var(--color-brand-bg);
   color: var(--color-brand-text);
@@ -15,7 +22,7 @@
 }
 .auth-shell {
   display: grid;
-  grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-height: 100svh;
   background: var(--color-brand-bg);
 }
@@ -85,6 +92,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
+  min-height: 0;
   padding: 0 clamp(16px, 3vw, 32px) 24px;
   background: var(--color-brand-bg);
 }
@@ -200,6 +208,7 @@
   display: grid;
   gap: var(--auth-field-gap);
 }
+.auth-form > .auth-primary { margin-top: 10px; }
 .auth-stack { gap: 10px; }
 .auth-social { display: grid; gap: var(--auth-field-gap); margin-top: var(--auth-section-gap); }
 .auth-google-wrap { position: relative; }
@@ -213,8 +222,7 @@
 .auth-divider { display: flex; align-items: center; gap: 10px; color: var(--color-brand-text-mute); text-align: center; font-size: 11px; }
 .auth-divider span { flex: 1; height: 1px; background: var(--border); }
 .auth-form > * { min-width: 0; }
-.auth-page-login .auth-form > .flex { margin-block: 4px; }
-.auth-page-signup #role-next-btn { margin-top: var(--auth-section-gap); }
+
 
 .auth-name-row {
   display: grid;
@@ -240,42 +248,80 @@
 }
 .auth-label-row .auth-label { margin: 0; }
 
-.auth-input {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--auth-control-height);
-  padding: 8px var(--auth-input-padding);
-  border-radius: var(--auth-control-radius);
-  background: #fff;
-  color: var(--color-brand-text);
-  font-size: 14px;
+/* Consent rows (remember me, terms) share one layout in every auth form. */
+.auth-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.auth-consent [data-slot='checkbox'] { margin-top: 2px; }
+.auth-consent-label {
+  display: block;
+  margin: 0;
+  font-weight: 400;
   line-height: 20px;
-}
-.auth-input::placeholder { color: var(--color-brand-text-mute); opacity: 0.8; }
-.auth-input:focus-visible {
-  border-color: var(--color-brand-accent);
-  outline: 3px solid #0c60171a;
+  color: var(--color-brand-text-mute);
+  cursor: pointer;
+  user-select: none;
 }
 
-.auth-input-password { padding-right: 40px; }
-
-/* Google renders the checkbox in its own iframe; frame it with the same field treatment. */
+/* Google renders the standard v2 checkbox in an iframe. Style its host without
+   reaching into Google's cross-origin document. */
 .auth-recaptcha {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  min-height: 94px;
-  padding: 8px;
+  min-height: 78px;
+  padding: 8px 12px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--auth-control-radius);
-  background: #f9f9f9;
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: calc(var(--auth-control-radius) + 2px);
+  background: color-mix(in srgb, var(--color-brand-bg) 92%, #fff);
   animation: auth-recaptcha-reveal 180ms ease-out;
 }
-.auth-recaptcha > div:first-child { flex: 0 0 auto; max-width: 100%; }
-.auth-recaptcha .auth-error { margin-top: 0; }
+.auth-recaptcha > div:first-child {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+}
+.auth-recaptcha iframe {
+  display: block;
+  max-width: 100%;
+  border-radius: 3px;
+}
+.auth-code-inputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.auth-code-input {
+  min-height: 48px;
+  padding: 8px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--auth-control-radius);
+  background: #fff;
+  color: var(--color-brand-text);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+}
+.auth-code-input:focus-visible {
+  border-color: var(--color-brand-accent);
+  outline: 3px solid #0c60171a;
+}
+.auth-page[data-theme='dark'] .auth-code-input {
+  background: #27372b;
+  color: #f4f7f1;
+  border-color: var(--border);
+}
+
+@media (max-width: 360px) {
+  .auth-code-inputs { gap: 5px; }
+  .auth-code-input { font-size: 18px; }
+}
+
 
 @keyframes auth-recaptcha-reveal {
   from { opacity: 0; transform: translateY(-4px); }
@@ -326,10 +372,41 @@
 }
 
 .auth-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 6px;
   margin-bottom: var(--auth-section-gap);
+}
+.auth-progress-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+}
+.auth-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-brand-accent);
+  transition: width 220ms ease;
+}
+.auth-progress-label {
+  margin: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-brand-text-mute);
+}
+
+/* Stack both signup steps in one cell so the panel height and the footer stay put. */
+.auth-steps { display: grid; }
+.auth-step {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition: opacity 160ms ease, visibility 0s linear;
+}
+.auth-step[aria-hidden='true'] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 160ms ease, visibility 0s linear 160ms;
 }
 
 .auth-role-card {
@@ -423,18 +500,12 @@
 }
 .auth-footer-note span { flex: 1; height: 1px; background: var(--border); }
 
-.auth-signup-form { column-gap: var(--auth-field-gap); }
-
-@media (min-width: 481px) {
-  .auth-signup-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .auth-signup-form > * { grid-column: 1 / -1; }
-  .auth-signup-form > .auth-password-field { grid-column: 1; }
-  .auth-signup-form > .auth-confirm-field { grid-column: 2; }
-}
 
 @media (min-width: 900px) {
   .auth-page { height: 100dvh; overflow: hidden; }
-  .auth-shell { height: 100dvh; }
+  /* One fixed row: a taller form scrolls inside the panel instead of growing
+     the shell (which would re-cover-scale the brand image between pages). */
+  .auth-shell { height: 100dvh; grid-template-rows: minmax(0, 1fr); }
   /* Only form region scrolls on short viewports. Stable gutter stops sideways shift. */
   .auth-form-viewport {
     overflow-y: auto;
@@ -444,11 +515,18 @@
 }
 
 @media (max-width: 899px) {
-  .auth-shell { grid-template-columns: 1fr; }
-  .auth-brand { min-height: 112px; padding: 22px 20px; background-position: center 55%; }
+  /* Fixed brand row, panel fills the rest: the image keeps one crop on every
+     auth page instead of stretching to fill leftover viewport height. */
+  .auth-shell { grid-template-columns: 1fr; grid-template-rows: 112px minmax(0, 1fr); }
+  .auth-brand { height: 112px; min-height: 112px; padding: 22px 20px; background-position: center 55%; }
   .auth-brand-copy { display: none; }
   .auth-panel { padding-inline: 20px; }
   .auth-content { padding-block: 24px; }
+}
+
+/* iOS Safari zooms the viewport when a form control is smaller than 16px. */
+@media (max-width: 899px) {
+  .auth-page [data-slot='input'] { font-size: 16px; }
 }
 
 /* Short desktop viewports — compress chrome so forms fit the vh. */
@@ -472,7 +550,6 @@
   .auth-panel { padding-inline: 16px; }
   .auth-name-row { grid-template-columns: 1fr; }
   .auth-title { font-size: 22px; }
-  .auth-input { font-size: 16px; } /* prevent iOS zoom */
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -498,7 +575,6 @@
 .auth-page[data-theme='dark'] .auth-success-icon,
 .auth-page[data-theme='dark'] .auth-content a:not(.auth-google):not(.auth-primary),
 .auth-page[data-theme='dark'] .text-brand-accent { color: var(--auth-accent-ink); }
-.auth-page[data-theme='dark'] .auth-input,
 .auth-page[data-theme='dark'] .auth-role-card,
 .auth-page[data-theme='dark'] .auth-google { background: #27372b; color: #f4f7f1; border-color: var(--border); }
 .auth-page[data-theme='dark'] .auth-recaptcha {
@@ -509,4 +585,17 @@
 .auth-page[data-theme='dark'] .auth-role-card[aria-checked='false']:hover,
 .auth-page[data-theme='dark'] .auth-google:hover { background: #23382a; }
 .auth-page[data-theme='dark'] .auth-primary { background: #0c6017; color: #fff; }
+.auth-page[data-theme='dark'] .auth-progress-fill { background: var(--auth-accent-ink); }
 .auth-page[data-theme='dark'] .auth-error { color: #ffb4ab; }
+
+.auth-page-signup {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.auth-page-signup .auth-shell { height: 100%; min-height: 0; }
+.auth-page-signup .auth-form-viewport {
+  overflow: hidden;
+}
