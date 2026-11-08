@@ -25,7 +25,6 @@ function loadRecaptcha() {
   return loader;
 }
 
-/** Track the auth page theme so the widget can switch between Google's light and dark skins. */
 function useIsDarkTheme() {
   const [isDark, setIsDark] = useState(
     () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
@@ -43,10 +42,7 @@ function useIsDarkTheme() {
   return isDark;
 }
 
-/**
- * Render the "I'm not a robot" checkbox after the form's credential fields are complete.
- * Reports whether a token is required so forms can gate submission.
- */
+/** Render Google's standard v2 "I'm not a robot" checkbox. */
 export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSignal = 0, visible = true }) {
   const [siteKey, setSiteKey] = useState('');
   const [error, setError] = useState('');
@@ -78,11 +74,10 @@ export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSign
   }, []);
 
   useEffect(() => {
-    if (!visible) {
+    if (!visible || !siteKey || !container.current) {
       tokenHandler.current?.('');
       return undefined;
     }
-    if (!siteKey || !container.current) return undefined;
     const node = container.current;
     let active = true;
     const clearWidget = () => {
@@ -90,33 +85,36 @@ export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSign
       node.replaceChildren();
       tokenHandler.current?.('');
     };
+
     setError('');
     loadRecaptcha().then(grecaptcha => {
       if (!active) return;
       node.replaceChildren();
-      widget.current = grecaptcha.render(node, {
-        sitekey: siteKey,
-        theme: isDark ? 'dark' : 'light',
-        callback: token => tokenHandler.current?.(token),
-        'expired-callback': () => tokenHandler.current?.(''),
-        'error-callback': () => tokenHandler.current?.(''),
-      });
+      try {
+        widget.current = grecaptcha.render(node, {
+          sitekey: siteKey,
+          theme: isDark ? 'dark' : 'light',
+          callback: token => tokenHandler.current?.(token),
+          'expired-callback': () => tokenHandler.current?.(''),
+          'error-callback': () => {
+            tokenHandler.current?.('');
+            setError('reCAPTCHA verification failed. Please try again.');
+          },
+        });
+      } catch {
+        setError('Could not start reCAPTCHA. Configure a v2 checkbox site key.');
+      }
     }).catch(() => {
       if (!active) return;
       setError('Could not load reCAPTCHA. Check your connection and refresh.');
       requiredHandler.current?.(true);
     });
+
     return () => {
       active = false;
       clearWidget();
     };
-  }, [siteKey, isDark, visible]);
-
-  useEffect(() => {
-    if (!resetSignal || widget.current == null) return;
-    try { window.grecaptcha?.reset(widget.current); } catch { /* Widget was already removed. */ }
-    tokenHandler.current?.('');
-  }, [resetSignal]);
+  }, [siteKey, isDark, visible, resetSignal]);
 
   if (!visible) return null;
   if (!siteKey) return error ? <p role="alert" className="auth-error">{error}</p> : null;

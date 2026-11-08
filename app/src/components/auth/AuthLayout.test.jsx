@@ -16,7 +16,7 @@ describe('auth route switching', () => {
     expect(localStorage.getItem('shuddle-theme')).toBe('light');
   });
 
-  it('switches between login and both signup steps without submitting a form', () => {
+  it('switches between login and signup without submitting a form', () => {
     render(
       <MemoryRouter initialEntries={['/auth/login']}>
         <Routes>
@@ -29,11 +29,8 @@ describe('auth route switching', () => {
     for (let iteration = 0; iteration < 2; iteration++) {
       expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeTruthy();
       fireEvent.click(screen.getByRole('link', { name: 'Create account' }));
-      expect(screen.getByRole('radiogroup', { name: 'Account role' })).toBeTruthy();
-      fireEvent.click(screen.getByRole('radio', { name: /Player/ }));
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
       expect(screen.getByRole('heading', { name: 'Create account' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Create account' }).disabled).toBe(true);
+      expect(screen.getByRole('button', { name: 'Continue' }).disabled).toBe(true);
       fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
       expect(screen.getByLabelText('Email address').value).toBe('');
       expect(screen.getByRole('button', { name: 'Sign in' }).disabled).toBe(true);

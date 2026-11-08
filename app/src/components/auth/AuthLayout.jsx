@@ -39,7 +39,6 @@ export default function AuthLayout({ mode, children }) {
               {isLogin ? 'New to Shuddle Arena? ' : 'Already have an account? '}
               <Link to={isLogin ? '/auth/signup' : '/auth/login'} className="auth-switch">{isLogin ? 'Create account' : 'Sign in'}</Link>
             </p>}
-            <div className="auth-footer-note"><span />Made for the love of the game<span /></div>
           </div>
         </div>
       </section>
