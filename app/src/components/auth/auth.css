@@ -116,14 +116,6 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 }
 
 .auth-topbar a:hover { text-decoration: underline; }
-.auth-topbar .auth-mobile-brand {
-  display: none;
-  font-family: var(--font-display);
-  font-size: 17px;
-  letter-spacing: -0.04em;
-  color: var(--color-brand-text);
-}
-
 .auth-topbar .auth-theme-toggle {
   display: grid;
   place-items: center;
@@ -156,7 +148,6 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-page [data-slot='input'],
 .auth-page [data-slot='checkbox'],
 .auth-progress *,
-.auth-role-card *,
 .auth-strength * {
   transition-property: color, background-color, border-color, box-shadow;
 }
@@ -208,7 +199,8 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   display: grid;
   gap: var(--auth-field-gap);
 }
-.auth-form > .auth-primary { margin-top: 10px; }
+.auth-actions { display: grid; gap: 12px; margin-top: 20px; }
+.auth-actions .auth-social { margin-top: 0; }
 .auth-stack { gap: 10px; }
 .auth-social { display: grid; gap: var(--auth-field-gap); margin-top: var(--auth-section-gap); }
 .auth-google-wrap { position: relative; }
@@ -359,7 +351,6 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 }
 .auth-primary:hover { background: #094d12; }
 .auth-primary:disabled { opacity: 0.6; }
-.auth-secondary { width: 100%; min-height: var(--auth-control-height); border-radius: 999px; }
 
 .auth-content label { font-size: 12px; }
 .auth-content svg,
@@ -407,29 +398,6 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   visibility: hidden;
   pointer-events: none;
   transition: opacity 160ms ease, visibility 0s linear 160ms;
-}
-
-.auth-role-card {
-  height: auto;
-  white-space: normal;
-  display: flex;
-  align-items: center;
-  gap: var(--auth-field-gap);
-  width: 100%;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--auth-control-radius);
-  text-align: left;
-  background: #fff;
-}
-.auth-role-card[aria-checked='false']:hover {
-  border-color: #0c601766;
-  background: var(--color-brand-nav-hover);
-}
-.auth-role-card[aria-checked='true'] {
-  border-color: var(--color-brand-accent);
-  background: #f0f8f1;
-  box-shadow: 0 0 0 3px #0c601710;
 }
 
 .auth-note {
@@ -489,17 +457,6 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 }
 .auth-switch:hover { text-decoration: underline; }
 
-.auth-footer-note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 24px;
-  font-size: 11px;
-  color: var(--color-brand-text-mute);
-  text-align: center;
-}
-.auth-footer-note span { flex: 1; height: 1px; background: var(--border); }
-
 
 @media (min-width: 900px) {
   .auth-page { height: 100dvh; overflow: hidden; }
@@ -536,12 +493,10 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   .auth-content { padding-block: 16px; }
   .auth-heading { margin-bottom: 12px; }
   .auth-brand { gap: 16px; }
-  .auth-footer-note { margin-top: 12px; }
 }
 
 /* Very short viewports — drop decor, keep form fully visible. */
 @media (min-width: 900px) and (max-height: 650px) {
-  .auth-footer-note { display: none; }
   .auth-brand { gap: 16px; justify-content: flex-start; }
 }
 
@@ -567,7 +522,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   --border: rgb(140 215 151 / 36%);
 }
 .auth-page[data-theme='dark'] .auth-brand { color: #fff; }
-.auth-page[data-theme='dark'] .auth-topbar a:not(.auth-mobile-brand),
+.auth-page[data-theme='dark'] .auth-topbar a,
 .auth-page[data-theme='dark'] .auth-theme-toggle,
 .auth-page[data-theme='dark'] .auth-change-role,
 .auth-page[data-theme='dark'] .auth-password-toggle:hover,
@@ -575,14 +530,11 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-page[data-theme='dark'] .auth-success-icon,
 .auth-page[data-theme='dark'] .auth-content a:not(.auth-google):not(.auth-primary),
 .auth-page[data-theme='dark'] .text-brand-accent { color: var(--auth-accent-ink); }
-.auth-page[data-theme='dark'] .auth-role-card,
 .auth-page[data-theme='dark'] .auth-google { background: #27372b; color: #f4f7f1; border-color: var(--border); }
 .auth-page[data-theme='dark'] .auth-recaptcha {
   background: #222;
   border-color: var(--border);
 }
-.auth-page[data-theme='dark'] .auth-role-card[aria-checked='true'] { background: #205333; border-color: var(--auth-accent-ink); }
-.auth-page[data-theme='dark'] .auth-role-card[aria-checked='false']:hover,
 .auth-page[data-theme='dark'] .auth-google:hover { background: #23382a; }
 .auth-page[data-theme='dark'] .auth-primary { background: #0c6017; color: #fff; }
 .auth-page[data-theme='dark'] .auth-progress-fill { background: var(--auth-accent-ink); }

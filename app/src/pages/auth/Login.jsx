@@ -56,7 +56,7 @@ export default function Login() {
       <div className="auth-heading">
         <h1 className="auth-title">Welcome back</h1>
         <p className="text-brand-text-mute text-sm">
-          Sign in to your account to continue
+          Enter a valid email and your password to sign in
         </p>
       </div>
       {/* Form */}
@@ -100,31 +100,32 @@ export default function Login() {
 
         <RecaptchaCheckbox onToken={setCaptchaToken} onRequiredChange={setCaptchaRequired} resetSignal={captchaReset} visible={captchaVisible} />
         {/* Submit */}
-        <Button
-          id="login-submit-btn"
-          type="submit"
-          disabled={!canSubmit}
-          aria-describedby="login-submit-hint"
-          className="auth-primary"
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="animate-spin" aria-hidden="true" />
-              Signing in…
-            </>
-          ) : (
-            'Sign in'
-          )}
-        </Button>
+        <div className="auth-actions">
+          <Button
+            id="login-submit-btn"
+            type="submit"
+            disabled={!canSubmit}
+            className="auth-primary"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="animate-spin" aria-hidden="true" />
+                Signing in…
+              </>
+            ) : (
+              'Sign in'
+            )}
+          </Button>
+          <div className="auth-social">
+            <div className="auth-divider"><span />or continue with<span /></div>
+            <GoogleAuthButton />
+          </div>
+        </div>
         {/* Status slot — fixed height so footer link never shifts */}
         <div className="auth-status">
-          {isSignedIn ? (
+          {isSignedIn && (
             <p id="auth-success-msg" role="status" className="text-center text-xs font-medium text-brand-accent">
               Signed in — taking you home…
-            </p>
-          ) : (
-            <p id="login-submit-hint" className={`text-center text-xs text-brand-text-mute ${canSubmit ? 'invisible' : ''}`}>
-              Enter a valid email and your password to sign in
             </p>
           )}
         </div>
@@ -132,10 +133,6 @@ export default function Login() {
         {error && <p role="alert" className="auth-error">{error}</p>}
         {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
       </form>
-      <div className="auth-social">
-        <div className="auth-divider"><span />or continue with<span /></div>
-        <GoogleAuthButton />
-      </div>
     </AuthLayout>
   );
 }

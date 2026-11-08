@@ -115,16 +115,16 @@ export default function SignUp() {
   const strengthColor = ['', 'bg-red-400', 'bg-amber-400', 'bg-lime-500', 'bg-brand-accent'];
 
   const googleSection = (
-    <>
-      <div className="auth-social">
-        <div className="auth-divider"><span />or continue with<span /></div>
-        <GoogleAuthButton role={SIGNUP_ROLE} />
-      </div>
-      <p className="auth-note">
-        Want to run tournaments? Organizer access unlocks later via staff approval
-        or a co-organizer invite code.
-      </p>
-    </>
+    <div className="auth-social">
+      <div className="auth-divider"><span />or continue with<span /></div>
+      <GoogleAuthButton role={SIGNUP_ROLE} />
+    </div>
+  );
+  const organizerNote = (
+    <p className="auth-note">
+      Want to run tournaments? Organizer access unlocks later via staff approval
+      or a co-organizer invite code.
+    </p>
   );
 
   return (
@@ -271,16 +271,19 @@ export default function SignUp() {
                   />
                 </div>
 
-                <Button
-                  id="signup-next-btn"
-                  type="submit"
-                  disabled={!detailsValid}
-                  className="auth-primary"
-                >
-                  Continue
-                </Button>
+                <div className="auth-actions">
+                  <Button
+                    id="signup-next-btn"
+                    type="submit"
+                    disabled={!detailsValid}
+                    className="auth-primary"
+                  >
+                    Continue
+                  </Button>
+                  {googleSection}
+                </div>
               </form>
-              {googleSection}
+              {organizerNote}
             </div>
 
             <div className="auth-step" aria-hidden={step !== 2} inert={step !== 2}>
@@ -360,23 +363,26 @@ export default function SignUp() {
                 </div>
 
                 {/* Submit */}
-                <Button
-                  id="signup-submit-btn"
-                  type="submit"
-                  disabled={!canSubmit}
-                  className="auth-primary"
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="animate-spin" aria-hidden="true" />
-                      Creating account…
-                    </>
-                  ) : (
-                    'Create account'
-                  )}
-                </Button>
+                <div className="auth-actions">
+                  <Button
+                    id="signup-submit-btn"
+                    type="submit"
+                    disabled={!canSubmit}
+                    className="auth-primary"
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="animate-spin" aria-hidden="true" />
+                        Creating account…
+                      </>
+                    ) : (
+                      'Create account'
+                    )}
+                  </Button>
+                  {googleSection}
+                </div>
               </form>
-              {googleSection}
+              {organizerNote}
             </div>
           </div>
         </div>
