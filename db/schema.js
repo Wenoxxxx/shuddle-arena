@@ -100,7 +100,9 @@ const collections = {
       changedAt: { bsonType: 'date' },
       changedBy: { bsonType: 'objectId' },
       changedByName: { bsonType: 'string' },
-      changedByEmail: { bsonType: 'string' }
+      changedByEmail: { bsonType: 'string' },
+      action: { enum: ['enabled_changed', 'credentials_updated'] },
+      changedFields: { bsonType: 'array', items: { bsonType: 'string' } }
     }
   },
 
@@ -166,6 +168,8 @@ const collections = {
       hourlyRate: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per hour: 450 / 800 / 1200' },
       status: { enum: ['available', 'booked', 'maintenance', 'inactive'] },
       statusNote: { bsonType: 'string', description: 'Open for walk-ins / Booked until 6PM / Net replacement...' },
+      openTime: { bsonType: 'string', description: 'Court opens at HH:mm, Asia/Manila; default 08:00' },
+      closeTime: { bsonType: 'string', description: 'Court closes at HH:mm, Asia/Manila; default 22:00' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }
@@ -205,11 +209,12 @@ const collections = {
   },
 
   bookings: {
-    required: ['courtId', 'facilityId', 'playerId', 'startAt', 'endAt', 'status', 'paymentStatus', 'createdAt', 'updatedAt'],
+    required: ['courtId', 'facilityId', 'startAt', 'endAt', 'status', 'paymentStatus', 'createdAt', 'updatedAt'],
     properties: {
       courtId: { bsonType: 'objectId' },
       facilityId: { bsonType: 'objectId', description: 'Denormalized for facility queries; must match court.facilityId' },
-      playerId: { bsonType: 'objectId' },
+      playerId: { bsonType: 'objectId', description: 'Absent for walk-ins, which use guestName instead' },
+      guestName: { bsonType: 'string' },
       startAt: { bsonType: 'date' },
       endAt: { bsonType: 'date' },
       durationMinutes: { bsonType: ['int', 'null'], description: 'Derived from endAt-startAt; stored for queue display (1 hour / 2 hours)' },

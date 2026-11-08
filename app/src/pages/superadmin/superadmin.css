@@ -56,6 +56,7 @@
 .superadmin-shell [role="status"]:not([data-slot]) { color: var(--muted-foreground); }
 
 .dark .superadmin-shell > div > :first-child p:first-child { color: #8cd797; }
+.dark .auth-code-input { background: #27372b; color: #f4f7f1; border-color: var(--border); }
 .dark .superadmin-shell [data-slot="card"] { box-shadow: 0 8px 28px rgb(0 0 0 / 13%); }
 
 .admin-dashboard-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

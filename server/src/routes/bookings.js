@@ -4,7 +4,7 @@ import { validate } from '../middleware/validate.js';
 
 import { text } from '../validators/common.js';
 import { roles } from '../middleware/require-role.js';
-import { slotInput } from '../validators/bookings.js';
+import { slotInput, walkInInput } from '../validators/bookings.js';
 import { createBookingsController } from '../controllers/bookings.js';
 
 export function bookingRouter(models, connection, config, auth) {
@@ -12,6 +12,8 @@ export function bookingRouter(models, connection, config, auth) {
   const controller = createBookingsController(models, connection, config);
   router.get('/courts/:id/availability', controller.getCourtsByIdAvailability);
   router.get('/bookings', auth, controller.getBookings);
+  router.get('/bookings/summary', auth, roles('staff', 'court_owner'), controller.getBookingsSummary);
+  router.post('/bookings/walk-in', auth, roles('staff', 'court_owner'), validate(walkInInput), controller.postWalkIns);
   router.post('/bookings', auth, roles('player', 'tournament_organizer'), validate(slotInput), controller.postBookings);
   router.patch('/bookings/:id', auth, roles('staff', 'court_owner'), validate(slotInput), controller.patchBookingsById);
   for (const [action, from, to, timeField] of [

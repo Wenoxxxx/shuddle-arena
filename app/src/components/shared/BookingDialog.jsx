@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { FormSelect } from '../ui/FormSelect';
+import { bookingApi } from '../../lib/api';
+import { clockMinutes, isBookableCourt } from '../../lib/court-status';
+
+const pad = value => String(value).padStart(2, '0');
+const timeOf = value => `${pad(value.getHours())}:${pad(value.getMinutes())}`;
+const times = Array.from({ length: 36 }, (_, index) => timeOf(new Date(2000, 0, 1, 6, index * 30)));
+const durations = Array.from({ length: 16 }, (_, index) => (index + 1) * 30)
+  .map(minutes => ({ value: String(minutes), label: minutes % 60 ? `${minutes} min` : `${minutes / 60} hr` }));
+
+/** Create a walk-in or edit a booking's court and time, or cancel it with a reason. */
+export default function BookingDialog({ day, courts, booking, initial, onClose, onSaved }) {
+  const editing = Boolean(booking);
+  const [form, setForm] = useState(() => ({
+    courtId: booking?.courtId ?? initial?.courtId ?? courts.find(isBookableCourt)?._id ?? '',
+    startTime: booking ? timeOf(new Date(booking.startAt)) : `${pad(initial?.hour ?? 8)}:00`,
+    duration: String(booking?.durationMinutes ?? 60),
+    guestName: '',
+    notes: '',
+    reason: '',
+  }));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const update = field => value => setForm(current => ({ ...current, [field]: value }));
+  const selectedCourt = courts.find(court => String(court._id) === String(form.courtId));
+  const startTimes = times.filter(time => time === form.startTime || !selectedCourt || (
+    clockMinutes(time) >= clockMinutes(selectedCourt.openTime ?? '08:00')
+    && clockMinutes(time) + Number(form.duration) <= clockMinutes(selectedCourt.closeTime ?? '22:00')
+  ));
+
+  const schedule = () => {
+    const [hour, minute] = form.startTime.split(':').map(Number);
+    const startAt = new Date(day);
+    startAt.setHours(hour, minute, 0, 0);
+    return { startAt: startAt.toISOString(), endAt: new Date(startAt.getTime() + Number(form.duration) * 60000).toISOString() };
+  };
+
+  const run = async action => {
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      onSaved();
+    } catch (failure) {
+      setError(failure.message);
+      setBusy(false);
+    }
+  };
+
+  const submit = event => {
+    event.preventDefault();
+    if (editing) return run(() => bookingApi.reschedule(booking._id, { courtId: form.courtId, ...schedule() }));
+    if (!form.guestName.trim()) { setError('Enter the guest name.'); return undefined; }
+    return run(() => bookingApi.walkIn({
+      courtId: form.courtId, ...schedule(), guestName: form.guestName.trim(), notes: form.notes.trim() || undefined,
+    }));
+  };
+
+  const cancel = () => {
+    if (!form.reason.trim()) { setError('Enter a cancellation reason.'); return; }
+    run(() => bookingApi.cancel(booking._id, form.reason.trim()));
+  };
+
+  return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    <Dialog.Portal>
+      <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/20 backdrop-blur-xs" />
+      <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-card p-6 shadow-2xl">
+        <Dialog.Title className="font-display text-xl font-bold text-foreground">{editing ? 'Edit booking' : 'New walk-in booking'}</Dialog.Title>
+        <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+          {editing ? `${booking.playerName} · ${booking.courtName}` : day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+        </Dialog.Description>
+
+        <form onSubmit={submit} className="mt-5 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Court</Label>
+              <FormSelect label="Court" value={form.courtId} onValueChange={update('courtId')}
+                options={courts.filter(court => isBookableCourt(court) || String(court._id) === String(booking?.courtId))
+                  .map(court => ({ value: court._id, label: isBookableCourt(court) ? court.name : `${court.name} (offline)` }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Duration</Label>
+              <FormSelect label="Duration" value={form.duration} onValueChange={update('duration')} options={durations} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label>Start time</Label>
+              <FormSelect label="Start time" value={form.startTime} onValueChange={update('startTime')} options={startTimes.map(time => ({ value: time, label: time }))} />
+            </div>
+          </div>
+
+          {!editing && <>
+            <div className="space-y-1.5">
+              <Label htmlFor="walk-in-guest">Guest name</Label>
+              <Input id="walk-in-guest" autoFocus value={form.guestName} onChange={event => update('guestName')(event.target.value)} maxLength={100} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="walk-in-notes">Notes</Label>
+              <Input id="walk-in-notes" value={form.notes} onChange={event => update('notes')(event.target.value)} maxLength={500} placeholder="Optional" />
+            </div>
+          </>}
+
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="outline" className="rounded-full" onClick={onClose} disabled={busy}>Close</Button>
+            <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy}>
+              {busy ? 'Saving…' : editing ? 'Save changes' : 'Create booking'}
+            </Button>
+          </div>
+        </form>
+
+        {editing && <div className="mt-6 space-y-3 border-t border-border pt-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="cancel-reason">Cancel booking</Label>
+            <Input id="cancel-reason" placeholder="Reason" value={form.reason} onChange={event => update('reason')(event.target.value)} maxLength={2000} />
+          </div>
+          <Button type="button" variant="destructive" className="rounded-full" onClick={cancel} disabled={busy}>Cancel booking</Button>
+        </div>}
+      </Dialog.Popup>
+    </Dialog.Portal>
+  </Dialog.Root>;
+}
