@@ -6,15 +6,21 @@ import { text } from '../validators/common.js';
 import { email, password } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
+import { integrationConfirmation } from '../services/integration-confirmation.js';
 import { googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationCatalog, integrationEnabled, integrationNames, integrationState, maskSecret, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
 import { roles } from '../middleware/require-role.js';
 import { recaptchaGuard } from '../middleware/recaptcha.js';
+import { limit } from '../middleware/security.js';
 
 export async function authRouter(models, config, requireAuth, authLimit) {
   const router = Router();
   const controller = await createAuthController(models, config);
   const recovery = passwordRecovery(models, config);
+  const verification = integrationConfirmation(models, config);
   const recaptcha = recaptchaGuard(models, config);
+  const integrationLimit = limit(15 * 60000, 30);
+  const confirmationInput = z.object({ pin: z.string().trim().min(1).max(200) }).strict();
+  const otpInput = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
 
   router.get('/google/status', async (_req, res) => res.json({ data: { enabled: await googleEnabled(models, config) } }));
   router.get('/recaptcha', async (_req, res) => {
@@ -55,15 +61,20 @@ export async function authRouter(models, config, requireAuth, authLimit) {
         eventTypeId: { value: calendar.eventTypeId, default: config.CALCOM_EVENT_TYPE_ID, overridden: calendar.eventTypeIdOverridden } },
     } });
   });
+  router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit, verification.requestOtp);
+  router.post('/integrations/verify-otp', requireAuth, roles('superadmin'), integrationLimit,
+    validate(otpInput), verification.verifyOtp);
+  router.post('/integrations/verify-pin', requireAuth, roles('superadmin'), integrationLimit,
+    validate(confirmationInput), verification.verifyPin);
   const optionalCredentials = z.object({
     enabled: z.boolean().optional(),
     clientId: z.union([z.string().trim().max(300), z.null()]).optional(),
     clientSecret: z.union([z.string().trim().max(500), z.null()]).optional(),
   }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
-  router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(optionalCredentials), async (req, res) => {
+  router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(optionalCredentials), verification.requireApproval, async (req, res) => {
     if (req.input.clientId !== undefined || req.input.clientSecret !== undefined) {
       await setIntegrationCredentials(models, 'google_auth',
-        { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret }, req.user);
+        { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret }, req.user, config);
     }
     const { credentials } = await googleSettings(models, config);
     if (req.input.enabled === true && !googleConfigured(credentials)) fail(409, 'NOT_CONFIGURED', 'Configure Google OAuth before enabling it.');
@@ -86,7 +97,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     recaptcha: { siteKey: 'recaptchaSiteKey', secretKey: 'recaptchaSecretKey' },
     calcom: { apiKey: 'calcomApiKey', eventTypeId: 'calcomEventTypeId' },
   };
-  router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(integrationUpdate), async (req, res) => {
+  router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(integrationUpdate), verification.requireApproval, async (req, res) => {
     const key = req.params.key;
     const definition = integrationCatalog[key];
     if (!definition || key === 'google') fail(404, 'NOT_FOUND', 'Unknown integration.');
@@ -95,7 +106,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     if (provided.some(name => !mapping[name])) fail(400, 'VALIDATION_ERROR', 'This integration has no credentials to configure.');
     if (provided.length) {
       await setIntegrationCredentials(models, definition.key,
-        Object.fromEntries(provided.map(name => [mapping[name], req.input[name]])), req.user);
+        Object.fromEntries(provided.map(name => [mapping[name], req.input[name]])), req.user, config);
     }
     if (req.input.enabled === true || provided.length) {
       const state = await integrationState(models, config, key);

@@ -6,7 +6,7 @@ import StatCard from '../../components/dashboard/StatCard';
 import CalendarEvents from '../../components/shared/CalendarEvents';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
-import { dateKey, formatScheduleDate } from '../../lib/calendar-date';
+import { formatScheduleDate } from '../../lib/calendar-date';
 
 const courts = ['Court 01', 'Court 02', 'Court 03', 'Court 04'];
 
@@ -92,7 +92,7 @@ export default function SchedulePage() {
         </CardContent>
       </Card>
 
-      <CalendarEvents date={dateKey(date)} />
+      <CalendarEvents date={date} onDateChange={setDate} />
     </Page>
   );
 }

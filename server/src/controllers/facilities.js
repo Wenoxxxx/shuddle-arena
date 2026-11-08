@@ -15,6 +15,41 @@ export function createFacilitiesController(models) {
       }
       await list(models.facilities, isAdmin(req.user) ? {} : filter, req, res);
     },
+    getFacilitiesByIdCourts: async (req, res) => {
+      await facilityAccess(models, req.user, req.params.id, 'bookings');
+      res.json({ data: await models.courts.find({ facilityId: id.parse(req.params.id) }).sort({ name: 1 }).lean() });
+    },
+    postFacilitiesByIdCourts: async (req, res) => {
+      const facility = await facilityAccess(models, req.user, req.params.id, 'bookings');
+      const courts = await models.courts.find({ facilityId: facility._id }).select('courtNumber hourlyRate').sort({ name: 1 }).lean();
+      const next = Math.max(0, ...courts.map(court => Number.parseInt(court.courtNumber, 10) || 0)) + 1;
+      const number = String(next).padStart(2, '0');
+      res.status(201).json({ data: await models.courts.create({
+        facilityId: facility._id, name: `Court ${number}`, courtNumber: number, type: 'standard',
+        hourlyRate: courts[0]?.hourlyRate ?? 450, status: 'available', openTime: '08:00', closeTime: '22:00',
+      }) });
+    },
+    deleteCourtsById: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      await facilityAccess(models, req.user, court.facilityId, 'bookings');
+      const [booked, matched, reviewed, reported] = await Promise.all([
+        models.bookings.exists({ courtId: court._id }),
+        models.matches.exists({ courtId: court._id }),
+        models.court_reviews.exists({ courtId: court._id }),
+        models.issue_reports.exists({ courtId: court._id }),
+      ]);
+      if (booked || matched || reviewed || reported) fail(409, 'CONFLICT', 'This court has bookings or history. Set it offline instead of removing it.');
+      await court.deleteOne();
+      res.json({ data: { deleted: true } });
+    },
+    patchCourtsByIdHours: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      await facilityAccess(models, req.user, court.facilityId, 'bookings');
+      court.openTime = req.input.openTime;
+      court.closeTime = req.input.closeTime;
+      await court.save();
+      res.json({ data: court });
+    },
     getFacilitiesById: async (req, res) => {
       const facility = await models.facilities.findOne({ _id: id.parse(req.params.id), status: 'active' });
       if (!facility) fail(404, 'NOT_FOUND', 'Facility not found');

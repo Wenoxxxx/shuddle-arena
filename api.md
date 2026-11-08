@@ -29,6 +29,16 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
 Set `SESSION_SECRET` in `.env` to the generated value and `MONGODB_URI` to your
 database, including its database name, for example
 `mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0`.
+Also generate a separate 32-byte key with
+`node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`
+and set `CONFIG_ENCRYPTION_KEY_HEX`. Keep this key stable in deployment
+secrets management and separate from the database; losing it makes encrypted
+integration overrides unrecoverable. New custom Google, Brevo, reCAPTCHA, and
+Cal.com secret overrides are encrypted using AES-256-GCM before being stored.
+If the database already contains plaintext overrides, stop the API after
+setting the key and run `npm.cmd run db:encrypt-integration-secrets` from
+`server/` before restarting it. This migration is idempotent and reports only
+the number of values encrypted, never their contents.
 Do not commit `.env`. For local dev only, `.env` is optional: without it the
 server uses the local replica-set URI and an ephemeral session secret (sessions
 reset on restart), and refuses to boot this way in production.
@@ -98,6 +108,9 @@ unrelated cross-site frontend/API domains are not supported by the Lax cookie.
 | `TRUST_PROXY` | `0`; set only to the number of trusted reverse-proxy hops |
 | `SESSION_MAX_AGE_MS` | `86400000` (24 hours); absolute and idle session limit |
 | `BCRYPT_ROUNDS` | `12`, permitted range 10–14 |
+| `CONFIG_ENCRYPTION_KEY_HEX` | Separate, stable 32-byte hex key for encrypted integration overrides; required to save custom secret keys |
+| `SU_PIN` | PIN required before any superadmin integration change; set a strong private value |
+| `SU_EMAIL` | Recipient for the Brevo confirmation OTP; falls back to the signed-in superadmin's email |
 
 For the initial administrator, set `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12–72
 UTF-8 bytes), and optionally `ADMIN_FIRST_NAME`/`ADMIN_LAST_NAME` in the

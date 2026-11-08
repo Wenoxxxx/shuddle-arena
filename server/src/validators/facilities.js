@@ -14,3 +14,5 @@ export const facilityInput = z.object({
   gcashQrCodeUrl: imageReference.optional(),
 }).strict();
 export const courtInput = z.object({ name: text.max(255), courtNumber: text.max(50), type: z.enum(['standard', 'tournament', 'vip']), hourlyRate: z.number().min(0).max(1000000) }).strict();
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm');
+export const courtHoursInput = z.object({ openTime: clock, closeTime: clock }).strict().refine(value => value.closeTime > value.openTime, 'Closing time must be after opening time');

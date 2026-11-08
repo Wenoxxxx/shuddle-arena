@@ -1,3 +1,5 @@
+import { decryptIntegrationSecret, encryptIntegrationSecret } from '../security/integration-secrets.js';
+
 const clean = value => typeof value === 'string' ? value.trim() : '';
 
 export const maskSecret = value => {
@@ -8,9 +10,17 @@ export const maskSecret = value => {
 
 export const settingValue = (setting, field, fallback) => clean(setting?.[field]) || clean(fallback);
 
+function secretValue(setting, field, fallback, config, provider) {
+  const stored = setting?.[field];
+  const resolved = typeof stored === 'string'
+    ? decryptIntegrationSecret(stored, config, provider, field)
+    : '';
+  return clean(resolved) || clean(fallback);
+}
+
 export function googleCredentials(setting, config) {
   const clientId = settingValue(setting, 'googleClientId', config.GOOGLE_CLIENT_ID);
-  const clientSecret = settingValue(setting, 'googleClientSecret', config.GOOGLE_CLIENT_SECRET);
+  const clientSecret = secretValue(setting, 'googleClientSecret', config.GOOGLE_CLIENT_SECRET, config, 'google_auth');
   return {
     clientId, clientSecret, redirectUri: config.GOOGLE_REDIRECT_URI,
     clientIdOverridden: Boolean(clean(setting?.googleClientId)),
@@ -19,7 +29,7 @@ export function googleCredentials(setting, config) {
 }
 
 export function resendCredentials(setting, config) {
-  const apiKey = settingValue(setting, 'resendApiKey', config.BREVO_API_KEY);
+  const apiKey = secretValue(setting, 'resendApiKey', config.BREVO_API_KEY, config, 'resend');
   const fromEmail = settingValue(setting, 'resendFromEmail', config.BREVO_FROM_EMAIL);
   return {
     apiKey, fromEmail,
@@ -29,7 +39,7 @@ export function resendCredentials(setting, config) {
 }
 
 export function calcomCredentials(setting, config) {
-  const apiKey = settingValue(setting, 'calcomApiKey', config.CALCOM_API_KEY);
+  const apiKey = secretValue(setting, 'calcomApiKey', config.CALCOM_API_KEY, config, 'calcom');
   const eventTypeId = settingValue(setting, 'calcomEventTypeId', config.CALCOM_EVENT_TYPE_ID);
   return {
     apiKey, eventTypeId,
@@ -69,7 +79,7 @@ export async function integrationState(models, config, name) {
 
 export function recaptchaCredentials(setting, config) {
   const siteKey = settingValue(setting, 'recaptchaSiteKey', config.RECAPTCHA_SITE_KEY);
-  const secretKey = settingValue(setting, 'recaptchaSecretKey', config.RECAPTCHA_SECRET_KEY);
+  const secretKey = secretValue(setting, 'recaptchaSecretKey', config.RECAPTCHA_SECRET_KEY, config, 'recaptcha');
   return {
     siteKey, secretKey,
     siteKeyOverridden: Boolean(clean(setting?.recaptchaSiteKey)),
@@ -108,13 +118,19 @@ export const googleOnlyAccounts = models => models.users.countDocuments({
 });
 
 /** Undefined keeps an existing override; null or blank removes it so the environment default applies. */
-function credentialUpdate(fields, admin) {
+const secretFields = new Set(['googleClientSecret', 'resendApiKey', 'recaptchaSecretKey', 'calcomApiKey']);
+
+function credentialUpdate(key, fields, admin, config) {
   const set = { updatedAt: new Date(), updatedBy: admin._id };
   const unset = {};
   for (const [field, value] of Object.entries(fields)) {
     if (value === undefined) continue;
     const cleaned = clean(value);
-    if (cleaned) set[field] = cleaned;
+    if (cleaned) {
+      set[field] = secretFields.has(field)
+        ? encryptIntegrationSecret(cleaned, config, key, field)
+        : cleaned;
+    }
     else unset[field] = 1;
   }
   const update = { $set: set, $setOnInsert: { enabled: true } };
@@ -122,9 +138,30 @@ function credentialUpdate(fields, admin) {
   return update;
 }
 
-export async function setIntegrationCredentials(models, key, fields, admin) {
-  return models.integration_settings.findOneAndUpdate({ key }, credentialUpdate(fields, admin),
-    { upsert: true, new: true }).lean();
+export async function setIntegrationCredentials(models, key, fields, admin, config) {
+  const update = credentialUpdate(key, fields, admin, config);
+  const changedFields = Object.keys(fields).filter(field => fields[field] !== undefined);
+  const session = await models.integration_settings.db.startSession();
+  let updated;
+  try {
+    await session.withTransaction(async () => {
+      const previous = await models.integration_settings.findOne({ key }).session(session).lean();
+      updated = await models.integration_settings.findOneAndUpdate({ key }, update,
+        { upsert: true, new: true, session }).lean();
+      if (changedFields.length) {
+        const changedAt = new Date();
+        await models.integration_audit.create([{
+          key, previousEnabled: previous?.enabled !== false, enabled: updated.enabled !== false,
+          changedAt, changedBy: admin._id,
+          changedByName: [admin.profile?.firstName, admin.profile?.lastName].filter(Boolean).join(' ') || admin.email,
+          changedByEmail: admin.email, action: 'credentials_updated', changedFields,
+        }], { session });
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+  return updated;
 }
 
 export async function setIntegration(models, key, enabled, admin) {
@@ -140,7 +177,7 @@ export async function setIntegration(models, key, enabled, admin) {
       await models.integration_audit.create([{
         key, previousEnabled, enabled, changedAt, changedBy: admin._id,
         changedByName: [admin.profile?.firstName, admin.profile?.lastName].filter(Boolean).join(' ') || admin.email,
-        changedByEmail: admin.email,
+        changedByEmail: admin.email, action: 'enabled_changed', changedFields: [],
       }], { session });
     });
   } finally {

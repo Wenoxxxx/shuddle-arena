@@ -44,6 +44,12 @@ export function readConfig(env = process.env) {
     BREVO_FROM_EMAIL: z.string().default(''),
     RECAPTCHA_SITE_KEY: z.string().default(''),
     RECAPTCHA_SECRET_KEY: z.string().default(''),
+    SU_PIN: z.string().trim().default(''),
+    SU_EMAIL: z.string().trim().default(''),
+    CONFIG_ENCRYPTION_KEY_HEX: z.string().default('').refine(
+      value => value === '' || /^[0-9a-fA-F]{64}$/.test(value),
+      'must be a 32-byte key encoded as 64 hexadecimal characters',
+    ),
   }).parse({ ...env, SESSION_SECRET: sessionSecret, MONGODB_URI: mongodbUri });
   if (production && !config.COOKIE_SECURE) {
     throw new Error('COOKIE_SECURE=true is required in production');
