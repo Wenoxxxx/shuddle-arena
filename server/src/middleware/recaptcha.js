@@ -2,7 +2,7 @@ import { fail } from '../utils/http.js';
 import { integrationState } from '../services/integrations.js';
 
 /**
- * Verify Google reCAPTCHA v2 checkbox tokens when the integration is configured and enabled.
+ * Verify Google reCAPTCHA v2 tokens when the integration is configured and enabled.
  * The token is removed before validation so existing strict request schemas stay unchanged.
  * Unconfigured reCAPTCHA (empty env and no override) is treated as disabled, not an error.
  */

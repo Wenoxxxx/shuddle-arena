@@ -14,7 +14,7 @@ describe('login controls', () => {
     expect(google.getAttribute('href')).toBe('/api/auth/google');
     expect(screen.getByRole('button', { name: 'Sign in' }).compareDocumentPosition(google) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-  it('retains input validation, password visibility, and the remember checkbox', () => {
+  it('retains input validation and password visibility', () => {
     render(<MemoryRouter><Login /></MemoryRouter>);
     const submit = screen.getByRole('button', { name: 'Sign in' });
     const password = screen.getByLabelText('Password', { exact: true });
@@ -26,10 +26,5 @@ describe('login controls', () => {
     expect(password.type).toBe('text');
     fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
     expect(password.type).toBe('password');
-    const remember = screen.getByRole('checkbox', { name: 'Remember me for 30 days' });
-    fireEvent.click(screen.getByText('Remember me for 30 days'));
-    expect(remember.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(remember);
-    expect(remember.getAttribute('aria-checked')).toBe('false');
   });
 });

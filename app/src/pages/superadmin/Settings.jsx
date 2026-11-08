@@ -198,7 +198,7 @@ export default function SettingsPage() {
         <div className="space-y-1.5">
           <Label htmlFor="recaptcha-site-key">reCAPTCHA site key</Label>
           <SecretInput id="recaptcha-site-key" autoComplete="off" spellCheck={false} value={draft.siteKey}
-            placeholder={integration.siteKey.overridden ? 'Custom site key saved — leave blank to keep it' : 'Paste the v2 site key'}
+            placeholder={integration.siteKey.overridden ? 'Custom site key saved — leave blank to keep it' : 'Paste the v2 Invisible site key'}
             onValueChange={siteKey => setDraft(value => ({ ...value, siteKey }))} />
           <p className="text-xs text-brand-text-mute">Server default: <span className="break-all">{maskSecret(integration.siteKey.default) || 'not configured'}</span></p>
         </div>
