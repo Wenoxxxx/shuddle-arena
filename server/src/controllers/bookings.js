@@ -3,7 +3,7 @@ import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
 import { slotInput } from '../validators/bookings.js';
-import { activeStatuses, reserveCourt, cancelBooking, rescheduleBooking } from '../services/bookings.js';
+import { activeStatuses, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
 import { integrationState } from '../services/integrations.js';
 import { cancelCalendarBooking, createCalendarBooking, rescheduleCalendarBooking } from '../services/calendar.js';
 
@@ -16,7 +16,8 @@ export function createBookingsController(models, connection, config) {
       const court = await get(models.courts, req.params.id);
       if (!await models.facilities.exists({ _id: court.facilityId, status: 'active' })) fail(404, 'NOT_FOUND', 'Court not found');
       const occupied = await models.bookings.exists({ courtId: court._id, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } });
-      res.json({ data: { courtId: court._id, startAt, endAt, available: ['available', 'booked'].includes(court.status) && !occupied } });
+      const durationMinutes = (endAt - startAt) / 60000;
+      res.json({ data: { courtId: court._id, startAt, endAt, available: ['available', 'booked'].includes(court.status) && !occupied && withinCourtHours(court, startAt, durationMinutes) } });
     },
     getBookings: async (req, res) => {
       const filter = { playerId: req.user._id };
@@ -58,10 +59,33 @@ export function createBookingsController(models, connection, config) {
         data: bookings.map(booking => ({
           ...booking,
           courtName: courtNames.get(String(booking.courtId)) || 'Court',
-          playerName: playerNames.get(String(booking.playerId)) || 'Player',
+          playerName: booking.guestName || playerNames.get(String(booking.playerId)) || 'Player',
         })),
         meta: { page: query.page, limit: query.limit, total },
       });
+    },
+    getBookingsSummary: async (req, res) => {
+      const query = z.object({ facilityId: id, month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(req.query);
+      await facilityAccess(models, req.user, query.facilityId, 'bookings');
+      const [year, monthNumber] = query.month.split('-').map(Number);
+      const nextMonth = `${monthNumber === 12 ? year + 1 : year}-${String(monthNumber % 12 + 1).padStart(2, '0')}`;
+      const bookings = await models.bookings.find({
+        facilityId: query.facilityId, status: { $in: activeStatuses },
+        startAt: { $gte: new Date(`${query.month}-01T00:00:00+08:00`), $lt: new Date(`${nextMonth}-01T00:00:00+08:00`) },
+      }).select('startAt durationMinutes').lean();
+      const days = {};
+      for (const booking of bookings) {
+        const day = new Date(booking.startAt.getTime() + 8 * 3600000).toISOString().slice(0, 10);
+        days[day] ??= { date: day, bookings: 0, bookedMinutes: 0 };
+        days[day].bookings += 1;
+        days[day].bookedMinutes += booking.durationMinutes ?? 0;
+      }
+      res.json({ data: Object.values(days).sort((left, right) => left.date.localeCompare(right.date)) });
+    },
+    postWalkIns: async (req, res) => {
+      const court = await get(models.courts, req.input.courtId);
+      await facilityAccess(models, req.user, court.facilityId, 'bookings');
+      res.status(201).json({ data: await reserveCourt(models, connection, req.user, req.input, true) });
     },
     postBookings: async (req, res) => {
       const calendar = await integrationState(models, config, 'calcom');

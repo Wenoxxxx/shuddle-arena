@@ -1,0 +1,59 @@
+.court-calendar {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--foreground);
+}
+
+.court-calendar button {
+  font: inherit;
+  color: inherit;
+}
+
+.court-calendar .react-calendar__navigation button {
+  min-width: 2.25rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+}
+
+.court-calendar .react-calendar__navigation button:enabled:hover,
+.court-calendar .react-calendar__navigation button:enabled:focus {
+  background: var(--muted);
+}
+
+.court-calendar .react-calendar__month-view__weekdays__weekday abbr {
+  text-decoration: none;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.court-calendar .react-calendar__tile {
+  padding: 0.5rem 0.25rem;
+  border-radius: 0.75rem;
+}
+
+.court-calendar .react-calendar__tile:enabled:hover,
+.court-calendar .react-calendar__tile:enabled:focus {
+  background: var(--muted);
+}
+
+.court-calendar .react-calendar__month-view__days__day--neighboringMonth {
+  color: var(--muted-foreground);
+  opacity: 0.5;
+}
+
+.court-calendar .react-calendar__tile--now {
+  background: transparent;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.court-calendar .react-calendar__tile--active,
+.court-calendar .react-calendar__tile--active:enabled:hover,
+.court-calendar .react-calendar__tile--active:enabled:focus {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}

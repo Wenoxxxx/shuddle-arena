@@ -2,11 +2,22 @@ import { fail } from '../utils/http.js';
 import { queueBookingRefund } from './payments.js';
 export const activeStatuses = ['pending', 'confirmed', 'checked_in'];
 
-/** Reserve a priced slot atomically; conflicting reservations fail with 409. */
-export async function reserveCourt(models, connection, user, input) {
+const clockMinutes = clock => {
+  const [hour, minute] = clock.split(':').map(Number);
+  return hour * 60 + minute;
+};
+
+/** Courts open 08:00–22:00 (Asia/Manila) unless the court sets its own hours. */
+export function withinCourtHours(court, startAt, durationMinutes) {
+  const start = Math.round(((startAt.getTime() + 8 * 3600000) % 86400000) / 60000);
+  return start >= clockMinutes(court.openTime ?? '08:00') && start + durationMinutes <= clockMinutes(court.closeTime ?? '22:00');
+}
+
+/** Reserve a priced slot atomically; conflicting reservations fail with 409. Walk-ins are staff-logged, confirmed, and may start now. */
+export async function reserveCourt(models, connection, user, input, walkIn = false) {
   const { courtId, startAt, endAt } = input;
   const durationMinutes = (endAt - startAt) / 60000;
-  if (startAt <= new Date() || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) fail(400, 'VALIDATION_ERROR', 'Book a future slot of 30–480 whole minutes');
+  if ((!walkIn && startAt <= new Date()) || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) fail(400, 'VALIDATION_ERROR', 'Book a future slot of 30–480 whole minutes');
   return connection.transaction(async session => {
     // Every contender writes the same court first. Mongo retries write conflicts,
     // so even simultaneous requests on different API instances recheck overlaps.
@@ -14,14 +25,18 @@ export async function reserveCourt(models, connection, user, input) {
     if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
     if (!await models.facilities.exists({ _id: court.facilityId, status: 'active' }).session(session)) fail(409, 'CONFLICT', 'Facility is unavailable');
     if (court.hourlyRate == null || court.hourlyRate < 0) fail(409, 'CONFLICT', 'Court pricing is not configured');
+    if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
     const overlap = await models.bookings.exists({ courtId, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).session(session);
     if (overlap) fail(409, 'CONFLICT', 'This court is already booked during that time');
+    const who = walkIn
+      ? { guestName: input.guestName, notes: input.notes, status: 'confirmed', source: 'walk_in' }
+      : { playerId: user._id, status: 'pending', source: 'online' };
     const [created] = await models.bookings.create([{
-      courtId, facilityId: court.facilityId, playerId: user._id, startAt, endAt, durationMinutes,
+      courtId, facilityId: court.facilityId, startAt, endAt, durationMinutes,
       amount: Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100,
-      status: 'pending', paymentStatus: 'unpaid', source: 'online',
+      paymentStatus: 'unpaid', ...who,
     }], { session });
-    await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
+    if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
     return created;
   });
 }
@@ -57,6 +72,7 @@ export async function rescheduleBooking(models, connection, booking, input) {
     }
     const court = courts.get(String(courtId));
     if (String(court.facilityId) !== String(booking.facilityId)) fail(400, 'VALIDATION_ERROR', 'Choose a court at this facility');
+    if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
     if (!await models.facilities.exists({ _id: booking.facilityId, status: 'active' }).session(session)) {
       fail(409, 'CONFLICT', 'Facility is unavailable');
     }

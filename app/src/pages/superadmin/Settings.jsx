@@ -7,6 +7,7 @@ import { Label } from '../../components/ui/label';
 import { SecretInput } from '../../components/ui/secret-input';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import { integrationApi } from '../../lib/api';
 import { integrationIcon, integrationKeys, integrationLabel } from '../../lib/integrations';
 import { maskSecret } from '../../lib/mask-secret';
@@ -16,11 +17,10 @@ export default function SettingsPage() {
   const [history, setHistory] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(null);
+  const [approval, setApproval] = useState(null);
   const [retry, setRetry] = useState(0);
   const [editor, setEditor] = useState(null);
   const [draft, setDraft] = useState({});
-  const [editorBusy, setEditorBusy] = useState(false);
   const [editorError, setEditorError] = useState('');
   const [editorNotice, setEditorNotice] = useState('');
   const [resetRecaptcha, setResetRecaptcha] = useState(false);
@@ -41,22 +41,30 @@ export default function SettingsPage() {
     return data;
   };
 
-  const update = async () => {
-    const key = confirm;
-    const enabled = !integrations[key].enabled;
+  const startConfirmation = (title, run) => setApproval({ title, run });
+
+  const closeConfirmation = () => setApproval(null);
+
+  const runApproval = async () => {
+    const run = approval.run;
     setBusy(true);
     setError('');
     try {
-      if (key === 'google') await integrationApi.setGoogle(enabled);
-      else await integrationApi.setEnabled(key, enabled);
+      await run();
       await refresh();
-      setConfirm(null);
     } catch (failure) {
       setError(failure.message);
-      setConfirm(null);
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmToggle = key => {
+    const enabled = !integrations[key].enabled;
+    startConfirmation(`${enabled ? 'Enable' : 'Disable'} ${integrationLabel(key)}?`, async () => {
+      if (key === 'google') await integrationApi.setGoogle(enabled);
+      else await integrationApi.setEnabled(key, enabled);
+    });
   };
 
   const openEditor = key => {
@@ -78,76 +86,70 @@ export default function SettingsPage() {
     setEditorNotice('');
   };
 
-  const saveCredentials = async event => {
+  const saveCredentials = event => {
     event.preventDefault();
-    setEditorBusy(true);
     setEditorError('');
     setEditorNotice('');
-    try {
-      if (editor === 'google') {
-        const body = { clientId: draft.clientId.trim() };
-        if (draft.clientSecret.trim()) body.clientSecret = draft.clientSecret.trim();
+    let body;
+    if (editor === 'google') {
+      body = { clientId: draft.clientId.trim() };
+      if (draft.clientSecret.trim()) body.clientSecret = draft.clientSecret.trim();
+      startConfirmation('Save Google OAuth credentials?', async () => {
         await integrationApi.setGoogle(body);
-      } else if (editor === 'recaptcha') {
-        const body = { siteKey: draft.siteKey.trim() };
-        if (draft.secretKey.trim()) body.secretKey = draft.secretKey.trim();
+        setDraft(value => ({ ...value, clientSecret: '' }));
+        setEditorNotice('Credentials saved.');
+      });
+    } else if (editor === 'recaptcha') {
+      body = { siteKey: draft.siteKey.trim() };
+      if (draft.secretKey.trim()) body.secretKey = draft.secretKey.trim();
+      startConfirmation('Save reCAPTCHA credentials?', async () => {
         await integrationApi.setRecaptcha(body);
-      } else if (editor === 'calcom') {
-        const body = {};
-        if (draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
-        if (draft.eventTypeId.trim()) body.eventTypeId = draft.eventTypeId.trim();
-        if (!Object.keys(body).length) { setEditorError('Enter an API key or event type ID.'); return; }
+        setDraft(value => ({ ...value, secretKey: '' }));
+        setEditorNotice('Credentials saved.');
+      });
+    } else if (editor === 'calcom') {
+      body = {};
+      if (draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
+      if (draft.eventTypeId.trim()) body.eventTypeId = draft.eventTypeId.trim();
+      if (!Object.keys(body).length) { setEditorError('Enter an API key or event type ID.'); return; }
+      startConfirmation('Save Cal.com credentials?', async () => {
         await integrationApi.setCalendar(body);
-      } else {
-        const body = { fromEmail: draft.fromEmail.trim() };
-        if (draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
+        setDraft(value => ({ ...value, apiKey: '' }));
+        setEditorNotice('Credentials saved.');
+      });
+    } else {
+      body = { fromEmail: draft.fromEmail.trim() };
+      if (draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
+      startConfirmation('Save Brevo credentials?', async () => {
         await integrationApi.setResend(body);
-      }
-      await refresh();
-      setDraft(value => ({ ...value, clientSecret: '', apiKey: '', secretKey: '' }));
-      setEditorNotice('Credentials saved.');
-    } catch (failure) {
-      setEditorError(failure.message);
-    } finally {
-      setEditorBusy(false);
+        setDraft(value => ({ ...value, apiKey: '' }));
+        setEditorNotice('Credentials saved.');
+      });
     }
   };
 
-  const clearOverride = async field => {
-    setEditorBusy(true);
+  const clearOverride = field => {
     setEditorError('');
     setEditorNotice('');
-    try {
+    startConfirmation('Restore the server default for this credential?', async () => {
       if (editor === 'google') await integrationApi.setGoogle({ [field]: null });
       else if (editor === 'recaptcha') await integrationApi.setRecaptcha({ [field]: null });
       else if (editor === 'calcom') await integrationApi.setCalendar({ [field]: null });
       else await integrationApi.setResend({ [field]: null });
-      await refresh();
       setDraft(value => ({ ...value, [field]: '' }));
       setEditorNotice('Server default restored.');
-    } catch (failure) {
-      setEditorError(failure.message);
-    } finally {
-      setEditorBusy(false);
-    }
+    });
   };
 
-  const restoreRecaptchaDefaults = async () => {
-    setEditorBusy(true);
+  const restoreRecaptchaDefaults = () => {
     setEditorError('');
     setEditorNotice('');
-    try {
+    setResetRecaptcha(false);
+    startConfirmation('Restore the server reCAPTCHA keys?', async () => {
       await integrationApi.setRecaptcha({ siteKey: null, secretKey: null });
-      await refresh();
       setDraft(value => ({ ...value, siteKey: '', secretKey: '' }));
       setEditorNotice('Server default site key and secret restored.');
-      setResetRecaptcha(false);
-    } catch (failure) {
-      setEditorError(failure.message);
-      setResetRecaptcha(false);
-    } finally {
-      setEditorBusy(false);
-    }
+    });
   };
 
   const credentialSummary = (key, integration) => {
@@ -191,9 +193,9 @@ export default function SettingsPage() {
             placeholder={integration.clientSecret.overridden ? 'Custom secret saved — leave blank to keep it' : 'Paste the matching client secret'}
             onValueChange={clientSecret => setDraft(value => ({ ...value, clientSecret }))} />
           <p className="text-xs text-brand-text-mute">Only needed when the custom client ID belongs to a different OAuth client.</p>
-          {integration.clientSecret.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('clientSecret')}>Use server default secret</Button>}
+          {integration.clientSecret.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('clientSecret')}>Use server default secret</Button>}
         </div>
-        {integration.clientId.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('clientId')}>Use server default client ID</Button>}
+        {integration.clientId.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('clientId')}>Use server default client ID</Button>}
       </> : key === 'recaptcha' ? <>
         <div className="space-y-1.5">
           <Label htmlFor="recaptcha-site-key">reCAPTCHA site key</Label>
@@ -210,7 +212,7 @@ export default function SettingsPage() {
           <p className="text-xs text-brand-text-mute">Add <code>localhost</code> and <code>127.0.0.1</code> as domains in the Google reCAPTCHA console for local testing.</p>
           <p className="text-xs text-brand-text-mute">Server default secret: {integration.secretKey.defaultConfigured ? 'configured' : 'not configured'}</p>
         </div>
-        {(integration.siteKey.overridden || integration.secretKey.overridden) && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => setResetRecaptcha(true)}>Use server default site key and secret</Button>}
+        {(integration.siteKey.overridden || integration.secretKey.overridden) && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => setResetRecaptcha(true)}>Use server default site key and secret</Button>}
       </> : key === 'calcom' ? <>
         <div className="space-y-1.5">
           <Label htmlFor="calcom-api-key">Cal.com API key</Label>
@@ -218,7 +220,7 @@ export default function SettingsPage() {
             placeholder={integration.apiKey.overridden ? `Saved ${integration.apiKey.masked} — paste a new key to replace it` : integration.apiKey.masked ? `Server default ${integration.apiKey.masked}` : 'cal_live_...'}
             onValueChange={apiKey => setDraft(value => ({ ...value, apiKey }))} />
           <p className="text-xs text-brand-text-mute">Create one in Cal.com under Settings → Developer → API keys.</p>
-          {integration.apiKey.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('apiKey')}>Use server default API key</Button>}
+          {integration.apiKey.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('apiKey')}>Use server default API key</Button>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="calcom-event-type-id">Event type ID</Label>
@@ -226,7 +228,7 @@ export default function SettingsPage() {
             placeholder={integration.eventTypeId.default || integration.eventTypeId.value || 'e.g. 123456'}
             onChange={event => setDraft(value => ({ ...value, eventTypeId: event.target.value }))} />
           <p className="text-xs text-brand-text-mute">Required for players to add bookings. It is the number in the event type URL in Cal.com.</p>
-          {integration.eventTypeId.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('eventTypeId')}>Use server default event type</Button>}
+          {integration.eventTypeId.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('eventTypeId')}>Use server default event type</Button>}
         </div>
       </> : <>
         <div className="space-y-1.5">
@@ -234,23 +236,23 @@ export default function SettingsPage() {
           <SecretInput id="resend-api-key" autoComplete="new-password" value={draft.apiKey}
             placeholder={integration.apiKey.overridden ? `Saved ${integration.apiKey.masked} — leave blank to keep it` : integration.apiKey.masked ? `Server default ${integration.apiKey.masked}` : 're_...'}
             onValueChange={apiKey => setDraft(value => ({ ...value, apiKey }))} />
-          {integration.apiKey.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('apiKey')}>Use server default API key</Button>}
+          {integration.apiKey.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('apiKey')}>Use server default API key</Button>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="resend-from-email">Brevo from email</Label>
           <Input id="resend-from-email" type="email" autoComplete="off" value={draft.fromEmail}
             placeholder={integration.fromEmail.default || integration.fromEmail.value || 'noreply@example.com'}
             onChange={event => setDraft(value => ({ ...value, fromEmail: event.target.value }))} />
-          {integration.fromEmail.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={editorBusy} onClick={() => clearOverride('fromEmail')}>Use server default email</Button>}
+          {integration.fromEmail.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('fromEmail')}>Use server default email</Button>}
         </div>
       </>}
       {editorError && <p role="alert" className="text-sm text-destructive">{editorError}</p>}
       {editorNotice && <p role="status" className="text-sm text-brand-accent">{editorNotice}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={editorBusy}>
-          {editorBusy ? 'Saving…' : 'Save credentials'}
+        <Button type="submit" size="sm" disabled={busy}>
+          Save credentials
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={closeEditor} disabled={editorBusy}>Close</Button>
+        <Button type="button" variant="outline" size="sm" onClick={closeEditor} disabled={busy}>Close</Button>
       </div>
     </form>;
   };
@@ -287,7 +289,7 @@ export default function SettingsPage() {
                 {integration && customisable && <Button type="button" variant="outline" onClick={() => openEditor(key)} disabled={busy} aria-expanded={editor === key} className="min-w-32">
                   <KeyRound size={16} aria-hidden="true" /> {editor === key ? 'Close' : 'Customize'}
                 </Button>}
-                <Button type="button" variant={integration?.enabled ? 'destructive' : 'default'} onClick={() => setConfirm(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className="min-w-32">
+                <Button type="button" variant={integration?.enabled ? 'destructive' : 'default'} onClick={() => confirmToggle(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className="min-w-32">
                   {integration?.enabled ? 'Disable' : 'Enable'}
                 </Button>
               </div>
@@ -314,7 +316,8 @@ export default function SettingsPage() {
             <ol className="space-y-3">
               {history.map(entry => {
                 const label = integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key);
-                const Icon = entry.enabled ? Power : PowerOff;
+                const credentialsChanged = entry.action === 'credentials_updated';
+                const Icon = credentialsChanged ? KeyRound : entry.enabled ? Power : PowerOff;
                 return (
                    <li key={entry._id} className="flex items-start gap-3 rounded-lg border border-border bg-background p-4 sm:p-5">
                     <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
@@ -324,7 +327,7 @@ export default function SettingsPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-brand-text">{label}</span>
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
-                          {entry.enabled ? 'Enabled' : 'Disabled'}
+                          {credentialsChanged ? 'Credentials updated' : entry.enabled ? 'Enabled' : 'Disabled'}
                         </span>
                       </div>
                       <p className="mt-1 break-words text-xs text-brand-text-mute">By {entry.changedByName} ({entry.changedByEmail})</p>
@@ -338,23 +341,14 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
-      {confirm && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setConfirm(null); }}>
-         <div role="alertdialog" aria-modal="true" aria-labelledby="integration-confirm-title" aria-describedby="integration-confirm-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setConfirm(null); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 text-center shadow-2xl">
-          <h2 id="integration-confirm-title" className="font-display text-xl font-bold text-brand-text">{integrations[confirm].enabled ? 'Disable' : 'Enable'} {integrationLabel(confirm)}?</h2>
-          <p id="integration-confirm-description" className="mt-2 text-sm text-brand-text-mute">{integrations[confirm].enabled ? 'This feature will become unavailable and users will see a maintenance notice.' : 'This feature will become available to users.'}{confirm === 'google' && ' Existing sessions remain active.'}</p>
-           <div className="mt-6 flex justify-center gap-2">
-             <Button type="button" variant="outline" autoFocus onClick={() => setConfirm(null)} disabled={busy} className="rounded-full">Cancel</Button>
-             <Button type="button" onClick={update} disabled={busy} className={`rounded-full ${integrations[confirm].enabled ? 'bg-red-600 text-white hover:bg-red-700' : ''}`}>{busy ? 'Saving…' : 'Confirm'}</Button>
-           </div>
-        </div>
-      </div>}
-      {resetRecaptcha && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !editorBusy) setResetRecaptcha(false); }}>
-         <div role="alertdialog" aria-modal="true" aria-labelledby="recaptcha-defaults-title" aria-describedby="recaptcha-defaults-description" onKeyDown={event => { if (event.key === 'Escape' && !editorBusy) setResetRecaptcha(false); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 text-center shadow-2xl">
+      {approval && <SecondFactorDialog title={approval.title} onClose={closeConfirmation} onVerified={runApproval} />}
+      {resetRecaptcha && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setResetRecaptcha(false); }}>
+         <div role="alertdialog" aria-modal="true" aria-labelledby="recaptcha-defaults-title" aria-describedby="recaptcha-defaults-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setResetRecaptcha(false); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 text-center shadow-2xl">
           <h2 id="recaptcha-defaults-title" className="font-display text-xl font-bold text-brand-text">Use server default keys?</h2>
           <p id="recaptcha-defaults-description" className="mt-2 text-sm text-brand-text-mute">This removes the custom reCAPTCHA site key and secret key. The keys currently configured on the server will be used instead.</p>
            <div className="mt-6 flex justify-center gap-2">
-             <Button type="button" variant="outline" autoFocus onClick={() => setResetRecaptcha(false)} disabled={editorBusy} className="rounded-full">Cancel</Button>
-             <Button type="button" onClick={restoreRecaptchaDefaults} disabled={editorBusy} className="rounded-full">{editorBusy ? 'Restoring…' : 'Use defaults'}</Button>
+             <Button type="button" variant="outline" autoFocus onClick={() => setResetRecaptcha(false)} disabled={busy} className="rounded-full">Cancel</Button>
+             <Button type="button" onClick={restoreRecaptchaDefaults} disabled={busy} className="rounded-full">Use defaults</Button>
            </div>
         </div>
       </div>}
