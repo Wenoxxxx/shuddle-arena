@@ -208,6 +208,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   display: grid;
   gap: var(--auth-field-gap);
 }
+.auth-form > .auth-primary { margin-top: 10px; }
 .auth-stack { gap: 10px; }
 .auth-social { display: grid; gap: var(--auth-field-gap); margin-top: var(--auth-section-gap); }
 .auth-google-wrap { position: relative; }
