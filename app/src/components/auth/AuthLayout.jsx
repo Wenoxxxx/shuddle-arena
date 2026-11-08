@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
+import { Button } from '../ui/Button';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 import arenaLogoWhite from '../../assets/sa-logo-transparent-white.svg';
 import './auth.css';
@@ -27,10 +28,10 @@ export default function AuthLayout({ mode, children }) {
       </aside>
       <section className="auth-panel" aria-label={mode === 'forgot' ? 'Request password reset' : mode === 'reset' ? 'Set new password' : isLogin ? 'Sign in' : 'Create an account'}>
         <header className="auth-topbar">
-           <Link to="/" className="auth-home"><ArrowLeft size={16} /><span>Home</span></Link>
-           <button type="button" className="auth-theme-toggle" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+           <Button nativeButton={false} render={<Link to="/" />} variant="ghost" className="auth-home"><ArrowLeft size={16} /><span>Home</span></Button>
+           <Button type="button" variant="ghost" size="icon" className="auth-theme-toggle" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
              {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-           </button>
+           </Button>
         </header>
         <div className="auth-form-viewport">
           <div className="auth-content">
