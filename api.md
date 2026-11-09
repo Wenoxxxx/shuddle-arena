@@ -317,6 +317,11 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | `GET /refunds` | Signed in; `facilityId` for authorized facility staff/owners/admin | Own booking refunds or facility refund queue |
 | `PATCH /refunds/:id` | Facility owner/staff with `refunds` permission/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance |
 | `GET /reports` | Signed in | Own report records |
+| `GET /drive/status` | Signed in | `{configured,connected}` for the caller's Google Drive link |
+| `GET /drive/connect` | Signed in | Redirects to Google consent (`drive.file` scope); callback stores the refresh token encrypted per user |
+| `GET /drive/callback` | Google redirect | Stores the connection, then redirects to the caller's `/{workspace}/profile?drive=connected|failed` |
+| `DELETE /drive` | Signed in | Removes the caller's stored Drive connection; 204 |
+| `POST /drive/reports?filename=&type=` | Signed in; body `application/pdf` (max 10 MB, `%PDF-` checked) | Saves the PDF to `shuddle-arena reports/M-D-YY/` in the caller's Drive and creates a `reports` record; `409 DRIVE_NOT_CONNECTED` when not connected |
 | `PATCH /facility-staff/:id` | Facility owner/admin | `{permissions?,status?}`; deactivates or changes an existing facility assignment |
 | `GET /issues` | Facility owner/staff (`issues`)/admin | Required `facilityId` |
 | `POST /issues` | Facility owner/staff (`issues`)/admin | `{facilityId,title,description,priority}`; priority low/medium/high/critical; 201 open issue |

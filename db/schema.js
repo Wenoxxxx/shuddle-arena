@@ -472,6 +472,15 @@ const collections = {
       fileUrl: { bsonType: 'string' },
       createdAt: { bsonType: 'date' }
     }
+  },
+
+  drive_connections: {
+    required: ['userId', 'refreshTokenEncrypted', 'connectedAt'],
+    properties: {
+      userId: { bsonType: 'objectId' },
+      refreshTokenEncrypted: { bsonType: 'string' },
+      connectedAt: { bsonType: 'date' }
+    }
   }
 };
 
@@ -523,6 +532,7 @@ const indexes = [
   { collection: 'player_rankings', keys: { playerId: 1, category: 1 }, options: { unique: true } },
   { collection: 'issue_reports', keys: { facilityId: 1, status: 1, priority: -1 }, options: {} },
   { collection: 'reports', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
+  { collection: 'drive_connections', keys: { userId: 1 }, options: { unique: true } },
 ];
 
 if (typeof module !== 'undefined') module.exports = { collections, indexes };

@@ -1,11 +1,11 @@
 const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 
 /** Send JSON with the session cookie; reject unsuccessful responses. */
-export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
+export async function apiRequest(path, { method = 'GET', body, signal, contentType = 'application/json' } = {}) {
   const response = await fetch(`${API_URL}${path}`, {
     method, credentials: 'include', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
-    headers: method === 'GET' ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-    ...(method === 'GET' ? {} : { body: JSON.stringify(body ?? {}) }),
+    headers: method === 'GET' ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': contentType },
+    ...(method === 'GET' ? {} : { body: body instanceof Blob ? body : JSON.stringify(body ?? {}) }),
   });
   if (response.status === 204) return null;
   let payload;
@@ -55,6 +55,13 @@ export const integrationApi = {
   setCalendar: body => apiRequest('/auth/integrations/calcom', { method: 'PATCH', body }),
 };
 
+export const driveApi = {
+  status: () => apiRequest('/drive/status'),
+  disconnect: () => apiRequest('/drive', { method: 'DELETE' }),
+  connectUrl: `${API_URL}/drive/connect`,
+  saveReport: (filename, type, pdf) => apiRequest(`/drive/reports?${new URLSearchParams({ filename, type })}`, { method: 'POST', body: pdf, contentType: 'application/pdf' }),
+};
+
 export const bookingApi = {
   summary: (facilityId, month) => apiRequest(`/bookings/summary?facilityId=${encodeURIComponent(facilityId)}&month=${month}`),
   walkIn: body => apiRequest('/bookings/walk-in', { method: 'POST', body }),
@@ -77,6 +84,7 @@ export const adminApi = {
   users: (page = 1) => apiRequest(`/admin/users?page=${page}&limit=50`),
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  confirmRolePin: pin => apiRequest('/admin/users/confirm-pin', { method: 'POST', body: { pin } }),
   audit: () => apiRequest('/admin/audit?limit=50'),
   facilities: (page = 1) => apiRequest(`/admin/facilities?page=${page}&limit=100`),
   courts: () => apiRequest('/admin/courts'),

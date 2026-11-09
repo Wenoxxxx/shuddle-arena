@@ -148,6 +148,33 @@ describe('superadmin management', () => {
     await admin.agent.get('/api/admin/overview').expect(200);
   });
 
+  it('grants staff directly after the admin PIN, one approval per grant', async () => {
+    const admin = await account(['superadmin']);
+    const { facility } = await venue();
+    const newStaff = await account();
+    const other = await account();
+    const body = { roles: ['staff'], reason: 'Hire front desk', staffAssignment: { facilityId: facility.id, permissions: ['bookings', 'check_ins'] } };
+    await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
+    await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: 'wrong-pin' }).expect(403);
+    await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: config.SU_PIN }).expect(200);
+    await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(200);
+    const assignment = await models.facility_staff.findOne({ userId: newStaff.user._id, facilityId: facility._id }).lean();
+    assert.equal(assignment.status, 'active');
+    assert.deepEqual(assignment.permissions, ['bookings', 'check_ins']);
+    assert.ok((await models.users.findById(newStaff.user._id)).roles.includes('staff'));
+    assert.equal(await models.staff_invitations.countDocuments({ inviteeId: newStaff.user._id }), 0);
+    await admin.agent.patch(`/api/admin/users/${other.user.id}`).send({ ...body, reason: 'Second grant' }).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
+  });
+  it('grants tournament organizer access through an approved organizer request', async () => {
+    const admin = await account(['superadmin']);
+    const organizer = await account();
+    await admin.agent.patch(`/api/admin/users/${organizer.user.id}`).send({ roles: ['player', 'tournament_organizer'], reason: 'Trusted tournament host' }).expect(200);
+    assert.ok((await models.users.findById(organizer.user._id)).roles.includes('tournament_organizer'));
+    const request = await models.organizer_requests.findOne({ playerId: organizer.user._id, status: 'approved' }).lean();
+    assert.equal(String(request.reviewedBy), String(admin.user._id));
+  });
   it('reviews a facility, notifies owner, and reports real booking/payment data', async () => {
     const admin = await account(['superadmin']);
     const owner = await account(['court_owner']);
@@ -187,8 +214,8 @@ describe('superadmin management', () => {
 });
 
 describe('HTTP and authentication', () => {
-  it('uses all 23 source collections with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 23);
+  it('uses all 24 source collections with database-level validation', async () => {
+    assert.equal(Object.keys(models).length, 24);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -612,6 +639,13 @@ describe('HTTP and authentication', () => {
     for (let index = 0; index < 4; index++) await request(app).post('/api/auth/login').send({ email: 'missing@example.com', password: 'password123' }).expect(401);
     const limited = await request(app).post('/api/auth/login').send({ email: 'missing@example.com', password: 'password123' }).expect(429);
     assert.ok(limited.headers['retry-after']);
+  });
+  it('accepts PDF uploads for Drive reports and reports an unconnected Drive', async () => {
+    const { agent } = await account();
+    const response = await agent.post('/api/drive/reports?filename=test.pdf&type=facility')
+      .set('Content-Type', 'application/pdf').send(Buffer.from('%PDF-1.4 test'));
+    assert.equal(response.status, 409);
+    assert.equal(response.body.error.code, 'DRIVE_NOT_CONNECTED');
   });
   it('enforces authentication and current database roles', async () => {
     for (const path of ['/bookings', '/admin/users', '/payments', '/refunds', '/notifications', '/reports', '/registrations', '/organizer-requests']) await request(app).get(`/api${path}`).expect(401);
