@@ -1,8 +1,9 @@
 -- MySQL 8.0+ relational mirror of db/schema.js (MongoDB source of truth).
 -- Reference schema only: the Express API uses MongoDB, not these tables.
 -- MongoDB ObjectIds map to CHAR(24); nested objects/arrays map to JSON unless
--- flattened below. MongoDB optional fields are nullable here. No foreign keys
--- are imposed: MongoDB does not enforce references or cascading deletes.
+-- flattened below. MongoDB optional fields are nullable here. MongoDB does not
+-- enforce references or cascading deletes, so foreign keys (ON DELETE RESTRICT)
+-- and CHECK constraints are declared here to validate the relational model.
 -- Monetary BSON double/int/decimal fields map to DECIMAL(18,2), not binary float.
 CREATE DATABASE IF NOT EXISTS `shuddle-arena` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `shuddle-arena`;
