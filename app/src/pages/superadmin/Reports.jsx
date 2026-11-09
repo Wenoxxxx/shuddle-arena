@@ -9,7 +9,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import DataTable from '../../components/shared/DataTable';
 import { adminApi } from '../../lib/api';
 import ReportNotice from '../../components/shared/ReportNotice';
-import { saveReportToDrive } from '../../lib/report-drive';
+import { useReportDownload } from '../../lib/use-report-download';
 
 const emptyFilters = { from: '', to: '', facilityId: '', status: '' };
 const paymentStatuses = ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'];
@@ -23,8 +23,7 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [exportingPdf, setExportingPdf] = useState(false);
-  const [notice, setNotice] = useState(null);
+  const { requestDownload, notice, dialog } = useReportDownload();
 
   useEffect(() => {
     let active = true;
@@ -56,13 +55,12 @@ export default function ReportsPage() {
   };
   const exportPdf = async () => {
     if (!report) return;
-    setExportingPdf(true);
     try {
       const period = applied.from || applied.to ? `Period: ${applied.from || 'Start'} to ${applied.to || 'Today'}` : 'Period: All dates';
       const paid = report.paidTotals.length
         ? report.paidTotals.map(total => ({ label: `Paid (${total.currency})`, value: `${total.currency} ${total.amount.toLocaleString()}` }))
         : [{ label: 'Paid (PHP)', value: 'PHP 0' }];
-      setNotice(await saveReportToDrive({
+      requestDownload({
         type: 'platform',
         title: 'Platform payments report',
         subtitle: 'Bookings and recorded payment activity across all venues.',
@@ -82,18 +80,18 @@ export default function ReportsPage() {
           rows: report.daily.map(day => [day.date, day.bookings.toLocaleString(), day.revenue.toLocaleString()]),
         }],
         filename: `platform-payments-${applied.from || 'start'}-to-${applied.to || 'today'}`,
-      }));
+      });
       setError('');
     } catch (failure) { setError(failure.message); }
-    finally { setExportingPdf(false); }
   };
   const peakBookings = Math.max(1, ...(report?.daily ?? []).map(day => day.bookings));
   const peakRevenue = Math.max(1, ...(report?.daily ?? []).map(day => day.revenue));
   const filtered = Object.values(applied).some(Boolean);
 
   return <Page>
-    <PageHeader eyebrow="Insights" title="Reports" description="Explore platform bookings and recorded payment activity." actions={<><Button variant="outline" disabled={!report || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</Button><Button variant="outline" disabled={!report || exportingPdf} onClick={exportPdf}><Download size={16} /> {exportingPdf ? 'Preparing…' : 'Download PDF'}</Button></>} />
+    <PageHeader eyebrow="Insights" title="Reports" description="Explore platform bookings and recorded payment activity." actions={<><Button variant="outline" disabled={!report || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</Button><Button variant="outline" disabled={!report} onClick={exportPdf}><Download size={16} /> Download PDF</Button></>} />
     <ReportNotice notice={notice} />
+    {dialog}
     <Card><CardHeader><CardTitle >Report filters</CardTitle><p className="text-sm text-muted-foreground">Select period, venue, and payment status to update report.</p></CardHeader><CardContent>
       <form onSubmit={event => { event.preventDefault(); load(filters); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="grid gap-2 text-sm font-medium">From<input type="date" max={filters.to || undefined} className="rounded-lg border border-border bg-background p-2.5" value={filters.from} onChange={event => setFilters(current => ({ ...current, from: event.target.value }))} /></label>
