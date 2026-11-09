@@ -31,6 +31,10 @@ export default function UsersPage() {
   const [message, setMessage] = useState('');
   const [dialogNode, setDialogNode] = useState(null);
   const [verifying, setVerifying] = useState(false);
+  const [facilities, setFacilities] = useState([]);
+  const [staffFacility, setStaffFacility] = useState('');
+  const [staffPermissions, setStaffPermissions] = useState(['bookings']);
+  const needsStaffAssignment = selectedRoles.includes('staff') && !selected?.roles.includes('staff');
 
   useEffect(() => {
     const dialog = dialogNode;
@@ -54,16 +58,26 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true;
+    adminApi.facilities(1).then(result => { if (active) setFacilities(result.data.filter(facility => facility.status === 'active')); })
+      .catch(failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     adminApi.userStats().then(result => { if (active) setStats(result.data); })
       .catch(failure => { if (active) setError(failure.message); });
     return () => { active = false; };
   }, []);
 
-  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); };
+  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); setStaffFacility(''); setStaffPermissions(['bookings']); };
   const submit = async () => {
     setBusy(true);
     try {
-      await adminApi.updateUser(selected._id, { status, roles: selectedRoles, reason });
+      await adminApi.updateUser(selected._id, {
+        status, roles: selectedRoles, reason,
+        ...(needsStaffAssignment ? { staffAssignment: { facilityId: staffFacility, permissions: staffPermissions } } : {}),
+      });
       const result = await adminApi.users(page);
       setUsers(result.data);
       setMeta(result.meta);
@@ -77,7 +91,7 @@ export default function UsersPage() {
 
   const save = async event => {
     event.preventDefault();
-    if (selectedRoles.includes('superadmin')) setVerifying(true);
+    if (selectedRoles.includes('superadmin') || needsStaffAssignment) setVerifying(true);
     else await submit();
   };
 
@@ -115,10 +129,25 @@ export default function UsersPage() {
          <div className="grid gap-2 text-sm font-medium"><span>Account status</span><FormSelect label="Account status" value={status} onValueChange={setStatus} options={statusOptions} portalContainer={dialogNode} /></div>
          <fieldset className="grid gap-2 rounded-xl border border-border p-4"><legend className="px-1 text-sm font-medium">Roles</legend>{roles.map(role => <label key={role} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(current => checked ? [...current, role] : current.filter(item => item !== role))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</label>)}
           {selectedRoles.includes('superadmin') && <p className="px-3 text-xs text-amber-700">Superadmin has full platform access. Saving requires the admin PIN and an email code.</p>}</fieldset>
+        {needsStaffAssignment && <fieldset className="grid gap-3 rounded-xl border border-border p-4">
+          <legend className="px-1 text-sm font-medium">Staff assignment</legend>
+          <p className="text-xs text-muted-foreground">Access applies right away. Saving requires the admin PIN.</p>
+          <div className="grid gap-2 text-sm font-medium"><span>Facility</span>
+            <FormSelect label="Staff facility" value={staffFacility} onValueChange={setStaffFacility} options={facilities.map(facility => ({ value: facility._id, label: facility.name }))} portalContainer={dialogNode} />
+          </div>
+          {facilities.length === 0 && <p className="text-xs text-muted-foreground">No active facilities yet. A court owner's facility must be approved first.</p>}
+          <div className="grid gap-1 text-sm font-medium"><span>Permissions</span>
+            {[['bookings', 'Bookings'], ['check_ins', 'Check-ins'], ['reports', 'Reports'], ['issues', 'Issues'], ['refunds', 'Refunds']].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-normal transition-colors hover:bg-muted/60">
+              <Checkbox checked={staffPermissions.includes(value)} onCheckedChange={checked => setStaffPermissions(current => checked ? [...current, value] : current.filter(item => item !== value))} className="size-5 rounded-md" />{label}
+            </label>)}
+          </div>
+        </fieldset>}
         <label className="grid gap-1 text-sm">Reason for change<textarea required minLength={5} maxLength={1000} className="rounded-lg border border-border bg-background p-2" value={reason} onChange={event => setReason(event.target.value)} /></label>
-         <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div>
+         <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || selectedRoles.length === 0 || (needsStaffAssignment && (!staffFacility || staffPermissions.length === 0))}>{busy ? 'Saving…' : 'Save changes'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div>
        </form>
-        {verifying && <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />}
+        {verifying && (selectedRoles.includes('superadmin')
+          ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
+          : <SecondFactorDialog title={`Grant staff access to ${selected.email}?`} pinOnly confirmPin={adminApi.confirmRolePin} onClose={() => setVerifying(false)} onVerified={submit} />)}
       </div></div>}
      </dialog>
   </Page>;

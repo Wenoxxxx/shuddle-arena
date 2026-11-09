@@ -5,9 +5,9 @@ import { Label } from '../ui/label';
 import { integrationApi } from '../../lib/api';
 import '../auth/auth.css';
 
-/** Two-step superadmin confirmation: emailed code first, then the admin PIN. Calls onVerified once both pass. */
-export default function SecondFactorDialog({ title, onVerified, onClose }) {
-  const [step, setStep] = useState('otp');
+/** Superadmin confirmation: emailed code then the admin PIN, or the PIN alone when pinOnly. Calls onVerified once passed. */
+export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly = false, confirmPin = integrationApi.verifyPin }) {
+  const [step, setStep] = useState(pinOnly ? 'pin' : 'otp');
   const [code, setCode] = useState('');
   const codeInputs = useRef([]);
   const [pin, setPin] = useState('');
@@ -51,22 +51,22 @@ export default function SecondFactorDialog({ title, onVerified, onClose }) {
     if (!value) { setError('Enter the admin PIN.'); return; }
     setBusy(true);
     setError('');
-    integrationApi.verifyPin(value).then(() => {
+    confirmPin(value).then(() => {
       onClose();
       return onVerified();
     }).catch(failure => {
       setError(failure.message);
       setBusy(false);
-      if (failure.code === 'CONFIRMATION_REQUIRED' || failure.code === 'INVALID_PIN') setStep('otp');
+      if (!pinOnly && (failure.code === 'CONFIRMATION_REQUIRED' || failure.code === 'INVALID_PIN')) setStep('otp');
     });
   };
 
-  const stepNumber = step === 'pin' ? 2 : 1;
+  const stepNumber = step === 'pin' && !pinOnly ? 2 : 1;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="second-factor-title" aria-describedby="second-factor-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 shadow-2xl">
-        <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">Step {stepNumber} of 2</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">Step {stepNumber} of {pinOnly ? 1 : 2}</p>
         <h2 id="second-factor-title" className="mt-2 font-display text-xl font-bold text-brand-text">{step === 'pin' ? 'Enter the admin PIN' : 'Verify with email code'}</h2>
         <p id="second-factor-description" className="mt-2 text-sm text-brand-text-mute">
           {title} {step === 'otp' && (email

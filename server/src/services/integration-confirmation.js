@@ -101,6 +101,21 @@ export function integrationConfirmation(models, config) {
   return { requestOtp, verifyOtp, verifyPin, requireApproval };
 }
 
+export function adminPinMatches(config, value) {
+  const pin = String(config.SU_PIN ?? '').trim();
+  if (!pin) fail(503, 'CONFIRMATION_UNAVAILABLE', 'Set SU_PIN on the server before changing roles.');
+  return equals(String(value).trim(), pin);
+}
+
+/** A PIN-only approval for direct staff grants; one approval authorizes one role change. */
+export function consumeRoleApproval(req) {
+  const approval = req.session.roleApproval;
+  if (!approval || approval.userId !== String(req.user._id) || approval.expiresAt < Date.now()) {
+    fail(403, 'CONFIRMATION_REQUIRED', 'Confirm this staff grant with the admin PIN first.');
+  }
+  delete req.session.roleApproval;
+}
+
 /** One confirmation authorizes one mutation, including requests that later fail validation. */
 export function consumeApproval(req) {
   const approval = req.session.integrationApproval;
