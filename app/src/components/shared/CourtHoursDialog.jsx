@@ -50,8 +50,8 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
 
   return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/20 backdrop-blur-xs" />
-      <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-card p-6 shadow-2xl">
+      <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/70 backdrop-blur-sm" />
+      <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <Dialog.Title className="font-display text-xl font-bold text-foreground">{court.name} hours</Dialog.Title>
         <Dialog.Description className="mt-1 text-sm text-muted-foreground">Bookings on this court must fall inside these hours.</Dialog.Description>
         <form onSubmit={submit} className="mt-5 space-y-4">

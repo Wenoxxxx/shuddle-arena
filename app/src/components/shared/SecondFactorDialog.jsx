@@ -65,9 +65,9 @@ export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="second-factor-title" aria-describedby="second-factor-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 shadow-2xl">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="second-factor-title" aria-describedby="second-factor-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">Step {stepNumber} of {pinOnly ? 1 : 2}</p>
-        <h2 id="second-factor-title" className="mt-2 font-display text-xl font-bold text-brand-text">{step === 'pin' ? 'Enter the admin PIN' : 'Verify with email code'}</h2>
+        <h2 id="second-factor-title" className="mt-2 font-display text-xl font-bold text-foreground">{step === 'pin' ? 'Enter the admin PIN' : 'Verify with email code'}</h2>
         <p id="second-factor-description" className="mt-2 text-sm text-brand-text-mute">
           {title} {step === 'otp' && (email
             ? `A 6-digit code was sent to ${email}.`

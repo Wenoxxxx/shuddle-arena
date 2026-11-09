@@ -68,7 +68,7 @@ export default function Dashboard() {
   return <Page className="admin-dashboard">
     <PageHeader eyebrow="Platform overview" title="Dashboard" description="A live snapshot of accounts, venues, bookings, and administrative activity."
       actions={<Button nativeButton={false} render={<Link to="/superadmin/reports" />} variant="outline" className="gap-2">View reports <ArrowUpRight size={16} aria-hidden="true" /></Button>} />
-    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {overviewLoading && <span role="status" className="sr-only">Loading platform overview…</span>}
     <div className="admin-dashboard-stats" aria-label="Platform statistics">
       {overviewLoading ? [["Users", Users], ["Facilities", Building2], ["Courts", Building2], ["Bookings", CalendarDays], ["Tournaments", Trophy], ["Paid payments", DollarSign]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
