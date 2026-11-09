@@ -5,20 +5,30 @@ import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { courtInput } from '../validators/facilities.js';
-import { consumeApproval } from '../services/integration-confirmation.js';
+import { adminPinMatches, consumeApproval, consumeRoleApproval } from '../services/integration-confirmation.js';
+import { sessionCall } from '../services/auth.js';
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin']);
+const staffPermission = z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds']);
 const accountUpdate = z.object({
   status: z.enum(['active', 'suspended', 'deleted']).optional(),
   roles: z.array(role).min(1).optional(),
+  staffAssignment: z.object({ facilityId: id, permissions: z.array(staffPermission).min(1) }).strict().optional(),
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined);
 const review = z.object({ decision: z.enum(['approved', 'rejected', 'corrections_requested']), reason }).strict();
 
-export function adminRouter(models, connection, auth) {
+export function adminRouter(models, connection, auth, config) {
   const router = Router();
   router.use(auth, roles('superadmin'));
+
+  router.post('/users/confirm-pin', validate(z.object({ pin: z.string().trim().min(1).max(200) }).strict()), async (req, res) => {
+    if (!adminPinMatches(config, req.input.pin)) fail(403, 'INVALID_PIN', 'The admin PIN is incorrect.');
+    req.session.roleApproval = { userId: String(req.user._id), expiresAt: Date.now() + 5 * 60000 };
+    await sessionCall(req.session, 'save');
+    res.json({ data: { confirmed: true } });
+  });
 
   router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
   router.get('/users/stats', async (_req, res) => {
@@ -34,19 +44,34 @@ export function adminRouter(models, connection, auth) {
   router.patch('/users/:id', validate(accountUpdate), async (req, res) => {
     const targetId = id.parse(req.params.id);
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot change your own account');
-    if (req.input.roles?.includes('superadmin')) consumeApproval(req);
+    const current = await models.users.findById(targetId).select('roles').lean();
+    const grantsSuperadmin = req.input.roles?.includes('superadmin');
+    const grantsStaff = req.input.roles?.includes('staff') && !current?.roles.includes('staff');
+    // The OTP+PIN approval also covers a staff grant in the same request.
+    if (grantsSuperadmin) consumeApproval(req);
+    else if (grantsStaff) consumeRoleApproval(req);
     const session = await connection.startSession();
     try {
       let updated;
       await session.withTransaction(async () => {
         const user = await get(models.users, targetId, session);
         if (user.roles.includes('superadmin')) fail(403, 'FORBIDDEN', 'Superadmin accounts must be provisioned separately');
-        if (req.input.roles?.includes('staff') && !user.roles.includes('staff') &&
-            !await models.facility_staff.exists({ userId: targetId, status: 'active' }).session(session)) {
-          fail(409, 'CONFLICT', 'Staff role requires an active facility assignment');
+        if (grantsStaff) {
+          const assignment = req.input.staffAssignment;
+          if (!assignment) fail(409, 'CONFLICT', 'Choose a facility and permissions for this staff account');
+          const facility = await models.facilities.findOne({ _id: assignment.facilityId, status: 'active' }).session(session);
+          if (!facility) fail(409, 'CONFLICT', 'Choose an active facility');
+          await models.facility_staff.findOneAndUpdate(
+            { facilityId: facility._id, userId: targetId },
+            { $set: { status: 'active', permissions: assignment.permissions }, $setOnInsert: { createdAt: new Date() } },
+            { upsert: true, session },
+          );
         }
+        // Organizer access is granted through an approved request, as the staff approval path does.
         if (req.input.roles?.includes('tournament_organizer') && !user.roles.includes('tournament_organizer')) {
-          fail(409, 'CONFLICT', 'Organizer role requires the invitation approval workflow');
+          await models.organizer_requests.create([{
+            playerId: targetId, message: req.input.reason, status: 'approved', reviewedBy: req.user._id, resolvedAt: new Date(),
+          }], { session });
         }
         const before = { status: user.status, roles: [...user.roles] };
         if (req.input.status !== undefined) user.status = req.input.status;

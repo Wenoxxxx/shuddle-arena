@@ -38,6 +38,7 @@ export function readConfig(env = process.env) {
     GOOGLE_CLIENT_ID: z.string().default(''),
     GOOGLE_CLIENT_SECRET: z.string().default(''),
     GOOGLE_REDIRECT_URI: z.string().url().default('http://localhost:4000/api/auth/google/callback'),
+    GOOGLE_DRIVE_REDIRECT_URI: z.string().url().default('http://localhost:4000/api/drive/callback'),
     CALCOM_API_KEY: z.string().default(''),
     CALCOM_EVENT_TYPE_ID: z.string().default(''),
     BREVO_API_KEY: z.string().default(''),

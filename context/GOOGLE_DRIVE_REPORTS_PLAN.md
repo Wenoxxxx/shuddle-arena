@@ -1,6 +1,12 @@
 # Google Drive Report Storage: Implementation Plan
 
-Status: planned, not started. Start after the staff schedule work is merged.
+Status: implemented (per-user OAuth, owner-only links, local download fallback). Setup steps below still apply.
+
+Implementation notes (differs from the plan where noted):
+- Drive uses the existing Google OAuth client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, admin overrides) with a new redirect URI `GOOGLE_DRIVE_REDIRECT_URI`. No separate `integrationCatalog` entry; availability = Google OAuth configured.
+- No folder ID cache: folders are looked up by name each upload. Uploads are serialized per user in process.
+- Each role saves to its own Drive (staff → staff, court owner → court owner). Superadmin "Download PDF" is still a local download.
+- New collection `drive_connections` (run `npm run db:setup` on existing databases).
 
 ## Goal
 

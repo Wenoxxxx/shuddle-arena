@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Camera, Mail, Phone, ShieldCheck, Swords, UserCircle } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -6,6 +8,7 @@ import { Label } from '../../components/ui/label';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import { driveApi } from '../../lib/api';
 
 // Spec §4.5: player profile + match history, derived from completed matches.
 const matchHistory = [
@@ -13,6 +16,51 @@ const matchHistory = [
   { event: 'Metro Open 2026 · Semifinal 1', opponent: 'Jamie Santos', score: 'Today · 10:00', outcome: 'Scheduled' },
   { event: 'Summer Team Clash · Final', opponent: 'Harbor Smashers', score: '21–18, 19–21, 21–15', outcome: 'Won' },
 ];
+
+function DriveConnection() {
+  const [searchParams] = useSearchParams();
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    driveApi.status()
+      .then(({ data }) => { if (active) setStatus(data); })
+      .catch(() => { if (active) setStatus({ configured: false, connected: false }); });
+    return () => { active = false; };
+  }, []);
+
+  const disconnect = async () => {
+    try {
+      await driveApi.disconnect();
+      setStatus(current => ({ ...current, connected: false }));
+    } catch (failure) { setError(failure.message); }
+  };
+
+  return (
+    <Card size="sm" className="bg-card shadow-sm">
+      <CardHeader>
+        <CardTitle className="text-base font-semibold text-foreground">Google Drive</CardTitle>
+        <CardDescription>Generated reports are saved to a "shuddle-arena reports" folder in your Drive, and only you can open them.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {searchParams.get('drive') === 'connected' && <p role="status" className="text-sm text-muted-foreground">Google Drive connected.</p>}
+        {searchParams.get('drive') === 'failed' && <p role="alert" className="text-sm text-red-600">Could not connect Google Drive. Try again.</p>}
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {status?.connected && (
+          <div className="flex flex-wrap items-center gap-3">
+            <StatusPill tone="success">Connected</StatusPill>
+            <Button variant="outline" size="sm" onClick={disconnect}>Disconnect</Button>
+          </div>
+        )}
+        {status && !status.connected && status.configured && (
+          <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => { window.location.href = driveApi.connectUrl; }}>Connect Google Drive</Button>
+        )}
+        {status && !status.configured && <p className="text-sm text-muted-foreground">Google Drive is not configured for this platform.</p>}
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Profile({ role = 'User' }) {
   return (
@@ -51,6 +99,8 @@ export default function Profile({ role = 'User' }) {
           </CardContent>
         </Card>
       </div>
+
+      <DriveConnection />
 
       {role === 'Player' && (
         <Card size="sm" className="bg-card shadow-sm">
