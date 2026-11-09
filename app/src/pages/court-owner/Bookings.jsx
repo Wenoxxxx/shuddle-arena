@@ -62,7 +62,7 @@ export default function BookingsPage() {
                 <td className="py-4 text-right">
                   <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Confirm</Button>
                   <span className="mx-2 text-border">|</span>
-                  <Button variant="link" size="sm" className="h-auto p-0 text-red-600">Cancel</Button>
+                  <Button variant="link" size="sm" className="h-auto p-0 text-destructive">Cancel</Button>
                 </td>
               </tr>
             ))}

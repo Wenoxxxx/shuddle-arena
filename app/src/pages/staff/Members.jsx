@@ -67,7 +67,7 @@ export default function MembersPage() {
               {request.status === 'Pending' && (
                 <div className="flex w-fit gap-3">
                   <Button variant="link" size="sm" onClick={() => reviewRequest(request.id, true)} className="h-auto p-0 text-brand-accent">Approve</Button>
-                  <Button variant="link" size="sm" onClick={() => reviewRequest(request.id, false)} className="h-auto p-0 text-red-600">Reject</Button>
+                  <Button variant="link" size="sm" onClick={() => reviewRequest(request.id, false)} className="h-auto p-0 text-destructive">Reject</Button>
                 </div>
               )}
             </div>

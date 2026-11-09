@@ -45,8 +45,8 @@ function DriveConnection() {
       </CardHeader>
       <CardContent className="space-y-3">
         {searchParams.get('drive') === 'connected' && <p role="status" className="text-sm text-muted-foreground">Google Drive connected.</p>}
-        {searchParams.get('drive') === 'failed' && <p role="alert" className="text-sm text-red-600">Could not connect Google Drive. Try again.</p>}
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {searchParams.get('drive') === 'failed' && <p role="alert" className="text-sm text-destructive">Could not connect Google Drive. Try again.</p>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {status?.connected && (
           <div className="flex flex-wrap items-center gap-3">
             <StatusPill tone="success">Connected</StatusPill>

@@ -104,7 +104,7 @@ export default function UsersPage() {
       <StatCard title="Staff" value={stats?.staff.toLocaleString() ?? '—'} icon={UserRound} />
       <StatCard title="Tournament organizers" value={stats?.organizers.toLocaleString() ?? '—'} icon={CalendarDays} />
     </div>
-    {error && !selected && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card ><CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle >Account directory</CardTitle><p className="mt-1 text-sm text-muted-foreground">Browse accounts and manage platform access.</p></div><span className="text-xs text-muted-foreground">Page {page} · {users.length} loaded</span></CardHeader>
       <CardContent><div className="mb-5 flex flex-col gap-3 sm:flex-row">
@@ -122,9 +122,9 @@ export default function UsersPage() {
       {visibleUsers.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{users.length === 0 ? 'No accounts found.' : 'No accounts match filters on this page.'}</p>}
        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><span className="text-xs text-muted-foreground">{meta.total.toLocaleString()} accounts · Page {page}</span><div className="flex items-center gap-2"><Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={page * 50 >= meta.total} onClick={() => setPage(page + 1)}>Next</Button></div></div>
       </CardContent></Card>
-     <dialog ref={setDialogNode} aria-labelledby="manage-account-title" onClose={() => setSelected(null)} onCancel={event => { if (busy || verifying) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
+     <dialog ref={setDialogNode} aria-labelledby="manage-account-title" onClose={() => setSelected(null)} onCancel={event => { if (busy || verifying) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/70 backdrop-blur-sm">
       {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="manage-account-title" className="break-all font-display text-xl font-semibold">Manage {selected.email}</h2><p className="mt-1 text-sm text-muted-foreground">Update status or roles. Changes require a reason and are recorded.</p></div><div className="px-6 py-5">
-       {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+       {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
        <form onSubmit={save} className="grid max-w-xl gap-4">
          <div className="grid gap-2 text-sm font-medium"><span>Account status</span><FormSelect label="Account status" value={status} onValueChange={setStatus} options={statusOptions} portalContainer={dialogNode} /></div>
          <fieldset className="grid gap-2 rounded-xl border border-border p-4"><legend className="px-1 text-sm font-medium">Roles</legend>{roles.map(role => <label key={role} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(current => checked ? [...current, role] : current.filter(item => item !== role))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</label>)}
@@ -143,7 +143,7 @@ export default function UsersPage() {
           </div>
         </fieldset>}
         <label className="grid gap-1 text-sm">Reason for change<textarea required minLength={5} maxLength={1000} className="rounded-lg border border-border bg-background p-2" value={reason} onChange={event => setReason(event.target.value)} /></label>
-         <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || selectedRoles.length === 0 || (needsStaffAssignment && (!staffFacility || staffPermissions.length === 0))}>{busy ? 'Saving…' : 'Save changes'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div>
+         <div className="flex flex-wrap items-center gap-2 pt-1"><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button><Button type="submit" disabled={busy || selectedRoles.length === 0 || (needsStaffAssignment && (!staffFacility || staffPermissions.length === 0))}>{busy ? 'Saving…' : 'Save changes'}</Button></div>
        </form>
         {verifying && (selectedRoles.includes('superadmin')
           ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
