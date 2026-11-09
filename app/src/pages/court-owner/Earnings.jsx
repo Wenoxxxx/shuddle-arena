@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { ArrowUpRight, BadgeDollarSign, Download, FileText, Wallet } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import ReportNotice from '../../components/shared/ReportNotice';
 import StatusPill from '../../components/shared/StatusPill';
-import { downloadReportPdf } from '../../lib/pdf-report';
+import { saveReportToDrive } from '../../lib/report-drive';
 
 const weeklyRevenue = [
   { day: 'Mon', value: 44 },
@@ -35,7 +37,7 @@ const reportColumns = [
   { label: 'Status' },
 ];
 
-const downloadReport = () => downloadReportPdf({
+const earningsReport = {
   title: 'Earnings report',
   subtitle: 'Revenue, payouts, and analytics from your courts.',
   period: 'Period: Current week',
@@ -53,26 +55,31 @@ const downloadReport = () => downloadReportPdf({
     { title: 'Generated reports', columns: reportColumns, rows: reports.map(report => [report.name, report.type, report.date, report.status]) },
   ],
   filename: 'earnings-report',
-});
+};
 
-const downloadSingleReport = report => downloadReportPdf({
-  title: report.name,
-  subtitle: `${report.type} report`,
-  period: `Report date: ${report.date}`,
-  summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
-  tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
-  filename: report.name,
-});
 
 export default function EarningsPage() {
+  const [notice, setNotice] = useState(null);
+  const generateReport = async () => setNotice(await saveReportToDrive({ ...earningsReport, type: 'revenue' }));
+  const downloadSingleReport = async report => setNotice(await saveReportToDrive({
+    title: report.name,
+    subtitle: `${report.type} report`,
+    period: `Report date: ${report.date}`,
+    summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
+    tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
+    filename: report.name,
+    type: 'revenue',
+  }));
+
   return (
     <Page>
       <PageHeader
         eyebrow="Finance"
         title="Earnings"
         description="Revenue, payouts, and analytics from your courts."
-        actions={<><Button variant="outline" className="w-fit" onClick={downloadReport}><Download size={16} /> Export PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={downloadReport}><FileText size={16} /> Generate report</Button></>}
+        actions={<><Button variant="outline" className="w-fit" onClick={generateReport}><Download size={16} /> Export PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={generateReport}><FileText size={16} /> Generate report</Button></>}
       />
+      <ReportNotice notice={notice} />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Monthly revenue" value="₱96,200" icon={BadgeDollarSign} trend="+12%" trendLabel="vs last month" />

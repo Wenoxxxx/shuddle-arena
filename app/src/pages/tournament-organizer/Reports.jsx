@@ -1,11 +1,13 @@
+import { useState } from 'react';
 import { Download, FileText, History } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import ReportNotice from '../../components/shared/ReportNotice';
 import StatusPill from '../../components/shared/StatusPill';
-import { downloadReportPdf } from '../../lib/pdf-report';
+import { saveReportToDrive } from '../../lib/report-drive';
 
 const reports = [
   { name: 'Metro Open registration summary', type: 'Entries', date: 'Sep 05, 2026', status: 'Ready' },
@@ -32,7 +34,7 @@ const historyColumns = [
   { label: 'Result', weight: 2 },
 ];
 
-const downloadPage = () => downloadReportPdf({
+const pageReport = {
   title: 'Tournament operations report',
   subtitle: 'Tournament history and generated summaries.',
   summary: [
@@ -45,26 +47,30 @@ const downloadPage = () => downloadReportPdf({
     { title: 'Tournament history', columns: historyColumns, rows: history.map(event => [event.name, event.detail, event.result]) },
   ],
   filename: 'tournament-operations-report',
-});
-
-const downloadReport = report => downloadReportPdf({
-  title: report.name,
-  subtitle: `${report.type} report`,
-  period: `Report date: ${report.date}`,
-  summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
-  tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
-  filename: report.name,
-});
+};
 
 export default function ReportsPage() {
+  const [notice, setNotice] = useState(null);
+  const generatePage = async () => setNotice(await saveReportToDrive({ ...pageReport, type: 'tournament' }));
+  const downloadReport = async report => setNotice(await saveReportToDrive({
+    title: report.name,
+    subtitle: `${report.type} report`,
+    period: `Report date: ${report.date}`,
+    summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
+    tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
+    filename: report.name,
+    type: 'tournament',
+  }));
+
   return (
     <Page>
       <PageHeader
         eyebrow="Insights"
         title="Reports"
         description="Tournament history and generated summaries."
-        actions={<><Button variant="outline" className="w-fit" onClick={downloadPage}><Download size={16} /> Export PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={downloadPage}><FileText size={16} /> Generate report</Button></>}
+        actions={<><Button variant="outline" className="w-fit" onClick={generatePage}><Download size={16} /> Export PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={generatePage}><FileText size={16} /> Generate report</Button></>}
       />
+      <ReportNotice notice={notice} />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Reports generated" value="24" icon={FileText} trend="+6" trendLabel="this season" />
