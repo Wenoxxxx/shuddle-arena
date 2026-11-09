@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { CircleAlert, Download, FileText, TriangleAlert } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -7,7 +6,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import ReportNotice from '../../components/shared/ReportNotice';
 import StatusPill from '../../components/shared/StatusPill';
-import { saveReportToDrive } from '../../lib/report-drive';
+import { useReportDownload } from '../../lib/use-report-download';
 
 const reports = [
   { name: 'Daily operations summary', type: 'Shift', date: 'Sep 05, 2026', status: 'Ready' },
@@ -46,6 +45,7 @@ const reportColumns = [
 ];
 
 const pageReport = {
+  type: 'facility',
   title: 'Staff operations report',
   subtitle: 'Shift summaries, on-site issues, and generated reports.',
   summary,
@@ -56,18 +56,18 @@ const pageReport = {
   filename: 'staff-operations-report',
 };
 
+const reportOptions = report => ({
+  type: 'facility',
+  title: report.name,
+  subtitle: `${report.type} report`,
+  period: `Report date: ${report.date}`,
+  summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
+  tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
+  filename: report.name,
+});
+
 export default function ReportsPage() {
-  const [notice, setNotice] = useState(null);
-  const generatePage = async () => setNotice(await saveReportToDrive({ ...pageReport, type: 'facility' }));
-  const downloadReport = async report => setNotice(await saveReportToDrive({
-    title: report.name,
-    subtitle: `${report.type} report`,
-    period: `Report date: ${report.date}`,
-    summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
-    tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
-    filename: report.name,
-    type: 'facility',
-  }));
+  const { requestDownload, saveToDrive, notice, dialog } = useReportDownload();
 
   return (
     <Page>
@@ -75,9 +75,10 @@ export default function ReportsPage() {
         eyebrow="Insights"
         title="Reports"
         description="Shift summaries, on-site issues, and generated reports."
-        actions={<><Button variant="outline" className="w-fit"><TriangleAlert size={16} /> Report issue</Button><Button variant="outline" className="w-fit" onClick={generatePage}><Download size={16} /> Download PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={generatePage}><FileText size={16} /> Generate report</Button></>}
+        actions={<><Button variant="outline" className="w-fit"><TriangleAlert size={16} /> Report issue</Button><Button variant="outline" className="w-fit" onClick={() => requestDownload(pageReport)}><Download size={16} /> Download PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => saveToDrive(pageReport)}><FileText size={16} /> Generate report</Button></>}
       />
       <ReportNotice notice={notice} />
+      {dialog}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Reports ready" value="12" icon={FileText} trend="+3" trendLabel="this week" />
@@ -124,7 +125,7 @@ export default function ReportsPage() {
                 <p className="text-xs text-muted-foreground">{report.type} · Generated {report.date}</p>
               </div>
               <StatusPill tone="success">{report.status}</StatusPill>
-              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => downloadReport(report)}><Download size={14} /> Download</Button>
+              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => requestDownload(reportOptions(report))}><Download size={14} /> Download</Button>
             </div>
           ))}
         </CardContent>

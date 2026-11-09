@@ -1,0 +1,37 @@
+import { useState } from 'react';
+import { Button } from '../components/ui/Button';
+import { saveReportToDrive } from './report-drive';
+
+/** Pages call requestDownload to ask whether to download too, or saveToDrive to skip the prompt. */
+export function useReportDownload() {
+  const [pending, setPending] = useState(null);
+  const [notice, setNotice] = useState(null);
+
+  const choose = async mode => {
+    const options = pending;
+    setPending(null);
+    if (mode === 'cancel') return;
+    setNotice(await saveReportToDrive(options, { keepLocal: mode === 'both' }));
+  };
+
+  const dialog = pending && (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget) setPending(null); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="report-download-title" aria-describedby="report-download-description" onKeyDown={event => { if (event.key === 'Escape') setPending(null); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 shadow-2xl">
+        <h2 id="report-download-title" className="font-display text-xl font-bold text-brand-text">Save this report?</h2>
+        <p id="report-download-description" className="mt-2 text-sm text-brand-text-mute">Download the PDF to this device and save it to Google Drive, or save it to Google Drive only.</p>
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="rounded-full" onClick={() => choose('cancel')}>Cancel</Button>
+          <Button type="button" variant="outline" className="rounded-full" onClick={() => choose('drive')}>Save to Google Drive only</Button>
+          <Button type="button" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => choose('both')}>Download and save to Drive</Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return {
+    requestDownload: options => setPending(options),
+    saveToDrive: options => saveReportToDrive(options).then(setNotice),
+    notice,
+    dialog,
+  };
+}
