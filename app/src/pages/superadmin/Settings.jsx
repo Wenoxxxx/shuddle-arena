@@ -320,13 +320,13 @@ export default function SettingsPage() {
                 const Icon = credentialsChanged ? KeyRound : entry.enabled ? Power : PowerOff;
                 return (
                    <li key={entry._id} className="flex items-start gap-3 rounded-lg border border-border bg-background p-4 sm:p-5">
-                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-destructive dark:text-red-400'}`}>
                       <Icon size={18} aria-hidden="true" />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-brand-text">{label}</span>
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-red-600 dark:text-red-400'}`}>
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-destructive dark:text-red-400'}`}>
                           {credentialsChanged ? 'Credentials updated' : entry.enabled ? 'Enabled' : 'Disabled'}
                         </span>
                       </div>
@@ -342,9 +342,9 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
       {approval && <SecondFactorDialog title={approval.title} onClose={closeConfirmation} onVerified={runApproval} />}
-      {resetRecaptcha && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setResetRecaptcha(false); }}>
-         <div role="alertdialog" aria-modal="true" aria-labelledby="recaptcha-defaults-title" aria-describedby="recaptcha-defaults-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setResetRecaptcha(false); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 text-center shadow-2xl">
-          <h2 id="recaptcha-defaults-title" className="font-display text-xl font-bold text-brand-text">Use server default keys?</h2>
+      {resetRecaptcha && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setResetRecaptcha(false); }}>
+         <div role="alertdialog" aria-modal="true" aria-labelledby="recaptcha-defaults-title" aria-describedby="recaptcha-defaults-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setResetRecaptcha(false); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 text-center shadow-2xl">
+          <h2 id="recaptcha-defaults-title" className="font-display text-xl font-bold text-foreground">Use server default keys?</h2>
           <p id="recaptcha-defaults-description" className="mt-2 text-sm text-brand-text-mute">This removes the custom reCAPTCHA site key and secret key. The keys currently configured on the server will be used instead.</p>
            <div className="mt-6 flex justify-center gap-2">
              <Button type="button" variant="outline" autoFocus onClick={() => setResetRecaptcha(false)} disabled={busy} className="rounded-full">Cancel</Button>

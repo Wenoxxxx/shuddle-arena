@@ -16,8 +16,8 @@ export function useReportDownload() {
 
   const dialog = pending && (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget) setPending(null); }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="report-download-title" aria-describedby="report-download-description" onKeyDown={event => { if (event.key === 'Escape') setPending(null); }} className="w-full max-w-md rounded-2xl border border-brand-accent/15 bg-brand-bg p-6 shadow-2xl">
-        <h2 id="report-download-title" className="font-display text-xl font-bold text-brand-text">Save this report?</h2>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="report-download-title" aria-describedby="report-download-description" onKeyDown={event => { if (event.key === 'Escape') setPending(null); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
+        <h2 id="report-download-title" className="font-display text-xl font-bold text-foreground">Save this report?</h2>
         <p id="report-download-description" className="mt-2 text-sm text-brand-text-mute">Download the PDF to this device and save it to Google Drive, or save it to Google Drive only.</p>
         <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" className="rounded-full" onClick={() => choose('cancel')}>Cancel</Button>

@@ -51,7 +51,7 @@ export default function AuditPage() {
       {[[Activity, 'Actions loaded', entries.length], [ShieldCheck, 'Record types', types.length], [Clock3, 'Showing', visibleEntries.length]].map(([Icon, title, value]) => <Card key={title}><CardContent className="flex items-center gap-4 py-5"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={21} /></span><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>{loading ? <Skeleton aria-hidden="true" className="mt-2 h-7 w-12" /> : <p className="font-display text-2xl font-bold">{value}</p>}</div></CardContent></Card>)}
     </div>
 
-    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <Card>
       <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle >Activity log</CardTitle><p className="mt-1 text-sm text-muted-foreground">Search actions, reasons, or IDs in the loaded history.</p></div>{!loading && <span className="text-xs text-muted-foreground">{visibleEntries.length} of {entries.length} records</span>}</CardHeader>
       <CardContent>

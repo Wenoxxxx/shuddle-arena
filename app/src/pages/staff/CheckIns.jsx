@@ -90,7 +90,7 @@ export default function CheckInsPage() {
               <StatusPill tone={refundTones[refund.status]}>{refund.status}</StatusPill>
               <div className="flex w-fit gap-3">
                 <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Approve</Button>
-                <Button variant="link" size="sm" className="h-auto p-0 text-red-600">Reject</Button>
+                <Button variant="link" size="sm" className="h-auto p-0 text-destructive">Reject</Button>
               </div>
             </div>
           ))}
