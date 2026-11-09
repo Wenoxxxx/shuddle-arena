@@ -275,22 +275,22 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
       </aside>
 
        {showSignOutDialog && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]" onClick={closeDialog} role="presentation">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onClick={closeDialog} role="presentation">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="signout-title"
             aria-describedby="signout-desc"
             onClick={(e) => e.stopPropagation()}
-             className="w-full max-w-sm rounded-xl bg-white dark:bg-card p-5 text-center shadow-[0_20px_48px_rgba(5,5,5,0.22)]"
+             className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-5 text-center shadow-2xl"
            >
              <div className="flex justify-center">
-               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-600">
+               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-destructive">
                  <LogOut size={18} />
                </div>
              </div>
 
-            <h2 id="signout-title" className="font-display mt-3 text-base font-bold tracking-tight text-brand-text">
+            <h2 id="signout-title" className="font-display mt-3 text-base font-bold tracking-tight text-foreground">
               Sign out?
             </h2>
             <p id="signout-desc" className="mt-1 text-xs leading-relaxed text-brand-text-mute">

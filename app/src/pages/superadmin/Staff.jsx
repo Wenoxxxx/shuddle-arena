@@ -70,7 +70,7 @@ export default function StaffPage() {
       <Card><CardContent className="flex items-center gap-4 py-5"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Users size={21} /></span><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Assignments shown</p><p className="font-display text-2xl font-bold">{staff.length}</p></div></CardContent></Card>
       <Card><CardContent className="flex items-center gap-4 py-5"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><ShieldCheck size={21} /></span><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Active assignments shown</p><p className="font-display text-2xl font-bold">{staff.filter(item => item.status === 'active').length}</p></div></CardContent></Card>
     </div>
-    {error && !selected && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
       <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle >Staff assignments</CardTitle><p className="mt-1 text-sm text-muted-foreground">Review staff access by venue.</p></div><span className="text-xs text-muted-foreground">{staff.length} loaded</span></CardHeader>
@@ -88,9 +88,9 @@ export default function StaffPage() {
         {visibleStaff.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{staff.length === 0 ? 'No staff assignments found.' : 'No staff assignments match this search.'}</p>}
       </CardContent>
     </Card>
-    <dialog ref={setDialogNode} aria-labelledby="staff-oversight-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
+    <dialog ref={setDialogNode} aria-labelledby="staff-oversight-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/70 backdrop-blur-sm">
       {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="staff-oversight-title" className="break-all font-display text-xl font-semibold">Record staff oversight</h2><p className="mt-1 break-all text-sm text-muted-foreground">{selected.user?.email ?? selected.inviteEmail ?? 'Unassigned staff'} · {selected.facility?.name ?? String(selected.facilityId)}</p></div><div className="px-6 py-5">
-        {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
         <form onSubmit={record} className="grid gap-4">
           <div className="grid gap-2 text-sm font-medium"><span>Action</span><FormSelect label="Oversight action" value={action} onValueChange={setAction} options={actions} portalContainer={dialogNode} /></div>
           <label className="grid gap-2 text-sm font-medium">Findings / reason<textarea required minLength={5} maxLength={1000} className="rounded-lg border border-border bg-background p-3" value={reason} onChange={event => setReason(event.target.value)} placeholder="Describe findings and why this action is being recorded" /></label>

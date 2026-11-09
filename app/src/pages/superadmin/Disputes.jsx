@@ -70,7 +70,7 @@ export default function DisputesPage() {
       <StatCard title="Awaiting action" value={cases.filter(item => openStatuses.includes(item.status)).length} icon={Clock3} />
       <StatCard title="Closed / decided" value={cases.filter(item => !openStatuses.includes(item.status)).length} icon={ShieldCheck} />
     </div>
-    {error && !selected && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
       <CardHeader><CardTitle >Case queue</CardTitle><p className="text-sm text-muted-foreground">Search and filter loaded cases before reviewing.</p></CardHeader>
@@ -84,9 +84,9 @@ export default function DisputesPage() {
         {visibleCases.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{cases.length === 0 ? 'No reported issues or refund requests.' : 'No cases match these filters.'}</p>}
       </CardContent>
     </Card>
-    <dialog ref={setDialogNode} aria-labelledby="dispute-dialog-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
+    <dialog ref={setDialogNode} aria-labelledby="dispute-dialog-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/70 backdrop-blur-sm">
       {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="dispute-dialog-title" className="font-display text-xl font-semibold">Review {selected.kind === 'refund' ? 'refund request' : 'facility issue'}</h2><p className="mt-1 text-sm text-muted-foreground">Your decision and reason will be shared with requester.</p></div><div className="px-6 py-5">
-        {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
         <div className="mb-5 rounded-xl bg-muted/50 p-4 text-sm"><p className="font-semibold">{selected.kind === 'refund' ? `Booking ${selected.bookingId}` : selected.title}</p><p className="mt-2 whitespace-pre-wrap text-muted-foreground">{selected.reason ?? selected.description}</p></div>
         <form onSubmit={decide} className="grid gap-4"><div className="grid gap-2 text-sm font-medium"><span>Decision</span><FormSelect label="Case decision" value={decision} onValueChange={setDecision} options={decisions[selected.kind]} portalContainer={dialogNode} /></div><label className="grid gap-2 text-sm font-medium">Reason (sent to requester)<textarea required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} className="rounded-lg border border-border bg-background p-3" placeholder="Explain your decision" /></label><div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || reason.trim().length < 5}>{busy ? 'Recording…' : 'Record decision'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div></form>
       </div></div>}

@@ -44,7 +44,7 @@ export default function LiveScoresPage() {
         <CardContent className="space-y-3">
           {liveMatches.map((match) => (
             <div key={match.players} className="rounded-lg bg-white p-3 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-red-600">{match.event} · {match.court}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-destructive">{match.event} · {match.court}</p>
               <p className="mt-1 font-display text-lg font-bold text-foreground">{match.players}</p>
               <p className="mt-1 text-sm font-semibold text-brand-accent">{match.score}</p>
             </div>

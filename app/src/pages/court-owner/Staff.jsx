@@ -63,7 +63,7 @@ export default function StaffPage() {
                 <td className="py-4 text-right">
                   <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Edit</Button>
                   <span className="mx-2 text-border">|</span>
-                  <Button variant="link" size="sm" className="h-auto p-0 text-red-600">Remove</Button>
+                  <Button variant="link" size="sm" className="h-auto p-0 text-destructive">Remove</Button>
                 </td>
               </tr>
             ))}

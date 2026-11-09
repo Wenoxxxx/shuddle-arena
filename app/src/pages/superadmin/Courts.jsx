@@ -80,7 +80,7 @@ export default function CourtsPage() {
 
   return <Page>
     <PageHeader eyebrow="Facility management" title="Courts" description="Manage playable courts inside your facility and take them offline for maintenance." actions={facility && <Button onClick={openAdd}><Plus size={16} /> Add court</Button>} />
-    {error && !editing && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {error && !editing && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <div className="grid gap-4 sm:grid-cols-3">
       <StatCard title="Total courts" value={courts.length} icon={Volleyball} />
@@ -95,9 +95,9 @@ export default function CourtsPage() {
         <div className="mt-auto flex flex-wrap gap-2 pt-5"><Button size="sm" variant="outline" onClick={() => openRate(court)}>Set rate</Button>{court.status === 'available' || court.status === 'booked' ? <><Button size="sm" variant="outline" onClick={() => openStatus(court, 'maintenance')}>Set maintenance</Button><Button size="sm" variant="destructive" onClick={() => openStatus(court, 'inactive')}>Disable</Button></> : <Button size="sm" variant="outline" onClick={() => openStatus(court, 'available')}>Make available</Button>}</div>
       </div>)}</div>{facility && courts.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No courts added yet. Add Court 1 to get started.</p>}</CardContent>
     </Card>
-    <dialog ref={setDialogNode} aria-labelledby="court-dialog-title" onClose={() => setEditing(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60">
+    <dialog ref={setDialogNode} aria-labelledby="court-dialog-title" onClose={() => setEditing(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/70 backdrop-blur-sm">
       {editing && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="court-dialog-title" className="font-display text-xl font-semibold">{editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? editing.court ? `Set rate for ${editing.court.name}` : 'Set rate for all courts' : `${editing.status === 'available' ? 'Restore' : editing.status === 'maintenance' ? 'Set maintenance for' : 'Disable'} ${editing.court.name}`}</h2><p className="mt-1 text-sm text-muted-foreground">{editing.kind === 'add' ? `Add a playable court inside ${facility?.name}.` : editing.kind === 'rate' ? editing.court ? 'Change hourly rate for this court only.' : `Apply same hourly rate to all ${courts.length} courts in ${facility?.name}.` : 'Update court availability for bookings.'}</p></div><div className="px-6 py-5">
-        {error && <p role="alert" className="mb-4 text-sm text-red-600">{error}</p>}
+        {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
         <form onSubmit={save} className="grid gap-4">{editing.kind === 'add' ? <>
           <label className="grid gap-2 text-sm font-medium">Court name<input required maxLength={255} value={name} onChange={event => setName(event.target.value)} placeholder="Court 1" className="rounded-lg border border-border bg-background p-2.5" /></label>
           <label className="grid gap-2 text-sm font-medium">Court number<input required maxLength={50} value={courtNumber} onChange={event => setCourtNumber(event.target.value)} placeholder="1" className="rounded-lg border border-border bg-background p-2.5" /></label>
