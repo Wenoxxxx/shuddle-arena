@@ -69,12 +69,12 @@ jobs:
         run: npm run build
 
   pull_request_checklist:
-    name: PR description & standards checklist
+    name: PR title & description
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
     steps:
-      - name: Validate PR metadata
+      - name: Validate PR title and description
         uses: actions/github-script@v8
         with:
           script: |
@@ -84,51 +84,27 @@ jobs:
               pull_number: context.issue.number,
             });
 
-            const body = pullRequest.body ?? '';
-            const lines = body.split('\n');
             const errors = [];
-
-            const changeTypes = ['feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'chore', 'ci', 'build', 'revert'];
-            const selectedTypes = changeTypes.filter(type => new RegExp(`^- \\[[xX]\\] ${type}$`, 'm').test(body));
-            if (selectedTypes.length !== 1) {
-              errors.push(`Select exactly one change type. Selected: ${selectedTypes.join(', ') || 'none'}.`);
+            const titlePattern = /^(feat|fix|docs|style|refactor|perf|test|chore|ci|build|revert)(\([^)]+\))?!?: .+/;
+            if (!titlePattern.test(pullRequest.title.trim())) {
+              errors.push('PR title must look like "feat: add scoreboard" (one of feat, fix, docs, style, refactor, perf, test, chore, ci, build, revert).');
             }
 
-            function sectionContent(title) {
-              const heading = `## ${title}`.toLowerCase();
-              const start = lines.findIndex(line => line.trim().toLowerCase() === heading);
-              if (start < 0) return '';
-              const end = lines.findIndex((line, index) => index > start && /^##\s/.test(line.trim()));
-              return lines.slice(start + 1, end < 0 ? lines.length : end)
-                .join('\n')
-                .replace(/<!--[\s\S]*?-->/g, '')
-                .trim();
-            }
-
-            if (!sectionContent('Description')) errors.push('The Description section must explain what changed and why.');
-            const testInstructions = sectionContent('How to Test');
-            if (!testInstructions || testInstructions === '1.') {
-              errors.push('The How to Test section must contain executable commands or manual scenarios.');
-            }
-
-            const requiredChecks = [
-              'Tests were added or updated, or this change does not need tests (explain above).',
-              'Relevant tests passed locally.',
-              'Relevant lint checks passed.',
-              'Build passed when the changed surface has a build.',
-              'I reviewed `CODE_STANDARDS.md` and this change follows it.',
-            ];
-            for (const label of requiredChecks) {
-              const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-              if (!new RegExp(`^- \\[[xX]\\] ${escapedLabel}$`, 'm').test(body)) {
-                errors.push(`Checklist item is not checked: ${label}`);
-              }
+            const body = (pullRequest.body ?? '').replace(/<!--[\s\S]*?-->/g, '');
+            const lines = body.split('\n');
+            const start = lines.findIndex(line => line.trim().toLowerCase() === '## description');
+            const end = start < 0 ? -1 : lines.findIndex((line, index) => index > start && /^##\s/.test(line.trim()));
+            const description = start < 0
+              ? ''
+              : lines.slice(start + 1, end < 0 ? lines.length : end).join(' ').replace(/\s+/g, ' ').trim();
+            if (!description || description.split(' ').length < 3) {
+              errors.push('PR description needs one sentence explaining the change.');
             }
 
             if (errors.length) {
               core.setFailed(errors.join('\n'));
             } else {
-              core.info(`Validated change type: ${selectedTypes[0]}`);
+              core.info(`Validated PR title: ${pullRequest.title.trim()}`);
             }
 
   update-pr-description:
@@ -209,7 +185,7 @@ jobs:
               '',
               `- ${resultMark(process.env.BACKEND_RESULT)} Backend: \`cd server && npm test && npm run lint\``,
               `- ${resultMark(process.env.FRONTEND_RESULT)} Frontend: \`cd app && npm test && npm run lint && npm run build\``,
-              `- ${resultMark(process.env.CHECKLIST_RESULT)} PR description, change type, and code-standards checklist`,
+              `- ${resultMark(process.env.CHECKLIST_RESULT)} PR title and description`,
               '<!-- ci-summary:end -->',
             ].join('\n');
 

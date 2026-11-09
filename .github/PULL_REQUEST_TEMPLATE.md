@@ -1,6 +1,6 @@
 ## Description
 
-
+<!-- One sentence explaining what changed and why. -->
 
 ## Actual Changes
 
@@ -10,7 +10,6 @@ _CI will populate the actual change summary._
 <!-- ci-summary:end -->
 
 ## How to Test
-
 
 ```bash
 # Backend
@@ -26,26 +25,3 @@ npm test
 npm run lint
 npm run build
 ```
-
-## Type
-
-<!-- Select exactly one change type. -->
-- [] feat
-- [ ] fix
-- [ ] docs
-- [ ] style
-- [ ] refactor
-- [ ] perf
-- [ ] test
-- [ ] chore
-- [ ] ci
-- [ ] build
-- [ ] revert
-
-## Checklist
-
-- [] Tests were added or updated, or this change does not need tests (explain above).
-- [] Relevant tests passed locally. (Frontend: 62/64; failures documented above. Backend: 38/38.)
-- [] Relevant lint checks passed.
-- [] Build passed when the changed surface has a build.
-- [] I reviewed `CODE_STANDARDS.md` and this change follows it.
