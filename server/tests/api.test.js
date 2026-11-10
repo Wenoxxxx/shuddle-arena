@@ -748,6 +748,16 @@ describe('arena scope and bookings', () => {
     assert.equal(stored.hourlyRate, 500);
     await player.agent.patch(`/api/courts/${court._id}`).send({ description: 'Hacked' }).expect(403);
   });
+  it('lets staff tag bookings with player colors', async () => {
+    const { court } = await venue();
+    const member = await account();
+    const staff = await account(['staff']);
+    const booking = await staff.agent.post('/api/bookings/walk-in').send({ ...slot(court), playerEmail: member.user.email }).expect(201);
+    await staff.agent.patch(`/api/bookings/${booking.body.data._id}/color`).send({ color: 'yellow' }).expect(200);
+    assert.equal((await models.bookings.findById(booking.body.data._id).lean()).color, 'yellow');
+    await staff.agent.patch(`/api/bookings/${booking.body.data._id}/color`).send({ color: 'neon' }).expect(400);
+    await member.agent.patch(`/api/bookings/${booking.body.data._id}/color`).send({ color: 'blue' }).expect(403);
+  });
   it('removes a court only when it has no bookings or history', async () => {
     const { court } = await venue();
     const staff = await account(['staff']);
@@ -848,6 +858,20 @@ describe('organizer access and registration', () => {
 });
 
 describe('authorization hardening and manual money', () => {
+  it('reopens completed bookings back to checked in', async () => {
+    const { court } = await venue();
+    const player = await account();
+    const staff = await account(['staff']);
+    const booking = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    const bookingId = booking.body.data._id;
+    await staff.agent.patch(`/api/bookings/${bookingId}/confirm`).send({}).expect(200);
+    await staff.agent.patch(`/api/bookings/${bookingId}/check-in`).send({}).expect(200);
+    await staff.agent.patch(`/api/bookings/${bookingId}/check-out`).send({}).expect(200);
+    await staff.agent.patch(`/api/bookings/${bookingId}/reopen`).send({}).expect(200);
+    assert.equal((await models.bookings.findById(bookingId).lean()).status, 'checked_in');
+    await player.agent.patch(`/api/bookings/${bookingId}/reopen`).send({}).expect(403);
+    await staff.agent.patch(`/api/bookings/${bookingId}/reopen`).send({}).expect(409);
+  });
   it('grants staff operational access by role without a facility link', async () => {
     const { court } = await venue();
     const player = await account();

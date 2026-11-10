@@ -62,11 +62,11 @@ export default function CourtsPage() {
         <CardContent>
           {courts.loading ? <div role="status" aria-label="Loading courts" className="space-y-2">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-12 w-full rounded-xl" />)}</div>
             : courts.error ? <p role="alert" className="text-sm text-destructive">{courts.error}</p>
-            : courts.data.length ? <DataTable headers={['Court', 'Type', 'Rate', 'Hours', 'Status', { label: 'Actions', align: 'right' }]}>
+            : courts.data.length ? <DataTable headers={['Court', 'Description', 'Rate', 'Hours', 'Status', { label: 'Actions', align: 'right' }]}>
               {courts.data.map(court => (
                 <tr key={court._id} className="transition-colors hover:bg-brand-accent/5">
-                  <td className="px-3 py-3 text-sm font-semibold text-foreground">{court.name}<span className="block text-xs font-normal text-muted-foreground">No. {court.courtNumber}{court.statusNote ? ` · ${court.statusNote}` : ''}</span></td>
-                  <td className="px-3 py-3 text-sm capitalize text-muted-foreground">{court.type}</td>
+                  <td className="px-3 py-3 text-sm font-semibold text-foreground">{court.name}<span className="block text-xs font-normal text-muted-foreground">No. {court.courtNumber}</span></td>
+                  <td className="px-3 py-3 text-sm text-muted-foreground">{court.description || '—'}</td>
                   <td className="px-3 py-3 text-sm tabular-nums text-muted-foreground">₱{Number(court.hourlyRate).toLocaleString()}/hr</td>
                   <td className="px-3 py-3 text-sm tabular-nums text-muted-foreground">{court.openTime ?? '08:00'}–{court.closeTime ?? '22:00'}</td>
                   <td className="px-3 py-3"><StatusPill tone={statusTones[court.status] ?? 'neutral'}>{court.status}</StatusPill></td>

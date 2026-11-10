@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleCheck, TicketX, UserCheck } from 'lucide-react';
+import { CircleCheck, Palette, TicketX, UserCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -11,7 +11,8 @@ import DataTable from '../../components/shared/DataTable';
 import Page from '../../components/shared/Page';
 import StatusPill from '../../components/shared/StatusPill';
 import { useApiQuery } from '../../hooks/use-api-query';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, bookingApi } from '../../lib/api';
+import { BOOKING_SWATCHES } from '../../lib/booking-colors';
 import { dateKey } from '../../lib/calendar-date';
 
 const timeOf = value => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -28,11 +29,23 @@ export function CheckInsBoard({ onChanged }) {
   const [error, setError] = useState('');
   const [queuePage, setQueuePage] = useState(0);
   const [closedPage, setClosedPage] = useState(0);
+  const [colorFor, setColorFor] = useState(null);
   const day = dateKey(new Date());
   const courts = useApiQuery('/courts/all');
   const bookings = useApiQuery(`/bookings?date=${day}&limit=100`);
   const loading = courts.loading || bookings.loading;
 
+  const setColor = async (booking, color) => {
+    setBusyId(booking._id);
+    setError('');
+    try {
+      await bookingApi.setColor(booking._id, color);
+      setColorFor(null);
+      bookings.reload();
+      onChanged?.();
+    } catch (failure) { setError(failure.message); }
+    finally { setBusyId(''); }
+  };
   const transition = async (booking, action) => {
     setBusyId(booking._id);
     setError('');
@@ -43,7 +56,6 @@ export function CheckInsBoard({ onChanged }) {
     } catch (failure) { setError(failure.message); }
     finally { setBusyId(''); }
   };
-
   const rows = bookings.data.filter(booking => {
     const matchesStatus = filter === 'all' || booking.status === filter;
     return matchesStatus && `${booking.playerName} ${booking.courtName}`.toLowerCase().includes(query.trim().toLowerCase());
@@ -96,15 +108,15 @@ export function CheckInsBoard({ onChanged }) {
         <CardContent className="h-[560px] overflow-y-auto">
           {loading ? <div role="status" aria-label="Loading arrival queue" className="space-y-2">{Array.from({ length: 5 }, (_, index) => <div key={index} className="flex items-center gap-3"><Skeleton className="h-10 w-12" /><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /><Skeleton className="h-8 w-20" /></div>)}</div> : active.length ? <>
           <DataTable headers={['Time', 'Player', 'Court', 'Status', 'Payment', { label: 'Actions', align: 'right' }]}>
-            {queueShown.map(row => {
+            {queueShown.map((row, rowIndex) => {
               const action = nextAction(row.status);
               return <tr key={row._id} className="transition-colors hover:bg-brand-accent/5">
                 <td className="px-3 py-3"><p className="font-display text-base font-bold tabular-nums text-foreground">{timeOf(row.startAt)}</p><p className="text-xs text-muted-foreground">{row.durationMinutes ?? ''}{row.durationMinutes ? ' min' : ''}</p></td>
-                <td className="px-3 py-3 text-sm font-medium text-foreground">{row.playerName}</td>
+                <td className="px-3 py-3 text-sm font-medium text-foreground"><span className="flex items-center gap-2">{BOOKING_SWATCHES.find(swatch => swatch.value === row.color) ? <span className={`size-2.5 shrink-0 rounded-full ${BOOKING_SWATCHES.find(swatch => swatch.value === row.color).dot}`} aria-hidden="true" /> : null}<span className="min-w-0 truncate">{row.playerName}</span></span></td>
                 <td className="px-3 py-3 text-sm text-muted-foreground">{row.courtName}</td>
                 <td className="px-3 py-3"><StatusPill tone={statusTones[row.status] ?? 'neutral'}>{String(row.status).replaceAll('_', ' ')}</StatusPill></td>
                 <td className="px-3 py-3"><StatusPill tone={row.paymentStatus === 'paid' ? 'success' : row.paymentStatus === 'unpaid' ? 'danger' : 'warning'}>{String(row.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</StatusPill></td>
-                <td className="px-3 py-3 text-right">{action ? <Button variant="outline" size="sm" className="rounded-full hover:border-brand-accent/60 hover:text-brand-accent" disabled={busyId === row._id} onClick={() => transition(row, action.action)}>{busyId === row._id ? 'Saving…' : action.label}</Button> : <span className="text-xs text-muted-foreground">—</span>}</td>
+                <td className="px-3 py-3 text-right"><span className="relative inline-flex gap-1.5">{action ? <span className="inline-flex gap-1.5"><Button variant="outline" size="sm" className="rounded-full hover:border-brand-accent/60 hover:text-brand-accent" disabled={busyId === row._id} onClick={() => transition(row, action.action)}>{busyId === row._id ? 'Saving…' : action.label}</Button><Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" aria-label={`Pick color for ${row.playerName}`} aria-expanded={colorFor === row._id} disabled={busyId === row._id} onClick={() => setColorFor(current => current === row._id ? null : row._id)}><Palette size={15} /></Button></span> : <span className="text-xs text-muted-foreground">—</span>}{colorFor === row._id && <><span className="fixed inset-0 z-20 cursor-default" onClick={() => setColorFor(null)} aria-hidden="true" /><span role="menu" aria-label={`Pick color for ${row.playerName}`} className={`absolute right-0 z-30 flex gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xl ${rowIndex >= queueShown.length - 2 ? 'bottom-full mb-2' : 'top-full mt-2'}`}>{BOOKING_SWATCHES.map(swatch => <button key={swatch.value} type="button" role="menuitemradio" aria-checked={row.color === swatch.value} title={swatch.value} aria-label={`Mark ${row.playerName} ${swatch.value}`} disabled={busyId === row._id} onClick={() => setColor(row, swatch.value)} className={`size-7 rounded-full ${swatch.dot} outline-2 outline-offset-2 transition-transform hover:scale-110 ${row.color === swatch.value ? 'outline-brand-accent' : 'outline-transparent'}`} />)}</span></>}</span></td>
               </tr>;
             })}
           </DataTable>
@@ -131,7 +143,10 @@ export function CheckInsBoard({ onChanged }) {
                 <p className="text-sm font-semibold text-foreground">{timeOf(row.startAt)} · {row.courtName} · {row.playerName}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{row.durationMinutes ? `${row.durationMinutes} min · ` : ''}{String(row.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</p>
               </div>
-              <StatusPill tone={statusTones[row.status] ?? 'neutral'}>{String(row.status).replaceAll('_', ' ')}</StatusPill>
+              <span className="inline-flex shrink-0 items-center gap-2">
+                <StatusPill tone={statusTones[row.status] ?? 'neutral'}>{String(row.status).replaceAll('_', ' ')}</StatusPill>
+                {row.status === 'completed' && <Button variant="outline" size="sm" className="rounded-full" disabled={busyId === row._id} onClick={() => transition(row, 'reopen')}>{busyId === row._id ? 'Saving…' : 'Undo'}</Button>}
+              </span>
             </div>
           ))}
           </> : <p className="py-6 text-center text-sm text-muted-foreground">Nothing closed out yet today.</p>}

@@ -222,6 +222,9 @@ Direct assignment still requires an administrator-provisioned staff role. New in
 | `PATCH /bookings/:id/confirm` | Staff (`bookings`)/admin | `{}`; pending → confirmed |
 | `PATCH /bookings/:id/check-in` | Staff (`check_ins`)/admin | `{}`; confirmed → checked_in |
 | `PATCH /bookings/:id/check-out` | Staff (`check_ins`)/admin | `{}`; checked_in → completed |
+| `PATCH /bookings/:id/reopen` | Staff/admin | `{}`; completed → checked_in (undo a mistaken check-out) |
+| `PATCH /bookings/:id` | Staff/owner | `{courtId,startAt,endAt}`; reschedule with conflict check |
+| `PATCH /bookings/:id/color` | Staff/owner | `{color}`; staff color tag, one of yellow/green/blue/purple/pink/orange/teal |
 | `PATCH /bookings/:id/cancel` | Booking player or staff (`bookings`)/admin | `{reason}`; pending/confirmed → cancelled |
 
 Bookings must start in the future and last 30–480 whole minutes. Amount is

@@ -184,6 +184,7 @@ const collections = {
       courtId: { bsonType: 'objectId' },
       playerId: { bsonType: 'objectId', description: 'Absent for walk-ins, which use guestName instead' },
       guestName: { bsonType: 'string' },
+      color: { bsonType: ['string', 'null'], description: 'Staff-picked player color tag', enum: ['yellow', 'green', 'blue', 'purple', 'pink', 'orange', 'teal', null] },
       startAt: { bsonType: 'date' },
       endAt: { bsonType: 'date' },
       durationMinutes: { bsonType: ['int', 'null'], description: 'Derived from endAt-startAt; stored for queue display (1 hour / 2 hours)' },

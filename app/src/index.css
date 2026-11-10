@@ -230,3 +230,29 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.72 0.03 145);
 }
+
+/* Shared gradient card effect: subtle brand wash, tinted border, light outline.
+   Reference class for gradient cards on any page. Unlayered so it wins over
+   base card borders. */
+.card-tint {
+  border-color: color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
+  background: linear-gradient(
+    to bottom right,
+    color-mix(in srgb, var(--color-brand-accent) 15%, transparent),
+    color-mix(in srgb, var(--color-brand-accent) 6%, transparent),
+    transparent
+  );
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.6),
+    0 0 0 1px color-mix(in srgb, var(--color-brand-accent) 30%, transparent);
+}
+
+.card-tint:hover {
+  border-color: color-mix(in srgb, var(--color-brand-accent) 40%, transparent);
+}
+
+.dark .card-tint {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 0 0 1px color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
+}

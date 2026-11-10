@@ -123,6 +123,13 @@ export function createBookingsController(models, connection, config) {
       }
       res.json({ data: { ...updated.toObject(), ...(calendarSyncError ? { calendarSyncError } : {}) } });
     },
+    patchBookingsByIdColor: async (req, res) => {
+      const booking = await get(models.bookings, req.params.id);
+      await facilityAccess(models, req.user);
+      booking.color = req.input.color;
+      await booking.save();
+      res.json({ data: booking });
+    },
     transitionBooking: (action, from, to, timeField) => async (req, res) => {
       const booking = await get(models.bookings, req.params.id);
       await facilityOperationalAccess(models, req.user);

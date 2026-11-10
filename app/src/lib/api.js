@@ -65,6 +65,7 @@ export const driveApi = {
 export const bookingApi = {
   summary: month => apiRequest(`/bookings/summary?month=${month}`),
   walkIn: body => apiRequest('/bookings/walk-in', { method: 'POST', body }),
+  setColor: (id, color) => apiRequest(`/bookings/${encodeURIComponent(id)}/color`, { method: 'PATCH', body: { color } }),
   reschedule: (id, body) => apiRequest(`/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   cancel: (id, reason) => apiRequest(`/bookings/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body: { reason } }),
 };
