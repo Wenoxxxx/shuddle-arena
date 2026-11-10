@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import './floating-scrollbar.css';
 
-export default function FloatingScrollbar({ scrollRef }) {
+export default function FloatingScrollbar({ scrollRef, thumbScale = 1 }) {
   const railRef = useRef(null);
   const [thumb, setThumb] = useState({ height: 0, top: 0, progress: 0 });
   const [visible, setVisible] = useState(false);
@@ -18,7 +18,7 @@ export default function FloatingScrollbar({ scrollRef }) {
         const viewport = target === window ? window.innerHeight : root.clientHeight;
         const maximum = Math.max(0, root.scrollHeight - viewport);
         const railHeight = railRef.current.clientHeight;
-        const height = maximum ? Math.max(30, Math.min(railHeight, railHeight * viewport / root.scrollHeight)) : 0;
+        const height = maximum ? Math.max(24, Math.min(railHeight, railHeight * viewport / root.scrollHeight) * thumbScale) : 0;
         const progress = maximum ? Math.min(1, Math.max(0, (target === window ? window.scrollY : root.scrollTop) / maximum)) : 0;
         setVisible(query.matches && maximum > 0);
         setThumb({ height, top: progress * (railHeight - height), progress });
@@ -38,7 +38,7 @@ export default function FloatingScrollbar({ scrollRef }) {
       window.removeEventListener('resize', update);
       query.removeEventListener('change', update);
     };
-  }, [scrollRef]);
+  }, [scrollRef, thumbScale]);
 
   function scrollAt(clientY, offset = thumb.height / 2) {
     const target = scrollRef?.current ?? window;

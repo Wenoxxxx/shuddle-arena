@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS `courts` (
   `court_number` VARCHAR(255) NOT NULL,
   `booking_revision` INT NULL,
   `type` ENUM('standard','tournament','vip') NULL,
+  `description` TEXT NULL,
   `hourly_rate` DECIMAL(18,2) NULL,
   `status` ENUM('available','booked','maintenance','inactive') NOT NULL,
   `status_note` TEXT NULL,

@@ -738,6 +738,16 @@ describe('arena scope and bookings', () => {
     assert.equal((await models.courts.findById(court._id)).hourlyRate, 600);
     await player.agent.patch(`/api/courts/${court._id}/rate`).send({ hourlyRate: 600 }).expect(403);
   });
+  it('lets staff update court details including description', async () => {
+    const { court } = await venue();
+    const staff = await account(['staff']);
+    const player = await account();
+    await staff.agent.patch(`/api/courts/${court._id}`).send({ description: 'Near entrance', hourlyRate: 500 }).expect(200);
+    const stored = await models.courts.findById(court._id).lean();
+    assert.equal(stored.description, 'Near entrance');
+    assert.equal(stored.hourlyRate, 500);
+    await player.agent.patch(`/api/courts/${court._id}`).send({ description: 'Hacked' }).expect(403);
+  });
   it('removes a court only when it has no bookings or history', async () => {
     const { court } = await venue();
     const staff = await account(['staff']);
