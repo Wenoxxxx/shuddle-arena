@@ -83,39 +83,13 @@ const collections = {
     }
   },
 
-  facilities: {
-    required: ['ownerId', 'name', 'location', 'status', 'createdAt', 'updatedAt'],
-    properties: {
-      ownerId: { bsonType: 'objectId', description: 'users._id with court_owner role' },
-      name: { bsonType: 'string', description: 'e.g. Northside Smash Arena' },
-      description: { bsonType: 'string' },
-      location: {
-        bsonType: 'object',
-        required: ['address', 'city'],
-        properties: {
-          address: { bsonType: 'string' },
-          city: { bsonType: 'string', description: 'Quezon City / Makati / Pasig / Manila' },
-          latitude: { bsonType: ['double', 'int', 'decimal', 'null'] },
-          longitude: { bsonType: ['double', 'int', 'decimal', 'null'] }
-        }
-      },
-      contactPhone: { bsonType: 'string', description: 'Maps placeholder +63 (2) 8555 0100 shape' },
-      openingHours: { bsonType: 'string', description: 'e.g. Mon-Sun 7:00 AM - 10:00 PM' },
-      coverImageUrl: { bsonType: 'string' },
-      amenities: { bsonType: 'array', items: { bsonType: 'string' }, description: 'Parking, Locker rooms, Pro shop...' },
-      status: { enum: ['pending_review', 'active', 'suspended', 'archived'], description: 'UI Verified=active, Review=pending_review' },
-      createdAt: { bsonType: 'date' },
-      updatedAt: { bsonType: 'date' }
-    }
-  },
-
   courts: {
-    required: ['facilityId', 'name', 'courtNumber', 'status', 'createdAt', 'updatedAt'],
+    required: ['name', 'courtNumber', 'status', 'createdAt', 'updatedAt'],
     properties: {
-      facilityId: { bsonType: 'objectId' },
       name: { bsonType: 'string', description: 'Court 01 / Court A / VIP 01' },
       courtNumber: { bsonType: 'string', description: 'String: 01, A, VIP 01' },
       type: { enum: ['standard', 'tournament', 'vip'] },
+      description: { bsonType: 'string', description: 'Court details shown to staff and players' },
       hourlyRate: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per hour: 450 / 800 / 1200' },
       status: { enum: ['available', 'booked', 'maintenance', 'inactive'] },
       statusNote: { bsonType: 'string', description: 'Open for walk-ins / Booked until 6PM / Net replacement...' },
@@ -125,9 +99,8 @@ const collections = {
   },
 
   facility_staff: {
-    required: ['facilityId', 'status', 'createdAt'],
+    required: ['status', 'createdAt'],
     properties: {
-      facilityId: { bsonType: 'objectId' },
       userId: { bsonType: ['objectId', 'null'], description: 'Null while invite unaccepted; created by Court Owner, never self-registered' },
       inviteEmail: { bsonType: 'string', description: 'ramon@northside.test shape' },
       permissions: {
@@ -142,10 +115,9 @@ const collections = {
   },
 
   bookings: {
-    required: ['courtId', 'facilityId', 'playerId', 'startAt', 'endAt', 'status', 'paymentStatus', 'createdAt', 'updatedAt'],
+    required: ['courtId', 'playerId', 'startAt', 'endAt', 'status', 'paymentStatus', 'createdAt', 'updatedAt'],
     properties: {
       courtId: { bsonType: 'objectId' },
-      facilityId: { bsonType: 'objectId', description: 'Denormalized for facility queries; must match court.facilityId' },
       playerId: { bsonType: 'objectId' },
       startAt: { bsonType: 'date' },
       endAt: { bsonType: 'date' },
@@ -202,7 +174,6 @@ const collections = {
     required: ['organizerId', 'name', 'format', 'registration', 'status', 'createdAt', 'updatedAt'],
     properties: {
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
-      facilityId: { bsonType: ['objectId', 'null'], description: 'Host venue, nullable for multi-venue' },
       name: { bsonType: 'string', description: 'Metro Open 2026...' },
       description: { bsonType: 'string' },
       format: { enum: ['singles', 'doubles', 'team'] },
@@ -319,10 +290,9 @@ const collections = {
   },
 
   court_reviews: {
-    required: ['courtId', 'facilityId', 'playerId', 'bookingId', 'rating', 'createdAt'],
+    required: ['courtId', 'playerId', 'bookingId', 'rating', 'createdAt'],
     properties: {
       courtId: { bsonType: 'objectId' },
-      facilityId: { bsonType: 'objectId', description: 'Denormalized for facility rating rollups' },
       playerId: { bsonType: 'objectId' },
       bookingId: { bsonType: 'objectId', description: 'Verified stay: one review per played booking' },
       rating: { bsonType: 'int', minimum: 1, maximum: 5 },
@@ -358,9 +328,8 @@ const collections = {
   },
 
   issue_reports: {
-    required: ['facilityId', 'reportedBy', 'title', 'description', 'priority', 'status', 'createdAt'],
+    required: ['reportedBy', 'title', 'description', 'priority', 'status', 'createdAt'],
     properties: {
-      facilityId: { bsonType: 'objectId' },
       courtId: { bsonType: ['objectId', 'null'] },
       reportedBy: { bsonType: 'objectId' },
       assignedTo: { bsonType: ['objectId', 'null'] },
@@ -377,7 +346,6 @@ const collections = {
     required: ['requestedBy', 'type', 'status', 'createdAt'],
     properties: {
       requestedBy: { bsonType: 'objectId' },
-      facilityId: { bsonType: ['objectId', 'null'] },
       tournamentId: { bsonType: ['objectId', 'null'] },
       type: { enum: ['platform', 'facility', 'booking', 'revenue', 'tournament', 'user_activity'], description: 'UI: Operations/Finance/Growth/Entries/Fixtures/Shift/Attendance' },
       period: {
@@ -430,16 +398,14 @@ db.password_resets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 db.notifications.createIndex({ userId: 1, createdAt: -1 });
 db.notifications.createIndex({ userId: 1, readAt: 1 });
 
-// Facility, staff, availability, and booking lookups.
-db.facilities.createIndex({ ownerId: 1, status: 1 });
-db.facilities.createIndex({ 'location.city': 1, status: 1 });
-db.courts.createIndex({ facilityId: 1, status: 1 });
-db.courts.createIndex({ facilityId: 1, name: 1 }, { unique: true });
-db.facility_staff.createIndex({ facilityId: 1, userId: 1 }, { unique: true, sparse: true });
+// Availability and booking lookups.
+db.courts.createIndex({ status: 1 });
+db.courts.createIndex({ name: 1 }, { unique: true });
+db.facility_staff.createIndex({ userId: 1 }, { unique: true, sparse: true });
 db.facility_staff.createIndex({ inviteEmail: 1 });
 db.bookings.createIndex({ courtId: 1, startAt: 1, endAt: 1 });
 db.bookings.createIndex({ playerId: 1, startAt: -1 });
-db.bookings.createIndex({ facilityId: 1, startAt: 1, status: 1 });
+db.bookings.createIndex({ startAt: 1, status: 1 });
 db.payments.createIndex({ userId: 1, createdAt: -1 });
 db.payments.createIndex({ bookingId: 1 });
 db.payments.createIndex({ registrationId: 1 });
@@ -463,11 +429,11 @@ db.matches.createIndex({ tournamentId: 1, scheduledAt: 1 });
 db.matches.createIndex({ courtId: 1, scheduledAt: 1 });
 db.matches.createIndex({ status: 1, scheduledAt: 1 });
 db.court_reviews.createIndex({ courtId: 1, createdAt: -1 });
-db.court_reviews.createIndex({ facilityId: 1, rating: -1 });
+db.court_reviews.createIndex({ rating: -1 });
 db.court_reviews.createIndex({ playerId: 1, bookingId: 1 }, { unique: true });
 db.player_rankings.createIndex({ category: 1, rank: 1 });
 db.player_rankings.createIndex({ playerId: 1, category: 1 }, { unique: true });
-db.issue_reports.createIndex({ facilityId: 1, status: 1, priority: -1 });
+db.issue_reports.createIndex({ status: 1, priority: -1 });
 db.reports.createIndex({ requestedBy: 1, createdAt: -1 });
 
 print('Shuddle Arena MongoDB schema and indexes are ready.');

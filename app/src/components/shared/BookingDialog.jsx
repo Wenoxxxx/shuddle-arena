@@ -20,7 +20,9 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
     courtId: booking?.courtId ?? initial?.courtId ?? courts.find(isBookableCourt)?._id ?? '',
     startTime: booking ? timeOf(new Date(booking.startAt)) : `${pad(initial?.hour ?? 8)}:00`,
     duration: String(booking?.durationMinutes ?? 60),
+    kind: 'guest',
     guestName: '',
+    playerEmail: '',
     notes: '',
     reason: '',
   }));
@@ -55,6 +57,12 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   const submit = event => {
     event.preventDefault();
     if (editing) return run(() => bookingApi.reschedule(booking._id, { courtId: form.courtId, ...schedule() }));
+    if (form.kind === 'member') {
+      if (!form.playerEmail.trim()) { setError('Enter the member email.'); return undefined; }
+      return run(() => bookingApi.walkIn({
+        courtId: form.courtId, ...schedule(), playerEmail: form.playerEmail.trim(), notes: form.notes.trim() || undefined,
+      }));
+    }
     if (!form.guestName.trim()) { setError('Enter the guest name.'); return undefined; }
     return run(() => bookingApi.walkIn({
       courtId: form.courtId, ...schedule(), guestName: form.guestName.trim(), notes: form.notes.trim() || undefined,
@@ -68,41 +76,58 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
 
   return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/70 backdrop-blur-sm" />
-      <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <Dialog.Title className="font-display text-xl font-bold text-foreground">{editing ? 'Edit booking' : 'New walk-in booking'}</Dialog.Title>
-        <Dialog.Description className="mt-1 text-sm text-muted-foreground">
+      <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/60" />
+      <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl">
+        <Dialog.Title className="font-display text-lg font-bold text-foreground">{editing ? 'Edit booking' : 'New walk-in booking'}</Dialog.Title>
+        <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">
           {editing ? `${booking.playerName} · ${booking.courtName}` : day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         </Dialog.Description>
+        {selectedCourt && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-accent/10 px-2.5 py-1 text-xs font-semibold text-brand-accent">{selectedCourt.name} · ₱{Number(selectedCourt.hourlyRate).toLocaleString()}/hr · {selectedCourt.openTime ?? '08:00'}–{selectedCourt.closeTime ?? '22:00'}</p>}
 
-        <form onSubmit={submit} className="mt-5 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <form onSubmit={submit} className="mt-4 space-y-4">
+          <fieldset className="space-y-2">
+            <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Schedule</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Court</Label>
-              <FormSelect label="Court" value={form.courtId} onValueChange={update('courtId')}
-                options={courts.filter(court => isBookableCourt(court) || String(court._id) === String(booking?.courtId))
-                  .map(court => ({ value: court._id, label: isBookableCourt(court) ? court.name : `${court.name} (offline)` }))} />
+              <Label>Start time</Label>
+              <FormSelect label="Start time" value={form.startTime} onValueChange={update('startTime')} options={startTimes.map(time => ({ value: time, label: time }))} />
             </div>
             <div className="space-y-1.5">
               <Label>Duration</Label>
               <FormSelect label="Duration" value={form.duration} onValueChange={update('duration')} options={durations} />
             </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>Start time</Label>
-              <FormSelect label="Start time" value={form.startTime} onValueChange={update('startTime')} options={startTimes.map(time => ({ value: time, label: time }))} />
-            </div>
           </div>
+          </fieldset>
 
-          {!editing && <>
-            <div className="space-y-1.5">
+          <fieldset className="space-y-2">
+            <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Court</legend>
+          <div className="space-y-1.5">
+            <Label className="sr-only">Court</Label>
+              <FormSelect label="Court" value={form.courtId} onValueChange={update('courtId')}
+                options={courts.filter(court => isBookableCourt(court) || String(court._id) === String(booking?.courtId))
+                  .map(court => ({ value: court._id, label: isBookableCourt(court) ? court.name : `${court.name} (offline)` }))} />
+          </div>
+          </fieldset>
+
+          {!editing && <fieldset className="space-y-2">
+            <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Player</legend>
+            <div className="flex gap-2" role="group" aria-label="Booking type">
+              {[['guest', 'Guest'], ['member', 'Member']].map(([value, label]) => (
+                <Button key={value} type="button" variant={form.kind === value ? 'default' : 'outline'} size="sm" className="flex-1 rounded-full" onClick={() => update('kind')(value)}>{label}</Button>
+              ))}
+            </div>
+            {form.kind === 'member' ? <div className="space-y-1.5">
+              <Label htmlFor="walk-in-email">Member email</Label>
+              <Input id="walk-in-email" type="email" autoFocus value={form.playerEmail} onChange={event => update('playerEmail')(event.target.value)} maxLength={320} placeholder="member@example.com" />
+            </div> : <div className="space-y-1.5">
               <Label htmlFor="walk-in-guest">Guest name</Label>
               <Input id="walk-in-guest" autoFocus value={form.guestName} onChange={event => update('guestName')(event.target.value)} maxLength={100} />
-            </div>
+            </div>}
             <div className="space-y-1.5">
               <Label htmlFor="walk-in-notes">Notes</Label>
               <Input id="walk-in-notes" value={form.notes} onChange={event => update('notes')(event.target.value)} maxLength={500} placeholder="Optional" />
             </div>
-          </>}
+          </fieldset>}
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
@@ -114,12 +139,14 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
           </div>
         </form>
 
-        {editing && <div className="mt-6 space-y-3 border-t border-border pt-5">
+        {editing && <div className="mt-5 space-y-3 border-t border-border pt-4">
           <div className="space-y-1.5">
             <Label htmlFor="cancel-reason">Cancel booking</Label>
             <Input id="cancel-reason" placeholder="Reason" value={form.reason} onChange={event => update('reason')(event.target.value)} maxLength={2000} />
           </div>
-          <Button type="button" variant="destructive" className="rounded-full" onClick={cancel} disabled={busy}>Cancel booking</Button>
+          <div className="flex justify-end">
+            <Button type="button" variant="destructive" className="rounded-full" onClick={cancel} disabled={busy}>{busy ? 'Cancelling…' : 'Cancel booking'}</Button>
+          </div>
         </div>}
       </Dialog.Popup>
     </Dialog.Portal>

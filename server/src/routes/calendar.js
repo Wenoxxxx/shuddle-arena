@@ -26,7 +26,6 @@ export function calendarRouter(models, config, auth) {
       durationMinutes: 60,
       bookingId: `calendar-${req.user._id}`,
       court: { _id: 'calendar', name: 'Court session' },
-      facility: { _id: 'calendar', name: 'Shuddle Arena' },
     });
     res.status(201).json({ data });
   });

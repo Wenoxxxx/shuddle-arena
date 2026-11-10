@@ -25,3 +25,18 @@ npm test
 npm run lint
 npm run build
 ```
+
+## Type
+
+<!-- Tick exactly one change type. -->
+- [ ] feat
+- [ ] fix
+- [ ] docs
+- [ ] style
+- [ ] refactor
+- [ ] perf
+- [ ] test
+- [ ] chore
+- [ ] ci
+- [ ] build
+- [ ] revert
