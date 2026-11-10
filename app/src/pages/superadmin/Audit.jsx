@@ -3,6 +3,8 @@ import { Activity, Clock3, Search, ShieldCheck } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { FormSelect } from '../../components/ui/FormSelect';
 import { Skeleton } from '../../components/ui/skeleton';
+import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { adminApi } from '../../lib/api';
@@ -45,21 +47,21 @@ export default function AuditPage() {
   });
 
   return <Page>
-    <PageHeader eyebrow="Accountability" title="Audit history" description="A record of administrative decisions, changes, and the people who made them." />
+    <PageHeader title="Audit history" description="A record of administrative decisions, changes, and the people who made them." />
 
     <div className="grid gap-4 sm:grid-cols-3">
-      {[[Activity, 'Actions loaded', entries.length], [ShieldCheck, 'Record types', types.length], [Clock3, 'Showing', visibleEntries.length]].map(([Icon, title, value]) => <Card key={title}><CardContent className="flex items-center gap-4 py-5"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={21} /></span><div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</p>{loading ? <Skeleton aria-hidden="true" className="mt-2 h-7 w-12" /> : <p className="font-display text-2xl font-bold">{value}</p>}</div></CardContent></Card>)}
+      {loading ? [["Actions loaded", Activity], ["Record types", ShieldCheck], ["Showing", Clock3]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
+      <StatCard title="Actions loaded" value={entries.length} icon={Activity} accent="green" />
+      <StatCard title="Record types" value={types.length} icon={ShieldCheck} accent="blue" />
+      <StatCard title="Showing" value={visibleEntries.length} icon={Clock3} accent="amber" />
+      </>}
     </div>
 
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <Card>
-      <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle >Activity log</CardTitle><p className="mt-1 text-sm text-muted-foreground">Search actions, reasons, or IDs in the loaded history.</p></div>{!loading && <span className="text-xs text-muted-foreground">{visibleEntries.length} of {entries.length} records</span>}</CardHeader>
+      <CardHeader className="flex-col items-stretch gap-3 pb-4"><div><CardTitle >Activity log</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{!loading ? `${visibleEntries.length} of ${entries.length} records` : 'Loading records…'}</p></div>
+      <div className="flex flex-wrap items-center gap-2"><label className="relative min-w-0 flex-1 basis-48 sm:max-w-[280px]"><span className="sr-only">Search audit history</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search activity, reason, or ID" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label><div className="flex flex-wrap items-center gap-2 sm:ml-auto"><span className="text-xs font-medium text-muted-foreground">Type</span><div className="w-44"><FormSelect label="Filter by record type" value={type} onValueChange={setType} options={[{ value: 'all', label: 'All record types' }, ...types.map(value => ({ value, label: label(value) }))]} /></div></div></div></CardHeader>
       <CardContent>
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row">
-          <label className="relative min-w-0 flex-1"><span className="sr-only">Search audit history</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search activity, reason, or ID" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm" /></label>
-          <div className="sm:w-48"><FormSelect label="Filter by record type" value={type} onValueChange={setType} options={[{ value: 'all', label: 'All record types' }, ...types.map(value => ({ value, label: label(value) }))]} /></div>
-        </div>
-
         {loading && <div role="status" aria-label="Loading audit history"><ol className="relative ml-3 space-y-4 border-l border-border pl-6">{Array.from({ length: 3 }, (_, index) => <AuditEntrySkeleton key={index} />)}</ol></div>}
         {!loading && visibleEntries.length > 0 && <ol className="relative space-y-4 border-l border-border ml-3 pl-6">
           {visibleEntries.map(entry => <li key={entry._id} className="relative min-w-0 rounded-xl border border-border bg-background p-4 sm:p-5">

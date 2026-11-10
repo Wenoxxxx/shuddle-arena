@@ -3,6 +3,8 @@ import { Search, ShieldCheck, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
+import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import { FormSelect } from '../../components/ui/FormSelect';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -68,24 +70,26 @@ export default function StaffPage() {
   };
 
   return <Page>
-    <PageHeader eyebrow="Account oversight" title="Staff" description="Review venue assignments and record oversight actions." />
+    <PageHeader title="Staff" description="Review venue assignments and record oversight actions." />
     <div className="grid gap-4 sm:grid-cols-2">
-      <Card><CardContent className="flex items-center gap-4 py-5"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Users size={21} /></span><div className="min-w-0 flex-1"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Assignments shown</p>{loading ? <Skeleton aria-hidden="true" className="mt-2 h-7 w-12" /> : <p className="font-display text-2xl font-bold">{staff.length}</p>}</div></CardContent></Card>
-      <Card><CardContent className="flex items-center gap-4 py-5"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><ShieldCheck size={21} /></span><div className="min-w-0 flex-1"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Active assignments shown</p>{loading ? <Skeleton aria-hidden="true" className="mt-2 h-7 w-12" /> : <p className="font-display text-2xl font-bold">{staff.filter(item => item.status === 'active').length}</p>}</div></CardContent></Card>
+      {loading ? [["Assignments shown", Users], ["Active assignments shown", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
+      <StatCard title="Assignments shown" value={staff.length} icon={Users} accent="green" />
+      <StatCard title="Active assignments shown" value={staff.filter(item => item.status === 'active').length} icon={ShieldCheck} accent="teal" />
+      </>}
     </div>
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
-      <CardHeader className="gap-4 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle >Staff assignments</CardTitle><p className="mt-1 text-sm text-muted-foreground">Review staff access by venue.</p></div><span className="text-xs text-muted-foreground">{staff.length} loaded</span></CardHeader>
+      <CardHeader className="flex-col items-stretch gap-3 pb-4"><div><CardTitle >Staff assignments</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{visibleStaff.length} of {staff.length} shown</p></div>
+      <label className="relative block max-w-md"><span className="sr-only">Search loaded staff</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search loaded staff or venues" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label></CardHeader>
       <CardContent>
-        <label className="relative mb-5 block max-w-md"><span className="sr-only">Search loaded staff</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search loaded staff or venues" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm" /></label>
         <div className="grid gap-4 md:grid-cols-2">{loading ? <div role="status" aria-label="Loading staff assignments" className="contents">{Array.from({ length: 4 }, (_, index) => <div key={index} aria-hidden="true" className="rounded-xl border border-border bg-background p-4 sm:p-5"><div className="flex items-start justify-between gap-3"><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div><div className="my-5 space-y-2 border-y border-border/70 py-4"><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-9 w-32" /></div>)}</div> : visibleStaff.map(item => {
           const name = `${item.user?.profile?.firstName ?? ''} ${item.user?.profile?.lastName ?? ''}`.trim() || 'Unassigned staff';
           const email = item.user?.email ?? item.inviteEmail;
-          return <div key={item._id} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-4 sm:p-5">
+          return <div key={item._id} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-4 transition-colors hover:border-brand-accent/40 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-foreground">{name}</h3><p className="mt-1 break-all text-xs text-muted-foreground">{email}</p></div><StatusPill tone={item.status === 'active' ? 'success' : 'warning'}>{item.status}</StatusPill></div>
             <dl className="my-5 grid gap-3 border-y border-border/70 py-4 text-sm"><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Venue</dt><dd className="font-medium text-foreground">{item.facility?.name ?? String(item.facilityId)}</dd></div><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Account status</dt><dd className="font-medium capitalize text-foreground">{item.user?.status ?? 'Not accepted'}</dd></div><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Permissions</dt><dd className="font-medium text-foreground">{item.permissions?.map(permission => permission.replaceAll('_', ' ')).join(', ') || 'None'}</dd></div></dl>
-            <Button variant="outline" size="sm" className="mt-auto w-fit" onClick={() => openOversight(item)}>Record oversight<span className="sr-only"> for {email ?? name}</span></Button>
+            <Button variant="outline" size="sm" className="mt-auto w-fit hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openOversight(item)}>Record oversight<span className="sr-only"> for {email ?? name}</span></Button>
           </div>;
         })}</div>
         {!loading && visibleStaff.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{staff.length === 0 ? 'No staff assignments found.' : 'No staff assignments match this search.'}</p>}

@@ -262,7 +262,7 @@ export default function SettingsPage() {
 
   return (
     <Page className="mx-auto max-w-4xl">
-      <PageHeader eyebrow="Configuration" title="Settings" description="Manage active platform integrations." />
+      <PageHeader title="Settings" description="Manage active platform integrations." />
       <Card >
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -289,7 +289,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {integration && customisable && <Button type="button" variant="outline" onClick={() => openEditor(key)} disabled={busy} aria-expanded={editor === key} className="min-w-32">
+                {integration && customisable && <Button type="button" variant="outline" onClick={() => openEditor(key)} disabled={busy} aria-expanded={editor === key} className="min-w-32 hover:border-brand-accent/60 hover:text-brand-accent">
                   <KeyRound size={16} aria-hidden="true" /> {editor === key ? 'Close' : 'Customize'}
                 </Button>}
                 <Button type="button" variant={integration?.enabled ? 'destructive' : 'default'} onClick={() => confirmToggle(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className="min-w-32">
