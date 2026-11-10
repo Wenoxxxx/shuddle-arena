@@ -73,6 +73,7 @@ export const courtApi = {
   add: () => apiRequest('/courts/auto-number', { method: 'POST', body: {} }),
   setHours: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/hours`, { method: 'PATCH', body }),
   setStatus: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
+  update: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   setRate: (id, hourlyRate) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

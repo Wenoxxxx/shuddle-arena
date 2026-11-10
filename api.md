@@ -197,7 +197,7 @@ revocation takes effect immediately. Identity never includes password hashes.
 | `GET /courts/:id` | Public | Same visibility rules |
 | `POST /courts` | Owner/admin | `{name,courtNumber,type,hourlyRate}`; 201, initially `available` |
 | `POST /courts/auto-number` | Owner/staff | Auto-names next court; 201 |
-| `PATCH /courts/:id` | Owner/admin | Partial `name,courtNumber,type,hourlyRate,status,statusNote` |
+| `PATCH /courts/:id` | Owner/staff | Partial `name,courtNumber,type,description,hourlyRate,status,statusNote` |
 | `PATCH /courts/:id/status` | Owner/staff | `{status, statusNote?}`; offline statuses require a reason |
 | `PATCH /courts/:id/rate` | Owner/staff | `{hourlyRate}`; 0–1,000,000 |
 | `GET /courts/:id/availability` | Public | Required `startAt,endAt`; returns `{courtId,startAt,endAt,available}` without player details |

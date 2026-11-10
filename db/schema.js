@@ -136,6 +136,7 @@ const collections = {
       courtNumber: { bsonType: 'string', description: 'String: 01, A, VIP 01' },
       bookingRevision: { bsonType: 'int', description: 'Transaction serialization counter for slot reservations' },
       type: { enum: ['standard', 'tournament', 'vip'] },
+      description: { bsonType: 'string', description: 'Court details shown to staff and players' },
       hourlyRate: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per hour: 450 / 800 / 1200' },
       status: { enum: ['available', 'booked', 'maintenance', 'inactive'] },
       statusNote: { bsonType: 'string', description: 'Open for walk-ins / Booked until 6PM / Net replacement...' },

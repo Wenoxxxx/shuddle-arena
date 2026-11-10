@@ -20,7 +20,7 @@ const statusOptions = [{ value: 'all', label: 'All statuses' }, ...['pending', '
 
 const nextAction = status => status === 'pending' ? { action: 'confirm', label: 'Confirm' } : status === 'confirmed' ? { action: 'check-in', label: 'Check in' } : status === 'checked_in' ? { action: 'check-out', label: 'Check out' } : null;
 
-export function CheckInsBoard() {
+export function CheckInsBoard({ onChanged }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [dialog, setDialog] = useState(null);
@@ -39,6 +39,7 @@ export function CheckInsBoard() {
     try {
       await apiRequest(`/bookings/${booking._id}/${action}`, { method: 'PATCH', body: {} });
       bookings.reload();
+      onChanged?.();
     } catch (failure) { setError(failure.message); }
     finally { setBusyId(''); }
   };
@@ -144,7 +145,7 @@ export function CheckInsBoard() {
         booking={dialog.booking}
         initial={dialog}
         onClose={() => setDialog(null)}
-        onSaved={() => { setDialog(null); bookings.reload(); }}
+        onSaved={() => { setDialog(null); bookings.reload(); onChanged?.(); }}
       />}
     </Page>
   );

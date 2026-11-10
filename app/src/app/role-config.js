@@ -33,7 +33,7 @@ const courtOwnerNavigationGroups = [
 const staffNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
   { label: 'Operations', items: [
-    { name: 'Schedule & Check-in', segment: 'schedule', icon: CalendarDays },
+    { name: 'Check-in & Schedules', segment: 'schedule', icon: CalendarDays },
     { name: 'Courts', segment: 'courts', icon: Home },
   ] },
   { label: 'People', items: [{ name: 'Members', segment: 'members', icon: Users }] },
