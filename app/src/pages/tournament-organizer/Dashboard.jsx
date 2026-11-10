@@ -43,7 +43,6 @@ export default function Dashboard() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Tournament office"
         title={`${greeting()}, Maria`}
         description="Everything running across your tournaments today."
         actions={
@@ -53,12 +52,6 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard title="Active tournaments" value="3" icon={Trophy} trend="+1" trendLabel="this season" />
-        <StatCard title="Total registrations" value="62" icon={Users} trend="+14" trendLabel="this week" />
-        <StatCard title="Matches today" value="5" icon={CalendarDays} trend="2 live" trendLabel="across 2 courts" />
-        <StatCard title="Registration revenue" value="₱48,600" icon={DollarSign} trend="+18%" trendLabel="vs last event" />
-      </div>
       <section className="flex flex-col gap-4 rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-4 lg:flex-row lg:items-center lg:justify-between" aria-label="Live event">
         <div className="min-w-0 space-y-1">
           <p className="flex items-center gap-2 text-xs font-medium text-brand-accent"><Radio size={14} /> Live now · Metro Open 2026</p>
@@ -71,6 +64,12 @@ export default function Dashboard() {
         </div>
       </section>
 
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <StatCard title="Active tournaments" value="3" icon={Trophy} trend="+1" trendLabel="this season" />
+        <StatCard title="Total registrations" value="62" icon={Users} trend="+14" trendLabel="this week" />
+        <StatCard title="Matches today" value="5" icon={CalendarDays} trend="2 live" trendLabel="across 2 courts" />
+        <StatCard title="Registration revenue" value="₱48,600" icon={DollarSign} trend="+18%" trendLabel="vs last event" />
+      </div>
 
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card size="sm">
@@ -91,7 +90,7 @@ export default function Dashboard() {
                   <p className="mt-0.5 text-xs text-muted-foreground">{item.detail}</p>
                 </div>
                 <Link to={item.to} className="w-fit shrink-0 text-sm font-semibold text-brand-accent hover:underline">
-                  {item.action} →
+                  {item.action}
                 </Link>
               </div>
             ))}
@@ -127,9 +126,8 @@ export default function Dashboard() {
         <Card size="sm">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-2">
+              <div>
                 <CardTitle className="font-display text-xl text-foreground">My tournaments</CardTitle>
-                <CardDescription>Where each event stands right now</CardDescription>
               </div>
               <Link to="/organizer/tournaments" className="text-sm font-medium text-brand-accent hover:underline">View all</Link>
             </div>

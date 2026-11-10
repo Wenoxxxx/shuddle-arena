@@ -14,9 +14,9 @@ export default function About() {
     <section id="community" className="arena-community">
       <div className="arena-container">
         <div className="arena-community-heading">
-          <p className="arena-eyebrow">04 / Better together</p>
+          <p className="arena-eyebrow">Better together</p>
           <div>
-            <h2>Built for the love<br /><span>of the game.</span></h2>
+            <h2>Built for the love of the game.</h2>
             <p>A casual rally. A weekend league. A championship point. Whatever brings you to the court, you belong here.</p>
           </div>
         </div>
