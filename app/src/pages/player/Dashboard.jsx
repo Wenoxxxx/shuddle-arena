@@ -1,6 +1,6 @@
 import { CalendarDays, Medal, Radio, Trophy } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -23,7 +23,6 @@ export default function Dashboard() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Game day"
         title={`Ready to play, ${currentUser.profile.firstName}?`}
         description="Your bookings, matches, and ranking at a glance."
         actions={
@@ -33,21 +32,11 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard title="My ranking" value="#4" icon={Medal} trend="+2" trendLabel="this month" />
-        <StatCard title="Rating" value="1620" icon={Trophy} trend="+35" trendLabel="this week" />
-        <StatCard title="Bookings this month" value="9" icon={CalendarDays} trend="+3" trendLabel="vs last month" />
-        <StatCard title="Live matches" value="1" icon={Radio} trendLabel="Metro Open SF2" />
-      </div>
-
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card size="sm" className="bg-card shadow-sm">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-1">
-                <CardTitle className="text-base font-semibold text-foreground">Up next</CardTitle>
-                <CardDescription>Your next booking and match</CardDescription>
-              </div>
+              <CardTitle className="text-base font-semibold text-foreground">Up next</CardTitle>
               <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">My bookings</Button>
             </div>
           </CardHeader>
@@ -70,7 +59,6 @@ export default function Dashboard() {
         <Card size="sm" className="bg-card shadow-sm">
           <CardHeader>
             <CardTitle className="text-base font-semibold text-foreground">Recent activity</CardTitle>
-            <CardDescription>Your latest moves</CardDescription>
           </CardHeader>
           <CardContent className="divide-y divide-border">
             {activity.map((item) => (
@@ -81,6 +69,13 @@ export default function Dashboard() {
             ))}
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <StatCard title="My ranking" value="#4" icon={Medal} trend="+2" trendLabel="this month" />
+        <StatCard title="Rating" value="1620" icon={Trophy} trend="+35" trendLabel="this week" />
+        <StatCard title="Bookings this month" value="9" icon={CalendarDays} trend="+3" trendLabel="vs last month" />
+        <StatCard title="Live matches" value="1" icon={Radio} trendLabel="Metro Open SF2" />
       </div>
     </Page>
   );
