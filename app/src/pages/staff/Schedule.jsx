@@ -13,6 +13,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { dateKey, formatScheduleDate } from '../../lib/calendar-date';
 import { courtOpenAt, isBookableCourt } from '../../lib/court-status';
+import { bookingTone } from '../../lib/booking-colors';
 import { CheckInsBoard } from './CheckIns';
 import '../../components/shared/court-calendar.css';
 
@@ -186,7 +187,7 @@ export default function SchedulePage() {
                       }
                       return <button key={booking._id} type="button" onClick={() => setDialog({ booking })}
                         style={{ gridColumn: courtIndex + 2, gridRow: `${hourIndex + 1} / span ${span}` }}
-                        className={`truncate rounded-xl px-3 text-left text-xs font-semibold transition-opacity hover:opacity-85 ${statusStyles[booking.status] ?? statusStyles.pending}`}>
+                        className={`truncate rounded-xl px-3 text-left text-xs font-semibold transition-opacity hover:opacity-85 ${bookingTone(booking, statusStyles, statusStyles.pending)}`}>
                         {booking.guestName || booking.playerName}
                       </button>;
                     }))}

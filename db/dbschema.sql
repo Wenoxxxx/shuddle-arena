@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
   `court_id` CHAR(24) NOT NULL,
   `player_id` CHAR(24) NULL COMMENT 'Absent for walk-ins, which use guest_name instead',
   `guest_name` VARCHAR(100) NULL,
+  `color` VARCHAR(20) NULL,
   `start_at` DATETIME(3) NOT NULL,
   `end_at` DATETIME(3) NOT NULL,
   `duration_minutes` INT NULL,
