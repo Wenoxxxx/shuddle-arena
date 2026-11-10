@@ -52,7 +52,7 @@ export async function calendarEvents(models, config, date) {
 }
 
 /** Create a Cal.com booking linked to the app reservation. */
-export async function createCalendarBooking(models, config, user, { startAt, durationMinutes, bookingId, court, facility }) {
+export async function createCalendarBooking(models, config, user, { startAt, durationMinutes, bookingId, court }) {
   const state = await integrationState(models, config, 'calcom');
   const eventTypeId = Number(state.credentials.eventTypeId);
   if (!state.enabled || !Number.isInteger(eventTypeId) || eventTypeId <= 0) {
@@ -65,13 +65,13 @@ export async function createCalendarBooking(models, config, user, { startAt, dur
       start: new Date(startAt).toISOString(),
       eventTypeId,
       lengthInMinutes: durationMinutes,
-      title: `${facility.name} · ${court.name}`,
+      title: `Shuddle Arena · ${court.name}`,
       attendee: {
         name: [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.email,
         email: user.email,
         timeZone: 'Asia/Manila',
       },
-      metadata: { source: 'shuddle-arena', bookingId: String(bookingId), courtId: String(court._id), facilityId: String(facility._id) },
+      metadata: { source: 'shuddle-arena', bookingId: String(bookingId), courtId: String(court._id) },
     }),
   }, 'booking creation');
 }

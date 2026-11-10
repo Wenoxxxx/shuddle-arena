@@ -14,10 +14,9 @@ const staffPermission = z.enum(['bookings', 'check_ins', 'reports', 'issues', 'r
 const accountUpdate = z.object({
   status: z.enum(['active', 'suspended', 'deleted']).optional(),
   roles: z.array(role).min(1).optional(),
-  staffAssignment: z.object({ facilityId: id, permissions: z.array(staffPermission).min(1) }).strict().optional(),
+  staffAssignment: z.object({ permissions: z.array(staffPermission).min(1) }).strict().optional(),
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined);
-const review = z.object({ decision: z.enum(['approved', 'rejected', 'corrections_requested']), reason }).strict();
 
 export function adminRouter(models, connection, auth, config) {
   const router = Router();
@@ -58,11 +57,9 @@ export function adminRouter(models, connection, auth, config) {
         if (user.roles.includes('superadmin')) fail(403, 'FORBIDDEN', 'Superadmin accounts must be provisioned separately');
         if (grantsStaff) {
           const assignment = req.input.staffAssignment;
-          if (!assignment) fail(409, 'CONFLICT', 'Choose a facility and permissions for this staff account');
-          const facility = await models.facilities.findOne({ _id: assignment.facilityId, status: 'active' }).session(session);
-          if (!facility) fail(409, 'CONFLICT', 'Choose an active facility');
+          if (!assignment) fail(409, 'CONFLICT', 'Choose permissions for this staff account');
           await models.facility_staff.findOneAndUpdate(
-            { facilityId: facility._id, userId: targetId },
+            { userId: targetId },
             { $set: { status: 'active', permissions: assignment.permissions }, $setOnInsert: { createdAt: new Date() } },
             { upsert: true, session },
           );
@@ -115,13 +112,9 @@ export function adminRouter(models, connection, auth, config) {
   });
   router.get('/staff', async (_req, res) => {
     const assignments = await models.facility_staff.find().sort({ createdAt: -1 }).limit(100).lean();
-    const [facilities, users] = await Promise.all([
-      models.facilities.find({ _id: { $in: assignments.map(item => item.facilityId) } }).select('name ownerId').lean(),
-      models.users.find({ _id: { $in: assignments.map(item => item.userId).filter(Boolean) } }).select('profile email status roles').lean(),
-    ]);
-    const facilityById = new Map(facilities.map(item => [String(item._id), item]));
+    const users = await models.users.find({ _id: { $in: assignments.map(item => item.userId).filter(Boolean) } }).select('profile email status roles').lean();
     const userById = new Map(users.map(item => [String(item._id), item]));
-    res.json({ data: assignments.map(item => ({ ...item, facility: facilityById.get(String(item.facilityId)), user: userById.get(String(item.userId)) })) });
+    res.json({ data: assignments.map(item => ({ ...item, user: userById.get(String(item.userId)) })) });
   });
   router.post('/staff/:id/oversight', validate(z.object({ action: z.enum(['investigated', 'warning_issued', 'referred']), reason }).strict()), async (req, res) => {
     const assignment = await get(models.facility_staff, req.params.id);
@@ -155,52 +148,31 @@ export function adminRouter(models, connection, auth, config) {
         await record.save({ session });
         await models.admin_audit.create([{ actorId: req.user._id, targetId: record._id, targetType: kind, action: 'dispute_' + status, reason: req.input.reason, before, after: status }], { session });
         await models.notifications.create([{ userId: kind === 'refund' ? record.requestedBy : record.reportedBy, type: 'system', title: 'Dispute update', message: `Your ${kind} case is ${status.replace('_', ' ')}. ${req.input.reason}` }], { session });
-        const booking = kind === 'refund' ? await models.bookings.findById(record.bookingId).session(session) : null;
-        const facility = await models.facilities.findById(kind === 'refund' ? booking?.facilityId : record.facilityId).session(session);
-        const requesterId = kind === 'refund' ? record.requestedBy : record.reportedBy;
-        if (facility && !sameId(facility.ownerId, requesterId)) {
-          await models.notifications.create([{ userId: facility.ownerId, type: 'system', title: 'Dispute update', message: `${kind} case ${status.replace('_', ' ')}. ${req.input.reason}` }], { session });
-        }
         result = record;
       });
       res.json({ data: result });
     } finally { await session.endSession(); }
   });
-  router.get('/facilities', (req, res) => {
-    const status = z.enum(['pending_review', 'corrections_requested', 'rejected', 'active', 'suspended', 'archived']).optional().parse(req.query.status);
-    return list(models.facilities, status ? { status } : {}, req, res);
-  });
   router.get('/courts', async (_req, res) => {
-    const facility = await models.facilities.findOne().sort({ createdAt: 1 }).lean();
-    const courts = facility ? await models.courts.find({ facilityId: facility._id }).sort({ courtNumber: 1 }).lean() : [];
-    res.json({ data: { facility, courts } });
+    const courts = await models.courts.find({}).sort({ courtNumber: 1 }).lean();
+    res.json({ data: { courts } });
   });
   router.post('/courts', validate(courtInput), async (req, res) => {
-    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
-    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
-    const court = await models.courts.create({ ...req.input, facilityId: facility._id, status: 'available' });
+    const court = await models.courts.create({ ...req.input, status: 'available' });
     res.status(201).json({ data: court });
   });
   router.patch('/courts/rates', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
-    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
-    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
-    const result = await models.courts.updateMany({ facilityId: facility._id }, { $set: { hourlyRate: req.input.hourlyRate } });
+    const result = await models.courts.updateMany({}, { $set: { hourlyRate: req.input.hourlyRate } });
     res.json({ data: { updated: result.matchedCount } });
   });
   router.patch('/courts/:id/rate', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
-    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
-    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
     const court = await get(models.courts, id.parse(req.params.id));
-    if (!sameId(court.facilityId, facility._id)) fail(404, 'NOT_FOUND', 'Court not found in facility');
     court.hourlyRate = req.input.hourlyRate;
     await court.save();
     res.json({ data: court });
   });
   router.patch('/courts/:id/status', validate(z.object({ status: z.enum(['available', 'maintenance', 'inactive']), statusNote: z.string().trim().max(1000).optional() }).strict()), async (req, res) => {
-    const facility = await models.facilities.findOne().sort({ createdAt: 1 });
-    if (!facility) fail(404, 'NOT_FOUND', 'No facility configured');
     const court = await get(models.courts, id.parse(req.params.id));
-    if (!sameId(court.facilityId, facility._id)) fail(404, 'NOT_FOUND', 'Court not found in facility');
     if (req.input.status !== 'available' && !req.input.statusNote?.trim()) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a reason');
     court.status = req.input.status;
     court.statusNote = req.input.status === 'available' ? '' : req.input.statusNote;
@@ -208,37 +180,19 @@ export function adminRouter(models, connection, auth, config) {
     res.json({ data: court });
   });
   router.get('/tournaments', (req, res) => list(models.tournaments, {}, req, res));
-  router.patch('/facilities/:id/verification', validate(review), async (req, res) => {
-    const targetId = id.parse(req.params.id);
-    const session = await connection.startSession();
-    try {
-      let updated;
-      await session.withTransaction(async () => {
-        const facility = await get(models.facilities, targetId, session);
-        if (!['pending_review', 'corrections_requested', 'rejected'].includes(facility.status)) fail(409, 'CONFLICT', 'Facility is not awaiting verification');
-        const before = facility.status;
-        facility.status = req.input.decision === 'approved' ? 'active' : req.input.decision;
-        await facility.save({ session });
-        await models.admin_audit.create([{ actorId: req.user._id, targetId, targetType: 'facility', action: 'verification_' + req.input.decision, reason: req.input.reason, before, after: facility.status }], { session });
-        await models.notifications.create([{ userId: facility.ownerId, type: 'system', title: 'Facility verification update', message: `${facility.name}: ${req.input.decision.replace('_', ' ')}. ${req.input.reason}` }], { session });
-        updated = facility;
-      });
-      res.json({ data: updated });
-    } finally { await session.endSession(); }
-  });
 
   router.get('/overview', async (_req, res) => {
-    const [users, facilities, pendingFacilities, courts, bookings, tournaments, paymentTotals, recent] = await Promise.all([
-      models.users.countDocuments(), models.facilities.countDocuments(), models.facilities.countDocuments({ status: 'pending_review' }), models.courts.countDocuments(),
+    const [users, courts, bookings, tournaments, paymentTotals, recent] = await Promise.all([
+      models.users.countDocuments(), models.courts.countDocuments(),
       models.bookings.countDocuments(), models.tournaments.countDocuments(),
       models.payments.aggregate([{ $match: { status: 'paid' } }, { $group: { _id: '$currency', amount: { $sum: '$amount' }, count: { $sum: 1 } } }]),
       models.admin_audit.find().sort({ createdAt: -1 }).limit(5).lean(),
     ]);
-    res.json({ data: { users, facilities, pendingFacilities, courts, bookings, tournaments, paymentTotals, recent } });
+    res.json({ data: { users, courts, bookings, tournaments, paymentTotals, recent } });
   });
   router.get('/reports', async (req, res) => {
     const query = z.object({
-      from: z.iso.date().optional(), to: z.iso.date().optional(), facilityId: id.optional(),
+      from: z.iso.date().optional(), to: z.iso.date().optional(),
       status: z.enum(['pending', 'paid', 'failed', 'refunded', 'partially_refunded']).optional(),
       format: z.enum(['csv']).optional(),
     }).parse(req.query);
@@ -246,10 +200,9 @@ export function adminRouter(models, connection, auth, config) {
     const dates = {};
     if (query.from) dates.$gte = new Date(`${query.from}T00:00:00.000Z`);
     if (query.to) dates.$lte = new Date(`${query.to}T23:59:59.999Z`);
-    const bookingFilter = { ...(Object.keys(dates).length && { createdAt: dates }), ...(query.facilityId && { facilityId: query.facilityId }) };
-    const bookings = await models.bookings.find(bookingFilter).select('_id facilityId status createdAt').lean();
+    const bookingFilter = { ...(Object.keys(dates).length && { createdAt: dates }) };
+    const bookings = await models.bookings.find(bookingFilter).select('_id status createdAt').lean();
     const paymentFilter = { ...(Object.keys(dates).length && { createdAt: dates }), ...(query.status && { status: query.status }) };
-    if (query.facilityId) paymentFilter.bookingId = { $in: bookings.map(booking => booking._id) };
     const payments = await models.payments.find(paymentFilter).select('amount currency status createdAt bookingId').lean();
     if (query.format === 'csv') {
       const rows = [['Date', 'Status', 'Amount', 'Currency', 'Booking ID'], ...payments.map(payment => [

@@ -63,15 +63,19 @@ export const driveApi = {
 };
 
 export const bookingApi = {
-  summary: (facilityId, month) => apiRequest(`/bookings/summary?facilityId=${encodeURIComponent(facilityId)}&month=${month}`),
+  summary: month => apiRequest(`/bookings/summary?month=${month}`),
   walkIn: body => apiRequest('/bookings/walk-in', { method: 'POST', body }),
+  setColor: (id, color) => apiRequest(`/bookings/${encodeURIComponent(id)}/color`, { method: 'PATCH', body: { color } }),
   reschedule: (id, body) => apiRequest(`/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   cancel: (id, reason) => apiRequest(`/bookings/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body: { reason } }),
 };
 
 export const courtApi = {
-  add: facilityId => apiRequest(`/facilities/${encodeURIComponent(facilityId)}/courts`, { method: 'POST', body: {} }),
+  add: () => apiRequest('/courts/auto-number', { method: 'POST', body: {} }),
   setHours: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/hours`, { method: 'PATCH', body }),
+  setStatus: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
+  update: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  setRate: (id, hourlyRate) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
@@ -86,14 +90,12 @@ export const adminApi = {
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   confirmRolePin: pin => apiRequest('/admin/users/confirm-pin', { method: 'POST', body: { pin } }),
   audit: () => apiRequest('/admin/audit?limit=50'),
-  facilities: (page = 1) => apiRequest(`/admin/facilities?page=${page}&limit=100`),
   courts: () => apiRequest('/admin/courts'),
   createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
   setCourtRate: (courtId, hourlyRate) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
   setAllCourtRates: hourlyRate => apiRequest('/admin/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
   setCourtStatus: (courtId, body) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/status`, { method: 'PATCH', body }),
   tournaments: () => apiRequest('/admin/tournaments?limit=100'),
-  reviewFacility: (id, body) => apiRequest(`/admin/facilities/${encodeURIComponent(id)}/verification`, { method: 'PATCH', body }),
   overview: () => apiRequest('/admin/overview'),
   reports: params => apiRequest(`/admin/reports?${new URLSearchParams(params)}`),
   reportUrl: params => `${API_URL}/admin/reports?${new URLSearchParams({ ...params, format: 'csv' })}`,

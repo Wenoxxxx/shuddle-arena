@@ -13,7 +13,7 @@ export default function StatCard({ title, value, icon: Icon, trend, trendLabel, 
   const tone = trend?.startsWith('+') ? 'bg-green-100 text-green-700' : trend?.startsWith('-') ? 'bg-red-100 text-red-700' : 'bg-muted text-muted-foreground';
 
   return (
-    <Card size="sm" className="bg-card shadow-sm transition-shadow duration-200 hover:shadow-md">
+    <Card size="sm" className="card-tint shadow-sm transition-shadow duration-200 hover:shadow-md">
       <CardContent className="flex h-full flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <p className="min-w-0 flex-1 text-xs font-medium leading-snug break-words text-muted-foreground">{title}</p>

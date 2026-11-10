@@ -21,9 +21,18 @@
   line-height: 1.375rem;
 }
 
+/* Page headers match the superadmin scale on every dashboard. */
+.dashboard-shell > div > :first-child h1 {
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  line-height: 1.15;
+}
+
 .dashboard-shell [data-slot='card-title'] {
   font-size: 0.875rem;
   line-height: 1.25rem;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+  letter-spacing: -.02em;
 }
 
 /* Compact density for shadcn dashboard-style workspaces. */
@@ -64,6 +73,20 @@
 /* Keep card insets consistent without redefining Tailwind spacing utilities. */
 .dashboard-shell [data-slot='card'] {
   --card-spacing: 1rem;
+}
+
+/* Card outline matches the superadmin shell on every dashboard. */
+.dashboard-shell [data-slot='card'] {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 8px 28px rgb(12 96 23 / 5%);
+}
+.dark .dashboard-shell [data-slot='card'] {
+  box-shadow: 0 8px 28px rgb(0 0 0 / 13%);
+}
+@media (max-width: 640px) {
+  .dashboard-shell [data-slot='card'] { border-radius: 14px; }
 }
 
 

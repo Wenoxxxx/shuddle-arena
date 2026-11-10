@@ -33,7 +33,7 @@ export default function MyBookingsPage() {
   };
   return (
     <Page>
-      <PageHeader eyebrow="Play" title="My Bookings" description="Your reservations and payment status." actions={<Link className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/80" to="/player/book">Book a court</Link>} />
+      <PageHeader eyebrow="Play" title="My Bookings" description="Your reservations and payment status." actions={<Link className="inline-flex h-9 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/80" to="/player/book">Book a court</Link>} />
       {loading && <p className="text-sm text-muted-foreground" role="status">Loading bookings…</p>}
       {error && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">{error} <Button size="sm" variant="outline" onClick={reload}>Retry</Button></p>}
       {message && <p className="rounded-lg border border-brand-accent/20 bg-brand-accent/5 px-3 py-2 text-sm text-muted-foreground" role="status">{message}</p>}

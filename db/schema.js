@@ -53,7 +53,7 @@ const collections = {
     properties: {
       actorId: { bsonType: 'objectId' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'facility', 'staff', 'refund', 'issue'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -129,42 +129,14 @@ const collections = {
     }
   },
 
-  facilities: {
-    required: ['ownerId', 'name', 'location', 'status', 'createdAt', 'updatedAt'],
-    properties: {
-      ownerId: { bsonType: 'objectId', description: 'users._id with court_owner role' },
-      invitationRevision: { bsonType: 'int', description: 'Serializes staff invitation creation per facility' },
-      name: { bsonType: 'string', description: 'e.g. Northside Smash Arena' },
-      description: { bsonType: 'string' },
-      location: {
-        bsonType: 'object',
-        required: ['address', 'city'],
-        properties: {
-          address: { bsonType: 'string' },
-          city: { bsonType: 'string', description: 'Quezon City / Makati / Pasig / Manila' },
-          latitude: { bsonType: ['double', 'int', 'decimal', 'null'] },
-          longitude: { bsonType: ['double', 'int', 'decimal', 'null'] }
-        }
-      },
-      contactPhone: { bsonType: 'string', description: 'Maps placeholder +63 (2) 8555 0100 shape' },
-      openingHours: { bsonType: 'string', description: 'e.g. Mon-Sun 7:00 AM - 10:00 PM' },
-      coverImageUrl: { bsonType: 'string' },
-      gcashQrCodeUrl: { bsonType: 'string', description: 'Static GCash QR image URL or app-served asset path' },
-      amenities: { bsonType: 'array', items: { bsonType: 'string' }, description: 'Parking, Locker rooms, Pro shop...' },
-      status: { enum: ['pending_review', 'corrections_requested', 'rejected', 'active', 'suspended', 'archived'], description: 'Verification review status and publication state' },
-      createdAt: { bsonType: 'date' },
-      updatedAt: { bsonType: 'date' }
-    }
-  },
-
   courts: {
-    required: ['facilityId', 'name', 'courtNumber', 'status', 'createdAt', 'updatedAt'],
+    required: ['name', 'courtNumber', 'status', 'createdAt', 'updatedAt'],
     properties: {
-      facilityId: { bsonType: 'objectId' },
       name: { bsonType: 'string', description: 'Court 01 / Court A / VIP 01' },
       courtNumber: { bsonType: 'string', description: 'String: 01, A, VIP 01' },
       bookingRevision: { bsonType: 'int', description: 'Transaction serialization counter for slot reservations' },
       type: { enum: ['standard', 'tournament', 'vip'] },
+      description: { bsonType: 'string', description: 'Court details shown to staff and players' },
       hourlyRate: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per hour: 450 / 800 / 1200' },
       status: { enum: ['available', 'booked', 'maintenance', 'inactive'] },
       statusNote: { bsonType: 'string', description: 'Open for walk-ins / Booked until 6PM / Net replacement...' },
@@ -176,9 +148,8 @@ const collections = {
   },
 
   facility_staff: {
-    required: ['facilityId', 'status', 'createdAt'],
+    required: ['status', 'createdAt'],
     properties: {
-      facilityId: { bsonType: 'objectId' },
       userId: { bsonType: ['objectId', 'null'], description: 'Null while invite unaccepted; created by Court Owner, never self-registered' },
       inviteEmail: { bsonType: 'string', description: 'ramon@northside.test shape' },
       permissions: {
@@ -193,9 +164,8 @@ const collections = {
   },
 
   staff_invitations: {
-    required: ['facilityId', 'inviteeId', 'invitedBy', 'permissions', 'status', 'createdAt', 'updatedAt'],
+    required: ['inviteeId', 'invitedBy', 'permissions', 'status', 'createdAt', 'updatedAt'],
     properties: {
-      facilityId: { bsonType: 'objectId' },
       inviteeId: { bsonType: 'objectId' },
       invitedBy: { bsonType: 'objectId' },
       permissions: { bsonType: 'array', minItems: 1, items: { enum: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] } },
@@ -209,12 +179,12 @@ const collections = {
   },
 
   bookings: {
-    required: ['courtId', 'facilityId', 'startAt', 'endAt', 'status', 'paymentStatus', 'createdAt', 'updatedAt'],
+    required: ['courtId', 'startAt', 'endAt', 'status', 'paymentStatus', 'createdAt', 'updatedAt'],
     properties: {
       courtId: { bsonType: 'objectId' },
-      facilityId: { bsonType: 'objectId', description: 'Denormalized for facility queries; must match court.facilityId' },
       playerId: { bsonType: 'objectId', description: 'Absent for walk-ins, which use guestName instead' },
       guestName: { bsonType: 'string' },
+      color: { bsonType: ['string', 'null'], description: 'Staff-picked player color tag', enum: ['yellow', 'green', 'blue', 'purple', 'pink', 'orange', 'teal', null] },
       startAt: { bsonType: 'date' },
       endAt: { bsonType: 'date' },
       durationMinutes: { bsonType: ['int', 'null'], description: 'Derived from endAt-startAt; stored for queue display (1 hour / 2 hours)' },
@@ -272,7 +242,6 @@ const collections = {
     required: ['organizerId', 'name', 'format', 'registration', 'status', 'createdAt', 'updatedAt'],
     properties: {
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
-      facilityId: { bsonType: ['objectId', 'null'], description: 'Host venue, nullable for multi-venue' },
       name: { bsonType: 'string', description: 'Metro Open 2026...' },
       description: { bsonType: 'string' },
       format: { enum: ['singles', 'doubles', 'team'] },
@@ -398,10 +367,9 @@ const collections = {
   },
 
   court_reviews: {
-    required: ['courtId', 'facilityId', 'playerId', 'bookingId', 'rating', 'createdAt'],
+    required: ['courtId', 'playerId', 'bookingId', 'rating', 'createdAt'],
     properties: {
       courtId: { bsonType: 'objectId' },
-      facilityId: { bsonType: 'objectId', description: 'Denormalized for facility rating rollups' },
       playerId: { bsonType: 'objectId' },
       bookingId: { bsonType: 'objectId', description: 'Verified stay: one review per played booking' },
       rating: { bsonType: 'int', minimum: 1, maximum: 5 },
@@ -437,9 +405,8 @@ const collections = {
   },
 
   issue_reports: {
-    required: ['facilityId', 'reportedBy', 'title', 'description', 'priority', 'status', 'createdAt'],
+    required: ['reportedBy', 'title', 'description', 'priority', 'status', 'createdAt'],
     properties: {
-      facilityId: { bsonType: 'objectId' },
       courtId: { bsonType: ['objectId', 'null'] },
       reportedBy: { bsonType: 'objectId' },
       assignedTo: { bsonType: ['objectId', 'null'] },
@@ -456,7 +423,6 @@ const collections = {
     required: ['requestedBy', 'type', 'status', 'createdAt'],
     properties: {
       requestedBy: { bsonType: 'objectId' },
-      facilityId: { bsonType: ['objectId', 'null'] },
       tournamentId: { bsonType: ['objectId', 'null'] },
       type: { enum: ['platform', 'facility', 'booking', 'revenue', 'tournament', 'user_activity'], description: 'UI: Operations/Finance/Growth/Entries/Fixtures/Shift/Attendance' },
       period: {
@@ -494,17 +460,15 @@ const indexes = [
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },
   { collection: 'notifications', keys: { userId: 1, readAt: 1 }, options: {} },
-  { collection: 'facilities', keys: { ownerId: 1, status: 1 }, options: {} },
-  { collection: 'facilities', keys: { 'location.city': 1, status: 1 }, options: {} },
-  { collection: 'courts', keys: { facilityId: 1, status: 1 }, options: {} },
-  { collection: 'courts', keys: { facilityId: 1, name: 1 }, options: { unique: true } },
-  { collection: 'facility_staff', keys: { facilityId: 1, userId: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'courts', keys: { status: 1 }, options: {} },
+  { collection: 'courts', keys: { name: 1 }, options: { unique: true } },
+  { collection: 'facility_staff', keys: { userId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'facility_staff', keys: { inviteEmail: 1 }, options: {} },
-  { collection: 'staff_invitations', keys: { facilityId: 1, inviteeId: 1, status: 1 }, options: {} },
+  { collection: 'staff_invitations', keys: { inviteeId: 1, status: 1 }, options: {} },
   { collection: 'staff_invitations', keys: { inviteeId: 1, createdAt: -1 }, options: {} },
   { collection: 'bookings', keys: { courtId: 1, startAt: 1, endAt: 1 }, options: {} },
   { collection: 'bookings', keys: { playerId: 1, startAt: -1 }, options: {} },
-  { collection: 'bookings', keys: { facilityId: 1, startAt: 1, status: 1 }, options: {} },
+  { collection: 'bookings', keys: { startAt: 1, status: 1 }, options: {} },
   { collection: 'payments', keys: { userId: 1, createdAt: -1 }, options: {} },
   { collection: 'payments', keys: { bookingId: 1 }, options: {} },
   { collection: 'payments', keys: { registrationId: 1 }, options: {} },
@@ -526,11 +490,11 @@ const indexes = [
   { collection: 'matches', keys: { courtId: 1, scheduledAt: 1 }, options: {} },
   { collection: 'matches', keys: { status: 1, scheduledAt: 1 }, options: {} },
   { collection: 'court_reviews', keys: { courtId: 1, createdAt: -1 }, options: {} },
-  { collection: 'court_reviews', keys: { facilityId: 1, rating: -1 }, options: {} },
+  { collection: 'court_reviews', keys: { rating: -1 }, options: {} },
   { collection: 'court_reviews', keys: { playerId: 1, bookingId: 1 }, options: { unique: true } },
   { collection: 'player_rankings', keys: { category: 1, rank: 1 }, options: {} },
   { collection: 'player_rankings', keys: { playerId: 1, category: 1 }, options: { unique: true } },
-  { collection: 'issue_reports', keys: { facilityId: 1, status: 1, priority: -1 }, options: {} },
+  { collection: 'issue_reports', keys: { status: 1, priority: -1 }, options: {} },
   { collection: 'reports', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
   { collection: 'drive_connections', keys: { userId: 1 }, options: { unique: true } },
 ];

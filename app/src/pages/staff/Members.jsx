@@ -1,109 +1,122 @@
-import { UserPlus, UserRound, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CalendarPlus, Clock3, UserPlus, UserRound, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
+import DataTable from '../../components/shared/DataTable';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
-import SearchInput from '../../components/shared/SearchInput';
-import DataTable from '../../components/shared/DataTable';
+import { useApiQuery } from '../../hooks/use-api-query';
+import { apiRequest } from '../../lib/api';
 
-const members = [
-  { name: 'Alyssa Morgan', contact: 'alyssa@example.com', bookings: 14, lastVisit: 'Sep 05, 2026', status: 'Active' },
-  { name: 'Marco Reyes', contact: 'marco@example.com', bookings: 9, lastVisit: 'Sep 04, 2026', status: 'Active' },
-  { name: 'Northside Smash Club', contact: 'hello@northside.test', bookings: 32, lastVisit: 'Sep 05, 2026', status: 'Active' },
-  { name: 'Jamie Santos', contact: 'jamie@example.com', bookings: 6, lastVisit: 'Aug 29, 2026', status: 'Active' },
-  { name: 'Dana Cruz', contact: 'dana@example.com', bookings: 3, lastVisit: 'Aug 18, 2026', status: 'Suspended' },
-];
-
-const initialRequests = [
-  { id: 'req-1', player: 'Marco Reyes', contact: 'marco@example.com', message: 'I run the weekend Smash Club and want to organize a U-18 series.', date: 'Sep 13, 2026', status: 'Pending' },
-  { id: 'req-2', player: 'Alex Rivera', contact: 'alex@example.com', message: 'Would like to co-run the Doubles Cup with Maria.', date: 'Sep 10, 2026', status: 'Approved' },
-];
-
-const requestTones = { Pending: 'warning', Approved: 'success', Rejected: 'danger' };
+const requestTones = { pending: 'warning', approved: 'success', rejected: 'danger' };
 
 export default function MembersPage() {
-  const [requests, setRequests] = useState(initialRequests);
+  return <MembersBoard />;
+}
 
-  const reviewRequest = (id, approved) => {
-    // TODO: backend API — update organizer_requests status + reviewedBy; on
-    // approve, append tournament_organizer to the player account and notify them.
-    setRequests((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: approved ? 'Approved' : 'Rejected' } : r)),
-    );
+function MembersBoard() {
+  const [requests, setRequests] = useState(null);
+  const [requestsError, setRequestsError] = useState('');
+  const [actionId, setActionId] = useState('');
+  const [query, setQuery] = useState('');
+  const bookings = useApiQuery('/bookings?limit=100');
+  const loading = bookings.loading;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest('/organizer-requests?limit=100', { signal: controller.signal })
+      .then(({ data }) => { setRequests(data); setRequestsError(''); })
+      .catch(failure => { if (!controller.signal.aborted) setRequestsError(failure.message); });
+    return () => controller.abort();
+  }, []);
+
+  const reviewRequest = async (id, approved) => {
+    setActionId(id);
+    try {
+      await apiRequest(`/organizer-requests/${id}`, { method: 'PATCH', body: { status: approved ? 'approved' : 'rejected' } });
+      const { data } = await apiRequest('/organizer-requests?limit=100');
+      setRequests(data);
+    } catch (failure) {
+      setRequestsError(failure.message);
+    } finally {
+      setActionId('');
+    }
   };
+
+  const names = new Map();
+  for (const booking of bookings.data) {
+    if (booking.playerId && !names.has(String(booking.playerId))) names.set(String(booking.playerId), booking.playerName);
+  }
+  const pending = (requests ?? []).filter(request => request.status === 'pending');
+  const members = [...names.entries()].map(([playerId, name]) => {
+    const played = bookings.data.filter(booking => String(booking.playerId) === playerId);
+    const last = played.map(booking => new Date(booking.startAt).getTime()).sort((a, b) => b - a)[0];
+    return { playerId, name, bookings: played.length, lastVisit: last ? new Date(last).toLocaleDateString() : '—' };
+  }).filter(member => member.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => b.bookings - a.bookings);
 
   return (
     <Page>
       <PageHeader
-        eyebrow="People"
         title="Members"
-        description="Players and clubs who play at your facility."
-        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><UserPlus size={16} /> Add member</Button>}
+        description="Players and clubs who play at the arena."
+        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><Link to="/staff/schedule" className="flex items-center gap-2"><CalendarPlus size={16} /> New walk-in</Link></Button>}
       />
+      {requestsError && <p role="alert" className="text-sm text-destructive">{requestsError}</p>}
+      {bookings.error && <p role="alert" className="text-sm text-destructive">{bookings.error}</p>}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard title="Members today" value="86" icon={Users} trend="+14" trendLabel="from scheduled bookings" />
-        <StatCard title="Total members" value="1,240" icon={UserRound} trend="+32" trendLabel="this month" />
-        <StatCard title="New this week" value="18" icon={UserPlus} trendLabel="needs welcome" />
+        {loading || requests === null ? [["Total players", Users], ["Bookings recorded", UserRound], ["Pending requests", Clock3]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
+        <StatCard title="Total players" value={members.length} icon={Users} accent="green" trendLabel="from recorded bookings" />
+        <StatCard title="Bookings recorded" value={bookings.data.length} icon={UserRound} accent="blue" trendLabel="latest 100" />
+        <StatCard title="Pending requests" value={pending.length} icon={UserPlus} accent="amber" trendLabel={pending.length ? 'needs review' : 'all clear'} />
+        </>}
       </div>
 
       <Card className="border-0 bg-card shadow-sm">
-        <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">Organizer requests</CardTitle>
-          <CardDescription>Players asking to be assigned as Main Tournament Organizer.</CardDescription>
+        <CardHeader className="flex-col items-stretch gap-3 pb-4">
+          <div><CardTitle>Organizer requests</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{pending.length} pending</p></div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {requests.map((request) => (
-            <div key={request.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/20 p-4 sm:flex-row sm:items-center">
+          {requests === null ? <div role="status" aria-label="Loading organizer requests" className="space-y-3">{Array.from({ length: 2 }, (_, index) => <div key={index} className="rounded-2xl border border-border p-4"><div className="space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-3 w-full" /></div></div>)}</div> : requests.length ? requests.map(request => (
+            <div key={request._id} className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/20 p-4 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground">{request.player}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{request.contact} · {request.date}</p>
-                <p className="mt-1.5 text-sm text-muted-foreground">{request.message}</p>
+                <p className="text-sm font-semibold text-foreground">{names.get(String(request.playerId)) ?? `Player ${String(request.playerId).slice(-6)}`}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{new Date(request.createdAt).toLocaleDateString()}</p>
+                {request.message && <p className="mt-1.5 text-sm text-muted-foreground">{request.message}</p>}
               </div>
-              <StatusPill tone={requestTones[request.status]}>{request.status}</StatusPill>
-              {request.status === 'Pending' && (
+              <StatusPill tone={requestTones[request.status] ?? 'neutral'}>{request.status}</StatusPill>
+              {request.status === 'pending' && (
                 <div className="flex w-fit gap-3">
-                  <Button variant="link" size="sm" onClick={() => reviewRequest(request.id, true)} className="h-auto p-0 text-brand-accent">Approve</Button>
-                  <Button variant="link" size="sm" onClick={() => reviewRequest(request.id, false)} className="h-auto p-0 text-destructive">Reject</Button>
+                  <Button variant="link" size="sm" disabled={actionId === request._id} onClick={() => reviewRequest(request._id, true)} className="h-auto p-0 text-brand-accent">{actionId === request._id ? 'Saving…' : 'Approve'}</Button>
+                  <Button variant="link" size="sm" disabled={actionId === request._id} onClick={() => reviewRequest(request._id, false)} className="h-auto p-0 text-destructive">Reject</Button>
                 </div>
               )}
             </div>
-          ))}
+          )) : <p className="py-6 text-center text-sm text-muted-foreground">No organizer requests.</p>}
         </CardContent>
       </Card>
 
       <Card className="border-0 bg-card shadow-sm">
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-2">
-              <CardTitle className="font-display text-xl text-foreground">All members</CardTitle>
-              <CardDescription>Contact details and play history.</CardDescription>
-            </div>
-            <SearchInput placeholder="Search members" />
-          </div>
+        <CardHeader className="flex-col items-stretch gap-3 pb-4">
+          <div><CardTitle>All players</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{members.length} players · from bookings</p></div>
+          <label className="relative block max-w-md"><span className="sr-only">Search players</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search players" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
         </CardHeader>
         <CardContent>
-          <DataTable headers={['Member', 'Bookings', 'Last visit', 'Status', { label: 'Actions', align: 'right' }]}>
-            {members.map((member) => (
-              <tr key={member.contact} className="border-b border-border/70 last:border-0">
-                <td className="py-4">
-                  <p className="font-semibold text-foreground">{member.name}</p>
-                  <p className="text-xs text-muted-foreground">{member.contact}</p>
-                </td>
-                <td className="py-4 font-display text-base font-bold text-foreground">{member.bookings}</td>
-                <td className="py-4 text-muted-foreground">{member.lastVisit}</td>
-                <td className="py-4">
-                  <StatusPill tone={member.status === 'Active' ? 'success' : 'danger'}>{member.status}</StatusPill>
-                </td>
-                <td className="py-4 text-right">
-                  <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">View</Button>
-                </td>
+          {loading ? <div role="status" aria-label="Loading players" className="space-y-2">{Array.from({ length: 5 }, (_, index) => <div key={index} className="flex items-center gap-3"><Skeleton className="h-10 w-10 shrink-0 rounded-full" /><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-1/5" /></div></div>)}</div> : members.length ? <DataTable headers={['Player', 'Bookings', 'Last visit']}>
+            {members.map(member => (
+              <tr key={member.playerId} className="transition-colors hover:bg-brand-accent/5">
+                <td className="px-3 py-3 text-sm font-semibold text-foreground">{member.name}</td>
+                <td className="px-3 py-3 font-display text-base font-bold tabular-nums text-foreground">{member.bookings}</td>
+                <td className="px-3 py-3 text-sm tabular-nums text-muted-foreground">{member.lastVisit}</td>
               </tr>
             ))}
-          </DataTable>
+          </DataTable> : <p className="py-8 text-center text-sm text-muted-foreground">{bookings.data.length === 0 ? 'No recorded bookings yet.' : 'No players match this search.'}</p>}
         </CardContent>
       </Card>
     </Page>

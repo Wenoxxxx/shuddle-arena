@@ -16,7 +16,6 @@ function check(label, actual, expected) {
 // ---------------------------------------------------------------- 1. collection counts
 print('--- counts ---');
 check('users', db.users.countDocuments({}), 12);
-check('facilities', db.facilities.countDocuments({}), 1);
 check('courts', db.courts.countDocuments({}), 4);
 check('facility_staff', db.facility_staff.countDocuments({}), 5);
 check('bookings', db.bookings.countDocuments({}), 7);
