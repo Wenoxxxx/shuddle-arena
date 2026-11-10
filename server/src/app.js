@@ -7,7 +7,7 @@ import { authRouter } from './routes/auth.js';
 import { authentication } from './middleware/auth.js';
 import { ApiError } from './utils/http.js';
 import { errorHandler } from './middleware/error-handler.js';
-import { facilityRouter } from './routes/facilities.js';
+import { courtRouter } from './routes/courts.js';
 import { bookingRouter } from './routes/bookings.js';
 import { tournamentRouter } from './routes/tournaments.js';
 import { resourceRouter } from './routes/resources.js';
@@ -31,7 +31,7 @@ export async function createApp({ connection, models, config }) {
   const auth = authentication(models, config.SESSION_MAX_AGE_MS);
   app.get('/api/health', (_req, res) => res.status(connection.readyState === 1 ? 200 : 503).json({ data: { status: connection.readyState === 1 ? 'ok' : 'unavailable' } }));
   app.use('/api/auth', await authRouter(models, config, auth, limit(15 * 60000, 5)));
-  app.use('/api', facilityRouter(models, auth));
+  app.use('/api', courtRouter(models, auth));
   app.use('/api', bookingRouter(models, connection, config, auth));
   app.use('/api', tournamentRouter(models, connection, auth, limit(60 * 60000, 10)));
   app.use('/api', resourceRouter(models, connection, auth));

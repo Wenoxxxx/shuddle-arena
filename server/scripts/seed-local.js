@@ -29,32 +29,17 @@ async function upsertUser(models, email, profile, roles) {
 try {
   await setupDatabase(connection);
   const models = createModels(connection);
-  const [, owner, staff, player] = await Promise.all([
+  const [, , staff, player] = await Promise.all([
     upsertUser(models, 'superadmin@shuddle.local', { firstName: 'Local', lastName: 'Superadmin' }, ['superadmin']),
     upsertUser(models, 'owner@shuddle.local', { firstName: 'Local', lastName: 'Court Owner' }, ['court_owner']),
     upsertUser(models, 'staff@shuddle.local', { firstName: 'Local', lastName: 'Staff' }, ['staff']),
     upsertUser(models, 'player@shuddle.local', { firstName: 'Local', lastName: 'Player' }, ['player']),
   ]);
 
-  const facility = await models.facilities.findOneAndUpdate(
-    { ownerId: owner._id, name: 'Local Shuddle Arena' },
-    {
-      $set: {
-        ownerId: owner._id,
-        name: 'Local Shuddle Arena',
-        description: 'Local development facility seeded by the backend.',
-        location: { address: 'Local development address', city: 'Manila' },
-        status: 'active',
-      },
-    },
-    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
-  );
-
   const court = await models.courts.findOneAndUpdate(
-    { facilityId: facility._id, name: 'Local Court 1' },
+    { name: 'Local Court 1' },
     {
       $set: {
-        facilityId: facility._id,
         name: 'Local Court 1',
         courtNumber: '1',
         type: 'standard',
@@ -66,19 +51,18 @@ try {
   );
 
   await models.facility_staff.findOneAndUpdate(
-    { facilityId: facility._id, userId: staff._id },
-    { $set: { facilityId: facility._id, userId: staff._id, status: 'active', permissions: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] } },
+    { userId: staff._id },
+    { $set: { userId: staff._id, status: 'active', permissions: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] } },
     { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
   );
 
   const startAt = new Date(Date.now() + 86400000);
   const endAt = new Date(startAt.getTime() + 3600000);
   await models.bookings.findOneAndUpdate(
-    { facilityId: facility._id, courtId: court._id, playerId: player._id, notes: 'Local seed booking' },
+    { courtId: court._id, playerId: player._id, notes: 'Local seed booking' },
     {
       $set: {
         courtId: court._id,
-        facilityId: facility._id,
         playerId: player._id,
         startAt,
         endAt,
@@ -97,7 +81,7 @@ try {
   console.log('Database:', connection.name);
   console.log('Users: superadmin@shuddle.local, owner@shuddle.local, staff@shuddle.local, player@shuddle.local');
   console.log('Password: the value supplied in SEED_PASSWORD');
-  console.log('Facility: Local Shuddle Arena / Local Court 1');
+  console.log('Courts: Local Court 1');
 } finally {
   await connection.close();
 }

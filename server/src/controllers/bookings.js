@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
-import { id } from '../validators/common.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
 import { slotInput } from '../validators/bookings.js';
 import { activeStatuses, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
@@ -14,28 +13,21 @@ export function createBookingsController(models, connection, config) {
     getCourtsByIdAvailability: async (req, res) => {
       const { startAt, endAt } = slotInput.parse({ courtId: req.params.id, startAt: req.query.startAt, endAt: req.query.endAt });
       const court = await get(models.courts, req.params.id);
-      if (!await models.facilities.exists({ _id: court.facilityId, status: 'active' })) fail(404, 'NOT_FOUND', 'Court not found');
+      if (!['available', 'booked'].includes(court.status)) fail(404, 'NOT_FOUND', 'Court not found');
       const occupied = await models.bookings.exists({ courtId: court._id, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } });
       const durationMinutes = (endAt - startAt) / 60000;
       res.json({ data: { courtId: court._id, startAt, endAt, available: ['available', 'booked'].includes(court.status) && !occupied && withinCourtHours(court, startAt, durationMinutes) } });
     },
     getBookings: async (req, res) => {
-      const filter = { playerId: req.user._id };
-      let facilityId;
-      if (req.query.facilityId) {
-        facilityId = id.parse(req.query.facilityId);
-        filter.facilityId = facilityId;
-        await facilityAccess(models, req.user, facilityId, 'bookings');
-        delete filter.playerId;
-      }
-      if (!facilityId) return list(models.bookings, filter, req, res);
+      const privileged = isAdmin(req.user) || req.user.roles.includes('court_owner') || req.user.roles.includes('staff');
+      if (!privileged) return list(models.bookings, { playerId: req.user._id }, req, res);
 
       const query = z.object({
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
-        facilityId: id,
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       }).parse(req.query);
+      const filter = {};
       if (query.date) {
         const start = new Date(`${query.date}T00:00:00+08:00`);
         const end = new Date(start.getTime() + 86400000);
@@ -65,12 +57,11 @@ export function createBookingsController(models, connection, config) {
       });
     },
     getBookingsSummary: async (req, res) => {
-      const query = z.object({ facilityId: id, month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(req.query);
-      await facilityAccess(models, req.user, query.facilityId, 'bookings');
+      const query = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(req.query);
       const [year, monthNumber] = query.month.split('-').map(Number);
       const nextMonth = `${monthNumber === 12 ? year + 1 : year}-${String(monthNumber % 12 + 1).padStart(2, '0')}`;
       const bookings = await models.bookings.find({
-        facilityId: query.facilityId, status: { $in: activeStatuses },
+        status: { $in: activeStatuses },
         startAt: { $gte: new Date(`${query.month}-01T00:00:00+08:00`), $lt: new Date(`${nextMonth}-01T00:00:00+08:00`) },
       }).select('startAt durationMinutes').lean();
       const days = {};
@@ -83,8 +74,8 @@ export function createBookingsController(models, connection, config) {
       res.json({ data: Object.values(days).sort((left, right) => left.date.localeCompare(right.date)) });
     },
     postWalkIns: async (req, res) => {
-      const court = await get(models.courts, req.input.courtId);
-      await facilityAccess(models, req.user, court.facilityId, 'bookings');
+      await get(models.courts, req.input.courtId);
+      await facilityAccess(models, req.user);
       res.status(201).json({ data: await reserveCourt(models, connection, req.user, req.input, true) });
     },
     postBookings: async (req, res) => {
@@ -93,13 +84,10 @@ export function createBookingsController(models, connection, config) {
       let calendarSyncError;
       if (req.user.roles.includes('player') && calendar.enabled) {
         try {
-          const [court, facility] = await Promise.all([
-            models.courts.findById(booking.courtId).lean(),
-            models.facilities.findById(booking.facilityId).lean(),
-          ]);
+          const court = await models.courts.findById(booking.courtId).lean();
           const linked = await createCalendarBooking(models, config, req.user, {
             startAt: booking.startAt, durationMinutes: booking.durationMinutes,
-            bookingId: booking._id, court, facility,
+            bookingId: booking._id, court,
           });
           booking = await models.bookings.findByIdAndUpdate(booking._id, {
             $set: { calcomBookingUid: linked?.uid, calcomSyncStatus: linked?.uid ? 'synced' : 'failed' },
@@ -114,7 +102,7 @@ export function createBookingsController(models, connection, config) {
     },
     patchBookingsById: async (req, res) => {
       const booking = await get(models.bookings, req.params.id);
-      await facilityAccess(models, req.user, booking.facilityId, 'bookings');
+      await facilityAccess(models, req.user);
       const updated = await rescheduleBooking(models, connection, booking, req.input);
       let calendarSyncError;
       if (booking.calcomBookingUid) {
@@ -137,7 +125,7 @@ export function createBookingsController(models, connection, config) {
     },
     transitionBooking: (action, from, to, timeField) => async (req, res) => {
       const booking = await get(models.bookings, req.params.id);
-      await facilityOperationalAccess(models, req.user, booking.facilityId, action === 'confirm' ? 'bookings' : 'check_ins');
+      await facilityOperationalAccess(models, req.user);
       const updated = await models.bookings.findOneAndUpdate({ _id: booking._id, status: from }, { $set: { status: to, ...(timeField ? { [timeField]: new Date() } : {}) } }, { new: true, runValidators: true });
       if (!updated) fail(409, 'CONFLICT', `Booking must be ${from} before ${action}`);
       res.json({ data: updated });
@@ -145,8 +133,8 @@ export function createBookingsController(models, connection, config) {
     patchBookingsByIdCancel: async (req, res) => {
       const booking = await get(models.bookings, req.params.id);
       if (!sameId(booking.playerId, req.user._id) && !isAdmin(req.user)) {
-        if (!req.user.roles.includes('staff')) fail(403, 'FORBIDDEN', 'Only the booking player or facility staff may cancel');
-        await facilityOperationalAccess(models, req.user, booking.facilityId, 'bookings');
+        if (!req.user.roles.includes('staff')) fail(403, 'FORBIDDEN', 'Only the booking player or arena staff may cancel');
+        await facilityOperationalAccess(models, req.user);
       }
       const updated = await cancelBooking(models, connection, req.user, booking, req.input.reason);
       let calendarSyncError;

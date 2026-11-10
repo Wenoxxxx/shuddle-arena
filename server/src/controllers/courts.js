@@ -1,0 +1,79 @@
+import { fail, get } from '../utils/http.js';
+import { facilityAccess } from '../middleware/authorization.js';
+
+/** Request handlers for courts; single arena, no facilities collection. */
+export function createCourtsController(models) {
+
+  return {
+    getCourts: async (req, res) => {
+      res.json({ data: await models.courts.find({ status: { $in: ['available', 'booked'] } }).sort({ name: 1 }).lean() });
+    },
+    getCourtsAll: async (req, res) => {
+      res.json({ data: await models.courts.find({}).sort({ name: 1 }).lean() });
+    },
+    getCourtsById: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      if (!['available', 'booked'].includes(court.status)) fail(404, 'NOT_FOUND', 'Court not found');
+      res.json({ data: court });
+    },
+    postCourts: async (req, res) => {
+      await facilityAccess(models, req.user);
+      res.status(201).json({ data: await models.courts.create({ ...req.input, status: 'available' }) });
+    },
+    postCourtsAutoNumber: async (req, res) => {
+      await facilityAccess(models, req.user);
+      const courts = await models.courts.find({}).select('courtNumber hourlyRate').sort({ name: 1 }).lean();
+      const next = Math.max(0, ...courts.map(court => Number.parseInt(court.courtNumber, 10) || 0)) + 1;
+      const number = String(next).padStart(2, '0');
+      res.status(201).json({ data: await models.courts.create({
+        name: `Court ${number}`, courtNumber: number, type: 'standard',
+        hourlyRate: courts[0]?.hourlyRate ?? 450, status: 'available', openTime: '08:00', closeTime: '22:00',
+      }) });
+    },
+    deleteCourtsById: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      await facilityAccess(models, req.user);
+      const [booked, matched, reviewed, reported] = await Promise.all([
+        models.bookings.exists({ courtId: court._id }),
+        models.matches.exists({ courtId: court._id }),
+        models.court_reviews.exists({ courtId: court._id }),
+        models.issue_reports.exists({ courtId: court._id }),
+      ]);
+      if (booked || matched || reviewed || reported) fail(409, 'CONFLICT', 'This court has bookings or history. Set it offline instead of removing it.');
+      await court.deleteOne();
+      res.json({ data: { deleted: true } });
+    },
+    patchCourtsByIdHours: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      await facilityAccess(models, req.user);
+      court.openTime = req.input.openTime;
+      court.closeTime = req.input.closeTime;
+      await court.save();
+      res.json({ data: court });
+    },
+    patchCourtsById: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      await facilityAccess(models, req.user);
+      if (['maintenance', 'inactive'].includes(req.input.status) && !req.input.statusNote) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a statusNote');
+      Object.assign(court, req.input);
+      await court.save();
+      res.json({ data: court });
+    },
+    patchCourtsByIdStatus: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      await facilityAccess(models, req.user);
+      if (req.input.status !== 'available' && !req.input.statusNote?.trim()) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a reason');
+      court.status = req.input.status;
+      court.statusNote = req.input.status === 'available' ? '' : req.input.statusNote;
+      await court.save();
+      res.json({ data: court });
+    },
+    patchCourtsByIdRate: async (req, res) => {
+      const court = await get(models.courts, req.params.id);
+      await facilityAccess(models, req.user);
+      court.hourlyRate = req.input.hourlyRate;
+      await court.save();
+      res.json({ data: court });
+    }
+  };
+}

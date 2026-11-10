@@ -35,8 +35,6 @@ export default function UsersPage() {
   const [message, setMessage] = useState('');
   const [dialogNode, setDialogNode] = useState(null);
   const [verifying, setVerifying] = useState(false);
-  const [facilities, setFacilities] = useState([]);
-  const [staffFacility, setStaffFacility] = useState('');
   const [staffPermissions, setStaffPermissions] = useState(['bookings']);
   const needsStaffAssignment = selectedRoles.includes('staff') && !selected?.roles.includes('staff');
 
@@ -64,26 +62,19 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true;
-    adminApi.facilities(1).then(result => { if (active) setFacilities(result.data.filter(facility => facility.status === 'active')); })
-      .catch(failure => { if (active) setError(failure.message); });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
     adminApi.userStats().then(result => { if (active) setStats(result.data); })
       .catch(failure => { if (active) setError(failure.message); });
     return () => { active = false; };
   }, []);
 
   const goPage = next => { setLoading(true); setPage(next); };
-  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); setStaffFacility(''); setStaffPermissions(['bookings']); };
+  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); setStaffPermissions(['bookings']); };
   const submit = async () => {
     setBusy(true);
     try {
       await adminApi.updateUser(selected._id, {
         status, roles: selectedRoles, reason,
-        ...(needsStaffAssignment ? { staffAssignment: { facilityId: staffFacility, permissions: staffPermissions } } : {}),
+        ...(needsStaffAssignment ? { staffAssignment: { permissions: staffPermissions } } : {}),
       });
       const result = await adminApi.users(page);
       setUsers(result.data);
@@ -146,11 +137,7 @@ export default function UsersPage() {
           <div className="grid content-start gap-4">
         {needsStaffAssignment && <fieldset className="grid gap-3 rounded-xl border border-border p-4">
           <legend className="px-1 text-sm font-medium">Staff assignment</legend>
-          <p className="text-xs text-muted-foreground">Access applies right away. Saving requires the admin PIN.</p>
-          <div className="grid gap-2 text-sm font-medium"><span>Facility</span>
-            <FormSelect label="Staff facility" value={staffFacility} onValueChange={setStaffFacility} options={facilities.map(facility => ({ value: facility._id, label: facility.name }))} portalContainer={dialogNode} />
-          </div>
-          {facilities.length === 0 && <p className="text-xs text-muted-foreground">No active facilities yet. A court owner's facility must be approved first.</p>}
+          <p className="text-xs text-muted-foreground">Access applies to the whole arena right away. Saving requires the admin PIN.</p>
           <div className="grid gap-1 text-sm font-medium"><span>Permissions</span>
             {[['bookings', 'Bookings'], ['check_ins', 'Check-ins'], ['reports', 'Reports'], ['issues', 'Issues'], ['refunds', 'Refunds']].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm font-normal transition-colors hover:bg-muted/60">
               <Checkbox checked={staffPermissions.includes(value)} onCheckedChange={checked => setStaffPermissions(current => checked ? [...current, value] : current.filter(item => item !== value))} className="size-5 rounded-md" />{label}
@@ -158,7 +145,7 @@ export default function UsersPage() {
           </div>
         </fieldset>}
         <label className="grid gap-1 text-sm">Reason for change<textarea required minLength={5} maxLength={1000} rows={12} className="min-h-[300px] resize-none rounded-lg border border-border bg-background p-2" value={reason} onChange={event => setReason(event.target.value)} /></label>
-         <div className="flex flex-wrap items-center gap-2 pt-1"><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button><Button type="submit" disabled={busy || selectedRoles.length === 0 || (needsStaffAssignment && (!staffFacility || staffPermissions.length === 0))}>{busy ? 'Saving…' : 'Save changes'}</Button></div>
+         <div className="flex flex-wrap items-center gap-2 pt-1"><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button><Button type="submit" disabled={busy || selectedRoles.length === 0 || (needsStaffAssignment && staffPermissions.length === 0)}>{busy ? 'Saving…' : 'Save changes'}</Button></div>
           </div>
        </form>
         {verifying && (selectedRoles.includes('superadmin')

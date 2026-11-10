@@ -13,7 +13,7 @@ import { adminApi } from '../../lib/api';
 import ReportNotice from '../../components/shared/ReportNotice';
 import { useReportDownload } from '../../lib/use-report-download';
 
-const emptyFilters = { from: '', to: '', facilityId: '', status: '' };
+const emptyFilters = { from: '', to: '', status: '' };
 const paymentStatuses = ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'];
 const toQuery = filters => Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
 
@@ -21,7 +21,6 @@ export default function ReportsPage() {
   const [filters, setFilters] = useState(emptyFilters);
   const [applied, setApplied] = useState(emptyFilters);
   const [report, setReport] = useState(null);
-  const [facilities, setFacilities] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -29,7 +28,6 @@ export default function ReportsPage() {
 
   useEffect(() => {
     let active = true;
-    adminApi.facilities().then(({ data }) => { if (active) setFacilities(data); }).catch(failure => { if (active) setError(failure.message); });
     adminApi.reports({}).then(({ data }) => { if (active) setReport(data); }).catch(failure => { if (active) setError(failure.message); });
     return () => { active = false; };
   }, []);
@@ -65,7 +63,7 @@ export default function ReportsPage() {
       requestDownload({
         type: 'platform',
         title: 'Platform payments report',
-        subtitle: 'Bookings and recorded payment activity across all venues.',
+        subtitle: 'Bookings and recorded payment activity at the arena.',
         period,
         summary: [
           { label: 'Bookings', value: report.bookings.toLocaleString() },
@@ -95,13 +93,12 @@ export default function ReportsPage() {
     <PageHeader title="Reports" description="Explore platform bookings and recorded payment activity." actions={<><Button variant="outline" disabled={!report || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</Button><Button variant="outline" disabled={!report} onClick={exportPdf}><Download size={16} /> Download PDF</Button></>} />
     <ReportNotice notice={notice} />
     {dialog}
-    <Card><CardHeader><CardTitle >Report filters</CardTitle><p className="text-sm text-muted-foreground">Select period, venue, and payment status to update report.</p></CardHeader><CardContent>
-      <form onSubmit={event => { event.preventDefault(); load(filters); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <Card><CardHeader><CardTitle >Report filters</CardTitle><p className="text-sm text-muted-foreground">Select period and payment status to update report.</p></CardHeader><CardContent>
+      <form onSubmit={event => { event.preventDefault(); load(filters); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <label className="grid gap-2 text-sm font-medium">From<input type="date" max={filters.to || undefined} className="rounded-lg border border-border bg-background p-2.5 outline-none transition-shadow focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" value={filters.from} onChange={event => setFilters(current => ({ ...current, from: event.target.value }))} /></label>
         <label className="grid gap-2 text-sm font-medium">To<input type="date" min={filters.from || undefined} className="rounded-lg border border-border bg-background p-2.5 outline-none transition-shadow focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" value={filters.to} onChange={event => setFilters(current => ({ ...current, to: event.target.value }))} /></label>
-        <div className="grid gap-2 text-sm font-medium"><span>Venue</span><FormSelect label="Venue" value={filters.facilityId || 'all'} onValueChange={value => setFilters(current => ({ ...current, facilityId: value === 'all' ? '' : value }))} options={[{ value: 'all', label: 'All venues' }, ...facilities.map(facility => ({ value: facility._id, label: facility.name }))]} /></div>
         <div className="grid gap-2 text-sm font-medium"><span>Payment status</span><FormSelect label="Payment status" value={filters.status || 'all'} onValueChange={value => setFilters(current => ({ ...current, status: value === 'all' ? '' : value }))} options={[{ value: 'all', label: 'All statuses' }, ...paymentStatuses.map(status => ({ value: status, label: status.replaceAll('_', ' ') }))]} /></div>
-        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4"><Button type="submit" disabled={loading} className="bg-brand-accent text-white hover:bg-[#094d12]">{loading ? 'Loading…' : 'Apply filters'}</Button><Button type="button" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={loading} onClick={() => { setFilters(emptyFilters); load(emptyFilters); }}><RotateCcw size={15} /> Reset</Button><span className="text-xs text-muted-foreground">{filtered ? 'Showing filtered results' : 'Showing all activity'}{applied.from || applied.to ? ` · ${applied.from || 'Start'} to ${applied.to || 'Today'}` : ''}</span></div>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-3"><Button type="submit" disabled={loading} className="bg-brand-accent text-white hover:bg-[#094d12]">{loading ? 'Loading…' : 'Apply filters'}</Button><Button type="button" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={loading} onClick={() => { setFilters(emptyFilters); load(emptyFilters); }}><RotateCcw size={15} /> Reset</Button><span className="text-xs text-muted-foreground">{filtered ? 'Showing filtered results' : 'Showing all activity'}{applied.from || applied.to ? ` · ${applied.from || 'Start'} to ${applied.to || 'Today'}` : ''}</span></div>
       </form>
     </CardContent></Card>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
