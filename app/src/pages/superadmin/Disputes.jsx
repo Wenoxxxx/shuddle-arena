@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { CircleAlert, Clock3, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Skeleton } from '../../components/ui/skeleton';
 import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
@@ -25,12 +27,14 @@ export default function DisputesPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [dialogNode, setDialogNode] = useState(null);
 
   useEffect(() => {
     let active = true;
     adminApi.disputes().then(({ data }) => { if (active) setCases(data); })
-      .catch(failure => { if (active) setError(failure.message); });
+      .catch(failure => { if (active) setError(failure.message); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -66,9 +70,11 @@ export default function DisputesPage() {
   return <Page>
     <PageHeader eyebrow="Resolution" title="Disputes" description="Review facility issues and refund requests, then record decisions." />
     <div className="grid gap-4 sm:grid-cols-3">
+      {loading ? [["Cases shown", CircleAlert], ["Awaiting action", Clock3], ["Closed / decided", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
       <StatCard title="Cases shown" value={cases.length} icon={CircleAlert} />
       <StatCard title="Awaiting action" value={cases.filter(item => openStatuses.includes(item.status)).length} icon={Clock3} />
       <StatCard title="Closed / decided" value={cases.filter(item => !openStatuses.includes(item.status)).length} icon={ShieldCheck} />
+      </>}
     </div>
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
@@ -76,12 +82,12 @@ export default function DisputesPage() {
       <CardHeader><CardTitle >Case queue</CardTitle><p className="text-sm text-muted-foreground">Search and filter loaded cases before reviewing.</p></CardHeader>
       <CardContent>
         <div className="mb-5 flex flex-col gap-3 sm:flex-row"><label className="relative min-w-0 flex-1"><span className="sr-only">Search cases</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search cases" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm" /></label><div className="sm:w-44"><FormSelect label="Filter cases" value={filter} onValueChange={setFilter} options={[{ value: 'all', label: 'All cases' }, { value: 'open', label: 'Awaiting action' }, { value: 'refund', label: 'Refund requests' }, { value: 'issue', label: 'Facility issues' }]} /></div></div>
-        <div className="grid gap-4 lg:grid-cols-2">{visibleCases.map(item => <div key={`${item.kind}-${item._id}`} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5">
+        <div className="grid gap-4 lg:grid-cols-2">{loading ? <div role="status" aria-label="Loading cases" className="contents">{Array.from({ length: 4 }, (_, index) => <div key={index} aria-hidden="true" className="rounded-xl border border-border bg-background p-5"><div className="flex items-start justify-between gap-3"><div className="flex-1 space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-5 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div><Skeleton className="mt-4 h-3 w-full" /><Skeleton className="mt-2 h-3 w-4/5" /></div>)}</div> : visibleCases.map(item => <div key={`${item.kind}-${item._id}`} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5">
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{item.kind === 'refund' ? 'Refund request' : 'Facility issue'}</p><h3 className="break-words font-display text-lg font-semibold">{item.kind === 'refund' ? `Booking ${item.bookingId}` : item.title}</h3></div><StatusPill tone={['resolved', 'approved', 'processed'].includes(item.status) ? 'success' : 'warning'}>{item.status.replaceAll('_', ' ')}</StatusPill></div>
           <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{item.reason ?? item.description ?? 'No description provided.'}</p>
           <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4 text-xs text-muted-foreground"><span className="break-all">{item.kind === 'refund' ? `Amount: PHP ${Number(item.amount ?? 0).toLocaleString()}` : `Priority: ${item.priority ?? 'Not set'} · Facility: ${item.facilityId}`}</span>{openStatuses.includes(item.status) && <Button variant="outline" size="sm" onClick={() => openCase(item)}>Review case</Button>}</div>
         </div>)}</div>
-        {visibleCases.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{cases.length === 0 ? 'No reported issues or refund requests.' : 'No cases match these filters.'}</p>}
+        {!loading && visibleCases.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{cases.length === 0 ? 'No reported issues or refund requests.' : 'No cases match these filters.'}</p>}
       </CardContent>
     </Card>
     <dialog ref={setDialogNode} aria-labelledby="dispute-dialog-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/70 backdrop-blur-sm">
