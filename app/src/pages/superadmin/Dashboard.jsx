@@ -17,18 +17,6 @@ function StatSkeleton({ title, icon: Icon }) {
   return <Card size="sm" className="min-w-0"><CardHeader className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><p className="text-xs font-medium text-muted-foreground">{title}</p><Icon className="size-4 text-muted-foreground" aria-hidden="true" /></CardHeader><CardContent><Skeleton className="h-7 w-16" /></CardContent></Card>;
 }
 
-function timeAgo(date) {
-  const seconds = Math.max(1, Math.floor((Date.now() - new Date(date).getTime()) / 1000));
-  if (seconds < 60) return 'just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(date).toLocaleDateString();
-}
-
 function ActivitySkeleton() {
   return <ol aria-hidden="true" className="divide-y divide-border">{Array.from({ length: 3 }, (_, index) => <li key={index} className="space-y-2 py-4 first:pt-0 last:pb-0"><div className="flex items-center justify-between gap-4"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-24" /></div><Skeleton className="h-3 w-3/4" /></li>)}</ol>;
 }
@@ -121,12 +109,9 @@ export default function Dashboard() {
     <div className="admin-dashboard-primary grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]">
       <Card className="flex h-[420px] min-h-0 flex-col overflow-hidden lg:h-[480px]"><CardHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Recent administration activity</CardTitle><p className="mt-1 text-xs text-muted-foreground">Latest decisions recorded across the platform</p></div><Link to="/superadmin/audit" className="admin-dashboard-link">Audit history <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>
         <CardContent className="min-h-0 flex-1 overflow-y-auto">
-          {overviewLoading ? <div role="status" aria-label="Loading recent administration activity"><ActivitySkeleton /></div> : overview?.recent.length ? <ol className="divide-y divide-border">{overview.recent.map(entry => <li key={entry._id} className="group flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-            <span className="size-1.5 shrink-0 rounded-full bg-brand-accent/60 transition-colors group-hover:bg-brand-accent" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium text-foreground" title={entry.reason}>{entry.reason}</p>
-              <p className="mt-0.5 truncate text-[11px] text-muted-foreground"><span className="capitalize">{entry.action.replaceAll('_', ' ')}</span> · {entry.targetType} · <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()} className="tabular-nums">{timeAgo(entry.createdAt)}</time></p>
-            </div>
+          {overviewLoading ? <div role="status" aria-label="Loading recent administration activity"><ActivitySkeleton /></div> : overview?.recent.length ? <ol className="space-y-2 border-t border-border/70 pt-4">{overview.recent.map(entry => <li key={entry._id} className="group flex items-center gap-2.5 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><ShieldCheck size={15} aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1 text-xs"><span className="block truncate font-medium text-foreground" title={entry.reason}>{entry.reason}</span><span className="mt-0.5 block truncate text-muted-foreground"><span className="capitalize">{entry.action.replaceAll('_', ' ')}</span> · {entry.targetType} · <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()} className="tabular-nums">{new Date(entry.createdAt).toLocaleDateString()}</time></span></span>
             <Link to="/superadmin/audit" aria-label={`View ${entry.reason} in audit history`} className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"><ArrowUpRight size={14} aria-hidden="true" /></Link>
           </li>)}</ol> : <p className="py-8 text-center text-sm text-muted-foreground">{error ? 'Administration activity unavailable.' : 'No administration activity yet.'}</p>}
         </CardContent></Card>
@@ -137,7 +122,7 @@ export default function Dashboard() {
             const service = integrations[key];
             return <span key={key} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs"><span className={`size-1.5 rounded-full ${service?.enabled ? 'bg-brand-accent' : 'bg-muted-foreground/40'}`} />{integrationLabel(key)} · {service?.enabled ? 'On' : service?.configured ? 'Off' : 'Setup needed'}</span>;
           })}</div> : <p className="text-sm text-muted-foreground">{integrationError ? 'Integration status unavailable.' : 'No integration status available.'}</p>}
-          {historyLoading ? <Skeleton className="h-8 w-full" /> : integrationHistory.length ? <ol className="space-y-2 border-t border-border/70 pt-3">{integrationHistory.slice(0, 2).map(entry => {
+          {historyLoading ? <Skeleton className="h-8 w-full" /> : integrationHistory.length ? <ol className="space-y-2 border-t border-border/70 pt-4">{integrationHistory.slice(0, 2).map(entry => {
             const Icon = integrationIcon(entry.key === 'google_auth' ? 'google' : entry.key);
             return <li key={entry._id} className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2"><span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><Icon size={15} aria-hidden="true" /></span><span className="min-w-0 flex-1 text-xs"><span className="block truncate font-medium text-foreground">{integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key)}</span><span className={`mt-0.5 inline-flex items-center gap-1 font-medium ${entry.enabled ? 'text-brand-accent' : 'text-muted-foreground'}`}><span className={`size-1.5 rounded-full ${entry.enabled ? 'bg-brand-accent' : 'bg-muted-foreground/50'}`} />{entry.enabled ? 'Enabled' : 'Disabled'}</span></span><time dateTime={entry.changedAt} className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{new Date(entry.changedAt).toLocaleDateString()}</time></li>;
           })}</ol> : <p className="text-xs text-muted-foreground">{historyError ? 'History unavailable.' : 'No changes recorded.'}</p>}
