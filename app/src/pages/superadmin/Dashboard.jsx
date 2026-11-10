@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Building2, CalendarDays, DollarSign, ShieldCheck, Trophy, Users } from 'lucide-react';
-import { Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, Cell, AreaChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
 import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
-import StatusPill from '../../components/shared/StatusPill';
 import { adminApi, integrationApi } from '../../lib/api';
-import { integrationKeys, integrationLabel } from '../../lib/integrations';
+import { integrationIcon, integrationKeys, integrationLabel } from '../../lib/integrations';
 
 const DONUT_COLORS = ['#0c6017', '#17842a', '#6fbf73', '#b4e9bb'];
 
@@ -100,7 +99,7 @@ export default function Dashboard() {
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {overviewLoading && <span role="status" className="sr-only">Loading platform overview…</span>}
     {overview && overview.pendingFacilities > 0 ? <p className="rounded-xl border border-brand-accent/25 bg-brand-accent/5 px-4 py-3 text-sm"><Link to="/superadmin/courts" className="font-semibold text-brand-accent hover:underline">{overview.pendingFacilities} {overview.pendingFacilities === 1 ? 'facility awaits' : 'facilities await'} review</Link><span className="text-muted-foreground"> — clear the queue to unlock bookings.</span></p> : null}
-    <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,300px)_minmax(0,3fr)_minmax(0,2fr)]" aria-label="Platform statistics">
+    <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,3fr)_minmax(0,2fr)]" aria-label="Platform statistics">
       <div className="grid min-w-0 h-full auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-2 [&_[data-slot=card]]:h-full">
         {overviewLoading ? [["Users", Users], ["Bookings", CalendarDays], ["Paid revenue", DollarSign], ["Tournaments", Trophy], ["Courts", Building2], ["Disputes", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
         <StatCard title="Users" value={String(overview?.users ?? '—')} icon={Users} accent="green" />
@@ -112,7 +111,7 @@ export default function Dashboard() {
         </>}
       </div>
       <Card size="sm"><CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3"><div><CardTitle>Revenue and bookings</CardTitle><p className="mt-1 text-xs text-muted-foreground">Paid PHP revenue and bookings per day, last seven days</p></div><Link to="/superadmin/reports" className="admin-dashboard-link">Full report <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader><CardContent>
-        {reportLoading ? <div role="status" aria-label="Loading revenue overview"><Skeleton className="h-56 w-full" /></div> : daily.length ? <div className="h-56 w-full"><ResponsiveContainer width="100%" height="100%"><ComposedChart data={daily} margin={{ top: 4, right: 4, bottom: 0, left: -12 }}><CartesianGrid strokeDasharray="3 3" opacity={0.4} /><XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11 }} /><YAxis yAxisId="left" tickLine={false} axisLine={false} tick={{ fontSize: 11 }} /><YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} tick={{ fontSize: 11 }} /><Tooltip formatter={(value, name) => [Number(value).toLocaleString(), name === 'revenue' ? 'Revenue (PHP)' : 'Bookings']} labelFormatter={label => `Day ${label}`} /><Bar yAxisId="left" dataKey="revenue" name="revenue" fill="#0c6017" radius={[6, 6, 0, 0]} maxBarSize={28} /><Line yAxisId="right" type="monotone" dataKey="bookings" name="bookings" stroke="#2563eb" strokeWidth={2} dot={false} /></ComposedChart></ResponsiveContainer></div> : <p className="py-10 text-center text-sm text-muted-foreground">{report ? 'No paid activity in the last seven days.' : 'Revenue overview unavailable.'}</p>}
+        {reportLoading ? <div role="status" aria-label="Loading revenue overview"><Skeleton className="h-56 w-full" /></div> : daily.length ? <div className="h-56 w-full"><ResponsiveContainer width="100%" height="100%"><AreaChart data={daily} margin={{ top: 4, right: 4, bottom: 0, left: -12 }}><defs><linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#0c6017" stopOpacity={0.35} /><stop offset="100%" stopColor="#0c6017" stopOpacity={0.02} /></linearGradient><linearGradient id="bookingsFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6fbf73" stopOpacity={0.35} /><stop offset="100%" stopColor="#6fbf73" stopOpacity={0.02} /></linearGradient></defs><CartesianGrid strokeDasharray="3 3" opacity={0.4} /><XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11 }} /><YAxis yAxisId="left" tickLine={false} axisLine={false} tick={{ fontSize: 11 }} /><YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} tick={{ fontSize: 11 }} /><Tooltip formatter={(value, name) => [Number(value).toLocaleString(), name === 'revenue' ? 'Revenue (PHP)' : 'Bookings']} labelFormatter={label => `Day ${label}`} /><Area yAxisId="left" type="monotone" dataKey="revenue" name="revenue" stroke="#0c6017" strokeWidth={2} fill="url(#revenueFill)" /><Area yAxisId="right" type="monotone" dataKey="bookings" name="bookings" stroke="#17842a" strokeWidth={2} strokeDasharray="6 3" fill="url(#bookingsFill)" /></AreaChart></ResponsiveContainer></div> : <p className="py-10 text-center text-sm text-muted-foreground">{report ? 'No paid activity in the last seven days.' : 'Revenue overview unavailable.'}</p>}
       </CardContent></Card>
       <Card size="sm"><CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3"><div><CardTitle>Users</CardTitle><p className="mt-1 text-xs text-muted-foreground">Accounts by role from live user stats</p></div><Link to="/superadmin/users" className="admin-dashboard-link">Manage users <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader><CardContent>
         {audienceLoading ? <Skeleton className="h-56 w-full" /> : audience && audienceData.length ? <div className="flex h-56 items-center gap-4"><div className="h-full min-w-0 flex-1"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={audienceData} dataKey="value" nameKey="name" innerRadius={52} outerRadius={80} paddingAngle={3} strokeWidth={0}>{audienceData.map((entry, index) => <Cell key={entry.name} fill={DONUT_COLORS[index % DONUT_COLORS.length]} />)}</Pie><Tooltip formatter={value => [Number(value).toLocaleString(), 'Accounts']} /></PieChart></ResponsiveContainer></div><ol className="w-28 shrink-0 space-y-2 text-xs">{audienceData.map((entry, index) => <li key={entry.name} className="flex items-center gap-2"><span className="size-2.5 shrink-0 rounded-sm" style={{ background: DONUT_COLORS[index % DONUT_COLORS.length] }} /><span className="min-w-0 flex-1 truncate text-muted-foreground">{entry.name}</span><span className="font-semibold tabular-nums">{entry.value.toLocaleString()}</span></li>)}</ol></div> : <p className="py-8 text-center text-sm text-muted-foreground">Audience overview unavailable.</p>}
@@ -120,8 +119,8 @@ export default function Dashboard() {
       </CardContent></Card>
     </div>
     <div className="admin-dashboard-primary grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]">
-      <Card><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Recent administration activity</CardTitle><p className="mt-1 text-xs text-muted-foreground">Latest decisions recorded across the platform</p></div><Link to="/superadmin/audit" className="admin-dashboard-link">Audit history <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>
-        <CardContent>
+      <Card className="flex h-full min-h-0 flex-col"><CardHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Recent administration activity</CardTitle><p className="mt-1 text-xs text-muted-foreground">Latest decisions recorded across the platform</p></div><Link to="/superadmin/audit" className="admin-dashboard-link">Audit history <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>
+        <CardContent className="min-h-0 flex-1 overflow-y-auto">
           {overviewLoading ? <div role="status" aria-label="Loading recent administration activity"><ActivitySkeleton /></div> : overview?.recent.length ? <ol className="divide-y divide-border">{overview.recent.map(entry => <li key={entry._id} className="group flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
             <span className="size-1.5 shrink-0 rounded-full bg-brand-accent/60 transition-colors group-hover:bg-brand-accent" aria-hidden="true" />
             <div className="min-w-0 flex-1">
@@ -132,13 +131,16 @@ export default function Dashboard() {
           </li>)}</ol> : <p className="py-8 text-center text-sm text-muted-foreground">{error ? 'Administration activity unavailable.' : 'No administration activity yet.'}</p>}
         </CardContent></Card>
       <div className="grid min-w-0 content-stretch gap-4">
-      <Card className="h-full"><CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Integrations</CardTitle></div><Link to="/superadmin/settings" className="admin-dashboard-link">Manage <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>
-        <CardContent className="space-y-3">
+      <Card className="flex h-full min-h-0 flex-col"><CardHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3"><div><CardTitle>Integrations</CardTitle></div><Link to="/superadmin/settings" className="admin-dashboard-link">Manage <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader>
+        <CardContent className="min-h-0 flex-1 space-y-3 overflow-y-auto">
           {integrationsLoading ? <Skeleton className="h-10 w-full" /> : integrations ? <div className="flex flex-wrap gap-2">{integrationKeys(integrations).map(key => {
             const service = integrations[key];
             return <span key={key} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs"><span className={`size-1.5 rounded-full ${service?.enabled ? 'bg-brand-accent' : 'bg-muted-foreground/40'}`} />{integrationLabel(key)} · {service?.enabled ? 'On' : service?.configured ? 'Off' : 'Setup needed'}</span>;
           })}</div> : <p className="text-sm text-muted-foreground">{integrationError ? 'Integration status unavailable.' : 'No integration status available.'}</p>}
-          {historyLoading ? <Skeleton className="h-8 w-full" /> : integrationHistory.length ? <ol className="space-y-1.5 border-t border-border/70 pt-3 text-xs text-muted-foreground">{integrationHistory.slice(0, 2).map(entry => <li key={entry._id} className="flex justify-between gap-2"><span>{integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key)} {entry.enabled ? 'enabled' : 'disabled'}</span><time dateTime={entry.changedAt}>{new Date(entry.changedAt).toLocaleDateString()}</time></li>)}</ol> : <p className="text-xs text-muted-foreground">{historyError ? 'History unavailable.' : 'No changes recorded.'}</p>}
+          {historyLoading ? <Skeleton className="h-8 w-full" /> : integrationHistory.length ? <ol className="space-y-2 border-t border-border/70 pt-3">{integrationHistory.slice(0, 2).map(entry => {
+            const Icon = integrationIcon(entry.key === 'google_auth' ? 'google' : entry.key);
+            return <li key={entry._id} className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2"><span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><Icon size={15} aria-hidden="true" /></span><span className="min-w-0 flex-1 text-xs"><span className="block truncate font-medium text-foreground">{integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key)}</span><span className={`mt-0.5 inline-flex items-center gap-1 font-medium ${entry.enabled ? 'text-brand-accent' : 'text-muted-foreground'}`}><span className={`size-1.5 rounded-full ${entry.enabled ? 'bg-brand-accent' : 'bg-muted-foreground/50'}`} />{entry.enabled ? 'Enabled' : 'Disabled'}</span></span><time dateTime={entry.changedAt} className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{new Date(entry.changedAt).toLocaleDateString()}</time></li>;
+          })}</ol> : <p className="text-xs text-muted-foreground">{historyError ? 'History unavailable.' : 'No changes recorded.'}</p>}
         </CardContent></Card>
       </div>
     </div>

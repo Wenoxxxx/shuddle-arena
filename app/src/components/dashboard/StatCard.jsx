@@ -1,12 +1,13 @@
 import { Card, CardContent } from '../ui/card';
+import AnimatedNumber from '../shared/AnimatedNumber';
 
-const ACCENTS = {
-  green: 'bg-brand-accent/10 text-brand-accent',
-  blue: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
-  amber: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
-  purple: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
-  teal: 'bg-teal-500/10 text-teal-600 dark:text-teal-400',
-  red: 'bg-red-500/10 text-red-600 dark:text-red-400',
+const ACCENT_ICON = {
+  green: 'text-brand-accent',
+  blue: 'text-blue-600 dark:text-blue-400',
+  amber: 'text-amber-600 dark:text-amber-400',
+  purple: 'text-purple-600 dark:text-purple-400',
+  teal: 'text-teal-600 dark:text-teal-400',
+  red: 'text-red-600 dark:text-red-400',
 };
 
 export default function StatCard({ title, value, icon: Icon, trend, trendLabel, accent = 'green' }) {
@@ -14,18 +15,15 @@ export default function StatCard({ title, value, icon: Icon, trend, trendLabel, 
 
   return (
     <Card size="sm" className="bg-card shadow-sm transition-shadow duration-200 hover:shadow-md">
-      <CardContent className="flex h-full flex-col">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="mb-0.5 text-xs font-medium text-muted-foreground">{title}</p>
-            <h3 className="font-display text-xl font-bold tracking-tight tabular-nums text-foreground">{value}</h3>
-          </div>
-          <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${ACCENTS[accent] ?? ACCENTS.green}`}>
-            <Icon size={16} strokeWidth={1.8} />
-          </div>
+      <CardContent className="flex h-full flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 flex-1 text-xs font-medium leading-snug break-words text-muted-foreground">{title}</p>
+          <Icon size={16} strokeWidth={1.8} className={`shrink-0 ${ACCENT_ICON[accent] ?? ACCENT_ICON.green}`} aria-hidden="true" />
         </div>
 
-        <div className="mt-auto flex min-h-7 flex-wrap items-center gap-1.5 pt-3">
+        <h3 className="font-display text-3xl font-bold tracking-tight tabular-nums text-brand-accent"><AnimatedNumber text={value} /></h3>
+
+        <div className="mt-auto flex min-h-5 flex-wrap items-center gap-1.5">
           {trend ? (
             <>
               <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${tone}`}>
