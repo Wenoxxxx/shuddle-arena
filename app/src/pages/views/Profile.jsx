@@ -50,7 +50,7 @@ function DriveConnection() {
         {status?.connected && (
           <div className="flex flex-wrap items-center gap-3">
             <StatusPill tone="success">Connected</StatusPill>
-            <Button variant="outline" size="sm" onClick={disconnect}>Disconnect</Button>
+            <Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={disconnect}>Disconnect</Button>
           </div>
         )}
         {status && !status.connected && status.configured && (
@@ -66,7 +66,6 @@ export default function Profile({ role = 'User' }) {
   return (
     <Page className="mx-auto max-w-5xl">
       <PageHeader
-        eyebrow="Account"
         title="My profile"
         description="Manage your personal details and account preferences."
       />
@@ -110,7 +109,7 @@ export default function Profile({ role = 'User' }) {
           </CardHeader>
           <CardContent className="space-y-2">
             {matchHistory.map((match) => (
-              <div key={`${match.event}-${match.opponent}`} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 sm:flex-row sm:items-center">
+              <div key={`${match.event}-${match.opponent}`} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-foreground">{match.event}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">vs {match.opponent} · {match.score}</p>
