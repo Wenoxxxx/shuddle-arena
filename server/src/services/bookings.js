@@ -23,16 +23,26 @@ export async function reserveCourt(models, connection, user, input, walkIn = fal
     // so even simultaneous requests on different API instances recheck overlaps.
     const court = await models.courts.findOneAndUpdate({ _id: courtId, status: { $in: ['available', 'booked'] } }, { $inc: { bookingRevision: 1 } }, { new: true, session });
     if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
-    if (!await models.facilities.exists({ _id: court.facilityId, status: 'active' }).session(session)) fail(409, 'CONFLICT', 'Facility is unavailable');
+    if (!await models.courts.exists({ _id: court._id, status: 'available' })) fail(409, 'CONFLICT', 'Court is unavailable');
     if (court.hourlyRate == null || court.hourlyRate < 0) fail(409, 'CONFLICT', 'Court pricing is not configured');
     if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
     const overlap = await models.bookings.exists({ courtId, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).session(session);
     if (overlap) fail(409, 'CONFLICT', 'This court is already booked during that time');
-    const who = walkIn
-      ? { guestName: input.guestName, notes: input.notes, status: 'confirmed', source: 'walk_in' }
-      : { playerId: user._id, status: 'pending', source: 'online' };
+    let who;
+    if (walkIn) {
+      const memberEmail = input.playerEmail?.trim();
+      if (memberEmail) {
+        const member = await models.users.findOne({ email: memberEmail, status: 'active' }).session(session);
+        if (!member) fail(404, 'NOT_FOUND', 'No active member with that email');
+        who = { playerId: member._id, notes: input.notes, status: 'confirmed', source: 'walk_in' };
+      } else {
+        who = { guestName: input.guestName.trim(), notes: input.notes, status: 'confirmed', source: 'walk_in' };
+      }
+    } else {
+      who = { playerId: user._id, status: 'pending', source: 'online' };
+    }
     const [created] = await models.bookings.create([{
-      courtId, facilityId: court.facilityId, startAt, endAt, durationMinutes,
+      courtId, startAt, endAt, durationMinutes,
       amount: Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100,
       paymentStatus: 'unpaid', ...who,
     }], { session });
@@ -71,11 +81,7 @@ export async function rescheduleBooking(models, connection, booking, input) {
       courts.set(String(court._id), court);
     }
     const court = courts.get(String(courtId));
-    if (String(court.facilityId) !== String(booking.facilityId)) fail(400, 'VALIDATION_ERROR', 'Choose a court at this facility');
     if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
-    if (!await models.facilities.exists({ _id: booking.facilityId, status: 'active' }).session(session)) {
-      fail(409, 'CONFLICT', 'Facility is unavailable');
-    }
     if (await models.bookings.exists({
       _id: { $ne: booking._id }, courtId, status: { $in: activeStatuses },
       startAt: { $lt: endAt }, endAt: { $gt: startAt },

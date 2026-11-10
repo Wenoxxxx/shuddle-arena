@@ -1,135 +1,123 @@
+import { useState } from 'react';
 import { CircleAlert, Download, FileText, TriangleAlert } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Skeleton } from '../../components/ui/skeleton';
+import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import ReportNotice from '../../components/shared/ReportNotice';
 import StatusPill from '../../components/shared/StatusPill';
+import { useApiQuery } from '../../hooks/use-api-query';
+import { apiRequest } from '../../lib/api';
 import { useReportDownload } from '../../lib/use-report-download';
 
-const reports = [
-  { name: 'Daily operations summary', type: 'Shift', date: 'Sep 05, 2026', status: 'Ready' },
-  { name: 'Morning check-in log', type: 'Attendance', date: 'Sep 05, 2026', status: 'Ready' },
-  { name: 'Weekly court usage', type: 'Operations', date: 'Sep 01, 2026', status: 'Ready' },
-];
-
-const issues = [
-  { title: 'Net sagging on Court 04', court: 'Court 04', priority: 'High', status: 'In progress', reported: 'Ramon · Sep 04' },
-  { title: 'Locker room light flickering', court: 'Facility', priority: 'Medium', status: 'Open', reported: 'Liza · Sep 05' },
-  { title: 'Floor scuff near baseline', court: 'Court 02', priority: 'Low', status: 'Resolved', reported: 'Paolo · Sep 03' },
-];
-
-const priorityTones = { Low: 'neutral', Medium: 'warning', High: 'warning', Critical: 'danger' };
-const issueTones = { Open: 'warning', 'In progress': 'info', Resolved: 'success', Closed: 'neutral' };
-
-const summary = [
-  { label: 'Reports ready', value: '12' },
-  { label: 'Open issues', value: '2' },
-  { label: 'Resolved today', value: '4' },
-];
-
-const issueColumns = [
-  { label: 'Issue', weight: 2 },
-  { label: 'Location' },
-  { label: 'Priority' },
-  { label: 'Status' },
-  { label: 'Reported' },
-];
-
-const reportColumns = [
-  { label: 'Report', weight: 2 },
-  { label: 'Type' },
-  { label: 'Generated' },
-  { label: 'Status' },
-];
-
-const pageReport = {
-  type: 'facility',
-  title: 'Staff operations report',
-  subtitle: 'Shift summaries, on-site issues, and generated reports.',
-  summary,
-  tables: [
-    { title: 'On-site issues', columns: issueColumns, rows: issues.map(issue => [issue.title, issue.court, issue.priority, issue.status, issue.reported]) },
-    { title: 'Recent reports', columns: reportColumns, rows: reports.map(report => [report.name, report.type, report.date, report.status]) },
-  ],
-  filename: 'staff-operations-report',
-};
-
-const reportOptions = report => ({
-  type: 'facility',
-  title: report.name,
-  subtitle: `${report.type} report`,
-  period: `Report date: ${report.date}`,
-  summary: [{ label: 'Report type', value: report.type }, { label: 'Generated', value: report.date }, { label: 'Status', value: report.status }],
-  tables: [{ title: 'Report details', columns: reportColumns.slice(0, 3), rows: [[report.name, report.type, report.date]] }],
-  filename: report.name,
-});
+const priorityTones = { low: 'neutral', medium: 'warning', high: 'warning', critical: 'danger' };
+const issueTones = { open: 'warning', in_progress: 'info', resolved: 'success', closed: 'neutral' };
+const priorities = ['low', 'medium', 'high', 'critical'];
 
 export default function ReportsPage() {
+  return <ReportsBoard />;
+}
+
+function ReportsBoard() {
   const { requestDownload, saveToDrive, notice, dialog } = useReportDownload();
+  const [form, setForm] = useState(null);
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [priority, setPriority] = useState('medium');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const issues = useApiQuery('/issues?limit=100');
+  const loading = issues.loading;
+
+  const open = issues.data.filter(issue => issue.status === 'open').length;
+  const inProgress = issues.data.filter(issue => issue.status === 'in_progress').length;
+  const resolved = issues.data.filter(issue => ['resolved', 'closed'].includes(issue.status)).length;
+
+  const submit = async event => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await apiRequest('/issues', { method: 'POST', body: { title: title.trim(), description: description.trim(), priority } });
+      setForm(null); setTitle(''); setDescription(''); setPriority('medium'); setError('');
+      issues.reload();
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+
+  const pageReport = {
+    type: 'facility',
+    title: 'Staff operations report',
+    subtitle: 'Shift summary and on-site issues at the arena.',
+    summary: [
+      { label: 'Open issues', value: String(open) },
+      { label: 'In progress', value: String(inProgress) },
+      { label: 'Resolved', value: String(resolved) },
+    ],
+    tables: [{
+      title: 'On-site issues',
+      columns: [{ label: 'Issue' }, { label: 'Priority' }, { label: 'Status' }, { label: 'Reported' }],
+      rows: issues.data.map(issue => [issue.title, issue.priority, issue.status, new Date(issue.createdAt).toLocaleDateString()]),
+    }],
+    filename: 'staff-operations-report',
+  };
 
   return (
     <Page>
       <PageHeader
-        eyebrow="Insights"
         title="Reports"
         description="Shift summaries, on-site issues, and generated reports."
-        actions={<><Button variant="outline" className="w-fit"><TriangleAlert size={16} /> Report issue</Button><Button variant="outline" className="w-fit" onClick={() => requestDownload(pageReport)}><Download size={16} /> Download PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => saveToDrive(pageReport)}><FileText size={16} /> Generate report</Button></>}
+        actions={<><Button variant="outline" className="w-fit hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => setForm({})}><TriangleAlert size={16} /> Report issue</Button><Button variant="outline" className="w-fit hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => requestDownload(pageReport)}><Download size={16} /> Download PDF</Button><Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => saveToDrive(pageReport)}><FileText size={16} /> Generate report</Button></>}
       />
       <ReportNotice notice={notice} />
       {dialog}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {issues.error && <p role="alert" className="text-sm text-destructive">{issues.error}</p>}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard title="Reports ready" value="12" icon={FileText} trend="+3" trendLabel="this week" />
-        <StatCard title="Open issues" value="2" icon={CircleAlert} trendLabel="needs attention" />
-        <StatCard title="Resolved today" value="4" icon={FileText} trend="+2" trendLabel="vs yesterday" />
+        {loading ? [["Open issues", CircleAlert], ["In progress", TriangleAlert], ["Resolved", FileText]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
+        <StatCard title="Open issues" value={open} icon={CircleAlert} accent="amber" trendLabel={open ? 'needs attention' : 'all clear'} />
+        <StatCard title="In progress" value={inProgress} icon={TriangleAlert} accent="blue" trendLabel="being handled" />
+        <StatCard title="Resolved" value={resolved} icon={FileText} accent="green" trendLabel="closed out" />
+        </>}
       </div>
 
       <Card className="border-0 bg-card shadow-sm">
-        <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">On-site issues</CardTitle>
-          <CardDescription>Report facility problems and track them to resolution.</CardDescription>
+        <CardHeader className="flex-col items-stretch gap-3 pb-4">
+          <div><CardTitle>On-site issues</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{issues.data.length} reported</p></div>
         </CardHeader>
         <CardContent className="space-y-3">
-          {issues.map((issue) => (
-            <div key={issue.title} className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/20 p-4 sm:flex-row sm:items-center">
+          {loading ? <div role="status" aria-label="Loading issues" className="space-y-3">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center gap-3 rounded-2xl border border-border p-4"><Skeleton className="size-10 shrink-0 rounded-xl" /><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div>)}</div> : issues.data.length ? issues.data.map(issue => (
+            <div key={issue._id} className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/20 p-4 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent">
                 <CircleAlert size={18} />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-foreground">{issue.title}</p>
-                <p className="text-xs text-muted-foreground">{issue.court} · {issue.reported}</p>
+                <p className="text-xs text-muted-foreground">{new Date(issue.createdAt).toLocaleDateString()}{issue.description ? ` · ${issue.description}` : ''}</p>
               </div>
-              <StatusPill tone={priorityTones[issue.priority]}>{issue.priority}</StatusPill>
-              <StatusPill tone={issueTones[issue.status]}>{issue.status}</StatusPill>
-              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent">Update</Button>
+              <StatusPill tone={priorityTones[issue.priority] ?? 'neutral'}>{issue.priority}</StatusPill>
+              <StatusPill tone={issueTones[issue.status] ?? 'neutral'}>{String(issue.status).replaceAll('_', ' ')}</StatusPill>
             </div>
-          ))}
+          )) : <p className="py-6 text-center text-sm text-muted-foreground">No issues reported. Use Report issue when something breaks.</p>}
         </CardContent>
       </Card>
 
-      <Card className="border-0 bg-card shadow-sm">
-        <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">Recent reports</CardTitle>
-          <CardDescription>Generated reports available for review.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {reports.map((report) => (
-            <div key={report.name} className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/20 p-4 sm:flex-row sm:items-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent">
-                <FileText size={18} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-foreground">{report.name}</p>
-                <p className="text-xs text-muted-foreground">{report.type} · Generated {report.date}</p>
-              </div>
-              <StatusPill tone="success">{report.status}</StatusPill>
-              <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => requestDownload(reportOptions(report))}><Download size={14} /> Download</Button>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      {form && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setForm(null); }}>
+        <div role="alertdialog" aria-modal="true" aria-labelledby="report-issue-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) setForm(null); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
+          <h2 id="report-issue-title" className="font-display text-xl font-bold text-foreground">Report an issue</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Visible to organizers and superadmins.</p>
+          <form onSubmit={submit} className="mt-4 grid gap-4">
+            <label className="grid gap-2 text-sm font-medium">Title<input required maxLength={255} value={title} onChange={event => setTitle(event.target.value)} placeholder="Net sagging on Court 04" className="rounded-lg border border-border bg-background p-2.5 outline-none transition-shadow focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
+            <label className="grid gap-2 text-sm font-medium">Details<textarea required minLength={5} maxLength={2000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="What is broken and where exactly?" className="resize-none rounded-lg border border-border bg-background p-2.5 outline-none transition-shadow focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
+            <div className="grid gap-2 text-sm font-medium"><span>Priority</span><FormSelect label="Issue priority" value={priority} onValueChange={setPriority} options={priorities.map(value => ({ value, label: value }))} /></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setForm(null)} className="rounded-full">Cancel</Button><Button type="submit" disabled={busy || !title.trim() || description.trim().length < 5} className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]">{busy ? 'Reporting…' : 'Submit report'}</Button></div>
+          </form>
+        </div>
+      </div>}
     </Page>
   );
 }

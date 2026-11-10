@@ -4,40 +4,38 @@ import { validate } from '../middleware/validate.js';
 import { id } from '../validators/common.js';
 import { roles } from '../middleware/require-role.js';
 import { facilityAccess } from '../middleware/authorization.js';
-import { fail, get, list, sameId } from '../utils/http.js';
+import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 
 const permissions = z.array(z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds'])).min(1);
 
 export function staffInvitationRouter(models, connection, auth) {
   const router = Router();
 
-  router.get('/staff-invitations', auth, (req, res) =>
-    list(models.staff_invitations, { inviteeId: req.user._id }, req, res));
-
-  router.get('/facilities/:id/staff-invitations', auth, roles('court_owner'), async (req, res) => {
-    await facilityAccess(models, req.user, req.params.id, null, true);
-    await list(models.staff_invitations, { facilityId: id.parse(req.params.id) }, req, res);
+  router.get('/staff-invitations', auth, async (req, res) => {
+    if (req.user.roles.includes('court_owner') || isAdmin(req.user)) {
+      return list(models.staff_invitations, {}, req, res);
+    }
+    return list(models.staff_invitations, { inviteeId: req.user._id }, req, res);
   });
 
-  router.post('/facilities/:id/staff-invitations', auth, roles('court_owner'),
+  router.post('/staff-invitations', auth, roles('court_owner'),
     validate(z.object({ inviteeId: id, permissions }).strict()), async (req, res) => {
-      const facility = await facilityAccess(models, req.user, req.params.id, null, true);
+      await facilityAccess(models, req.user);
       const invitee = await get(models.users, req.input.inviteeId);
       if (invitee.status !== 'active') fail(409, 'CONFLICT', 'Invitee account must be active');
       if (sameId(invitee._id, req.user._id)) fail(409, 'CONFLICT', 'Cannot invite yourself');
       const created = await connection.transaction(async session => {
-        await models.facilities.updateOne({ _id: facility._id }, { $inc: { invitationRevision: 1 } }, { session });
         const now = new Date();
-        await models.staff_invitations.updateMany({ facilityId: facility._id, inviteeId: invitee._id, status: 'pending', expiresAt: { $lte: now } },
+        await models.staff_invitations.updateMany({ inviteeId: invitee._id, status: 'pending', expiresAt: { $lte: now } },
           { $set: { status: 'expired' } }, { session });
-        if (await models.staff_invitations.exists({ facilityId: facility._id, inviteeId: invitee._id, status: 'pending' }).session(session)) {
+        if (await models.staff_invitations.exists({ inviteeId: invitee._id, status: 'pending' }).session(session)) {
           fail(409, 'CONFLICT', 'Invitation already pending');
         }
-        if (await models.facility_staff.exists({ facilityId: facility._id, userId: invitee._id, status: 'active' }).session(session)) {
-          fail(409, 'CONFLICT', 'User is already assigned to this facility');
+        if (await models.facility_staff.exists({ userId: invitee._id, status: 'active' }).session(session)) {
+          fail(409, 'CONFLICT', 'User is already staff');
         }
         const [invitation] = await models.staff_invitations.create([{
-          facilityId: facility._id, inviteeId: invitee._id, invitedBy: req.user._id,
+          inviteeId: invitee._id, invitedBy: req.user._id,
           permissions: req.input.permissions, status: 'pending', expiresAt: new Date(now.getTime() + 7 * 86400000),
         }], { session });
         return invitation;
@@ -52,7 +50,7 @@ export function staffInvitationRouter(models, connection, auth) {
         const invitation = await models.staff_invitations.findById(invitationId).session(session);
         if (!invitation) fail(404, 'NOT_FOUND', 'Invitation not found');
         if (req.input.status === 'revoked') {
-          await facilityAccess(models, req.user, invitation.facilityId, null, true);
+          await facilityAccess(models, req.user);
         } else if (!sameId(invitation.inviteeId, req.user._id)) fail(403, 'FORBIDDEN', 'Only invitee can respond');
         if (invitation.status !== 'pending') fail(409, 'CONFLICT', 'Invitation is no longer pending');
         const now = new Date();
@@ -63,7 +61,7 @@ export function staffInvitationRouter(models, connection, auth) {
           const invitee = await models.users.findById(invitation.inviteeId).session(session);
           if (!invitee || invitee.status !== 'active') fail(409, 'CONFLICT', 'Invitee account is not active');
           await models.facility_staff.findOneAndUpdate(
-            { facilityId: invitation.facilityId, userId: invitation.inviteeId },
+            { userId: invitation.inviteeId },
             { $set: { status: 'active', permissions: invitation.permissions } },
             { upsert: true, new: true, session, runValidators: true }
           );

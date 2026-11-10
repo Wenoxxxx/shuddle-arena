@@ -20,7 +20,9 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
     courtId: booking?.courtId ?? initial?.courtId ?? courts.find(isBookableCourt)?._id ?? '',
     startTime: booking ? timeOf(new Date(booking.startAt)) : `${pad(initial?.hour ?? 8)}:00`,
     duration: String(booking?.durationMinutes ?? 60),
+    kind: 'guest',
     guestName: '',
+    playerEmail: '',
     notes: '',
     reason: '',
   }));
@@ -55,6 +57,12 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   const submit = event => {
     event.preventDefault();
     if (editing) return run(() => bookingApi.reschedule(booking._id, { courtId: form.courtId, ...schedule() }));
+    if (form.kind === 'member') {
+      if (!form.playerEmail.trim()) { setError('Enter the member email.'); return undefined; }
+      return run(() => bookingApi.walkIn({
+        courtId: form.courtId, ...schedule(), playerEmail: form.playerEmail.trim(), notes: form.notes.trim() || undefined,
+      }));
+    }
     if (!form.guestName.trim()) { setError('Enter the guest name.'); return undefined; }
     return run(() => bookingApi.walkIn({
       courtId: form.courtId, ...schedule(), guestName: form.guestName.trim(), notes: form.notes.trim() || undefined,
@@ -94,10 +102,18 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
           </div>
 
           {!editing && <>
-            <div className="space-y-1.5">
+            <div className="flex gap-2" role="group" aria-label="Booking type">
+              {[['guest', 'Guest'], ['member', 'Member']].map(([value, label]) => (
+                <Button key={value} type="button" variant={form.kind === value ? 'default' : 'outline'} size="sm" className="flex-1 rounded-full" onClick={() => update('kind')(value)}>{label}</Button>
+              ))}
+            </div>
+            {form.kind === 'member' ? <div className="space-y-1.5">
+              <Label htmlFor="walk-in-email">Member email</Label>
+              <Input id="walk-in-email" type="email" autoFocus value={form.playerEmail} onChange={event => update('playerEmail')(event.target.value)} maxLength={320} placeholder="member@example.com" />
+            </div> : <div className="space-y-1.5">
               <Label htmlFor="walk-in-guest">Guest name</Label>
               <Input id="walk-in-guest" autoFocus value={form.guestName} onChange={event => update('guestName')(event.target.value)} maxLength={100} />
-            </div>
+            </div>}
             <div className="space-y-1.5">
               <Label htmlFor="walk-in-notes">Notes</Label>
               <Input id="walk-in-notes" value={form.notes} onChange={event => update('notes')(event.target.value)} maxLength={500} placeholder="Optional" />

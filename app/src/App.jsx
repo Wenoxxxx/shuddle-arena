@@ -16,8 +16,8 @@ import CourtOwnerSchedule from './pages/court-owner/Schedule';
 import CourtOwnerEarnings from './pages/court-owner/Earnings';
 import CourtOwnerStaff from './pages/court-owner/Staff';
 import StaffDashboard from './pages/staff/Dashboard';
-import StaffCheckIns from './pages/staff/CheckIns';
 import StaffSchedule from './pages/staff/Schedule';
+import StaffCourts from './pages/staff/Courts';
 import StaffMembers from './pages/staff/Members';
 import StaffReports from './pages/staff/Reports';
 import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
@@ -91,8 +91,8 @@ function App() {
 
         <Route path="/staff" element={<DashboardLayout role="staff" />}>
           <Route path="dashboard" element={<StaffDashboard />} />
-          <Route path="check-ins" element={<StaffCheckIns />} />
           <Route path="schedule" element={<StaffSchedule />} />
+          <Route path="courts" element={<StaffCourts />} />
           <Route path="members" element={<StaffMembers />} />
           <Route path="reports" element={<StaffReports />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />

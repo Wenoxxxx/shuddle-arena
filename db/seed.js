@@ -23,7 +23,6 @@ const U_PAOLO = ObjectId('00000000000000000000000a');
 const U_GRACE = ObjectId('00000000000000000000000b');
 const U_ALEX = ObjectId('00000000000000000000000c');
 
-const FAC_NORTHSIDE = ObjectId('100000000000000000000001');
 const C01 = ObjectId('200000000000000000000001');
 const C02 = ObjectId('200000000000000000000002');
 const C03 = ObjectId('200000000000000000000003');
@@ -90,51 +89,35 @@ db.users.insertMany([
   { _id: U_ALEX, email: 'alex@player.test', passwordHash: DEMO_HASH, roles: ['player', 'tournament_organizer'], profile: { firstName: 'Alex', lastName: 'Rivera', phone: '+63 917 333 0007', avatarUrl: '' }, status: 'active', emailVerifiedAt: NOW, lastLoginAt: NOW, createdAt: NOW, updatedAt: NOW }
 ]);
 
-// ---------------------------------------------------------------- facilities + courts
-db.facilities.deleteMany({});
-db.facilities.insertOne({
-  _id: FAC_NORTHSIDE,
-  ownerId: U_OWNER,
-  name: 'Northside Smash Arena',
-  description: 'Flagship badminton hub in Quezon City with tournament-grade courts.',
-  location: { address: '48 Court Avenue', city: 'Quezon City', latitude: 14.676, longitude: 121.0437 },
-  contactPhone: '+63 (2) 8555 0100',
-  openingHours: 'Mon-Sun · 7:00 AM – 10:00 PM',
-  coverImageUrl: '',
-  amenities: ['Parking', 'Locker rooms', 'Pro shop', 'Cafeteria'],
-  status: 'active',
-  createdAt: NOW,
-  updatedAt: NOW
-});
-
+// ---------------------------------------------------------------- courts (single arena, no facilities collection)
 db.courts.deleteMany({});
 db.courts.insertMany([
-  { _id: C01, facilityId: FAC_NORTHSIDE, name: 'Court 01', courtNumber: '01', type: 'standard', hourlyRate: 450, status: 'available', statusNote: 'Open for walk-ins', createdAt: NOW, updatedAt: NOW },
-  { _id: C02, facilityId: FAC_NORTHSIDE, name: 'Court 02', courtNumber: '02', type: 'standard', hourlyRate: 450, status: 'booked', statusNote: 'Booked until 6:00 PM', createdAt: NOW, updatedAt: NOW },
-  { _id: C03, facilityId: FAC_NORTHSIDE, name: 'Court 03', courtNumber: '03', type: 'tournament', hourlyRate: 800, status: 'available', statusNote: 'Tournament-grade flooring', createdAt: NOW, updatedAt: NOW },
-  { _id: C04, facilityId: FAC_NORTHSIDE, name: 'Court 04', courtNumber: '04', type: 'vip', hourlyRate: 1200, status: 'maintenance', statusNote: 'Net replacement until Sep 18', createdAt: NOW, updatedAt: NOW }
+  { _id: C01, name: 'Court 01', courtNumber: '01', type: 'standard', hourlyRate: 450, status: 'available', statusNote: 'Open for walk-ins', createdAt: NOW, updatedAt: NOW },
+  { _id: C02, name: 'Court 02', courtNumber: '02', type: 'standard', hourlyRate: 450, status: 'booked', statusNote: 'Booked until 6:00 PM', createdAt: NOW, updatedAt: NOW },
+  { _id: C03, name: 'Court 03', courtNumber: '03', type: 'tournament', hourlyRate: 800, status: 'available', statusNote: 'Tournament-grade flooring', createdAt: NOW, updatedAt: NOW },
+  { _id: C04, name: 'Court 04', courtNumber: '04', type: 'vip', hourlyRate: 1200, status: 'maintenance', statusNote: 'Net replacement until Sep 18', createdAt: NOW, updatedAt: NOW }
 ]);
 
 // ---------------------------------------------------------------- facility staff (owner-created, never self-registered)
 db.facility_staff.deleteMany({});
 db.facility_staff.insertMany([
-  { facilityId: FAC_NORTHSIDE, userId: U_RAMON, inviteEmail: 'ramon@northside.test', permissions: ['bookings', 'check_ins'], status: 'active', createdAt: ISODate('2026-08-12T08:00:00Z'), updatedAt: null },
-  { facilityId: FAC_NORTHSIDE, userId: U_LIZA, inviteEmail: 'liza@shuddle.test', permissions: ['bookings', 'reports', 'issues'], status: 'active', createdAt: ISODate('2026-08-20T08:00:00Z'), updatedAt: null },
-  { facilityId: FAC_NORTHSIDE, userId: U_PAOLO, inviteEmail: 'paolo@player.test', permissions: ['check_ins'], status: 'invited', createdAt: ISODate('2026-09-02T08:00:00Z'), updatedAt: null },
-  { facilityId: FAC_NORTHSIDE, userId: U_GRACE, inviteEmail: 'grace@player.test', permissions: ['refunds', 'reports'], status: 'inactive', createdAt: ISODate('2026-07-30T08:00:00Z'), updatedAt: null },
-  { facilityId: FAC_NORTHSIDE, userId: null, inviteEmail: 'newcoach@northside.test', permissions: ['check_ins'], status: 'invited', createdAt: NOW, updatedAt: null }
+  { userId: U_RAMON, inviteEmail: 'ramon@northside.test', permissions: ['bookings', 'check_ins'], status: 'active', createdAt: ISODate('2026-08-12T08:00:00Z'), updatedAt: null },
+  { userId: U_LIZA, inviteEmail: 'liza@shuddle.test', permissions: ['bookings', 'reports', 'issues'], status: 'active', createdAt: ISODate('2026-08-20T08:00:00Z'), updatedAt: null },
+  { userId: U_PAOLO, inviteEmail: 'paolo@player.test', permissions: ['check_ins'], status: 'invited', createdAt: ISODate('2026-09-02T08:00:00Z'), updatedAt: null },
+  { userId: U_GRACE, inviteEmail: 'grace@player.test', permissions: ['refunds', 'reports'], status: 'inactive', createdAt: ISODate('2026-07-30T08:00:00Z'), updatedAt: null },
+  { userId: null, inviteEmail: 'newcoach@northside.test', permissions: ['check_ins'], status: 'invited', createdAt: NOW, updatedAt: null }
 ]);
 
 // ---------------------------------------------------------------- bookings (amounts in PHP)
 db.bookings.deleteMany({});
 db.bookings.insertMany([
-  { _id: B1, courtId: C01, facilityId: FAC_NORTHSIDE, playerId: U_ALEX, startAt: ISODate('2026-09-14T10:00:00Z'), endAt: ISODate('2026-09-14T11:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'confirmed', paymentStatus: 'paid', source: 'online', createdAt: NOW, updatedAt: NOW },
-  { _id: B2, courtId: C02, facilityId: FAC_NORTHSIDE, playerId: U_ALEX, startAt: ISODate('2026-09-19T01:00:00Z'), endAt: ISODate('2026-09-19T02:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'confirmed', paymentStatus: 'paid', source: 'online', createdAt: NOW, updatedAt: NOW },
-  { _id: B3, courtId: C03, facilityId: FAC_NORTHSIDE, playerId: U_MARCO, startAt: ISODate('2026-09-15T09:00:00Z'), endAt: ISODate('2026-09-15T11:00:00Z'), durationMinutes: NumberInt(120), amount: 1600, status: 'pending', paymentStatus: 'unpaid', source: 'online', createdAt: NOW, updatedAt: NOW },
-  { _id: B4, courtId: C01, facilityId: FAC_NORTHSIDE, playerId: U_ALEX, startAt: ISODate('2026-09-02T02:00:00Z'), endAt: ISODate('2026-09-02T03:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'completed', paymentStatus: 'paid', source: 'counter', checkedInAt: ISODate('2026-09-02T02:05:00Z'), checkedOutAt: ISODate('2026-09-02T03:00:00Z'), createdAt: ISODate('2026-09-01T08:00:00Z'), updatedAt: NOW },
-  { _id: B5, courtId: C02, facilityId: FAC_NORTHSIDE, playerId: U_DANA, startAt: ISODate('2026-09-20T00:00:00Z'), endAt: ISODate('2026-09-20T01:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'cancelled', paymentStatus: 'unpaid', source: 'online', cancellationReason: 'Schedule conflict', createdAt: NOW, updatedAt: NOW },
-  { _id: B6, courtId: C01, facilityId: FAC_NORTHSIDE, playerId: U_GRACE, startAt: ISODate('2026-08-28T11:00:00Z'), endAt: ISODate('2026-08-28T12:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'cancelled', paymentStatus: 'refunded', source: 'online', cancellationReason: 'Duplicate booking', createdAt: ISODate('2026-08-27T08:00:00Z'), updatedAt: NOW },
-  { _id: B7, courtId: C03, facilityId: FAC_NORTHSIDE, playerId: U_MARCO, startAt: ISODate('2026-08-27T08:00:00Z'), endAt: ISODate('2026-08-27T09:00:00Z'), durationMinutes: NumberInt(60), amount: 800, status: 'completed', paymentStatus: 'paid', source: 'walk_in', checkedInAt: ISODate('2026-08-27T08:02:00Z'), checkedOutAt: ISODate('2026-08-27T09:00:00Z'), createdAt: ISODate('2026-08-27T07:30:00Z'), updatedAt: NOW }
+  { _id: B1, courtId: C01, playerId: U_ALEX, startAt: ISODate('2026-09-14T10:00:00Z'), endAt: ISODate('2026-09-14T11:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'confirmed', paymentStatus: 'paid', source: 'online', createdAt: NOW, updatedAt: NOW },
+  { _id: B2, courtId: C02, playerId: U_ALEX, startAt: ISODate('2026-09-19T01:00:00Z'), endAt: ISODate('2026-09-19T02:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'confirmed', paymentStatus: 'paid', source: 'online', createdAt: NOW, updatedAt: NOW },
+  { _id: B3, courtId: C03, playerId: U_MARCO, startAt: ISODate('2026-09-15T09:00:00Z'), endAt: ISODate('2026-09-15T11:00:00Z'), durationMinutes: NumberInt(120), amount: 1600, status: 'pending', paymentStatus: 'unpaid', source: 'online', createdAt: NOW, updatedAt: NOW },
+  { _id: B4, courtId: C01, playerId: U_ALEX, startAt: ISODate('2026-09-02T02:00:00Z'), endAt: ISODate('2026-09-02T03:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'completed', paymentStatus: 'paid', source: 'counter', checkedInAt: ISODate('2026-09-02T02:05:00Z'), checkedOutAt: ISODate('2026-09-02T03:00:00Z'), createdAt: ISODate('2026-09-01T08:00:00Z'), updatedAt: NOW },
+  { _id: B5, courtId: C02, playerId: U_DANA, startAt: ISODate('2026-09-20T00:00:00Z'), endAt: ISODate('2026-09-20T01:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'cancelled', paymentStatus: 'unpaid', source: 'online', cancellationReason: 'Schedule conflict', createdAt: NOW, updatedAt: NOW },
+  { _id: B6, courtId: C01, playerId: U_GRACE, startAt: ISODate('2026-08-28T11:00:00Z'), endAt: ISODate('2026-08-28T12:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'cancelled', paymentStatus: 'refunded', source: 'online', cancellationReason: 'Duplicate booking', createdAt: ISODate('2026-08-27T08:00:00Z'), updatedAt: NOW },
+  { _id: B7, courtId: C03, playerId: U_MARCO, startAt: ISODate('2026-08-27T08:00:00Z'), endAt: ISODate('2026-08-27T09:00:00Z'), durationMinutes: NumberInt(60), amount: 800, status: 'completed', paymentStatus: 'paid', source: 'walk_in', checkedInAt: ISODate('2026-08-27T08:02:00Z'), checkedOutAt: ISODate('2026-08-27T09:00:00Z'), createdAt: ISODate('2026-08-27T07:30:00Z'), updatedAt: NOW }
 ]);
 
 // ---------------------------------------------------------------- payments (PHP, one per booking-or-registration)
@@ -163,7 +146,7 @@ db.refund_requests.insertMany([
 db.tournaments.deleteMany({});
 db.tournaments.insertMany([
   {
-    _id: T_METRO, organizerId: U_ORG, facilityId: FAC_NORTHSIDE,
+    _id: T_METRO, organizerId: U_ORG,
     name: 'Metro Open 2026', description: 'Flagship open singles championship, single elimination, 8 seeds.',
     format: 'singles', category: 'Open', bracketType: 'single_elimination',
     rules: 'Best of 3 games to 21, rally scoring.', prizePool: 'PHP 50,000',
@@ -172,7 +155,7 @@ db.tournaments.insertMany([
     createdAt: ISODate('2026-07-20T08:00:00Z'), updatedAt: NOW
   },
   {
-    _id: T_DOUBLES, organizerId: U_ORG, facilityId: FAC_NORTHSIDE,
+    _id: T_DOUBLES, organizerId: U_ORG,
     name: 'Northside Doubles Cup', description: 'Intermediate doubles event.',
     format: 'doubles', category: 'Intermediate', bracketType: 'single_elimination',
     rules: 'Best of 3 games to 21, rally scoring.', prizePool: 'PHP 20,000',
@@ -228,8 +211,8 @@ db.matches.insertMany([
 // ---------------------------------------------------------------- reviews (one per played booking)
 db.court_reviews.deleteMany({});
 db.court_reviews.insertMany([
-  { courtId: C01, facilityId: FAC_NORTHSIDE, playerId: U_ALEX, bookingId: B4, rating: NumberInt(5), categoryRatings: { court: NumberInt(5), lighting: NumberInt(5), facilities: NumberInt(4) }, comment: 'Perfect grip and lighting. Best court in the area.', helpfulVotes: NumberInt(12), createdAt: ISODate('2026-09-03T08:00:00Z'), updatedAt: null },
-  { courtId: C03, facilityId: FAC_NORTHSIDE, playerId: U_MARCO, bookingId: B7, rating: NumberInt(4), categoryRatings: { court: NumberInt(4), lighting: NumberInt(4), facilities: NumberInt(4) }, comment: 'Great tournament setup, parking gets tight on weekends.', helpfulVotes: NumberInt(9), createdAt: ISODate('2026-08-27T12:00:00Z'), updatedAt: null }
+  { courtId: C01, playerId: U_ALEX, bookingId: B4, rating: NumberInt(5), categoryRatings: { court: NumberInt(5), lighting: NumberInt(5), facilities: NumberInt(4) }, comment: 'Perfect grip and lighting. Best court in the area.', helpfulVotes: NumberInt(12), createdAt: ISODate('2026-09-03T08:00:00Z'), updatedAt: null },
+  { courtId: C03, playerId: U_MARCO, bookingId: B7, rating: NumberInt(4), categoryRatings: { court: NumberInt(4), lighting: NumberInt(4), facilities: NumberInt(4) }, comment: 'Great tournament setup, parking gets tight on weekends.', helpfulVotes: NumberInt(9), createdAt: ISODate('2026-08-27T12:00:00Z'), updatedAt: null }
 ]);
 
 // ---------------------------------------------------------------- rankings (Open Singles leaderboard)
@@ -246,7 +229,7 @@ db.player_rankings.insertMany([
 // ---------------------------------------------------------------- ops: issues, reports, notifications, one reset token
 db.issue_reports.deleteMany({});
 db.issue_reports.insertOne({
-  facilityId: FAC_NORTHSIDE, courtId: C04, reportedBy: U_RAMON, assignedTo: U_LIZA,
+  courtId: C04, reportedBy: U_RAMON, assignedTo: U_LIZA,
   title: 'Court 04 net needs replacement', description: 'Net sagging on the far side, affects tournament play.',
   priority: 'high', status: 'in_progress', createdAt: ISODate('2026-09-10T08:00:00Z'), resolvedAt: null
 });
@@ -254,12 +237,12 @@ db.issue_reports.insertOne({
 db.reports.deleteMany({});
 db.reports.insertMany([
   {
-    requestedBy: U_OWNER, facilityId: FAC_NORTHSIDE, tournamentId: null,
+    requestedBy: U_OWNER, tournamentId: null,
     type: 'revenue', period: { from: ISODate('2026-08-01T00:00:00Z'), to: ISODate('2026-08-31T00:00:00Z'), label: 'August 2026' },
     format: 'pdf', status: 'ready', fileUrl: '', createdAt: ISODate('2026-09-01T08:00:00Z')
   },
   {
-    requestedBy: U_ORG, facilityId: null, tournamentId: T_METRO,
+    requestedBy: U_ORG, tournamentId: T_METRO,
     type: 'tournament', period: { from: ISODate('2026-09-01T00:00:00Z'), to: ISODate('2026-09-12T00:00:00Z'), label: 'Metro Open 2026' },
     format: 'pdf', status: 'ready', fileUrl: '', createdAt: ISODate('2026-09-13T08:00:00Z')
   }
@@ -280,7 +263,6 @@ db.password_resets.insertOne({
 
 print('Shuddle Arena demo seed data inserted.');
 print('Counts: ' + db.users.countDocuments({}) + ' users, '
-  + db.facilities.countDocuments({}) + ' facilities, '
   + db.courts.countDocuments({}) + ' courts, '
   + db.facility_staff.countDocuments({}) + ' staff links, '
   + db.bookings.countDocuments({}) + ' bookings, '
