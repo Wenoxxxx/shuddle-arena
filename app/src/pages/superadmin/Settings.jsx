@@ -7,6 +7,7 @@ import { Label } from '../../components/ui/label';
 import { SecretInput } from '../../components/ui/secret-input';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import { Skeleton } from '../../components/ui/skeleton';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import { integrationApi } from '../../lib/api';
 import { integrationIcon, integrationKeys, integrationLabel } from '../../lib/integrations';
@@ -15,6 +16,7 @@ import { maskSecret } from '../../lib/mask-secret';
 export default function SettingsPage() {
   const [integrations, setIntegrations] = useState(null);
   const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState(null);
@@ -30,7 +32,8 @@ export default function SettingsPage() {
     integrationApi.list().then(({ data }) => { if (active) { setIntegrations(data); setError(''); } })
       .catch(failure => { if (active) setError(failure.message); });
     integrationApi.history().then(({ data }) => { if (active) setHistory(data); })
-      .catch(() => { /* History is optional; do not hide integration controls. */ });
+      .catch(() => { /* History is optional; do not hide integration controls. */ })
+      .finally(() => { if (active) setHistoryLoading(false); });
     return () => { active = false; };
   }, [retry]);
 
@@ -269,7 +272,7 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
            {error && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Could not load integration settings: {error} <Button type="button" variant="outline" onClick={() => { setError(''); setRetry(value => value + 1); }}>Retry</Button></div>}
-           {!integrations && !error && <p role="status">Loading integration settings…</p>}
+           {!integrations && !error && <div role="status" aria-label="Loading integration settings" className="space-y-4">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 sm:p-5"><Skeleton className="size-10 shrink-0 rounded-xl" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><div className="flex gap-2"><Skeleton className="h-9 w-24" /><Skeleton className="h-9 w-24" /></div></div>)}</div>}
            {integrationKeys(integrations).map(key => {
              const integration = integrations?.[key];
              const label = integrationLabel(key);
@@ -306,7 +309,9 @@ export default function SettingsPage() {
           <CardDescription>Recent changes, newest first. Times shown in your local timezone.</CardDescription>
         </CardHeader>
         <CardContent>
-          {history.length === 0 ? (
+          {historyLoading ? (
+            <div role="status" aria-label="Loading integration activity" className="space-y-3">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 sm:p-5"><Skeleton className="size-10 shrink-0 rounded-xl" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-3 w-24 shrink-0" /></div>)}</div>
+          ) : history.length === 0 ? (
              <div className="rounded-lg border border-dashed border-border bg-muted/30 px-5 py-10 text-center">
               <Activity size={24} className="mx-auto text-brand-text-mute" aria-hidden="true" />
               <p className="mt-3 text-sm font-medium text-brand-text">No activity yet</p>

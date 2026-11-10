@@ -81,7 +81,7 @@ export const calendarApi = {
 };
 
 export const adminApi = {
-  users: (page = 1) => apiRequest(`/admin/users?page=${page}&limit=50`),
+  users: (page = 1, limit = 10) => apiRequest(`/admin/users?page=${page}&limit=${limit}`),
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   confirmRolePin: pin => apiRequest('/admin/users/confirm-pin', { method: 'POST', body: { pin } }),

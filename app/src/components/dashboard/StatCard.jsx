@@ -1,5 +1,4 @@
 import { Card, CardContent } from '../ui/card';
-import AnimatedNumber from '../shared/AnimatedNumber';
 
 const ACCENT_ICON = {
   green: 'text-brand-accent',
@@ -21,7 +20,7 @@ export default function StatCard({ title, value, icon: Icon, trend, trendLabel, 
           <Icon size={16} strokeWidth={1.8} className={`shrink-0 ${ACCENT_ICON[accent] ?? ACCENT_ICON.green}`} aria-hidden="true" />
         </div>
 
-        <h3 className="font-display text-3xl font-bold tracking-tight tabular-nums text-brand-accent"><AnimatedNumber text={value} /></h3>
+        <h3 className="font-display text-3xl font-bold tracking-tight tabular-nums text-brand-accent">{value}</h3>
 
         <div className="mt-auto flex min-h-5 flex-wrap items-center gap-1.5">
           {trend ? (

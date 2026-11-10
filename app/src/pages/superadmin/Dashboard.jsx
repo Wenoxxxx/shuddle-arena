@@ -6,16 +6,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/ca
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
 import { adminApi, integrationApi } from '../../lib/api';
 import { integrationIcon, integrationKeys, integrationLabel } from '../../lib/integrations';
 
 const DONUT_COLORS = ['#0c6017', '#17842a', '#6fbf73', '#b4e9bb'];
-
-function StatSkeleton({ title, icon: Icon }) {
-  return <Card size="sm" className="min-w-0"><CardHeader className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2"><p className="text-xs font-medium text-muted-foreground">{title}</p><Icon className="size-4 text-muted-foreground" aria-hidden="true" /></CardHeader><CardContent><Skeleton className="h-7 w-16" /></CardContent></Card>;
-}
 
 function ActivitySkeleton() {
   return <ol aria-hidden="true" className="divide-y divide-border">{Array.from({ length: 3 }, (_, index) => <li key={index} className="space-y-2 py-4 first:pt-0 last:pb-0"><div className="flex items-center justify-between gap-4"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-24" /></div><Skeleton className="h-3 w-3/4" /></li>)}</ol>;
