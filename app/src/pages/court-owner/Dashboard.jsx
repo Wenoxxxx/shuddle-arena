@@ -23,7 +23,6 @@ export default function Dashboard() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Facility overview"
         title="Good morning, Court Owner"
         description="Here is what is happening across your courts today."
         actions={
@@ -33,16 +32,9 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard title="Today's bookings" value="24" icon={CalendarDays} trend="+8%" trendLabel="vs last week" />
-        <StatCard title="Court utilization" value="76%" icon={Home} trend="+5%" trendLabel="this month" />
-        <StatCard title="Monthly earnings" value="$8,420" icon={DollarSign} trend="+12%" trendLabel="vs last month" />
-        <StatCard title="Active customers" value="318" icon={Users} trend="+21" trendLabel="this month" />
-      </div>
-
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card size="sm">
-          <CardHeader><CardTitle>Upcoming bookings</CardTitle><CardDescription>Your next scheduled reservations</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Upcoming bookings</CardTitle></CardHeader>
           <CardContent className="divide-y divide-border">
             {upcomingBookings.map((booking) => (
               <div key={`${booking.time}-${booking.court}`} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
@@ -94,6 +86,13 @@ export default function Dashboard() {
             </CardContent>
           </Card>
         </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <StatCard title="Today's bookings" value="24" icon={CalendarDays} trend="+8%" trendLabel="vs last week" />
+        <StatCard title="Court utilization" value="76%" icon={Home} trend="+5%" trendLabel="this month" />
+        <StatCard title="Monthly earnings" value="$8,420" icon={DollarSign} trend="+12%" trendLabel="vs last month" />
+        <StatCard title="Active customers" value="318" icon={Users} trend="+21" trendLabel="this month" />
       </div>
     </Page>
   );

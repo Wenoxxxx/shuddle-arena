@@ -24,20 +24,12 @@ export default function Dashboard() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Operations center"
         title="Today at the arena"
         description="Keep the courts moving and the next players ready."
         actions={
           <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">New check-in</Button>
         }
       />
-
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard title="Today's check-ins" value="42" icon={UserCheck} trend="+9%" trendLabel="vs yesterday" />
-        <StatCard title="Active courts" value="8 / 10" icon={Activity} trend="+1" trendLabel="since opening" />
-        <StatCard title="Next booking" value="09:30" icon={Clock3} trendLabel="Northside Smash Club" />
-        <StatCard title="Members today" value="86" icon={Users} trend="+14" trendLabel="from scheduled bookings" />
-      </div>
 
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-4">
@@ -64,7 +56,7 @@ export default function Dashboard() {
           </Card>
         </div>
         <Card size="sm">
-          <CardHeader><CardTitle>Court status</CardTitle><CardDescription>Live operational status</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Court status</CardTitle></CardHeader>
           <CardContent className="divide-y divide-border">
             {courtStatus.map((court) => (
               <div key={court.name} className="flex flex-wrap items-center gap-2 py-2.5 first:pt-0 last:pb-0">
@@ -75,6 +67,13 @@ export default function Dashboard() {
             ))}
           </CardContent>
         </Card>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <StatCard title="Today's check-ins" value="42" icon={UserCheck} trend="+9%" trendLabel="vs yesterday" />
+        <StatCard title="Active courts" value="8 / 10" icon={Activity} trend="+1" trendLabel="since opening" />
+        <StatCard title="Next booking" value="09:30" icon={Clock3} trendLabel="Northside Smash Club" />
+        <StatCard title="Members today" value="86" icon={Users} trend="+14" trendLabel="from scheduled bookings" />
       </div>
     </Page>
   );
