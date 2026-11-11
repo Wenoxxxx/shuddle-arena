@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { fail } from '../utils/http.js';
-import { googleConfigured, googleSettings } from '../services/integrations.js';
+import { googleConfigured, googleSettings, integrationEnabled } from '../services/integrations.js';
 import { authorizationUrl, connectDrive, disconnectDrive, driveCredentials, reportFilename, saveReportPdf } from '../services/drive.js';
 
 const workspaces = [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']];
@@ -53,6 +53,8 @@ export function driveRouter(models, config, auth) {
   });
 
   router.post('/drive/reports', auth, express.raw({ type: 'application/pdf', limit: '10mb' }), async (req, res) => {
+    if (!await integrationEnabled(models, 'drive')) fail(503, 'DRIVE_DISABLED', 'Google Drive saving is disabled.');
+    if (!await integrationEnabled(models, 'pdf_reports')) fail(503, 'PDF_REPORTS_DISABLED', 'PDF reports are disabled.');
     const { filename, type } = reportQuery.parse(req.query);
     if (!Buffer.isBuffer(req.body) || !req.body.subarray(0, 5).equals(Buffer.from('%PDF-'))) {
       fail(422, 'VALIDATION_ERROR', 'Upload a PDF file');

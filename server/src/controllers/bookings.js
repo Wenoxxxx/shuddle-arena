@@ -3,12 +3,10 @@ import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
 import { slotInput } from '../validators/bookings.js';
 import { activeStatuses, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
-import { integrationState } from '../services/integrations.js';
 import { recordActivity } from '../services/activity.js';
-import { cancelCalendarBooking, createCalendarBooking, rescheduleCalendarBooking } from '../services/calendar.js';
 
 /** Request handlers for bookings; dependencies are injected for testing. */
-export function createBookingsController(models, connection, config) {
+export function createBookingsController(models, connection, _config) {
 
   return {
     getCourtsByIdAvailability: async (req, res) => {
@@ -82,51 +80,16 @@ export function createBookingsController(models, connection, config) {
       res.status(201).json({ data: created });
     },
     postBookings: async (req, res) => {
-      const calendar = await integrationState(models, config, 'calcom');
-      let booking = await reserveCourt(models, connection, req.user, req.input);
+      const booking = await reserveCourt(models, connection, req.user, req.input);
       recordActivity(models, { actorId: req.user._id, targetId: booking._id, targetType: 'booking', action: 'booking_created' });
-      let calendarSyncError;
-      if (req.user.roles.includes('player') && calendar.enabled) {
-        try {
-          const court = await models.courts.findById(booking.courtId).lean();
-          const linked = await createCalendarBooking(models, config, req.user, {
-            startAt: booking.startAt, durationMinutes: booking.durationMinutes,
-            bookingId: booking._id, court,
-          });
-          booking = await models.bookings.findByIdAndUpdate(booking._id, {
-            $set: { calcomBookingUid: linked?.uid, calcomSyncStatus: linked?.uid ? 'synced' : 'failed' },
-          }, { new: true });
-          if (!linked?.uid) calendarSyncError = 'Cal.com did not return a booking ID.';
-        } catch (failure) {
-          await models.bookings.findByIdAndUpdate(booking._id, { $set: { calcomSyncStatus: 'failed' } });
-          calendarSyncError = failure.message;
-        }
-      }
-      res.status(201).json({ data: { ...booking.toObject(), ...(calendarSyncError ? { calendarSyncError } : {}) } });
+      res.status(201).json({ data: booking });
     },
     patchBookingsById: async (req, res) => {
       const booking = await get(models.bookings, req.params.id);
       await facilityAccess(models, req.user);
       const updated = await rescheduleBooking(models, connection, booking, req.input);
       recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'booking', action: 'booking_rescheduled' });
-      let calendarSyncError;
-      if (booking.calcomBookingUid) {
-        try {
-          const synced = await rescheduleCalendarBooking(models, config, booking.calcomBookingUid, {
-            startAt: updated.startAt, durationMinutes: updated.durationMinutes,
-          });
-          await models.bookings.findByIdAndUpdate(updated._id, {
-            $set: { calcomBookingUid: synced?.uid || booking.calcomBookingUid, calcomSyncStatus: 'synced' },
-          });
-          updated.calcomBookingUid = synced?.uid || booking.calcomBookingUid;
-          updated.calcomSyncStatus = 'synced';
-        } catch (failure) {
-          calendarSyncError = failure.message;
-          updated.calcomSyncStatus = 'failed';
-          await models.bookings.findByIdAndUpdate(updated._id, { $set: { calcomSyncStatus: 'failed' } });
-        }
-      }
-      res.json({ data: { ...updated.toObject(), ...(calendarSyncError ? { calendarSyncError } : {}) } });
+      res.json({ data: updated });
     },
     patchBookingsByIdColor: async (req, res) => {
       const booking = await get(models.bookings, req.params.id);
@@ -151,19 +114,7 @@ export function createBookingsController(models, connection, config) {
       }
       const updated = await cancelBooking(models, connection, req.user, booking, req.input.reason);
       recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'booking', action: 'booking_cancelled', reason: req.input.reason });
-      let calendarSyncError;
-      if (booking.calcomBookingUid) {
-        try {
-          await cancelCalendarBooking(models, config, booking.calcomBookingUid, req.input.reason);
-          await models.bookings.findByIdAndUpdate(updated._id, { $set: { calcomSyncStatus: 'synced' } });
-          updated.calcomSyncStatus = 'synced';
-        } catch (failure) {
-          calendarSyncError = failure.message;
-          updated.calcomSyncStatus = 'failed';
-          await models.bookings.findByIdAndUpdate(updated._id, { $set: { calcomSyncStatus: 'failed' } });
-        }
-      }
-      res.json({ data: { ...updated.toObject(), ...(calendarSyncError ? { calendarSyncError } : {}) } });
+      res.json({ data: updated.toObject() });
     }
   };
 }
