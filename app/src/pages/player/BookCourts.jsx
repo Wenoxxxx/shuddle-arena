@@ -6,6 +6,7 @@ import { Label } from '../../components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import Pager from '../../components/shared/Pager';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { apiRequest } from '../../lib/api';
 
@@ -54,7 +55,7 @@ export default function BookCourtsPage() {
           </Card>
         ))}
       </div>
-      {meta && <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><span className="text-sm text-muted-foreground">Page {page}</span><Button size="sm" variant="outline" disabled={page * meta.limit >= meta.total} onClick={() => setPage(page + 1)}>Next</Button></div>}
+      {meta && <div className="flex flex-wrap items-center gap-2"><Pager page={page - 1} pageCount={Math.max(1, Math.ceil(meta.total / meta.limit))} onPrev={() => setPage(page - 1)} onNext={() => setPage(page + 1)} label={`Page ${page}`} /></div>}
       {selected && <Card size="sm">
         <CardHeader>
           <CardTitle className="text-base font-semibold">Book {selected.name}</CardTitle>
