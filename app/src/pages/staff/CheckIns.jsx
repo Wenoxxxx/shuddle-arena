@@ -8,6 +8,7 @@ import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import BookingDialog from '../../components/shared/BookingDialog';
 import DataTable from '../../components/shared/DataTable';
+import Pager from '../../components/shared/Pager';
 import Page from '../../components/shared/Page';
 import StatusPill from '../../components/shared/StatusPill';
 import { useApiQuery } from '../../hooks/use-api-query';
@@ -95,10 +96,7 @@ export function CheckInsBoard({ onChanged }) {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>Page {safeQueuePage + 1} of {queuePages} · {active.length} in queue</span>
-            <span className="inline-flex gap-2">
-              <Button variant="outline" size="sm" className="rounded-full" disabled={safeQueuePage === 0} onClick={() => setQueuePage(page => page - 1)}>Previous</Button>
-              <Button variant="outline" size="sm" className="rounded-full" disabled={safeQueuePage >= queuePages - 1} onClick={() => setQueuePage(page => page + 1)}>Next</Button>
-            </span>
+            <Pager page={safeQueuePage} pageCount={queuePages} onPrev={() => setQueuePage(page => page - 1)} onNext={() => setQueuePage(page => page + 1)} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-0 flex-1 basis-48 sm:max-w-[280px]"><span className="sr-only">Search player or court</span><input type="search" value={query} onChange={event => { setQuery(event.target.value); setQueuePage(0); }} placeholder="Search player or court" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
@@ -129,10 +127,7 @@ export function CheckInsBoard({ onChanged }) {
           <div><CardTitle>Checked Out</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{closed.length} finished today</p></div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>Page {safeClosedPage + 1} of {closedPages} · {closed.length} finished</span>
-            <span className="inline-flex gap-2">
-              <Button variant="outline" size="sm" className="rounded-full" disabled={safeClosedPage === 0} onClick={() => setClosedPage(page => page - 1)}>Previous</Button>
-              <Button variant="outline" size="sm" className="rounded-full" disabled={safeClosedPage >= closedPages - 1} onClick={() => setClosedPage(page => page + 1)}>Next</Button>
-            </span>
+            <Pager page={safeClosedPage} pageCount={closedPages} onPrev={() => setClosedPage(page => page - 1)} onNext={() => setClosedPage(page => page + 1)} />
           </div>
         </CardHeader>
         <CardContent className="h-[560px] space-y-3 overflow-y-auto">
