@@ -129,7 +129,7 @@ function ManageDialog({ court, onClose, onSaved }) {
     }
   };
 
-  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/60 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+  return <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <div ref={setDialogNode} role="alertdialog" aria-modal="true" aria-labelledby="court-manage-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl">
       <h2 id="court-manage-title" className="font-display text-lg font-bold text-foreground">Manage {court.name}</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">Details, pricing, hours, and availability.</p>

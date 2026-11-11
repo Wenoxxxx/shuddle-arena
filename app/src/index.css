@@ -256,3 +256,16 @@
     0 0 0 1px rgb(255 255 255 / 0.1),
     0 0 0 1px color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
 }
+
+/* Shared popup scrim: dim only, no heavy blur. Use for every modal,
+   confirmation, and OTP dialog instead of ad-hoc backdrop classes. */
+.popup-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--background) 60%, transparent);
+}

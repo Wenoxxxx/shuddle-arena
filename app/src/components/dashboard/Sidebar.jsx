@@ -275,7 +275,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
       </aside>
 
        {showSignOutDialog && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onClick={closeDialog} role="presentation">
+        <div className="popup-scrim" onClick={closeDialog} role="presentation">
           <div
             role="dialog"
             aria-modal="true"
