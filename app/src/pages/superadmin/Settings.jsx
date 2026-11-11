@@ -347,7 +347,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
       {approval && <SecondFactorDialog title={approval.title} onClose={closeConfirmation} onVerified={runApproval} />}
-      {resetRecaptcha && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setResetRecaptcha(false); }}>
+      {resetRecaptcha && <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setResetRecaptcha(false); }}>
          <div role="alertdialog" aria-modal="true" aria-labelledby="recaptcha-defaults-title" aria-describedby="recaptcha-defaults-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setResetRecaptcha(false); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 text-center shadow-2xl">
           <h2 id="recaptcha-defaults-title" className="font-display text-xl font-bold text-foreground">Use server default keys?</h2>
           <p id="recaptcha-defaults-description" className="mt-2 text-sm text-brand-text-mute">This removes the custom reCAPTCHA site key and secret key. The keys currently configured on the server will be used instead.</p>
