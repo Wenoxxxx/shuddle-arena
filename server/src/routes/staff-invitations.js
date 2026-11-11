@@ -5,6 +5,7 @@ import { id } from '../validators/common.js';
 import { roles } from '../middleware/require-role.js';
 import { facilityAccess } from '../middleware/authorization.js';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
+import { recordActivity } from '../services/activity.js';
 
 const permissions = z.array(z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds'])).min(1);
 
@@ -41,6 +42,7 @@ export function staffInvitationRouter(models, connection, auth) {
         return invitation;
       });
       res.status(201).json({ data: created });
+      recordActivity(models, { actorId: req.user._id, targetId: invitee._id, targetType: 'user', action: 'staff_invited' });
     });
 
   router.patch('/staff-invitations/:id', auth,
@@ -74,6 +76,7 @@ export function staffInvitationRouter(models, connection, auth) {
         return result;
       });
       res.json({ data: updated });
+      recordActivity(models, { actorId: req.user._id, targetId: updated.inviteeId, targetType: 'user', action: `staff_invite_${req.input.status}` });
     });
 
   return router;

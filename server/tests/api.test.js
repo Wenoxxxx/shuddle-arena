@@ -142,11 +142,35 @@ describe('superadmin management', () => {
     await admin.agent.patch(`/api/users/${target.user.id}`).send({ status: 'suspended' }).expect(404);
     await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ status: 'suspended', reason: 'Policy violation' }).expect(200);
     assert.equal((await models.users.findById(target.user.id)).status, 'suspended');
-    assert.equal((await models.admin_audit.findOne({ targetId: target.user._id })).reason, 'Policy violation');
+    assert.equal((await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_updated' })).reason, 'Policy violation');
     await target.agent.get('/api/auth/me').expect(401);
     await admin.agent.get('/api/admin/overview').expect(200);
   });
 
+  it('records fire-and-forget activity and filters the audit log by actor role', async () => {
+    const admin = await account(['superadmin']);
+    const player = await account();
+    await admin.agent.get('/api/admin/users').expect(200);
+    let entries = [];
+    for (let attempt = 0; attempt < 20 && entries.length === 0; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      entries = await models.admin_audit.find({ action: 'signed_in' }).lean();
+    }
+    assert.ok(entries.some(entry => String(entry.actorId) === String(admin.user._id)));
+    assert.ok(entries.some(entry => String(entry.actorId) === String(player.user._id)));
+    const filtered = await admin.agent.get('/api/admin/audit?actorRole=player&limit=25').expect(200);
+    assert.ok(filtered.body.data.length > 0);
+    assert.ok(filtered.body.data.every(entry => (entry.actorUser?.roles ?? []).includes('player')));
+    await admin.agent.get('/api/admin/audit?actorRole=bogus').expect(400);
+    const { setIntegration } = await import('../src/services/integrations.js');
+    await setIntegration(models, 'leaflet', false, admin.user);
+    let integrationEntries = [];
+    for (let attempt = 0; attempt < 20 && integrationEntries.length === 0; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      integrationEntries = await models.admin_audit.find({ targetType: 'integration' }).lean();
+    }
+    assert.ok(integrationEntries.some(entry => entry.action === 'leaflet_disabled' && String(entry.actorId) === String(admin.user._id)));
+  });
   it('grants staff directly after the admin PIN, one approval per grant', async () => {
     const admin = await account(['superadmin']);
     await venue();
@@ -201,7 +225,7 @@ describe('superadmin management', () => {
     await outsider.agent.get('/api/admin/disputes').expect(403);
     await admin.agent.patch(`/api/admin/disputes/issue/${issue.id}`).send({ status: 'resolved', reason: 'Replacement ordered' }).expect(200);
     assert.equal((await models.issue_reports.findById(issue.id)).status, 'resolved');
-    assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id }), 2);
+    assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: { $ne: 'signed_in' } }), 2);
     assert.equal(await models.notifications.countDocuments({ userId: owner.user._id }), 1);
   });
 });

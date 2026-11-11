@@ -1,4 +1,5 @@
 import { decryptIntegrationSecret, encryptIntegrationSecret } from '../security/integration-secrets.js';
+import { recordActivity } from './activity.js';
 
 const clean = value => typeof value === 'string' ? value.trim() : '';
 
@@ -150,12 +151,14 @@ export async function setIntegrationCredentials(models, key, fields, admin, conf
         { upsert: true, new: true, session }).lean();
       if (changedFields.length) {
         const changedAt = new Date();
-        await models.integration_audit.create([{
+        const auditEntry = {
           key, previousEnabled: previous?.enabled !== false, enabled: updated.enabled !== false,
           changedAt, changedBy: admin._id,
           changedByName: [admin.profile?.firstName, admin.profile?.lastName].filter(Boolean).join(' ') || admin.email,
           changedByEmail: admin.email, action: 'credentials_updated', changedFields,
-        }], { session });
+        };
+        await models.integration_audit.create([auditEntry], { session });
+        recordActivity(models, { actorId: admin._id, targetId: updated._id, targetType: 'integration', action: `${key}_credentials_updated`, reason: `${key} credentials updated` });
       }
     });
   } finally {
@@ -172,13 +175,14 @@ export async function setIntegration(models, key, enabled, admin) {
       const previousEnabled = previous?.enabled !== false;
       if (previousEnabled === enabled) return;
       const changedAt = new Date();
-      await models.integration_settings.findOneAndUpdate({ key },
-        { $set: { enabled, updatedAt: changedAt, updatedBy: admin._id } }, { upsert: true, session });
+      const updated = await models.integration_settings.findOneAndUpdate({ key },
+        { $set: { enabled, updatedAt: changedAt, updatedBy: admin._id } }, { upsert: true, new: true, session }).lean();
       await models.integration_audit.create([{
         key, previousEnabled, enabled, changedAt, changedBy: admin._id,
         changedByName: [admin.profile?.firstName, admin.profile?.lastName].filter(Boolean).join(' ') || admin.email,
         changedByEmail: admin.email, action: 'enabled_changed', changedFields: [],
       }], { session });
+      recordActivity(models, { actorId: admin._id, targetId: updated._id, targetType: 'integration', action: `${key}_${enabled ? 'enabled' : 'disabled'}`, reason: `${key} ${enabled ? 'enabled' : 'disabled'}` });
     });
   } finally {
     await session.endSession();

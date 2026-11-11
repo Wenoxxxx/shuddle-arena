@@ -1,85 +1,132 @@
-import { useEffect, useState } from 'react';
-import { Activity, Clock3, Search, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Activity, ClipboardCheck, Crown, ShieldCheck, UserRound } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
-import { FormSelect } from '../../components/ui/FormSelect';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
 import { adminApi } from '../../lib/api';
 
 const label = value => String(value ?? '').replaceAll('_', ' ');
 const username = user => [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ');
+const roleChips = roles => (roles?.length ? roles : ['unknown']).map(role => `player · ${role}`).join('  ');
 
-function AuditEntrySkeleton() {
-  return <li aria-hidden="true" className="relative min-w-0 rounded-xl border border-border bg-background p-4 sm:p-5">
-    <span className="absolute -left-[31px] top-6 size-3 rounded-full border-2 border-card bg-brand-accent ring-1 ring-brand-accent" />
-    <div className="flex flex-wrap items-start justify-between gap-3"><div className="space-y-2"><Skeleton className="h-6 w-20 rounded-full" /><Skeleton className="h-5 w-40" /></div><Skeleton className="h-4 w-28" /></div>
-    <Skeleton className="mt-4 h-4 w-3/4" />
-    <div className="mt-4 grid gap-3 border-t border-border/70 pt-4 sm:grid-cols-2">{[0, 1].map(index => <div key={index} className="space-y-2"><Skeleton className="h-3 w-16" /><Skeleton className="h-3 w-32" /><Skeleton className="h-3 w-40" /></div>)}</div>
-    <div className="mt-4 grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">{[0, 1].map(index => <div key={index} className="space-y-2"><Skeleton className="h-3 w-12" /><Skeleton className="h-3 w-32" /></div>)}</div>
+const COLUMNS = [
+  { key: 'superadmin', title: 'Superadmin', icon: ShieldCheck, accent: 'purple' },
+  { key: 'court_owner', title: 'Court Owner', icon: Crown, accent: 'amber' },
+  { key: 'staff', title: 'Staff', icon: ClipboardCheck, accent: 'teal' },
+  { key: 'player', title: 'Player', icon: UserRound, accent: 'blue' },
+];
+
+function EntryCard({ entry }) {
+  const actorRoles = entry.actorUser?.roles ?? [];
+  const playerTag = actorRoles.includes('player') ? `player-[${actorRoles.join(', ')}]` : null;
+  return <li className="group flex items-center gap-2.5 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2">
+    <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><Activity size={15} aria-hidden="true" /></span>
+    <span className="min-w-0 flex-1 text-xs">
+      <span className="block truncate font-medium text-foreground" title={entry.reason}>{entry.reason}</span>
+      <span className="mt-0.5 block truncate text-muted-foreground">
+        <span className="capitalize">{label(entry.action)}</span> · {entry.targetType} · <time dateTime={entry.createdAt} title={entry.createdAt ? new Date(entry.createdAt).toLocaleString() : ''} className="tabular-nums">{entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : '—'}</time>
+      </span>
+      <span className="mt-0.5 block truncate text-muted-foreground">by {username(entry.actorUser) || entry.actorUser?.email || 'Unknown'}{playerTag ? ` · ${playerTag}` : ''}</span>
+    </span>
+    {actorRoles.length > 0 && <StatusPill tone="brand">{actorRoles[0].replaceAll('_', ' ')}</StatusPill>}
   </li>;
 }
 
 export default function AuditPage() {
-  const [entries, setEntries] = useState([]);
+  const [columns, setColumns] = useState({ superadmin: [], court_owner: [], staff: [], player: [] });
+  const [totals, setTotals] = useState({});
+  const [pages, setPages] = useState({ superadmin: 0, court_owner: 0, staff: 0, player: 0 });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
-  const [type, setType] = useState('all');
+  const [playerRole, setPlayerRole] = useState('all');
+  const PAGE_SIZE = 8;
 
   useEffect(() => {
     let active = true;
-    adminApi.audit().then(({ data }) => { if (active) setEntries(data); })
-      .catch(failure => { if (active) setError(failure.message); })
+    Promise.all(COLUMNS.map(async ({ key }) => {
+      const { data, meta } = await adminApi.audit({ actorRole: key, limit: 100 });
+      return [key, data, meta?.total ?? data.length];
+    })).then(results => {
+      if (!active) return;
+      setColumns(Object.fromEntries(results.map(([key, data]) => [key, data])));
+      setTotals(Object.fromEntries(results.map(([key, , total]) => [key, total])));
+      setError('');
+    }).catch(failure => { if (active) setError(failure.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
 
-  const types = [...new Set(entries.map(entry => entry.targetType).filter(Boolean))].sort();
-  const visibleEntries = entries.filter(entry => {
-    const matchesType = type === 'all' || entry.targetType === type;
-    const text = [entry.action, entry.targetType, entry.reason, entry.targetId, entry.actorId,
-      entry.targetUser?.email, username(entry.targetUser), entry.actorUser?.email, username(entry.actorUser)]
-      .map(label).join(' ').toLowerCase();
-    return matchesType && text.includes(query.trim().toLowerCase());
+  const playerRoles = useMemo(() => {
+    const roles = new Set();
+    columns.player.forEach(entry => (entry.actorUser?.roles ?? []).forEach(role => roles.add(role)));
+    return [...roles].sort();
+  }, [columns.player]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const textOf = entry => [entry.action, entry.targetType, entry.reason, entry.targetId, entry.actorId,
+      entry.targetUser?.email, username(entry.targetUser), entry.actorUser?.email, username(entry.actorUser),
+      roleChips(entry.actorUser?.roles)].map(label).join(' ').toLowerCase();
+    return Object.fromEntries(COLUMNS.map(({ key }) => {
+      const rows = columns[key].filter(entry => textOf(entry).includes(needle)).filter(entry =>
+        key !== 'player' || playerRole === 'all' || (entry.actorUser?.roles ?? []).includes(playerRole));
+      return [key, rows];
+    }));
+  }, [columns, query, playerRole]);
+  const pageCount = key => Math.max(1, Math.ceil(filtered[key].length / PAGE_SIZE));
+  const safePage = key => Math.min(pages[key], pageCount(key) - 1);
+  const shown = key => filtered[key].slice(safePage(key) * PAGE_SIZE, safePage(key) * PAGE_SIZE + PAGE_SIZE);
+  const goPage = (key, delta) => setPages(current => {
+    const count = Math.max(1, Math.ceil(filtered[key].length / PAGE_SIZE));
+    return { ...current, [key]: Math.min(count - 1, Math.max(0, current[key] + delta)) };
   });
 
   return <Page>
-    <PageHeader title="Audit history" description="A record of administrative decisions, changes, and the people who made them." />
+    <PageHeader title="Audit history" description="Activity cards for every role — newest first, 8 per page." />
 
-    <div className="grid gap-4 sm:grid-cols-3">
-      {loading ? [["Actions loaded", Activity], ["Record types", ShieldCheck], ["Showing", Clock3]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
-      <StatCard title="Actions loaded" value={entries.length} icon={Activity} accent="green" />
-      <StatCard title="Record types" value={types.length} icon={ShieldCheck} accent="blue" />
-      <StatCard title="Showing" value={visibleEntries.length} icon={Clock3} accent="amber" />
-      </>}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {loading ? COLUMNS.map(({ title }) => <StatSkeleton key={title} title={title} icon={Activity} />) : COLUMNS.map(({ key, title, icon }) => (
+        <StatCard key={key} title={title} value={String(totals[key] ?? columns[key].length)} icon={icon} accent="green" trendLabel="recorded actions" />
+      ))}
+    </div>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="relative min-w-0 flex-1 basis-48 sm:max-w-[280px]"><span className="sr-only">Search audit history</span><input type="search" value={query} onChange={event => { setQuery(event.target.value); setPages({ superadmin: 0, court_owner: 0, staff: 0, player: 0 }); }} placeholder="Search activity, reason, or ID" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
     </div>
 
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <Card>
-      <CardHeader className="flex-col items-stretch gap-3 pb-4"><div><CardTitle >Activity log</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{!loading ? `${visibleEntries.length} of ${entries.length} records` : 'Loading records…'}</p></div>
-      <div className="flex flex-wrap items-center gap-2"><label className="relative min-w-0 flex-1 basis-48 sm:max-w-[280px]"><span className="sr-only">Search audit history</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search activity, reason, or ID" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label><div className="flex flex-wrap items-center gap-2 sm:ml-auto"><span className="text-xs font-medium text-muted-foreground">Type</span><div className="w-44"><FormSelect label="Filter by record type" value={type} onValueChange={setType} options={[{ value: 'all', label: 'All record types' }, ...types.map(value => ({ value, label: label(value) }))]} /></div></div></div></CardHeader>
-      <CardContent>
-        {loading && <div role="status" aria-label="Loading audit history"><ol className="relative ml-3 space-y-4 border-l border-border pl-6">{Array.from({ length: 3 }, (_, index) => <AuditEntrySkeleton key={index} />)}</ol></div>}
-        {!loading && visibleEntries.length > 0 && <ol className="relative space-y-4 border-l border-border ml-3 pl-6">
-          {visibleEntries.map(entry => <li key={entry._id} className="relative min-w-0 rounded-xl border border-border bg-background p-4 sm:p-5">
-            <span aria-hidden="true" className="absolute -left-[31px] top-6 size-3 rounded-full border-2 border-card bg-brand-accent ring-1 ring-brand-accent" />
-            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-              <div className="min-w-0"><span className="inline-flex rounded-full bg-brand-accent/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-brand-accent">{label(entry.targetType) || 'Record'}</span><h3 className="mt-2 font-display text-base font-semibold capitalize text-foreground">{label(entry.action) || 'Administrative action'}</h3></div>
-              <time dateTime={entry.createdAt} className="text-xs text-muted-foreground">{entry.createdAt ? new Date(entry.createdAt).toLocaleString() : 'Date unavailable'}</time>
+    <div className="grid items-stretch gap-4 xl:grid-cols-4 md:grid-cols-2">
+      {COLUMNS.map(({ key, title, icon: Icon }) => (
+        <Card key={key} size="sm" className="flex h-[620px] min-w-0 flex-col">
+          <CardHeader className="flex shrink-0 flex-col items-stretch gap-3 pb-4">
+            <div className="flex items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent"><Icon size={16} aria-hidden="true" /></span><CardTitle>{title}</CardTitle></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="tabular-nums">Page {safePage(key) + 1} of {pageCount(key)}</span>
+              <span className="inline-flex gap-1.5">
+                <button type="button" aria-label={`Previous ${title} page`} disabled={safePage(key) === 0} onClick={() => goPage(key, -1)} className="grid size-8 place-items-center rounded-full border border-border bg-card text-sm transition-colors hover:border-brand-accent/60 hover:text-brand-accent disabled:cursor-not-allowed disabled:opacity-40">‹</button>
+                <button type="button" aria-label={`Next ${title} page`} disabled={safePage(key) >= pageCount(key) - 1} onClick={() => goPage(key, 1)} className="grid size-8 place-items-center rounded-full border border-border bg-card text-sm transition-colors hover:border-brand-accent/60 hover:text-brand-accent disabled:cursor-not-allowed disabled:opacity-40">›</button>
+              </span>
             </div>
-            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{entry.reason || 'No reason recorded.'}</p>
-            <dl className="mt-4 grid gap-3 border-t border-border/70 pt-4 text-xs sm:grid-cols-2">
-              <div className="min-w-0"><dt className="font-medium text-muted-foreground">Target ID</dt><dd className="mt-1 break-all font-mono text-foreground">{String(entry.targetId ?? '—')}</dd>{entry.targetUser && <dd className="mt-2 break-words text-foreground"><span className="font-medium">{username(entry.targetUser) || 'Name unavailable'}</span><br /><span className="break-all text-muted-foreground">{entry.targetUser.email ?? 'Email unavailable'}</span></dd>}</div>
-              <div className="min-w-0"><dt className="font-medium text-muted-foreground">Recorded by</dt><dd className="mt-1 break-all font-mono text-foreground">{String(entry.actorId ?? '—')}</dd>{entry.actorUser && <dd className="mt-2 break-words text-foreground"><span className="font-medium">{username(entry.actorUser) || 'Name unavailable'}</span><br /><span className="break-all text-muted-foreground">{entry.actorUser.email ?? 'Email unavailable'}</span></dd>}</div>
-            </dl>
-            {(entry.before || entry.after) && <div className="mt-4 grid gap-3 rounded-lg bg-muted/40 p-3 text-xs sm:grid-cols-2"><div className="min-w-0"><p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">Before</p><p className="whitespace-pre-wrap break-all font-mono text-foreground">{entry.before || '—'}</p></div><div className="min-w-0"><p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">After</p><p className="whitespace-pre-wrap break-all font-mono text-foreground">{entry.after || '—'}</p></div></div>}
-          </li>)}
-        </ol>}
-        {!loading && !error && visibleEntries.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{entries.length === 0 ? 'No administrative actions recorded.' : 'No actions match your search or filter.'}</p>}
-      </CardContent>
-    </Card>
+            {key === 'player' && playerRoles.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label="Player roles">
+              {['all', ...playerRoles].map(role => (
+                <button key={role} type="button" onClick={() => { setPlayerRole(role); setPages(current => ({ ...current, player: 0 })); }} aria-pressed={playerRole === role}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${playerRole === role ? 'bg-brand-accent text-white' : 'border border-border bg-muted/40 text-muted-foreground hover:border-brand-accent/60 hover:text-foreground'}`}>
+                  {role === 'all' ? 'All' : `player[${role}]`}
+                </button>
+              ))}
+            </div>}
+          </CardHeader>
+          <CardContent className="min-h-0 flex-1 overflow-y-auto">
+            {loading ? <div role="status" aria-label={`Loading ${title} activity`} className="space-y-2">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center gap-2.5"><Skeleton className="size-7 rounded-md" /><div className="flex-1 space-y-1.5"><Skeleton className="h-3 w-3/4" /><Skeleton className="h-3 w-1/2" /></div></div>)}</div>
+              : shown(key).length ? <ol className="space-y-2">{shown(key).map(entry => <EntryCard key={entry._id} entry={entry} />)}</ol>
+              : <p className="py-6 text-center text-sm text-muted-foreground">No activity recorded.</p>}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
   </Page>;
 }

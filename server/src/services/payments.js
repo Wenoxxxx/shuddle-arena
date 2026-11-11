@@ -1,4 +1,5 @@
 import { fail } from '../utils/http.js';
+import { recordActivity } from './activity.js';
 
 const refundableStatuses = ['approved', 'processed'];
 
@@ -32,6 +33,7 @@ export async function queueBookingRefund(models, booking, requestedBy, session) 
     bookingId: booking._id, paymentId: payment._id, requestedBy, amount,
     reason: booking.cancellationReason, status: 'pending',
   }], { session });
+  recordActivity(models, { actorId: requestedBy, targetId: refund._id, targetType: 'refund', action: 'refund_requested' });
   return refund;
 }
 

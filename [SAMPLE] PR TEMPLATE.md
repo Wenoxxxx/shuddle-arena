@@ -91,6 +91,50 @@ Manual verification:
 4. Exercise password recovery and any action requiring second-factor confirmation. Verify valid, invalid, expired, and cancelled confirmation paths.
 5. Run the backend integration-secret tests and API tests, then inspect the generated schema/API changes.
 
+## Follow-up — audit activity columns (2026-11-11)
+
+Superadmin Audit page now shows four role columns (Superadmin, Court Owner,
+Staff, Player) of activity cards styled like the dashboard recent-activity
+rows, with player sub-role chips (`player[tournament_organizer]`, …).
+A fire-and-forget `recordActivity` helper logs sign-ins/sign-ups, booking
+lifecycle (create, walk-in, reschedule, confirm, check-in/out, cancel,
+reopen, color tag), reviews, payments, refunds, issues, staff assignment,
+tournaments, registrations, organizer requests/invites, and court changes —
+never awaiting, never failing requests. Reads stay cheap via the
+`{actorId:1,createdAt:-1}` index and per-column `limit: 25` queries with an
+optional `?actorRole=` filter on `GET /admin/audit`.
+
+### Changed files (follow-up)
+
+| File | Status |
+| --- | --- |
+| `server/src/services/activity.js` | added |
+| `server/src/controllers/auth.js` | modified |
+| `server/src/controllers/bookings.js` | modified |
+| `server/src/controllers/resources.js` | modified |
+| `server/src/controllers/tournaments.js` | modified |
+| `server/src/controllers/courts.js` | modified |
+| `server/src/services/payments.js` | modified |
+| `server/src/routes/staff-invitations.js` | modified |
+| `server/src/routes/admin.js` | modified |
+| `server/src/validators/bookings.js` | modified |
+| `db/schema.js` | modified |
+| `db/dbschema.sql` | modified |
+| `db/seed.js` | modified |
+| `db/seed-ui.js` | modified |
+| `app/src/pages/superadmin/Audit.jsx` | modified |
+| `app/src/lib/api.js` | modified |
+| `server/tests/api.test.js` | modified |
+
+### Follow-up verification
+
+- [x] Backend: `cd server && npm test` — 65/65 pass (incl. activity capture + role filter test)
+- [x] Backend: `cd server && npm run lint`
+- [x] Frontend: `cd app && npx eslint src && npm run build`
+- [x] Live DB: `npm run db:setup` validators re-applied (new target types, color field, actor index)
+- [ ] Restart the deployed API so the new validation, color/reopen endpoints, and audit filter take effect
+- [ ] Manual: sign in as each role, act, then check the matching Audit column
+
 ## Type
 
 <!-- Select exactly one change type. -->

@@ -89,7 +89,7 @@ export const adminApi = {
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   confirmRolePin: pin => apiRequest('/admin/users/confirm-pin', { method: 'POST', body: { pin } }),
-  audit: () => apiRequest('/admin/audit?limit=50'),
+  audit: (params = {}) => apiRequest(`/admin/audit?${new URLSearchParams({ limit: 25, ...params })}`),
   courts: () => apiRequest('/admin/courts'),
   createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
   setCourtRate: (courtId, hourlyRate) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/rate`, { method: 'PATCH', body: { hourlyRate } }),

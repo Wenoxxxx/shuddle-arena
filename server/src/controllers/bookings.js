@@ -4,6 +4,7 @@ import { facilityAccess, facilityOperationalAccess } from '../middleware/authori
 import { slotInput } from '../validators/bookings.js';
 import { activeStatuses, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
 import { integrationState } from '../services/integrations.js';
+import { recordActivity } from '../services/activity.js';
 import { cancelCalendarBooking, createCalendarBooking, rescheduleCalendarBooking } from '../services/calendar.js';
 
 /** Request handlers for bookings; dependencies are injected for testing. */
@@ -76,11 +77,14 @@ export function createBookingsController(models, connection, config) {
     postWalkIns: async (req, res) => {
       await get(models.courts, req.input.courtId);
       await facilityAccess(models, req.user);
-      res.status(201).json({ data: await reserveCourt(models, connection, req.user, req.input, true) });
+      const created = await reserveCourt(models, connection, req.user, req.input, true);
+      recordActivity(models, { actorId: req.user._id, targetId: created._id, targetType: 'booking', action: 'walk_in_created', reason: created.playerId ? 'Member walk-in' : `Guest walk-in: ${created.guestName ?? ''}` });
+      res.status(201).json({ data: created });
     },
     postBookings: async (req, res) => {
       const calendar = await integrationState(models, config, 'calcom');
       let booking = await reserveCourt(models, connection, req.user, req.input);
+      recordActivity(models, { actorId: req.user._id, targetId: booking._id, targetType: 'booking', action: 'booking_created' });
       let calendarSyncError;
       if (req.user.roles.includes('player') && calendar.enabled) {
         try {
@@ -104,6 +108,7 @@ export function createBookingsController(models, connection, config) {
       const booking = await get(models.bookings, req.params.id);
       await facilityAccess(models, req.user);
       const updated = await rescheduleBooking(models, connection, booking, req.input);
+      recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'booking', action: 'booking_rescheduled' });
       let calendarSyncError;
       if (booking.calcomBookingUid) {
         try {
@@ -135,6 +140,7 @@ export function createBookingsController(models, connection, config) {
       await facilityOperationalAccess(models, req.user);
       const updated = await models.bookings.findOneAndUpdate({ _id: booking._id, status: from }, { $set: { status: to, ...(timeField ? { [timeField]: new Date() } : {}) } }, { new: true, runValidators: true });
       if (!updated) fail(409, 'CONFLICT', `Booking must be ${from} before ${action}`);
+      recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'booking', action: `booking_${action}` });
       res.json({ data: updated });
     },
     patchBookingsByIdCancel: async (req, res) => {
@@ -144,6 +150,7 @@ export function createBookingsController(models, connection, config) {
         await facilityOperationalAccess(models, req.user);
       }
       const updated = await cancelBooking(models, connection, req.user, booking, req.input.reason);
+      recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'booking', action: 'booking_cancelled', reason: req.input.reason });
       let calendarSyncError;
       if (booking.calcomBookingUid) {
         try {

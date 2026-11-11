@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS `admin_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `actor_id` CHAR(24) NOT NULL,
   `target_id` CHAR(24) NOT NULL,
-  `target_type` ENUM('user','staff','refund','issue') NOT NULL,
+  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','registration','court','integration') NOT NULL,
   `action` VARCHAR(255) NOT NULL,
   `reason` TEXT NOT NULL,
   `before` TEXT NOT NULL,

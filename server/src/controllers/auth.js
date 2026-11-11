@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { identity, rotateSession, sessionCall } from '../services/auth.js';
+import { recordActivity } from '../services/activity.js';
 import { googleConfigured, googleSettings, integrationEnabled } from '../services/integrations.js';
 
 /** Request handlers for auth; dependencies are injected for testing. */
@@ -75,6 +76,7 @@ export async function createAuthController(models, config) {
         if (user.status !== 'active') return redirectError('google_failed');
         await rotateSession(req, user._id);
         await models.users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+        recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_in' });
         const path = [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']]
           .find(([candidate]) => user.roles.includes(candidate))?.[1];
         return res.redirect(`${frontend}/${path || 'auth/login'}/dashboard`);
@@ -99,6 +101,7 @@ export async function createAuthController(models, config) {
           ...(pending.picture ? { avatarUrl: pending.picture } : {}) }, status: 'active', emailVerifiedAt: new Date() });
       await rotateSession(req, user._id);
       await models.users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+      recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_up' });
       res.status(201).json({ data: await identity(user, models) });
     },
     postSignup: async (req, res) => {
@@ -107,6 +110,7 @@ export async function createAuthController(models, config) {
         email: input.email, passwordHash: await bcrypt.hash(input.password, config.BCRYPT_ROUNDS),
         roles: [input.role], profile: { firstName: input.firstName, lastName: input.lastName }, status: 'active',
       });
+      recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_up' });
       res.status(201).json({ data: await identity(user, models) });
     },
     postLogin: async (req, res) => {
@@ -115,6 +119,7 @@ export async function createAuthController(models, config) {
       if (!valid || user?.status !== 'active') fail(401, 'UNAUTHENTICATED', 'Invalid credentials');
       await rotateSession(req, user._id);
       await models.users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
+      recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_in' });
       res.json({ data: await identity(user, models) });
     },
     getMe: async (req, res) => res.json({ data: await identity(req.user, models) }),
