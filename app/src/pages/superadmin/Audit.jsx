@@ -6,7 +6,6 @@ import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
-import StatusPill from '../../components/shared/StatusPill';
 import { adminApi } from '../../lib/api';
 
 const label = value => String(value ?? '').replaceAll('_', ' ');
@@ -23,16 +22,15 @@ const COLUMNS = [
 function EntryCard({ entry }) {
   const actorRoles = entry.actorUser?.roles ?? [];
   const playerTag = actorRoles.includes('player') ? `player-[${actorRoles.join(', ')}]` : null;
-  return <li className="group flex items-center gap-2.5 rounded-lg border border-border/60 bg-muted/20 px-2.5 py-2">
-    <span className="grid size-7 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><Activity size={15} aria-hidden="true" /></span>
-    <span className="min-w-0 flex-1 text-xs">
-      <span className="block truncate font-medium text-foreground" title={entry.reason}>{entry.reason}</span>
-      <span className="mt-0.5 block truncate text-muted-foreground">
+  return <li className="group flex items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2 py-1.5">
+    <span className="grid size-6 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><Activity size={13} aria-hidden="true" /></span>
+    <span className="min-w-0 flex-1 text-[11px] leading-snug">
+      <span className="block truncate text-xs font-medium text-foreground" title={entry.reason}>{entry.reason}</span>
+      <span className="mt-px block truncate text-muted-foreground">
         <span className="capitalize">{label(entry.action)}</span> · {entry.targetType} · <time dateTime={entry.createdAt} title={entry.createdAt ? new Date(entry.createdAt).toLocaleString() : ''} className="tabular-nums">{entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : '—'}</time>
       </span>
-      <span className="mt-0.5 block truncate text-muted-foreground">by {username(entry.actorUser) || entry.actorUser?.email || 'Unknown'}{playerTag ? ` · ${playerTag}` : ''}</span>
+      <span className="mt-px block truncate text-muted-foreground">by {username(entry.actorUser) || entry.actorUser?.email || 'Unknown'}{playerTag ? ` · ${playerTag}` : ''}</span>
     </span>
-    {actorRoles.length > 0 && <StatusPill tone="brand">{actorRoles[0].replaceAll('_', ' ')}</StatusPill>}
   </li>;
 }
 
