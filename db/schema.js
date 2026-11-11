@@ -76,14 +76,14 @@ const collections = {
   integration_settings: {
     required: ['key', 'enabled', 'updatedAt', 'updatedBy'],
     properties: {
-      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'calcom'] },
+      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'drive', 'pdf_reports', 'calendar'] },
       enabled: { bsonType: 'bool' },
       googleClientId: { bsonType: 'string' },
       googleClientSecret: { bsonType: 'string' },
-      calcomApiKey: { bsonType: 'string' },
-      calcomEventTypeId: { bsonType: 'string' },
       resendApiKey: { bsonType: 'string' },
       resendFromEmail: { bsonType: 'string' },
+      leafletLatitude: { bsonType: ['double', 'int', 'decimal', 'null'] },
+      leafletLongitude: { bsonType: ['double', 'int', 'decimal', 'null'] },
       recaptchaSiteKey: { bsonType: 'string' },
       recaptchaSecretKey: { bsonType: 'string' },
       updatedAt: { bsonType: 'date' },
@@ -94,7 +94,7 @@ const collections = {
   integration_audit: {
     required: ['key', 'previousEnabled', 'enabled', 'changedAt', 'changedBy', 'changedByName', 'changedByEmail'],
     properties: {
-      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'calcom'] },
+      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'drive', 'pdf_reports', 'calendar'] },
       previousEnabled: { bsonType: 'bool' },
       enabled: { bsonType: 'bool' },
       changedAt: { bsonType: 'date' },

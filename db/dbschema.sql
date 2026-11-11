@@ -58,12 +58,10 @@ CREATE TABLE IF NOT EXISTS `password_resets` (
 
 CREATE TABLE IF NOT EXISTS `integration_settings` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `key` ENUM('google_auth','leaflet','resend','recaptcha','calcom') NOT NULL,
+  `key` ENUM('google_auth','leaflet','resend','recaptcha','drive','pdf_reports','calendar') NOT NULL,
   `enabled` BOOLEAN NOT NULL,
   `google_client_id` VARCHAR(300) NULL,
   `google_client_secret` TEXT NULL,
-  `calcom_api_key` TEXT NULL,
-  `calcom_event_type_id` VARCHAR(255) NULL,
   `resend_api_key` TEXT NULL,
   `resend_from_email` VARCHAR(320) NULL,
   `recaptcha_site_key` VARCHAR(500) NULL,
@@ -76,7 +74,7 @@ CREATE TABLE IF NOT EXISTS `integration_settings` (
 
 CREATE TABLE IF NOT EXISTS `integration_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `key` ENUM('google_auth','leaflet','resend','recaptcha','calcom') NOT NULL,
+  `key` ENUM('google_auth','leaflet','resend','recaptcha','drive','pdf_reports','calendar') NOT NULL,
   `previous_enabled` BOOLEAN NOT NULL,
   `enabled` BOOLEAN NOT NULL,
   `changed_at` DATETIME(3) NOT NULL,

@@ -39,16 +39,6 @@ export function resendCredentials(setting, config) {
   };
 }
 
-export function calcomCredentials(setting, config) {
-  const apiKey = secretValue(setting, 'calcomApiKey', config.CALCOM_API_KEY, config, 'calcom');
-  const eventTypeId = settingValue(setting, 'calcomEventTypeId', config.CALCOM_EVENT_TYPE_ID);
-  return {
-    apiKey, eventTypeId,
-    apiKeyOverridden: Boolean(clean(setting?.calcomApiKey)),
-    eventTypeIdOverridden: Boolean(clean(setting?.calcomEventTypeId)),
-  };
-}
-
 /**
  * Registry for availability gating. Every integration resolves credentials from a stored
  * override or the environment. When `required` fields are missing, `enabled` is forced false
@@ -57,10 +47,12 @@ export function calcomCredentials(setting, config) {
  */
 export const integrationCatalog = {
   google: { key: 'google_auth', credentials: googleCredentials, required: ['clientId', 'clientSecret'] },
-  leaflet: { key: 'leaflet', credentials: () => ({}), required: [] },
-  resend: { key: 'resend', credentials: resendCredentials, required: ['apiKey', 'fromEmail'] },
   recaptcha: { key: 'recaptcha', credentials: recaptchaCredentials, required: ['siteKey', 'secretKey'] },
-  calcom: { key: 'calcom', credentials: calcomCredentials, required: ['apiKey'] },
+  drive: { key: 'drive', credentials: () => ({}), required: [] },
+  leaflet: { key: 'leaflet', credentials: leafletCredentials, required: [] },
+  resend: { key: 'resend', credentials: resendCredentials, required: ['apiKey', 'fromEmail'] },
+  pdf_reports: { key: 'pdf_reports', credentials: () => ({}), required: [] },
+  calendar: { key: 'calendar', credentials: () => ({}), required: [] },
 };
 export const integrationNames = Object.keys(integrationCatalog);
 
@@ -91,6 +83,18 @@ export function recaptchaCredentials(setting, config) {
 export const googleConfigured = credentials => integrationConfigured('google', credentials);
 export const recoveryConfigured = credentials => integrationConfigured('resend', credentials);
 
+const finiteOrNull = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+export function leafletCredentials(setting) {
+  const latitude = finiteOrNull(setting?.leafletLatitude);
+  const longitude = finiteOrNull(setting?.leafletLongitude);
+  return {
+    latitude, longitude,
+    latitudeOverridden: latitude !== null,
+    longitudeOverridden: longitude !== null,
+  };
+}
+
 export async function integrationEnabled(models, key) {
   const setting = await models.integration_settings.findOne({ key }).lean();
   return setting?.enabled !== false;
@@ -119,13 +123,19 @@ export const googleOnlyAccounts = models => models.users.countDocuments({
 });
 
 /** Undefined keeps an existing override; null or blank removes it so the environment default applies. */
-const secretFields = new Set(['googleClientSecret', 'resendApiKey', 'recaptchaSecretKey', 'calcomApiKey']);
+const secretFields = new Set(['googleClientSecret', 'resendApiKey', 'recaptchaSecretKey']);
 
 function credentialUpdate(key, fields, admin, config) {
   const set = { updatedAt: new Date(), updatedBy: admin._id };
   const unset = {};
   for (const [field, value] of Object.entries(fields)) {
     if (value === undefined) continue;
+    // Numeric overrides (map coordinates): null or non-finite removes the override.
+    if (typeof value === 'number' || value === null) {
+      if (typeof value === 'number' && Number.isFinite(value)) set[field] = value;
+      else unset[field] = 1;
+      continue;
+    }
     const cleaned = clean(value);
     if (cleaned) {
       set[field] = secretFields.has(field)

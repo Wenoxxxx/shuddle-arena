@@ -6,6 +6,7 @@ import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { courtInput } from '../validators/facilities.js';
 import { adminPinMatches, consumeApproval, consumeRoleApproval } from '../services/integration-confirmation.js';
+import { integrationEnabled } from '../services/integrations.js';
 import { sessionCall } from '../services/auth.js';
 
 const reason = z.string().trim().min(5).max(1000);
@@ -211,6 +212,7 @@ export function adminRouter(models, connection, auth, config) {
     const paymentFilter = { ...(Object.keys(dates).length && { createdAt: dates }), ...(query.status && { status: query.status }) };
     const payments = await models.payments.find(paymentFilter).select('amount currency status createdAt bookingId').lean();
     if (query.format === 'csv') {
+      if (!await integrationEnabled(models, 'pdf_reports')) fail(503, 'PDF_REPORTS_DISABLED', 'Report exports are disabled.');
       const rows = [['Date', 'Status', 'Amount', 'Currency', 'Booking ID'], ...payments.map(payment => [
         payment.createdAt.toISOString(), payment.status, payment.amount, payment.currency, String(payment.bookingId ?? ''),
       ])];

@@ -24,9 +24,8 @@ export default function BookCourtsPage() {
     try {
       const start = new Date(startAt).toISOString();
       const end = new Date(endAt).toISOString();
-      const { data: booking } = await apiRequest('/bookings', { method: 'POST', body: { courtId: selected._id, startAt: start, endAt: end } });
-      const schedule = booking.calendarSyncError ? ` Cal.com sync failed: ${booking.calendarSyncError}` : booking.calcomBookingUid ? ' Added to the Cal.com schedule.' : '';
-      setMessage(`Booking requested.${schedule} View it in My Bookings.`);
+      await apiRequest('/bookings', { method: 'POST', body: { courtId: selected._id, startAt: start, endAt: end } });
+      setMessage('Booking requested. View it in My Bookings.');
       setSelected(null);
     } catch (failure) {
       setMessage(failure.message);

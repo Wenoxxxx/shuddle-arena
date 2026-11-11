@@ -27,6 +27,14 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     const state = await integrationState(models, config, 'recaptcha');
     res.json({ data: { enabled: state.enabled, siteKey: state.enabled ? state.credentials.siteKey : '' } });
   });
+  router.get('/leaflet', async (_req, res) => {
+    const state = await integrationState(models, config, 'leaflet');
+    res.json({ data: {
+      enabled: state.enabled,
+      latitude: state.enabled ? state.credentials.latitude : null,
+      longitude: state.enabled ? state.credentials.longitude : null,
+    } });
+  });
   router.get('/integrations/status', async (_req, res) => {
     const states = await Promise.all(integrationNames.map(name => integrationState(models, config, name)));
     res.json({ data: Object.fromEntries(states.map(state => [state.name, state.enabled])) });
@@ -40,7 +48,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     const google = states.google.credentials;
     const resend = states.resend.credentials;
     const recaptcha = states.recaptcha.credentials;
-    const calendar = states.calcom.credentials;
+    const leaflet = states.leaflet.credentials;
     res.json({ data: {
       ...Object.fromEntries(integrationNames.map(name => [name, {
         enabled: states[name].enabled, configured: states[name].configured,
@@ -56,9 +64,9 @@ export async function authRouter(models, config, requireAuth, authLimit) {
         siteKey: { value: recaptcha.siteKey, default: config.RECAPTCHA_SITE_KEY, overridden: recaptcha.siteKeyOverridden },
         secretKey: { configured: Boolean(recaptcha.secretKey), overridden: recaptcha.secretKeyOverridden,
           defaultConfigured: Boolean(config.RECAPTCHA_SECRET_KEY) } },
-      calcom: { enabled: states.calcom.enabled, configured: states.calcom.configured,
-        apiKey: { configured: Boolean(calendar.apiKey), overridden: calendar.apiKeyOverridden, masked: maskSecret(calendar.apiKey) },
-        eventTypeId: { value: calendar.eventTypeId, default: config.CALCOM_EVENT_TYPE_ID, overridden: calendar.eventTypeIdOverridden } },
+      leaflet: { enabled: states.leaflet.enabled, configured: states.leaflet.configured,
+        latitude: { value: leaflet.latitude, overridden: leaflet.latitudeOverridden },
+        longitude: { value: leaflet.longitude, overridden: leaflet.longitudeOverridden } },
     } });
   });
   router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit, verification.requestOtp);
@@ -90,19 +98,20 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     fromEmail: z.union([z.string().trim().max(320), z.null()]).optional(),
     siteKey: z.union([z.string().trim().max(500), z.null()]).optional(),
     secretKey: z.union([z.string().trim().max(500), z.null()]).optional(),
-    eventTypeId: z.union([z.string().trim().regex(/^\d+$/), z.null()]).optional(),
+    latitude: z.union([z.number().min(-90).max(90), z.null()]).optional(),
+    longitude: z.union([z.number().min(-180).max(180), z.null()]).optional(),
   }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
   const credentialFields = {
     resend: { apiKey: 'resendApiKey', fromEmail: 'resendFromEmail' },
     recaptcha: { siteKey: 'recaptchaSiteKey', secretKey: 'recaptchaSecretKey' },
-    calcom: { apiKey: 'calcomApiKey', eventTypeId: 'calcomEventTypeId' },
+    leaflet: { latitude: 'leafletLatitude', longitude: 'leafletLongitude' },
   };
   router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(integrationUpdate), verification.requireApproval, async (req, res) => {
     const key = req.params.key;
     const definition = integrationCatalog[key];
     if (!definition || key === 'google') fail(404, 'NOT_FOUND', 'Unknown integration.');
     const mapping = credentialFields[key] ?? {};
-    const provided = ['apiKey', 'fromEmail', 'siteKey', 'secretKey', 'eventTypeId'].filter(name => req.input[name] !== undefined);
+    const provided = ['apiKey', 'fromEmail', 'siteKey', 'secretKey', 'latitude', 'longitude'].filter(name => req.input[name] !== undefined);
     if (provided.some(name => !mapping[name])) fail(400, 'VALIDATION_ERROR', 'This integration has no credentials to configure.');
     if (provided.length) {
       await setIntegrationCredentials(models, definition.key,

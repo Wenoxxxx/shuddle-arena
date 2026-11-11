@@ -13,7 +13,6 @@ import { tournamentRouter } from './routes/tournaments.js';
 import { resourceRouter } from './routes/resources.js';
 import { staffInvitationRouter } from './routes/staff-invitations.js';
 import { adminRouter } from './routes/admin.js';
-import { calendarRouter } from './routes/calendar.js';
 import { driveRouter } from './routes/drive.js';
 
 /** Assemble an injectable Express app using an already-connected database. */
@@ -36,7 +35,6 @@ export async function createApp({ connection, models, config }) {
   app.use('/api', tournamentRouter(models, connection, auth, limit(60 * 60000, 10)));
   app.use('/api', resourceRouter(models, connection, auth));
   app.use('/api', staffInvitationRouter(models, connection, auth));
-  app.use('/api', calendarRouter(models, config, auth));
   app.use('/api', driveRouter(models, config, auth));
   app.use('/api/admin', adminRouter(models, connection, auth, config));
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found')));

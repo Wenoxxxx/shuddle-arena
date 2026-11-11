@@ -33,8 +33,7 @@ Also generate a separate 32-byte key with
 `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`
 and set `CONFIG_ENCRYPTION_KEY_HEX`. Keep this key stable in deployment
 secrets management and separate from the database; losing it makes encrypted
-integration overrides unrecoverable. New custom Google, Brevo, reCAPTCHA, and
-Cal.com secret overrides are encrypted using AES-256-GCM before being stored.
+integration overrides unrecoverable. New custom Google, Brevo, and reCAPTCHA secret overrides are encrypted using AES-256-GCM before being stored.
 If the database already contains plaintext overrides, stop the API after
 setting the key and run `npm.cmd run db:encrypt-integration-secrets` from
 `server/` before restarting it. This migration is idempotent and reports only

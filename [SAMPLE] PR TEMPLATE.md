@@ -135,6 +135,40 @@ optional `?actorRole=` filter on `GET /admin/audit`.
 - [ ] Restart the deployed API so the new validation, color/reopen endpoints, and audit filter take effect
 - [ ] Manual: sign in as each role, act, then check the matching Audit column
 
+## Follow-up — integrations regroup + Cal.com removal (2026-11-12)
+
+Cal.com removed end to end (service, routes, booking sync, env, UI feed, tests);
+in-app react-calendar is now the only calendar. Settings groups integrations as
+Google (sign-in, reCAPTCHA, Drive) and Libraries & services (Leaflet, Brevo,
+PDF reports, in-app calendar), all toggleable. New toggles: Google Drive
+(gates report saving), PDF reports (gates CSV export + Drive PDF saving),
+in-app calendar (gates the staff schedule month view). Leaflet accepts custom
+latitude/longitude; the landing map prefers court coords, then the override,
+then env defaults. Public `GET /auth/leaflet` exposes enabled + coordinates.
+
+### Changed files (follow-up 2)
+
+| Area | Change |
+| --- | --- |
+| `server/src/services/integrations.js` | catalog regrouped, calcom removed, drive/pdf/calendar added |
+| `server/src/services/calendar.js`, `server/src/routes/calendar.js` | deleted |
+| `server/src/controllers/bookings.js`, `app.js`, `env.js`, `.env.example` | Cal.com sync, route, config removed |
+| `server/src/routes/auth.js` | calcom removed, leaflet coords endpoint + validation |
+| `server/src/routes/drive.js`, `admin.js` | gating for drive/pdf_reports |
+| `db/schema.js`, `dbschema.sql` | leaflet lat/lng, integration key enums |
+| `db/seed.js`, `db/seed-ui.js` | leaflet untouched (no seed rows needed) |
+| `app/.../Settings.jsx`, `integrations.js`, `api.js` | groups, leaflet editor, removed calcom UI |
+| `app/.../CourtMap.jsx`, staff `Schedule.jsx`, court-owner `Schedule.jsx` | leaflet override, month gating, Cal.com feed removed |
+| `server/tests/api.test.js` | calcom tests replaced: grouping, gates, leaflet coords |
+
+### Follow-up 2 verification
+
+- [x] Backend: `cd server && npm test` — 66/66 pass
+- [x] Backend: `cd server && npm run lint`
+- [x] Frontend: `cd app && npx eslint src` (clean; 2 pre-existing test failures unrelated)
+- [x] Frontend: `cd app && npm run build`
+- [ ] Restart the deployed API (validation, routes, new integrations)
+
 ## Type
 
 <!-- Select exactly one change type. -->
