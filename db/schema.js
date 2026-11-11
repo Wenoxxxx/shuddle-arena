@@ -49,11 +49,11 @@ const collections = {
   },
 
   admin_audit: {
-    required: ['actorId', 'targetId', 'targetType', 'action', 'reason', 'before', 'after', 'createdAt'],
+    required: ['actorId', 'targetId', 'targetType', 'action', 'reason', 'createdAt'],
     properties: {
       actorId: { bsonType: 'objectId' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'staff', 'refund', 'issue'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'registration', 'court', 'integration'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -456,6 +456,7 @@ const indexes = [
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
+  { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },

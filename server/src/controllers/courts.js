@@ -1,5 +1,6 @@
 import { fail, get } from '../utils/http.js';
 import { facilityAccess } from '../middleware/authorization.js';
+import { recordActivity } from '../services/activity.js';
 
 /** Request handlers for courts; single arena, no facilities collection. */
 export function createCourtsController(models) {
@@ -18,17 +19,21 @@ export function createCourtsController(models) {
     },
     postCourts: async (req, res) => {
       await facilityAccess(models, req.user);
-      res.status(201).json({ data: await models.courts.create({ ...req.input, status: 'available' }) });
+      const created = await models.courts.create({ ...req.input, status: 'available' });
+      recordActivity(models, { actorId: req.user._id, targetId: created._id, targetType: 'court', action: 'court_created', reason: created.name });
+      res.status(201).json({ data: created });
     },
     postCourtsAutoNumber: async (req, res) => {
       await facilityAccess(models, req.user);
       const courts = await models.courts.find({}).select('courtNumber hourlyRate').sort({ name: 1 }).lean();
       const next = Math.max(0, ...courts.map(court => Number.parseInt(court.courtNumber, 10) || 0)) + 1;
       const number = String(next).padStart(2, '0');
-      res.status(201).json({ data: await models.courts.create({
+      const created = await models.courts.create({
         name: `Court ${number}`, courtNumber: number, type: 'standard',
         hourlyRate: courts[0]?.hourlyRate ?? 450, status: 'available', openTime: '08:00', closeTime: '22:00',
-      }) });
+      });
+      recordActivity(models, { actorId: req.user._id, targetId: created._id, targetType: 'court', action: 'court_created', reason: created.name });
+      res.status(201).json({ data: created });
     },
     deleteCourtsById: async (req, res) => {
       const court = await get(models.courts, req.params.id);
@@ -41,6 +46,7 @@ export function createCourtsController(models) {
       ]);
       if (booked || matched || reviewed || reported) fail(409, 'CONFLICT', 'This court has bookings or history. Set it offline instead of removing it.');
       await court.deleteOne();
+      recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_deleted', reason: court.name });
       res.json({ data: { deleted: true } });
     },
     patchCourtsByIdHours: async (req, res) => {
@@ -49,6 +55,7 @@ export function createCourtsController(models) {
       court.openTime = req.input.openTime;
       court.closeTime = req.input.closeTime;
       await court.save();
+      recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_hours_updated', reason: court.name });
       res.json({ data: court });
     },
     patchCourtsById: async (req, res) => {
@@ -57,6 +64,7 @@ export function createCourtsController(models) {
       if (['maintenance', 'inactive'].includes(req.input.status) && !req.input.statusNote) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a statusNote');
       Object.assign(court, req.input);
       await court.save();
+      recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_updated', reason: court.name });
       res.json({ data: court });
     },
     patchCourtsByIdStatus: async (req, res) => {
@@ -66,6 +74,7 @@ export function createCourtsController(models) {
       court.status = req.input.status;
       court.statusNote = req.input.status === 'available' ? '' : req.input.statusNote;
       await court.save();
+      recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_status_updated', reason: court.status });
       res.json({ data: court });
     },
     patchCourtsByIdRate: async (req, res) => {
@@ -73,6 +82,7 @@ export function createCourtsController(models) {
       await facilityAccess(models, req.user);
       court.hourlyRate = req.input.hourlyRate;
       await court.save();
+      recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_rate_updated', reason: court.name });
       res.json({ data: court });
     }
   };
