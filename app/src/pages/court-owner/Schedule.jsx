@@ -3,7 +3,6 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
-import CalendarEvents from '../../components/shared/CalendarEvents';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { formatScheduleDate } from '../../lib/calendar-date';
@@ -91,8 +90,6 @@ export default function SchedulePage() {
           </div>
         </CardContent>
       </Card>
-
-      <CalendarEvents date={date} onDateChange={setDate} />
     </Page>
   );
 }

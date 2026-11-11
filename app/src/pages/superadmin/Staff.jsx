@@ -95,7 +95,7 @@ export default function StaffPage() {
         {!loading && visibleStaff.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{staff.length === 0 ? 'No staff assignments found.' : 'No staff assignments match this search.'}</p>}
       </CardContent>
     </Card>
-    <dialog ref={setDialogNode} aria-labelledby="staff-oversight-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/70 backdrop-blur-sm">
+    <dialog ref={setDialogNode} aria-labelledby="staff-oversight-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/60">
       {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="staff-oversight-title" className="break-all font-display text-xl font-semibold">Record staff oversight</h2><p className="mt-1 break-all text-sm text-muted-foreground">{selected.user?.email ?? selected.inviteEmail ?? 'Unassigned staff'}</p></div><div className="px-6 py-5">
         {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
         <form onSubmit={record} className="grid gap-4">

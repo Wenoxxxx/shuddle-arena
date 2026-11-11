@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/card';
 import { Badge } from '../ui/badge';
@@ -8,6 +9,7 @@ import { divIcon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './court-map.css';
 import { MAPS_CONFIG, SAMPLE_COURT_HQ, buildDirectionsUrl } from '../../app/maps-config';
+import { leafletApi } from '../../lib/api';
 import { useIntegrationStatus } from '../../lib/use-integration-status';
 
 const courtIcon = divIcon({
@@ -31,10 +33,22 @@ function MapZoomControls() {
 
 export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.zoom }) {
   const mapEnabled = useIntegrationStatus('leaflet');
+  const [override, setOverride] = useState(null);
+  useEffect(() => {
+    let active = true;
+    leafletApi.get().then(({ data }) => {
+      if (!active) return;
+      if (data.enabled !== false && Number.isFinite(data.latitude) && Number.isFinite(data.longitude)
+        && Math.abs(data.latitude) <= 90 && Math.abs(data.longitude) <= 180) {
+        setOverride({ lat: data.latitude, lng: data.longitude });
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const center = Number.isFinite(court.lat) && Number.isFinite(court.lng) &&
     Math.abs(court.lat) <= 90 && Math.abs(court.lng) <= 180
     ? { lat: court.lat, lng: court.lng }
-    : MAPS_CONFIG.center;
+    : override ?? MAPS_CONFIG.center;
 
   return (
     <section id="locations" className="arena-locations w-full bg-white border-t border-brand-accent/10">

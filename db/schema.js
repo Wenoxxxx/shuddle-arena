@@ -49,11 +49,11 @@ const collections = {
   },
 
   admin_audit: {
-    required: ['actorId', 'targetId', 'targetType', 'action', 'reason', 'before', 'after', 'createdAt'],
+    required: ['actorId', 'targetId', 'targetType', 'action', 'reason', 'createdAt'],
     properties: {
       actorId: { bsonType: 'objectId' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'staff', 'refund', 'issue'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'registration', 'court', 'integration'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -76,14 +76,14 @@ const collections = {
   integration_settings: {
     required: ['key', 'enabled', 'updatedAt', 'updatedBy'],
     properties: {
-      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'calcom'] },
+      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'drive', 'pdf_reports', 'calendar'] },
       enabled: { bsonType: 'bool' },
       googleClientId: { bsonType: 'string' },
       googleClientSecret: { bsonType: 'string' },
-      calcomApiKey: { bsonType: 'string' },
-      calcomEventTypeId: { bsonType: 'string' },
       resendApiKey: { bsonType: 'string' },
       resendFromEmail: { bsonType: 'string' },
+      leafletLatitude: { bsonType: ['double', 'int', 'decimal', 'null'] },
+      leafletLongitude: { bsonType: ['double', 'int', 'decimal', 'null'] },
       recaptchaSiteKey: { bsonType: 'string' },
       recaptchaSecretKey: { bsonType: 'string' },
       updatedAt: { bsonType: 'date' },
@@ -94,7 +94,7 @@ const collections = {
   integration_audit: {
     required: ['key', 'previousEnabled', 'enabled', 'changedAt', 'changedBy', 'changedByName', 'changedByEmail'],
     properties: {
-      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'calcom'] },
+      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'drive', 'pdf_reports', 'calendar'] },
       previousEnabled: { bsonType: 'bool' },
       enabled: { bsonType: 'bool' },
       changedAt: { bsonType: 'date' },
@@ -456,6 +456,7 @@ const indexes = [
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
+  { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },

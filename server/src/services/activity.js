@@ -1,0 +1,12 @@
+/**
+ * Fire-and-forget activity log for the audit trail. Call it WITHOUT await so
+ * audit writes never slow down or fail the request they describe; storage
+ * errors are swallowed. Reads stay cheap via the actorId/createdAt index and
+ * paginated admin queries (never unbounded).
+ */
+export function recordActivity(models, { actorId, targetId, targetType, action, reason }) {
+  if (!actorId || !targetId || !targetType || !action) return;
+  models.admin_audit.create([{
+    actorId, targetId, targetType, action, reason: reason ?? String(action).replaceAll('_', ' '), before: '', after: '',
+  }]).catch(() => {});
+}

@@ -92,10 +92,10 @@ db.users.insertMany([
 // ---------------------------------------------------------------- courts (single arena, no facilities collection)
 db.courts.deleteMany({});
 db.courts.insertMany([
-  { _id: C01, name: 'Court 01', courtNumber: '01', type: 'standard', hourlyRate: 450, status: 'available', statusNote: 'Open for walk-ins', createdAt: NOW, updatedAt: NOW },
-  { _id: C02, name: 'Court 02', courtNumber: '02', type: 'standard', hourlyRate: 450, status: 'booked', statusNote: 'Booked until 6:00 PM', createdAt: NOW, updatedAt: NOW },
-  { _id: C03, name: 'Court 03', courtNumber: '03', type: 'tournament', hourlyRate: 800, status: 'available', statusNote: 'Tournament-grade flooring', createdAt: NOW, updatedAt: NOW },
-  { _id: C04, name: 'Court 04', courtNumber: '04', type: 'vip', hourlyRate: 1200, status: 'maintenance', statusNote: 'Net replacement until Sep 18', createdAt: NOW, updatedAt: NOW }
+  { _id: C01, name: 'Court 01', courtNumber: '01', type: 'standard', description: 'Tournament-grade flooring, near entrance', hourlyRate: 450, status: 'available', statusNote: 'Open for walk-ins', createdAt: NOW, updatedAt: NOW },
+  { _id: C02, name: 'Court 02', courtNumber: '02', type: 'standard', description: 'Standard court, ideal for casual play', hourlyRate: 450, status: 'booked', statusNote: 'Booked until 6:00 PM', createdAt: NOW, updatedAt: NOW },
+  { _id: C03, name: 'Court 03', courtNumber: '03', type: 'tournament', description: 'Tournament court with premium lighting', hourlyRate: 800, status: 'available', statusNote: 'Tournament-grade flooring', createdAt: NOW, updatedAt: NOW },
+  { _id: C04, name: 'Court 04', courtNumber: '04', type: 'vip', description: 'VIP court, priority booking only', hourlyRate: 1200, status: 'maintenance', statusNote: 'Net replacement until Sep 18', createdAt: NOW, updatedAt: NOW }
 ]);
 
 // ---------------------------------------------------------------- facility staff (owner-created, never self-registered)
@@ -111,10 +111,10 @@ db.facility_staff.insertMany([
 // ---------------------------------------------------------------- bookings (amounts in PHP)
 db.bookings.deleteMany({});
 db.bookings.insertMany([
-  { _id: B1, courtId: C01, playerId: U_ALEX, startAt: ISODate('2026-09-14T10:00:00Z'), endAt: ISODate('2026-09-14T11:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'confirmed', paymentStatus: 'paid', source: 'online', createdAt: NOW, updatedAt: NOW },
+  { _id: B1, courtId: C01, playerId: U_ALEX, color: 'yellow', startAt: ISODate('2026-09-14T10:00:00Z'), endAt: ISODate('2026-09-14T11:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'confirmed', paymentStatus: 'paid', source: 'online', createdAt: NOW, updatedAt: NOW },
   { _id: B2, courtId: C02, playerId: U_ALEX, startAt: ISODate('2026-09-19T01:00:00Z'), endAt: ISODate('2026-09-19T02:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'confirmed', paymentStatus: 'paid', source: 'online', createdAt: NOW, updatedAt: NOW },
   { _id: B3, courtId: C03, playerId: U_MARCO, startAt: ISODate('2026-09-15T09:00:00Z'), endAt: ISODate('2026-09-15T11:00:00Z'), durationMinutes: NumberInt(120), amount: 1600, status: 'pending', paymentStatus: 'unpaid', source: 'online', createdAt: NOW, updatedAt: NOW },
-  { _id: B4, courtId: C01, playerId: U_ALEX, startAt: ISODate('2026-09-02T02:00:00Z'), endAt: ISODate('2026-09-02T03:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'completed', paymentStatus: 'paid', source: 'counter', checkedInAt: ISODate('2026-09-02T02:05:00Z'), checkedOutAt: ISODate('2026-09-02T03:00:00Z'), createdAt: ISODate('2026-09-01T08:00:00Z'), updatedAt: NOW },
+  { _id: B4, courtId: C01, playerId: U_ALEX, color: 'green', startAt: ISODate('2026-09-02T02:00:00Z'), endAt: ISODate('2026-09-02T03:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'completed', paymentStatus: 'paid', source: 'counter', checkedInAt: ISODate('2026-09-02T02:05:00Z'), checkedOutAt: ISODate('2026-09-02T03:00:00Z'), createdAt: ISODate('2026-09-01T08:00:00Z'), updatedAt: NOW },
   { _id: B5, courtId: C02, playerId: U_DANA, startAt: ISODate('2026-09-20T00:00:00Z'), endAt: ISODate('2026-09-20T01:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'cancelled', paymentStatus: 'unpaid', source: 'online', cancellationReason: 'Schedule conflict', createdAt: NOW, updatedAt: NOW },
   { _id: B6, courtId: C01, playerId: U_GRACE, startAt: ISODate('2026-08-28T11:00:00Z'), endAt: ISODate('2026-08-28T12:00:00Z'), durationMinutes: NumberInt(60), amount: 450, status: 'cancelled', paymentStatus: 'refunded', source: 'online', cancellationReason: 'Duplicate booking', createdAt: ISODate('2026-08-27T08:00:00Z'), updatedAt: NOW },
   { _id: B7, courtId: C03, playerId: U_MARCO, startAt: ISODate('2026-08-27T08:00:00Z'), endAt: ISODate('2026-08-27T09:00:00Z'), durationMinutes: NumberInt(60), amount: 800, status: 'completed', paymentStatus: 'paid', source: 'walk_in', checkedInAt: ISODate('2026-08-27T08:02:00Z'), checkedOutAt: ISODate('2026-08-27T09:00:00Z'), createdAt: ISODate('2026-08-27T07:30:00Z'), updatedAt: NOW }
