@@ -11,6 +11,7 @@ import FloatingScrollbar from '../../components/shared/FloatingScrollbar';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { useApiQuery } from '../../hooks/use-api-query';
+import { useIntegrationStatus } from '../../lib/use-integration-status';
 import { dateKey, formatScheduleDate } from '../../lib/calendar-date';
 import { courtOpenAt, isBookableCourt } from '../../lib/court-status';
 import { bookingTone } from '../../lib/booking-colors';
@@ -80,6 +81,7 @@ export default function SchedulePage() {
     bookings.reload();
     summary.reload();
   };
+  const showMonthCalendar = useIntegrationStatus('calendar', true);
   const scheduleScrollRef = useRef(null);
   return (
     <Page>
@@ -109,8 +111,8 @@ export default function SchedulePage() {
         <StatCard title="Utilization" value={`${utilization}%`} icon={Activity} accent="amber" trendLabel={`${bookableCourts.length} bookable courts`} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
-        <Card className="border-0 bg-card shadow-sm xl:h-[620px]">
+      <div className={`grid gap-6 ${showMonthCalendar ? 'xl:grid-cols-[0.8fr_1.2fr]' : ''}`}>
+        {showMonthCalendar && <Card className="border-0 bg-card shadow-sm xl:h-[620px]">
           <CardHeader>
             <CardTitle>Month</CardTitle>
             <CardDescription>Each day shows how full the courts are.</CardDescription>
@@ -133,7 +135,7 @@ export default function SchedulePage() {
               }}
             />
           </CardContent>
-        </Card>
+        </Card>}
 
         <Card className="daily-schedule-card relative border-0 bg-card shadow-sm xl:h-[620px]">
           <CardHeader className="shrink-0">

@@ -6,6 +6,7 @@ import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { courtInput } from '../validators/facilities.js';
 import { adminPinMatches, consumeApproval, consumeRoleApproval } from '../services/integration-confirmation.js';
+import { integrationEnabled } from '../services/integrations.js';
 import { sessionCall } from '../services/auth.js';
 
 const reason = z.string().trim().min(5).max(1000);
@@ -83,13 +84,19 @@ export function adminRouter(models, connection, auth, config) {
   });
 
   router.get('/audit', async (req, res) => {
-    const { page, limit } = z.object({
+    const { page, limit, actorRole } = z.object({
       page: z.coerce.number().int().min(1).max(100000).default(1),
       limit: z.coerce.number().int().min(1).max(100).default(20),
+      actorRole: z.enum(['superadmin', 'court_owner', 'staff', 'player']).optional(),
     }).parse(req.query);
+    const actorFilter = {};
+    if (actorRole) {
+      const actorIds = await models.users.find({ roles: actorRole }).select('_id').lean();
+      actorFilter.actorId = { $in: actorIds.map(user => user._id) };
+    }
     const [records, total] = await Promise.all([
-      models.admin_audit.find().sort({ _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-      models.admin_audit.countDocuments(),
+      models.admin_audit.find(actorFilter).sort({ _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      models.admin_audit.countDocuments(actorFilter),
     ]);
     const staffIds = records.filter(record => record.targetType === 'staff').map(record => record.targetId);
     const assignments = staffIds.length
@@ -101,7 +108,7 @@ export function adminRouter(models, connection, auth, config) {
       record.targetType === 'user' ? record.targetId : staffUsers.get(String(record.targetId)),
     ]).filter(Boolean);
     const users = userIds.length
-      ? await models.users.find({ _id: { $in: userIds } }).select('email profile.firstName profile.lastName').lean()
+      ? await models.users.find({ _id: { $in: userIds } }).select('email roles profile.firstName profile.lastName').lean()
       : [];
     const usersById = new Map(users.map(user => [String(user._id), user]));
     res.json({ data: records.map(record => ({
@@ -205,6 +212,7 @@ export function adminRouter(models, connection, auth, config) {
     const paymentFilter = { ...(Object.keys(dates).length && { createdAt: dates }), ...(query.status && { status: query.status }) };
     const payments = await models.payments.find(paymentFilter).select('amount currency status createdAt bookingId').lean();
     if (query.format === 'csv') {
+      if (!await integrationEnabled(models, 'pdf_reports')) fail(503, 'PDF_REPORTS_DISABLED', 'Report exports are disabled.');
       const rows = [['Date', 'Status', 'Amount', 'Currency', 'Booking ID'], ...payments.map(payment => [
         payment.createdAt.toISOString(), payment.status, payment.amount, payment.currency, String(payment.bookingId ?? ''),
       ])];

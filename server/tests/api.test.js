@@ -142,11 +142,35 @@ describe('superadmin management', () => {
     await admin.agent.patch(`/api/users/${target.user.id}`).send({ status: 'suspended' }).expect(404);
     await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ status: 'suspended', reason: 'Policy violation' }).expect(200);
     assert.equal((await models.users.findById(target.user.id)).status, 'suspended');
-    assert.equal((await models.admin_audit.findOne({ targetId: target.user._id })).reason, 'Policy violation');
+    assert.equal((await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_updated' })).reason, 'Policy violation');
     await target.agent.get('/api/auth/me').expect(401);
     await admin.agent.get('/api/admin/overview').expect(200);
   });
 
+  it('records fire-and-forget activity and filters the audit log by actor role', async () => {
+    const admin = await account(['superadmin']);
+    const player = await account();
+    await admin.agent.get('/api/admin/users').expect(200);
+    let entries = [];
+    for (let attempt = 0; attempt < 20 && entries.length === 0; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      entries = await models.admin_audit.find({ action: 'signed_in' }).lean();
+    }
+    assert.ok(entries.some(entry => String(entry.actorId) === String(admin.user._id)));
+    assert.ok(entries.some(entry => String(entry.actorId) === String(player.user._id)));
+    const filtered = await admin.agent.get('/api/admin/audit?actorRole=player&limit=25').expect(200);
+    assert.ok(filtered.body.data.length > 0);
+    assert.ok(filtered.body.data.every(entry => (entry.actorUser?.roles ?? []).includes('player')));
+    await admin.agent.get('/api/admin/audit?actorRole=bogus').expect(400);
+    const { setIntegration } = await import('../src/services/integrations.js');
+    await setIntegration(models, 'leaflet', false, admin.user);
+    let integrationEntries = [];
+    for (let attempt = 0; attempt < 20 && integrationEntries.length === 0; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      integrationEntries = await models.admin_audit.find({ targetType: 'integration' }).lean();
+    }
+    assert.ok(integrationEntries.some(entry => entry.action === 'leaflet_disabled' && String(entry.actorId) === String(admin.user._id)));
+  });
   it('grants staff directly after the admin PIN, one approval per grant', async () => {
     const admin = await account(['superadmin']);
     await venue();
@@ -201,7 +225,7 @@ describe('superadmin management', () => {
     await outsider.agent.get('/api/admin/disputes').expect(403);
     await admin.agent.patch(`/api/admin/disputes/issue/${issue.id}`).send({ status: 'resolved', reason: 'Replacement ordered' }).expect(200);
     assert.equal((await models.issue_reports.findById(issue.id)).status, 'resolved');
-    assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id }), 2);
+    assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: { $ne: 'signed_in' } }), 2);
     assert.equal(await models.notifications.countDocuments({ userId: owner.user._id }), 1);
   });
 });
@@ -454,83 +478,44 @@ describe('HTTP and authentication', () => {
     const listed = await admin.agent.get('/api/auth/integrations').expect(200);
     assert.doesNotMatch(JSON.stringify(listed.body), /override-secret/);
   });
-  it('serves Cal.com bookings to scheduling roles and gates them behind the integration', async () => {
+  it('groups integrations and exposes the new drive, pdf and calendar toggles', async () => {
     const admin = await account(['superadmin']);
-    const staff = await account(['staff']);
-    const player = await account();
-    const date = '2026-11-05';
-    const apiKey = 'cal_live_test_key';
-    await player.agent.get(`/api/calendar/events?date=${date}`).expect(403);
-    await player.agent.patch('/api/auth/integrations/calcom').send({ apiKey }).expect(403);
-    await staff.agent.get(`/api/calendar/events?date=${date}`).expect(200)
-      .expect(res => assert.deepEqual(res.body.data, { enabled: false, events: [] }));
-    await confirmedPatch(admin.agent, '/api/auth/integrations/calcom', { apiKey });
     const listed = await admin.agent.get('/api/auth/integrations').expect(200);
-    assert.equal(listed.body.data.calcom.configured, true);
-    assert.equal(listed.body.data.calcom.apiKey.overridden, true);
-
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, options) => {
-      const request = new URL(String(url));
-      assert.equal(request.origin + request.pathname, 'https://api.cal.com/v2/bookings');
-      assert.equal(request.searchParams.get('afterStart'), `${date}T00:00:00.000Z`);
-      assert.equal(request.searchParams.get('beforeEnd'), '2026-11-06T00:00:00.000Z');
-      assert.equal(options.headers.Authorization, `Bearer ${apiKey}`);
-      assert.equal(options.headers['cal-api-version'], '2026-05-01');
-      return Response.json({ status: 'success', pagination: { nextCursor: null, hasMore: false }, data: [
-        { id: 1, uid: 'booking-1', title: 'Court 1 session', status: 'accepted', start: '2026-11-05T09:00:00Z', end: '2026-11-05T10:00:00Z', location: 'Court 1', attendees: [{ name: 'Alyssa Morgan' }] },
-        { id: 2, uid: 'booking-2', title: 'Cancelled session', status: 'cancelled', start: '2026-11-05T11:00:00Z', end: '2026-11-05T12:00:00Z' },
-      ] });
-    };
-    try {
-      const events = await staff.agent.get(`/api/calendar/events?date=${date}`).expect(200);
-      assert.equal(events.body.data.enabled, true);
-      assert.deepEqual(events.body.data.events.map(event => event.title), ['Court 1 session']);
-      assert.equal(events.body.data.events[0].location, 'Alyssa Morgan · Court 1');
-    } finally {
-      globalThis.fetch = originalFetch;
+    assert.equal(listed.body.data.calcom, undefined);
+    for (const key of ['drive', 'pdf_reports', 'calendar']) {
+      assert.equal(listed.body.data[key].enabled, true);
     }
-    await staff.agent.get('/api/calendar/events?date=not-a-date').expect(400);
-    await confirmedPatch(admin.agent, '/api/auth/integrations/calcom', { enabled: false });
-    await staff.agent.get(`/api/calendar/events?date=${date}`).expect(200)
-      .expect(res => assert.deepEqual(res.body.data, { enabled: false, events: [] }));
+    await confirmedPatch(admin.agent, '/api/auth/integrations/drive', { enabled: false });
+    const status = await request(app).get('/api/auth/integrations/status').expect(200);
+    assert.equal(status.body.data.drive, false);
+    assert.equal(status.body.data.pdf_reports, true);
+    assert.equal(status.body.data.calendar, true);
   });
-  it('lets players add a Cal.com booking without exposing update or cancel routes', async () => {
+  it('gates drive saving and CSV exports behind the new toggles', async () => {
     const admin = await account(['superadmin']);
-    const player = await account();
     const staff = await account(['staff']);
-    await confirmedPatch(admin.agent, '/api/auth/integrations/calcom', { apiKey: 'cal_live_test_key', eventTypeId: '123456' });
-    const listed = await admin.agent.get('/api/auth/integrations').expect(200);
-    assert.equal(listed.body.data.calcom.eventTypeId.value, '123456');
-    assert.equal(listed.body.data.calcom.eventTypeId.overridden, true);
-    const start = new Date(Date.now() + 2 * 86400000);
-    const end = new Date(start.getTime() + 3600000);
-    const body = { startAt: start.toISOString(), endAt: end.toISOString() };
-    await staff.agent.post('/api/calendar/bookings').send(body).expect(403);
-    await player.agent.post('/api/calendar/bookings').send({ startAt: body.startAt, endAt: body.startAt }).expect(400);
-    await player.agent.post('/api/calendar/bookings').send({ startAt: body.startAt, endAt: '2026-11-06T18:00:00Z' }).expect(400);
-
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (url, options) => {
-      assert.equal(String(url), 'https://api.cal.com/v2/bookings');
-      assert.equal(options.method, 'POST');
-      assert.equal(options.headers.Authorization, 'Bearer cal_live_test_key');
-      assert.equal(options.headers['cal-api-version'], '2026-02-25');
-      const sent = JSON.parse(options.body);
-      assert.equal(sent.eventTypeId, 123456);
-      assert.equal(sent.start, start.toISOString());
-      assert.equal(sent.lengthInMinutes, 60);
-      assert.equal(sent.attendee.email, player.user.email);
-      assert.equal(sent.attendee.timeZone, 'Asia/Manila');
-      return Response.json({ status: 'success', data: { uid: 'booking-uid', title: 'Court session', start: sent.start } }, { status: 201 });
-    };
-    try {
-      const created = await player.agent.post('/api/calendar/bookings').send(body).expect(201);
-      assert.equal(created.body.data.uid, 'booking-uid');
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-    await player.agent.patch('/api/calendar/bookings/booking-uid/cancel').send({}).expect(404);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/drive', { enabled: false });
+    await staff.agent.post('/api/drive/reports?filename=test.pdf&type=platform')
+      .set('Content-Type', 'application/pdf').send(Buffer.from('%PDF-1.4 test')).expect(503);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/drive', { enabled: true });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/pdf_reports', { enabled: false });
+    await admin.agent.get('/api/admin/reports?format=csv').expect(503);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/pdf_reports', { enabled: true });
+    await admin.agent.get('/api/admin/reports?format=csv').expect(200);
+  });
+  it('lets superadmins customize the Leaflet map location', async () => {
+    const admin = await account(['superadmin']);
+    const player = await request(app).get('/api/auth/leaflet').expect(200);
+    assert.deepEqual(player.body.data, { enabled: true, latitude: null, longitude: null });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/leaflet', { latitude: 200, longitude: 0 }, 400);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/leaflet', { latitude: 8.1575, longitude: 125.1278 });
+    const stored = await models.integration_settings.findOne({ key: 'leaflet' }).lean();
+    assert.equal(stored.leafletLatitude, 8.1575);
+    assert.equal(stored.leafletLongitude, 125.1278);
+    await request(app).get('/api/auth/leaflet').expect(200)
+      .expect(res => assert.deepEqual(res.body.data, { enabled: true, latitude: 8.1575, longitude: 125.1278 }));
+    await confirmedPatch(admin.agent, '/api/auth/integrations/leaflet', { latitude: null, longitude: null });
+    assert.equal((await models.integration_settings.findOne({ key: 'leaflet' }).lean()).leafletLatitude, undefined);
   });
   it('disables services when environment credentials are empty, even if previously enabled', async () => {
     const emptyConfig = {

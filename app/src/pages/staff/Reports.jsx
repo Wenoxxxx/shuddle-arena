@@ -106,7 +106,7 @@ function ReportsBoard() {
         </CardContent>
       </Card>
 
-      {form && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setForm(null); }}>
+      {form && <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setForm(null); }}>
         <div role="alertdialog" aria-modal="true" aria-labelledby="report-issue-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) setForm(null); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
           <h2 id="report-issue-title" className="font-display text-xl font-bold text-foreground">Report an issue</h2>
           <p className="mt-1 text-sm text-muted-foreground">Visible to organizers and superadmins.</p>

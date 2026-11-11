@@ -2,6 +2,7 @@ import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { facilityAccess, tournamentAccess } from '../middleware/authorization.js';
 import { createManualPayment, transitionPayment, transitionRefund } from '../services/payments.js';
+import { recordActivity } from '../services/activity.js';
 
 async function authorizePaymentFacility(models, user, payment) {
   if (payment.type === 'booking') {
@@ -23,7 +24,9 @@ export function createResourcesController(models, connection) {
       const booking = await get(models.bookings, req.input.bookingId);
       if (!sameId(booking.playerId, req.user._id)) fail(403, 'FORBIDDEN', 'You can only review your own booking');
       if (booking.status !== 'completed') fail(409, 'CONFLICT', 'Complete the booking before reviewing it');
-      res.status(201).json({ data: await models.court_reviews.create({ ...req.input, courtId: booking.courtId, playerId: req.user._id, helpfulVotes: 0 }) });
+      const review = await models.court_reviews.create({ ...req.input, courtId: booking.courtId, playerId: req.user._id, helpfulVotes: 0 });
+      recordActivity(models, { actorId: req.user._id, targetId: review._id, targetType: 'booking', action: 'review_created', reason: `Rated ${req.input.rating}/5` });
+      res.status(201).json({ data: review });
     },
     getNotifications: (req, res) => list(models.notifications, { userId: req.user._id }, req, res),
     patchNotificationsById: async (req, res) => {
@@ -45,12 +48,16 @@ export function createResourcesController(models, connection) {
         const registration = await get(models.tournament_registrations, req.input.registrationId);
         await tournamentAccess(models, req.user, registration.tournamentId);
       }
-      res.status(201).json({ data: await createManualPayment(models, connection, req.input) });
+      const payment = await createManualPayment(models, connection, req.input);
+      recordActivity(models, { actorId: req.user._id, targetId: payment._id, targetType: 'payment', action: 'payment_recorded' });
+      res.status(201).json({ data: payment });
     },
     patchPaymentsById: async (req, res) => {
       const payment = await get(models.payments, req.params.id);
       await authorizePaymentFacility(models, req.user, payment);
-      res.json({ data: await transitionPayment(models, connection, payment._id, req.input.status) });
+      const updated = await transitionPayment(models, connection, payment._id, req.input.status);
+      recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'payment', action: `payment_${req.input.status}` });
+      res.json({ data: updated });
     },
     getRefunds: async (req, res) => {
       if (isAdmin(req.user) || req.user.roles.includes('court_owner') || req.user.roles.includes('staff')) {
@@ -63,7 +70,9 @@ export function createResourcesController(models, connection) {
       const refund = await get(models.refund_requests, req.params.id);
       await get(models.bookings, String(refund.bookingId));
       await facilityAccess(models, req.user);
-      res.json({ data: await transitionRefund(models, connection, refund._id, req.input.status, req.user._id) });
+      const updated = await transitionRefund(models, connection, refund._id, req.input.status, req.user._id);
+      recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'refund', action: `refund_${req.input.status}` });
+      res.json({ data: updated });
     },
     listOwnedRecords: (_path, collection, ownerField) => (req, res) => list(models[collection], { [ownerField]: req.user._id }, req, res),
     getIssues: async (req, res) => {
@@ -72,7 +81,9 @@ export function createResourcesController(models, connection) {
     },
     postIssues: async (req, res) => {
       await facilityAccess(models, req.user);
-      res.status(201).json({ data: await models.issue_reports.create({ ...req.input, reportedBy: req.user._id, status: 'open' }) });
+      const issue = await models.issue_reports.create({ ...req.input, reportedBy: req.user._id, status: 'open' });
+      recordActivity(models, { actorId: req.user._id, targetId: issue._id, targetType: 'issue', action: 'issue_reported', reason: req.input.title });
+      res.status(201).json({ data: issue });
     },
     patchFacilityStaffById: async (req, res) => {
       const assignment = await get(models.facility_staff, req.params.id);
@@ -82,6 +93,7 @@ export function createResourcesController(models, connection) {
       }
       Object.assign(assignment, req.input);
       await assignment.save();
+      recordActivity(models, { actorId: req.user._id, targetId: assignment._id, targetType: 'staff', action: 'staff_updated' });
       res.json({ data: assignment });
     },
     getStaff: async (req, res) => {
@@ -92,7 +104,9 @@ export function createResourcesController(models, connection) {
       await facilityAccess(models, req.user);
       const user = await get(models.users, req.input.userId);
       if (!user.roles.includes('staff') && !isAdmin(user)) fail(409, 'CONFLICT', 'An administrator must provision the staff account first');
-      res.status(201).json({ data: await models.facility_staff.create({ ...req.input, status: 'active' }) });
+      const created = await models.facility_staff.create({ ...req.input, status: 'active' });
+      recordActivity(models, { actorId: req.user._id, targetId: created._id, targetType: 'staff', action: 'staff_assigned' });
+      res.status(201).json({ data: created });
     }
   };
 }

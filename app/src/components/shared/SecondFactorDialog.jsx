@@ -64,24 +64,24 @@ export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly
   const stepNumber = step === 'pin' && !pinOnly ? 2 : 1;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="second-factor-title" aria-describedby="second-factor-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">Step {stepNumber} of {pinOnly ? 1 : 2}</p>
-        <h2 id="second-factor-title" className="mt-2 font-display text-xl font-bold text-foreground">{step === 'pin' ? 'Enter the admin PIN' : 'Verify with email code'}</h2>
-        <p id="second-factor-description" className="mt-2 text-sm text-brand-text-mute">
+    <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="second-factor-title" aria-describedby="second-factor-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }} className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-6 text-center shadow-2xl">
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-brand-accent/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-brand-accent">Step {stepNumber} of {pinOnly ? 1 : 2}</p>
+        <h2 id="second-factor-title" className="mt-2 font-display text-lg font-bold text-foreground">{step === 'pin' ? 'Enter the admin PIN' : 'Verify with email code'}</h2>
+        <p id="second-factor-description" className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-brand-text-mute">
           {title} {step === 'otp' && (email
             ? `A 6-digit code was sent to ${email}.`
             : 'We will email a 6-digit code to the superadmin inbox.')}
           {step === 'code' && `Enter the code sent to ${email}. It expires in 10 minutes.`}
           {step === 'pin' && 'Enter the admin PIN to finish. A wrong PIN requires a new email code.'}
         </p>
-        {step === 'otp' && <div className="mt-5 flex justify-center gap-2 pt-2">
+        {step === 'otp' && <div className="mt-5 flex justify-center gap-2">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy} className="rounded-full">Cancel</Button>
           <Button type="button" onClick={sendCode} disabled={busy} className="rounded-full">{busy ? 'Sending…' : email ? 'Resend code' : 'Send code'}</Button>
         </div>}
-        {step === 'code' && <form onSubmit={submitCode} className="mt-5 space-y-3 text-left">
+        {step === 'code' && <form onSubmit={submitCode} className="mt-5 space-y-4">
           <div className="auth-code-field">
-            <Label htmlFor="second-factor-code">6-digit code</Label>
+            <Label htmlFor="second-factor-code" className="sr-only">6-digit code</Label>
             <div className="auth-code-inputs">
               {Array.from({ length: 6 }, (_, index) => (
                 <Input
@@ -122,16 +122,16 @@ export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly
             </div>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="flex justify-center gap-2 pt-2">
+          <div className="flex justify-center gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy} className="rounded-full">Cancel</Button>
             <Button type="submit" disabled={busy} className="rounded-full">{busy ? 'Checking…' : 'Verify code'}</Button>
           </div>
         </form>}
-        {step === 'pin' && <form onSubmit={submitPin} className="mt-5 space-y-3 text-left">
-          <Label htmlFor="second-factor-pin">Admin PIN</Label>
-          <Input id="second-factor-pin" type="password" autoComplete="off" autoFocus value={pin} onChange={event => setPin(event.target.value)} />
+        {step === 'pin' && <form onSubmit={submitPin} className="mt-5 space-y-3">
+          <Label htmlFor="second-factor-pin" className="sr-only">Admin PIN</Label>
+          <Input id="second-factor-pin" type="password" autoComplete="off" autoFocus value={pin} onChange={event => setPin(event.target.value)} placeholder="Admin PIN" className="text-center tracking-[0.3em]" />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="flex justify-center gap-2 pt-2">
+          <div className="flex justify-center gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy} className="rounded-full">Cancel</Button>
             <Button type="submit" disabled={busy} className="rounded-full">{busy ? 'Confirming…' : 'Confirm change'}</Button>
           </div>

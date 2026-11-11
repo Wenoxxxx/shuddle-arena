@@ -52,7 +52,7 @@ export const integrationApi = {
   setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
   setResend: body => apiRequest('/auth/integrations/resend', { method: 'PATCH', body }),
   setRecaptcha: body => apiRequest('/auth/integrations/recaptcha', { method: 'PATCH', body }),
-  setCalendar: body => apiRequest('/auth/integrations/calcom', { method: 'PATCH', body }),
+  setLeaflet: body => apiRequest('/auth/integrations/leaflet', { method: 'PATCH', body }),
 };
 
 export const driveApi = {
@@ -79,9 +79,8 @@ export const courtApi = {
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
-export const calendarApi = {
-  events: date => apiRequest(`/calendar/events?date=${encodeURIComponent(date)}`),
-  book: body => apiRequest('/calendar/bookings', { method: 'POST', body }),
+export const leafletApi = {
+  get: () => apiRequest('/auth/leaflet'),
 };
 
 export const adminApi = {
@@ -89,7 +88,7 @@ export const adminApi = {
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   confirmRolePin: pin => apiRequest('/admin/users/confirm-pin', { method: 'POST', body: { pin } }),
-  audit: () => apiRequest('/admin/audit?limit=50'),
+  audit: (params = {}) => apiRequest(`/admin/audit?${new URLSearchParams({ limit: 25, ...params })}`),
   courts: () => apiRequest('/admin/courts'),
   createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
   setCourtRate: (courtId, hourlyRate) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/rate`, { method: 'PATCH', body: { hourlyRate } }),

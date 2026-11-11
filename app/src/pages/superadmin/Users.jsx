@@ -9,6 +9,7 @@ import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
@@ -112,7 +113,7 @@ export default function UsersPage() {
       <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
         <span className="text-xs font-medium text-muted-foreground" id="status-filter-label">Status</span><div className="w-32"><FormSelect label="Filter accounts on this page by status" value={filter} onValueChange={setFilter} options={[{ value: 'all', label: 'All statuses' }, ...statusOptions]} /></div>
         <span className="text-xs font-medium text-muted-foreground" id="role-filter-label">Role</span><div className="w-40"><FormSelect label="Filter accounts on this page by role" value={roleFilter} onValueChange={setRoleFilter} options={[{ value: 'all', label: 'All roles' }, ...roles.map(role => ({ value: role, label: role.replaceAll('_', ' ') }))]} /></div>
-        <Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={page === 1} onClick={() => goPage(page - 1)}>Previous</Button><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={page * (meta.limit ?? 10) >= meta.total} onClick={() => goPage(page + 1)}>Next</Button>
+        <Pager page={page - 1} pageCount={Math.max(1, Math.ceil(meta.total / (meta.limit ?? 10)))} onPrev={() => goPage(page - 1)} onNext={() => goPage(page + 1)} />
       </div></div></CardHeader>
       <CardContent><DataTable headers={['User', 'Roles', 'Status', 'Joined', 'Action']} minWidth={720}>
         {loading ? <tr aria-hidden="true"><td colSpan={5} className="px-3 py-3"><div className="space-y-3">{Array.from({ length: 5 }, (_, index) => <div key={index} className="flex items-center gap-3"><Skeleton className="h-10 w-10 shrink-0 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-8 w-20 shrink-0" /></div>)}</div></td></tr> : visibleUsers.map(user => <tr key={user._id} className="transition-colors hover:bg-brand-accent/5">
@@ -125,7 +126,7 @@ export default function UsersPage() {
       </DataTable>
       {!loading && visibleUsers.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{users.length === 0 ? 'No accounts found.' : 'No accounts match filters on this page.'}</p>}
       </CardContent></Card>
-     <dialog ref={setDialogNode} aria-labelledby="manage-account-title" onClose={() => setSelected(null)} onCancel={event => { if (busy || verifying) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-3xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/70 backdrop-blur-sm">
+     <dialog ref={setDialogNode} aria-labelledby="manage-account-title" onClose={() => setSelected(null)} onCancel={event => { if (busy || verifying) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-3xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/60">
       {selected && <div className="rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="manage-account-title" className="break-all font-display text-xl font-semibold">Manage {selected.email}</h2><p className="mt-1 text-sm text-muted-foreground">Update status or roles. Changes require a reason and are recorded.</p></div><div className="px-6 py-5">
        {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
        <form onSubmit={save} className="grid gap-4 md:grid-cols-2">

@@ -3,6 +3,7 @@ import { fail, isAdmin, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { rotateSession } from '../services/auth.js';
+import { recordActivity } from '../services/activity.js';
 import { publicStatuses, transitions } from '../validators/tournaments.js';
 
 function validateTransitionTiming(tournament, nextStatus, now = new Date()) {
@@ -38,6 +39,7 @@ export function createTournamentsController(models, connection) {
         return created;
       });
       res.status(201).json({ data: tournament });
+      recordActivity(models, { actorId: req.user._id, targetId: tournament._id, targetType: 'tournament', action: 'tournament_created', reason: tournament.name });
     },
     patchTournamentsById: async (req, res) => {
       const tournament = await tournamentAccess(models, req.user, req.params.id);
@@ -45,6 +47,7 @@ export function createTournamentsController(models, connection) {
       if (req.input.status) validateTransitionTiming(tournament, req.input.status);
       const updated = await models.tournaments.findOneAndUpdate({ _id: tournament._id, status: tournament.status }, { $set: req.input }, { new: true, runValidators: true });
       if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+      recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'tournament', action: 'tournament_updated' });
       res.json({ data: updated });
     },
     getRegistrations: (req, res) => list(models.tournament_registrations, { playerIds: req.user._id }, req, res),
@@ -68,6 +71,7 @@ export function createTournamentsController(models, connection) {
         }], { session });
         return created;
       });
+      recordActivity(models, { actorId: req.user._id, targetId: registration._id, targetType: 'registration', action: 'tournament_registered' });
       res.status(201).json({ data: registration });
     },
     postOrganizerRequests: async (req, res) => {
@@ -77,6 +81,7 @@ export function createTournamentsController(models, connection) {
         const [created] = await models.organizer_requests.create([{ playerId: req.user._id, message: req.input.message, status: 'pending' }], { session });
         return created;
       });
+      recordActivity(models, { actorId: req.user._id, targetId: request._id, targetType: 'user', action: 'organizer_requested' });
       res.status(201).json({ data: request });
     },
     getOrganizerRequests: (req, res) => list(models.organizer_requests, req.user.roles.includes('staff') || isAdmin(req.user) ? {} : { playerId: req.user._id }, req, res),
@@ -87,12 +92,14 @@ export function createTournamentsController(models, connection) {
         if (resolved.status === 'approved') await models.users.updateOne({ _id: resolved.playerId }, { $addToSet: { roles: 'tournament_organizer' } }, { session });
         return resolved;
       });
+      recordActivity(models, { actorId: req.user._id, targetId: request._id, targetType: 'user', action: `organizer_${request.status}`, reason: `Organizer request ${request.status}` });
       res.json({ data: request });
     },
     postTournamentsByIdInvites: async (req, res) => {
       await tournamentAccess(models, req.user, req.params.id, true);
       // The unique index handles rare collisions; callers may retry a 409.
       const invite = await models.organizer_invites.create({ tournamentId: req.params.id, createdBy: req.user._id, code: String(randomInt(100000, 1000000)), status: 'active', expiresAt: new Date(Date.now() + 86400000) });
+      recordActivity(models, { actorId: req.user._id, targetId: invite.tournamentId, targetType: 'tournament', action: 'invite_issued' });
       res.status(201).json({ data: { id: invite._id, code: invite.code, expiresAt: invite.expiresAt } });
     },
     getTournamentsByIdInvites: async (req, res) => {
@@ -106,6 +113,7 @@ export function createTournamentsController(models, connection) {
         { _id: id.parse(req.params.inviteId), tournamentId, status: 'active' },
         { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } }, { new: true });
       if (!invite) fail(409, 'CONFLICT', 'Invitation missing or no longer active');
+      recordActivity(models, { actorId: req.user._id, targetId: invite.tournamentId, targetType: 'tournament', action: 'invite_revoked' });
       res.json({ data: { id: invite._id, status: invite.status } });
     },
     getTournamentOrganizers: async (req, res) => {
@@ -120,6 +128,7 @@ export function createTournamentsController(models, connection) {
         { tournamentId, userId: id.parse(req.params.userId), role: 'co', status: { $ne: 'revoked' } },
         { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } }, { new: true });
       if (!link) fail(409, 'CONFLICT', 'Active co-organizer assignment not found');
+      recordActivity(models, { actorId: req.user._id, targetId: link.userId, targetType: 'user', action: 'organizer_revoked' });
       res.json({ data: link });
     },
     postInvitesRedeem: async (req, res) => {
@@ -135,6 +144,7 @@ export function createTournamentsController(models, connection) {
         return created;
       });
       await rotateSession(req, req.user._id);
+      recordActivity(models, { actorId: req.user._id, targetId: link.tournamentId, targetType: 'tournament', action: 'invite_redeemed' });
       res.json({ data: link });
     },
     getMatches: async (req, res) => {
