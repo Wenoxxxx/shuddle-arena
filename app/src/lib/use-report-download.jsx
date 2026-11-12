@@ -18,11 +18,10 @@ export function useReportDownload() {
     <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget) setPending(null); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="report-download-title" aria-describedby="report-download-description" onKeyDown={event => { if (event.key === 'Escape') setPending(null); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <h2 id="report-download-title" className="font-display text-xl font-bold text-foreground">Save this report?</h2>
-        <p id="report-download-description" className="mt-2 text-sm text-brand-text-mute">Download the PDF to this device and save it to Google Drive, or save it to Google Drive only.</p>
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" className="rounded-full" onClick={() => choose('cancel')}>Cancel</Button>
-          <Button type="button" variant="outline" className="rounded-full" onClick={() => choose('drive')}>Save to Google Drive only</Button>
-          <Button type="button" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => choose('both')}>Download and save to Drive</Button>
+        <p id="report-download-description" className="mt-2 text-sm text-brand-text-mute">Download the PDF to this device and save a copy to Google Drive.</p>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" onClick={() => choose('cancel')}>Cancel</Button>
+          <Button type="button" className="w-full rounded-full bg-brand-accent text-white hover:bg-[#094d12] sm:w-auto" onClick={() => choose('both')}>Download and save to Drive</Button>
         </div>
       </div>
     </div>
