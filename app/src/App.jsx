@@ -31,7 +31,7 @@ import OrganizerReports from './pages/tournament-organizer/Reports';
 import PlayerDashboard from './pages/player/Dashboard';
 import PlayerBookCourts from './pages/player/BookCourts';
 import PlayerMyBookings from './pages/player/MyBookings';
-import PlayerTournaments from './pages/player/Tournaments';
+import PlayerTournaments, { PlayerTournamentDetail } from './pages/player/Tournaments';
 import PlayerOrganizer from './pages/player/Organizer';
 import PlayerLiveScores from './pages/player/LiveScores';
 import PlayerRankings from './pages/player/Rankings';
@@ -116,6 +116,7 @@ function App() {
           <Route path="book" element={<PlayerBookCourts />} />
           <Route path="bookings" element={<PlayerMyBookings />} />
           <Route path="tournaments" element={<PlayerTournaments />} />
+          <Route path="tournaments/:id" element={<PlayerTournamentDetail />} />
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
           <Route path="rankings" element={<PlayerRankings />} />
