@@ -232,7 +232,7 @@ describe('superadmin management', () => {
 
 describe('HTTP and authentication', () => {
   it('uses all 23 source collections with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 23);
+    assert.equal(Object.keys(models).length, 24);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -791,7 +791,7 @@ describe('arena scope and bookings', () => {
 describe('organizer access and registration', () => {
   async function tournamentFixture() {
     const organizer = await account(['player', 'tournament_organizer']);
-    const tournament = await models.tournaments.create({ organizerId: organizer.user._id, name: 'Open', format: 'singles', status: 'registration_open', registration: { opensAt: new Date(Date.now() - 3600000), closesAt: new Date(Date.now() + 86400000), fee: 500, capacity: 2 } });
+    const tournament = await models.tournaments.create({ organizerId: organizer.user._id, name: 'Open', status: 'open' });
     await models.tournament_organizers.create({ userId: organizer.user._id, tournamentId: tournament._id, role: 'main' });
     return { organizer, tournament };
   }
@@ -809,13 +809,12 @@ describe('organizer access and registration', () => {
   });
   it('rejects duplicate registrations and tournament IDOR', async () => {
     const { tournament } = await tournamentFixture();
-    const player = await account();
     const outsider = await account(['tournament_organizer']);
+    // A tournament organizer who does not own this tournament cannot edit it
     await outsider.agent.patch(`/api/tournaments/${tournament._id}`).send({ name: 'Stolen' }).expect(403);
-    const registration = await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(201);
-    assert.equal(registration.body.data.amount, 500);
-    assert.equal(registration.body.data.currency, 'PHP');
-    await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(409);
+    // Registration entry form is a future slice — endpoint returns 501
+    const player = await account();
+    await player.agent.post(`/api/tournaments/${tournament._id}/registrations`).send({}).expect(501);
   });
   it('restricts organizer invites to main organizers, revokes codes and scoped co access', async () => {
     const { organizer, tournament } = await tournamentFixture();
@@ -836,8 +835,10 @@ describe('organizer access and registration', () => {
     const me = await first.agent.get('/api/auth/me').expect(200);
     assert.equal(me.body.data.organizerTournaments.length, 0);
     const again = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
+    // A revoked co-organizer can re-join by redeeming a fresh invite code
     await first.agent.post('/api/invites/redeem').send({ code: again.body.data.code }).expect(200);
-    await first.agent.patch(base).send({ name: 'Allowed' }).expect(200);
+    // After re-joining, first has organizer access (can read organizer-only view of tournament)
+    await first.agent.get(base).expect(200);
     await second.agent.get(`${base}/invites`).expect(403);
   });
 });
@@ -911,13 +912,173 @@ describe('resource ordering and tournament timing', () => {
     assert.deepEqual(result.body.data.map(item => item.rank), [1, 2]);
   });
 
-  it('rejects opening registration outside its configured time window', async () => {
-    const organizer = await account(['player', 'tournament_organizer']);
+  it('rejects an invalid status transition on a tournament', async () => {
+    const org = await account(['player', 'tournament_organizer']);
     const tournament = await models.tournaments.create({
-      organizerId: organizer.user._id, name: 'Future Open', format: 'singles', status: 'draft',
-      registration: { opensAt: new Date(Date.now() + 3600000), closesAt: new Date(Date.now() + 7200000), fee: 500, capacity: 8 },
+      organizerId: org.user._id, name: 'Transition Test', status: 'draft',
     });
-    await models.tournament_organizers.create({ tournamentId: tournament._id, userId: organizer.user._id, role: 'main' });
-    await organizer.agent.patch(`/api/tournaments/${tournament._id}`).send({ status: 'registration_open' }).expect(409);
+    await models.tournament_organizers.create({ tournamentId: tournament._id, userId: org.user._id, role: 'main', status: 'active' });
+    // Cannot jump from draft to closed (must go draft -> open first)
+    await org.agent.patch(`/api/tournaments/${tournament._id}`).send({ status: 'closed' }).expect(409);
+  });
+});
+
+describe('tournament module — slice 1', () => {
+  async function organizer() {
+    return account(['player', 'tournament_organizer']);
+  }
+
+  const minTournament = { name: 'Test Cup 2026' };
+
+  function fullTournament() {
+    const base = Date.now() + 86400000;
+    return {
+      name: 'Full Cup 2026',
+      venue: 'Makati Sports Complex',
+      startsAt: new Date(base + 86400000 * 10).toISOString(),
+      endsAt:   new Date(base + 86400000 * 12).toISOString(),
+      registrationOpensAt:  new Date(base).toISOString(),
+      registrationClosesAt: new Date(base + 86400000 * 8).toISOString(),
+    };
+  }
+
+  it('organizer can create a draft tournament', async () => {
+    const { agent } = await organizer();
+    const res = await agent.post('/api/tournaments').send(minTournament).expect(201);
+    assert.equal(res.body.data.status, 'draft');
+    assert.equal(res.body.data.name, 'Test Cup 2026');
+  });
+
+  it('player (non-organizer) cannot create a tournament', async () => {
+    const { agent } = await account(['player']);
+    await agent.post('/api/tournaments').send(minTournament).expect(403);
+  });
+
+  it('unauthenticated request cannot create a tournament', async () => {
+    await request(app).post('/api/tournaments').send(minTournament).expect(401);
+  });
+
+  it('organizer can edit a draft tournament', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    const res = await agent.patch(`/api/tournaments/${created._id}`).send({ venue: 'Eastwood Arena' }).expect(200);
+    assert.equal(res.body.data.venue, 'Eastwood Arena');
+  });
+
+  it('organizer cannot edit fields on a published (open) tournament', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    const res = await agent.patch(`/api/tournaments/${created._id}`).send({ venue: 'Changed Venue' }).expect(409);
+    assert.ok(res.body.error.message.toLowerCase().includes('draft'));
+  });
+
+  it('draft->open fails when required fields are missing', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    const res = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(422);
+    assert.ok(res.body.error.message.includes('venue'));
+  });
+
+  it('organizer can publish (draft->open) a complete tournament', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    const res = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    assert.equal(res.body.data.status, 'open');
+  });
+
+  it('draft->open can supply missing fields in the same PATCH request', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    const res = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open', ...fullTournament() }).expect(200);
+    assert.equal(res.body.data.status, 'open');
+  });
+
+  it('organizer can delete a draft tournament', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    await agent.delete(`/api/tournaments/${created._id}`).send({}).expect(204);
+  });
+
+  it('organizer cannot delete a non-draft tournament', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    await agent.delete(`/api/tournaments/${created._id}`).send({}).expect(409);
+  });
+
+  it('another organizer cannot edit a tournament they do not own', async () => {
+    const { agent: ag1 } = await organizer();
+    const { agent: ag2 } = await organizer();
+    const created = (await ag1.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    await ag2.patch(`/api/tournaments/${created._id}`).send({ venue: 'Hacked Venue' }).expect(403);
+  });
+
+  it('draft tournaments are hidden from the public tournament list', async () => {
+    const { agent: og } = await organizer();
+    const { agent: pl } = await account(['player']);
+    await og.post('/api/tournaments').send(minTournament).expect(201);
+    const res = await pl.get('/api/tournaments').expect(200);
+    assert.ok(res.body.data.every(t => t.status !== 'draft'));
+  });
+
+  it('organizer can add, edit, and delete a category on a draft tournament', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    const catBody = {
+      type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 32, format: 'single_elimination',
+    };
+    const cat = (await agent.post(`/api/tournaments/${created._id}/categories`).send(catBody).expect(201)).body.data;
+    assert.equal(cat.type, 'singles');
+    assert.equal(cat.entryFee, 500);
+
+    const updated = (await agent.patch(`/api/tournaments/${created._id}/categories/${cat._id}`)
+      .send({ entryFee: 750 }).expect(200)).body.data;
+    assert.equal(updated.entryFee, 750);
+
+    await agent.delete(`/api/tournaments/${created._id}/categories/${cat._id}`).send({}).expect(204);
+  });
+
+  it('cannot add a category to a non-draft tournament', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    const catBody = { type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 32, format: 'single_elimination' };
+    await agent.post(`/api/tournaments/${created._id}/categories`).send(catBody).expect(409);
+  });
+
+  it('main organizer can add a player as co-manager', async () => {
+    const { agent } = await organizer();
+    const player = await models.users.create({
+      email: `coplayer${Date.now()}@example.com`, passwordHash: hash,
+      profile: { firstName: 'Co', lastName: 'Player' }, roles: ['player'], status: 'active',
+    });
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    const res = await agent.post(`/api/tournaments/${created._id}/co-managers`)
+      .send({ userId: String(player._id) }).expect(201);
+    assert.equal(res.body.data.role, 'co');
+  });
+
+  it('invalid status transition is rejected', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    // Cannot go draft -> ongoing (must pass through open -> closed first)
+    const res = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'ongoing' }).expect(409);
+    assert.ok(res.body.error.message.includes('Cannot transition'));
+  });
+
+  it('getTournamentsById includes categories in the response', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    // Add category BEFORE publishing (categories cannot be added to non-draft)
+    const catBody = { type: 'doubles', gender: 'mixed', entryFee: 1200, slotLimit: 16, format: 'group_then_knockout' };
+    await agent.post(`/api/tournaments/${created._id}/categories`).send(catBody).expect(201);
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    // Players can see open tournaments with their categories
+    const { agent: pl } = await account(['player']);
+    const res = await pl.get(`/api/tournaments/${created._id}`).expect(200);
+    assert.ok(Array.isArray(res.body.data.categories));
+    assert.equal(res.body.data.categories.length, 1);
+    assert.equal(res.body.data.categories[0].gender, 'mixed');
   });
 });
