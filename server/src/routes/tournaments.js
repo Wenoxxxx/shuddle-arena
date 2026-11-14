@@ -3,29 +3,67 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { text } from '../validators/common.js';
 import { roles } from '../middleware/require-role.js';
-import { tournamentInput, transitions } from '../validators/tournaments.js';
+import { tournamentInput, tournamentPatch, categoryInput, categoryPatch } from '../validators/tournaments.js';
 import { createTournamentsController } from '../controllers/tournaments.js';
 
 export function tournamentRouter(models, connection, auth, inviteLimit) {
   const router = Router();
-  const controller = createTournamentsController(models, connection);
-  router.get('/tournaments', controller.getTournaments);
-  router.get('/tournaments/mine', auth, roles('tournament_organizer'), controller.getTournamentsMine);
-  router.get('/tournaments/:id', controller.getTournamentsById);
-  router.post('/tournaments', auth, roles('tournament_organizer'), validate(tournamentInput), controller.postTournaments);
-  router.patch('/tournaments/:id', auth, roles('tournament_organizer'), validate(z.object({ name: text.max(255).optional(), description: text.optional(), rules: text.optional(), status: z.enum(Object.keys(transitions)).optional() }).strict()), controller.patchTournamentsById);
-  router.get('/registrations', auth, controller.getRegistrations);
-  router.get('/tournaments/:id/registrations', auth, roles('tournament_organizer'), controller.getTournamentsByIdRegistrations);
-  router.post('/tournaments/:id/registrations', auth, roles('player', 'tournament_organizer'), validate(z.object({}).strict()), controller.postTournamentsByIdRegistrations);
-  router.post('/organizer-requests', auth, roles('player'), validate(z.object({ message: text }).strict()), controller.postOrganizerRequests);
-  router.get('/organizer-requests', auth, controller.getOrganizerRequests);
-  router.patch('/organizer-requests/:id', auth, roles('staff'), validate(z.object({ status: z.enum(['approved', 'rejected']) }).strict()), controller.patchOrganizerRequestsById);
-  router.post('/tournaments/:id/invites', auth, roles('tournament_organizer'), inviteLimit, validate(z.object({}).strict()), controller.postTournamentsByIdInvites);
-  router.get('/tournaments/:id/invites', auth, roles('tournament_organizer'), controller.getTournamentsByIdInvites);
-  router.patch('/tournaments/:id/invites/:inviteId/revoke', auth, roles('tournament_organizer'), validate(z.object({}).strict()), controller.revokeTournamentInvite);
-  router.get('/tournaments/:id/organizers', auth, roles('tournament_organizer'), controller.getTournamentOrganizers);
-  router.patch('/tournaments/:id/organizers/:userId/revoke', auth, roles('tournament_organizer'), validate(z.object({}).strict()), controller.revokeTournamentOrganizer);
-  router.post('/invites/redeem', auth, roles('player'), inviteLimit, validate(z.object({ code: z.string().regex(/^\d{6}$/) }).strict()), controller.postInvitesRedeem);
-  router.get('/matches', controller.getMatches);
+  const c = createTournamentsController(models, connection);
+
+  // ── Public tournament list (requires sign-in per FR: everything requires sign-in) ──
+  router.get('/tournaments', auth, c.getTournaments);
+  // Organizer's own tournaments (includes drafts)
+  router.get('/tournaments/mine', auth, roles('tournament_organizer'), c.getTournamentsMine);
+  // Tournament detail (organizer sees own drafts; others see only public statuses)
+  router.get('/tournaments/:id', auth, c.getTournamentsById);
+
+  // Organizer CRUD
+  router.post('/tournaments', auth, roles('tournament_organizer'), validate(tournamentInput), c.postTournaments);
+  router.patch('/tournaments/:id', auth, roles('tournament_organizer'), validate(tournamentPatch), c.patchTournamentsById);
+  router.delete('/tournaments/:id', auth, roles('tournament_organizer'), c.deleteTournamentById);
+
+  // Categories
+  router.get('/tournaments/:id/categories', auth, c.listCategories);
+  router.post('/tournaments/:id/categories', auth, roles('tournament_organizer'), validate(categoryInput), c.createCategory);
+  router.patch('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), validate(categoryPatch), c.updateCategory);
+  router.delete('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), c.deleteCategory);
+
+  // Co-managers
+  router.get('/tournaments/:id/organizers', auth, roles('tournament_organizer'), c.getTournamentOrganizers);
+  router.post('/tournaments/:id/co-managers', auth, roles('tournament_organizer'),
+    validate(z.object({ userId: text }).strict()), c.addCoManager);
+  router.patch('/tournaments/:id/organizers/:userId/revoke', auth, roles('tournament_organizer'),
+    validate(z.object({}).strict()), c.revokeTournamentOrganizer);
+
+  // Invite codes
+  router.post('/tournaments/:id/invites', auth, roles('tournament_organizer'), inviteLimit,
+    validate(z.object({}).strict()), c.postTournamentsByIdInvites);
+  router.get('/tournaments/:id/invites', auth, roles('tournament_organizer'), c.getTournamentsByIdInvites);
+  router.patch('/tournaments/:id/invites/:inviteId/revoke', auth, roles('tournament_organizer'),
+    validate(z.object({}).strict()), c.revokeTournamentInvite);
+
+  // Registrations (entry form is a future slice)
+  router.get('/registrations', auth, c.getRegistrations);
+  router.get('/tournaments/:id/registrations', auth, roles('tournament_organizer'), c.getTournamentsByIdRegistrations);
+  router.post('/tournaments/:id/registrations', auth, roles('player', 'tournament_organizer'),
+    validate(z.object({}).strict()), c.postTournamentsByIdRegistrations);
+
+  // Organizer role requests
+  router.post('/organizer-requests', auth, roles('player'),
+    validate(z.object({ message: text }).strict()), c.postOrganizerRequests);
+  router.get('/organizer-requests', auth, c.getOrganizerRequests);
+  router.patch('/organizer-requests/:id', auth, roles('staff'),
+    validate(z.object({ status: z.enum(['approved', 'rejected']) }).strict()), c.patchOrganizerRequestsById);
+
+  // Invite redeem
+  router.post('/invites/redeem', auth, roles('player'), inviteLimit,
+    validate(z.object({ code: z.string().regex(/^\d{6}$/) }).strict()), c.postInvitesRedeem);
+
+  // Matches (public endpoint)
+  router.get('/matches', c.getMatches);
+
+  // User search (for co-manager lookup)
+  router.get('/users/search', auth, c.searchUsers);
+
   return router;
 }
