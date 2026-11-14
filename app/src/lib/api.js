@@ -110,6 +110,25 @@ export const notificationApi = {
   markRead: id => apiRequest(`/notifications/${encodeURIComponent(id)}`, { method: 'PATCH' }),
 };
 
+export const tournamentApi = {
+  list: (params = {}) => apiRequest(`/tournaments?${new URLSearchParams(params)}`),
+  mine: () => apiRequest('/tournaments/mine'),
+  get: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`),
+  create: body => apiRequest('/tournaments', { method: 'POST', body }),
+  update: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  remove: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  publish: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'open' } }),
+  close: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'closed' } }),
+  categories: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`),
+  addCategory: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`, { method: 'POST', body }),
+  updateCategory: (id, catId, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'PATCH', body }),
+  deleteCategory: (id, catId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'DELETE' }),
+  organizers: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers`),
+  addCoManager: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/co-managers`, { method: 'POST', body: { userId } }),
+  revokeOrganizer: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers/${encodeURIComponent(userId)}/revoke`, { method: 'PATCH', body: {} }),
+  searchUsers: q => apiRequest(`/users/search?${new URLSearchParams({ q })}`),
+};
+
 export function dashboardPath(user) {
   for (const [role, path] of [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']]) {
     if (user?.roles.includes(role)) return `/${path}/dashboard`;
