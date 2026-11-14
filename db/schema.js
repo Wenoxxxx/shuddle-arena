@@ -239,31 +239,63 @@ const collections = {
   },
 
   tournaments: {
-    required: ['organizerId', 'name', 'format', 'registration', 'status', 'createdAt', 'updatedAt'],
+    required: ['organizerId', 'name', 'status', 'createdAt', 'updatedAt'],
     properties: {
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
-      name: { bsonType: 'string', description: 'Metro Open 2026...' },
+      name: { bsonType: 'string' },
+      venue: { bsonType: 'string' },
       description: { bsonType: 'string' },
-      format: { enum: ['singles', 'doubles', 'team'] },
-      category: { bsonType: 'string', description: 'Open / Intermediate / U-18 / Corporate' },
-      bracketType: { bsonType: 'string', description: 'single_elimination default per Brackets page' },
-      registrationRevision: { bsonType: 'int', description: 'Transaction serialization counter for entries' },
       rules: { bsonType: 'string' },
-      prizePool: { bsonType: 'string' },
-      bannerUrl: { bsonType: 'string' },
-      registration: {
-        bsonType: 'object',
-        required: ['opensAt', 'closesAt', 'fee'],
-        properties: {
-          opensAt: { bsonType: 'date' },
-          closesAt: { bsonType: 'date', description: 'Closes Sep 10 shape' },
-          fee: { bsonType: ['double', 'int', 'decimal'], description: 'PHP entry fee: 500 / 750 / 1200 / 5000' },
-          capacity: { bsonType: ['int', 'null'], description: '32 / 24 / 8; entries count derived' }
-        }
-      },
-      status: { enum: ['draft', 'published', 'registration_open', 'in_progress', 'completed', 'cancelled'] },
+      posterUrl: { bsonType: 'string', description: 'URL to poster image' },
       startsAt: { bsonType: ['date', 'null'] },
       endsAt: { bsonType: ['date', 'null'] },
+      startTime: { bsonType: 'string', description: 'HH:mm in Asia/Manila' },
+      endTime: { bsonType: 'string', description: 'HH:mm in Asia/Manila (approximate end)' },
+      registrationOpensAt: { bsonType: ['date', 'null'] },
+      registrationClosesAt: { bsonType: ['date', 'null'] },
+      perPlayerCategoryLimit: { bsonType: ['int', 'null'], description: 'Max categories one player may enter' },
+      jerseyOption: { bsonType: 'bool', description: 'Whether the payment form asks for jersey sizes' },
+      payment: {
+        bsonType: 'object',
+        properties: {
+          gcashQrUrl: { bsonType: 'string' },
+          bankDetails: { bsonType: 'string' },
+          paymentDeadline: { bsonType: ['date', 'null'] },
+          refundPolicyText: { bsonType: 'string' },
+          withdrawalCutoff: { bsonType: ['date', 'null'] }
+        }
+      },
+      contactPerson: {
+        bsonType: 'object',
+        properties: {
+          name: { bsonType: 'string' },
+          phone: { bsonType: 'string' },
+          email: { bsonType: 'string' }
+        }
+      },
+      registrationRevision: { bsonType: 'int', description: 'Concurrency counter for entry transactions' },
+      status: { enum: ['draft', 'open', 'closed', 'ongoing', 'completed', 'postponed', 'cancelled'] },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
+  tournament_categories: {
+    required: ['tournamentId', 'type', 'gender', 'entryFee', 'slotLimit', 'format', 'createdAt', 'updatedAt'],
+    properties: {
+      tournamentId: { bsonType: 'objectId' },
+      type: { enum: ['singles', 'doubles'] },
+      gender: { enum: ['mens', 'womens', 'mixed'] },
+      ageGroup: { bsonType: 'string', description: 'Optional, e.g. 35+, U-18' },
+      levelLabel: { bsonType: 'string', description: 'Free text, e.g. Beginner, Intermediate' },
+      entryFee: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per entry (per pair for doubles)' },
+      slotLimit: { bsonType: 'int', description: 'Max entries in this category' },
+      format: { enum: ['group_then_knockout', 'round_robin', 'single_elimination'] },
+      numGroups: { bsonType: ['int', 'null'] },
+      groupSize: { bsonType: ['int', 'null'] },
+      qualifyPerGroup: { bsonType: 'int', description: '1 or 2 entries advance from each group' },
+      knockoutStartAt: { enum: ['round_of_16', 'quarterfinals', 'semis', 'final'] },
+      requiresBirthCert: { bsonType: 'bool', description: 'Age categories require birth certificate' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }
@@ -478,6 +510,8 @@ const indexes = [
   { collection: 'refund_requests', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
   { collection: 'tournaments', keys: { organizerId: 1, status: 1 }, options: {} },
   { collection: 'tournaments', keys: { status: 1, startsAt: 1 }, options: {} },
+  { collection: 'tournament_categories', keys: { tournamentId: 1 }, options: {} },
+  { collection: 'tournament_categories', keys: { tournamentId: 1, type: 1, gender: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { tournamentId: 1, status: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { tournamentId: 1, playerIds: 1 }, options: {} },
   { collection: 'organizer_requests', keys: { status: 1, createdAt: -1 }, options: {} },
