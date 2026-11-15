@@ -86,9 +86,9 @@ const collections = {
   },
 
   admin_audit: {
-    required: ['actorId', 'targetId', 'targetType', 'action', 'reason', 'createdAt'],
+    required: ['targetId', 'targetType', 'action', 'reason', 'createdAt'],
     properties: {
-      actorId: { bsonType: 'objectId' },
+      actorId: { bsonType: ['objectId', 'null'], description: 'Null for system actions such as automatic payment expiry' },
       targetId: { bsonType: 'objectId' },
       targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'registration', 'court', 'integration'] },
       action: { bsonType: 'string' },
@@ -255,7 +255,28 @@ const collections = {
       receiptUrl: { bsonType: 'string' },
       status: { enum: ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'] },
       createdAt: { bsonType: 'date' },
-      paidAt: { bsonType: ['date', 'null'] }
+      paidAt: { bsonType: ['date', 'null'] },
+      submittedBy: { bsonType: 'objectId', description: 'Tournament entry proof: the partner who sent the proof' },
+      submittedAt: { bsonType: ['date', 'null'] },
+      proofFileId: { bsonType: 'objectId', description: 'GridFS id in payment_proofs; never a public URL' },
+      proofContentType: { bsonType: 'string' },
+      proofSize: { bsonType: 'int' },
+      proofOriginalName: { bsonType: 'string' },
+      jerseySizes: {
+        bsonType: 'array',
+        description: 'One size per entry player; only when the tournament jersey option is on',
+        items: {
+          bsonType: 'object',
+          properties: {
+            playerId: { bsonType: 'objectId' },
+            size: { enum: ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'] }
+          }
+        }
+      },
+      confirmedBy: { bsonType: 'objectId' },
+      confirmedAt: { bsonType: ['date', 'null'] },
+      rejectionReason: { bsonType: 'string', description: 'Preset rejection reason code' },
+      rejectionNote: { bsonType: 'string' }
     }
   },
 
@@ -290,6 +311,7 @@ const collections = {
       endTime: { bsonType: 'string', description: 'HH:mm in Asia/Manila (approximate end)' },
       registrationOpensAt: { bsonType: ['date', 'null'] },
       registrationClosesAt: { bsonType: ['date', 'null'] },
+      officialPlayersFrom: { bsonType: ['date', 'null'], description: 'Players may see the official players list from this time; null keeps it hidden' },
       perPlayerCategoryLimit: { bsonType: ['int', 'null'], description: 'Max categories one player may enter' },
       jerseyOption: { bsonType: 'bool', description: 'Whether the payment form asks for jersey sizes' },
       payment: {
@@ -298,6 +320,7 @@ const collections = {
           gcashQrUrl: { bsonType: 'string' },
           bankDetails: { bsonType: 'string' },
           paymentDeadline: { bsonType: ['date', 'null'] },
+          reminderLeadHours: { bsonType: ['int', 'null'], description: 'Send one payment reminder this many hours before the deadline (default 24)' },
           refundPolicyText: { bsonType: 'string' },
           withdrawalCutoff: { bsonType: ['date', 'null'] }
         }
@@ -370,6 +393,8 @@ const collections = {
       ] },
       entryCode: { bsonType: 'string', description: 'Unique ENT-XXXXXX reference issued on approval' },
       paymentDeadline: { bsonType: ['date', 'null'], description: 'Tournament payment deadline snapshot at approval' },
+      paymentReminderSentAt: { bsonType: ['date', 'null'], description: 'Set once the payment reminder is sent' },
+      expiredAt: { bsonType: ['date', 'null'] },
       decision: { enum: ['approved', 'rejected'], description: 'Final manager decision; null while under review' },
       decidedBy: { bsonType: 'objectId' },
       decidedAt: { bsonType: ['date', 'null'] },
@@ -575,6 +600,8 @@ const indexes = [
   { collection: 'tournament_categories', keys: { tournamentId: 1, type: 1, gender: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { tournamentId: 1, status: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { entryCode: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'tournament_registrations', keys: { status: 1, paymentDeadline: 1 }, options: {} },
+  { collection: 'payments', keys: { registrationId: 1, status: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { tournamentId: 1, playerIds: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { categoryId: 1, status: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { submittedBy: 1, createdAt: -1 }, options: {} },
