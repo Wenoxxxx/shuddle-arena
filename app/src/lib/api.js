@@ -160,6 +160,16 @@ export const profileApi = {
   documentUrl: kind => apiRequest(`/profile/documents/${encodeURIComponent(kind)}/url`),
 };
 
+export const paymentApi = {
+  entry: id => apiRequest(`/entries/${encodeURIComponent(id)}/payment`),
+  submit: (id, formData) => apiRequest(`/entries/${encodeURIComponent(id)}/payment`, { method: 'POST', body: formData }),
+  organizer: (params = {}) => apiRequest(`/organizer/payments?${new URLSearchParams(params)}`),
+  review: id => apiRequest(`/organizer/payments/${encodeURIComponent(id)}`),
+  decide: (id, body) => apiRequest(`/organizer/payments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  proofUrl: id => apiRequest(`/organizer/payments/${encodeURIComponent(id)}/proof/url`),
+  officialPlayers: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/official-players?${new URLSearchParams(params)}`),
+};
+
 export const entryApi = {
   mine: (params = {}) => apiRequest(`/entries/mine?${new URLSearchParams({ limit: 50, ...params })}`),
   create: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/entries`, { method: 'POST', body }),
