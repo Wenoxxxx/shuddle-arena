@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'sonner';
 import { AuthProvider } from './app/auth';
 import ProtectedRoute from './components/shared/ProtectedRoute';
 import LandingLayouts from './layouts/LandingLayouts';
@@ -23,6 +24,7 @@ import StaffReports from './pages/staff/Reports';
 import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
 import OrganizerTournaments from './pages/tournament-organizer/Tournaments';
 import OrganizerRegistrations from './pages/tournament-organizer/Registrations';
+import OrganizerRegistrationReview from './pages/tournament-organizer/RegistrationReview';
 import OrganizerBrackets from './pages/tournament-organizer/Brackets';
 import OrganizerMatches from './pages/tournament-organizer/Matches';
 import OrganizerPlayers from './pages/tournament-organizer/Players';
@@ -32,6 +34,7 @@ import PlayerDashboard from './pages/player/Dashboard';
 import PlayerBookCourts from './pages/player/BookCourts';
 import PlayerMyBookings from './pages/player/MyBookings';
 import PlayerTournaments, { PlayerTournamentDetail } from './pages/player/Tournaments';
+import PlayerEntries from './pages/player/Entries';
 import PlayerOrganizer from './pages/player/Organizer';
 import PlayerLiveScores from './pages/player/LiveScores';
 import PlayerRankings from './pages/player/Rankings';
@@ -51,6 +54,7 @@ import './App.css'; // Global fonts
 function App() {
   return (
     <AuthProvider>
+    <Toaster richColors position="top-right" closeButton />
     <BrowserRouter>
       <Routes>
         {/* Landing (with header/footer) */}
@@ -102,6 +106,7 @@ function App() {
           <Route path="dashboard" element={<OrganizerDashboard />} />
           <Route path="tournaments" element={<OrganizerTournaments />} />
           <Route path="registrations" element={<OrganizerRegistrations />} />
+        <Route path="registrations/:id" element={<OrganizerRegistrationReview />} />
           <Route path="brackets" element={<OrganizerBrackets />} />
           <Route path="matches" element={<OrganizerMatches />} />
           <Route path="players" element={<OrganizerPlayers />} />
@@ -117,6 +122,7 @@ function App() {
           <Route path="bookings" element={<PlayerMyBookings />} />
           <Route path="tournaments" element={<PlayerTournaments />} />
           <Route path="tournaments/:id" element={<PlayerTournamentDetail />} />
+          <Route path="entries" element={<PlayerEntries />} />
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
           <Route path="rankings" element={<PlayerRankings />} />

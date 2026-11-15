@@ -19,6 +19,7 @@ function fieldSchema(definition, required = false) {
   if (definition.enum) options.enum = definition.enum;
   if (definition.minimum !== undefined) options.min = definition.minimum;
   if (definition.maximum !== undefined) options.max = definition.maximum;
+  if (definition.default !== undefined) options.default = definition.default;
   if (types.includes('array')) {
     options.default = undefined;
     if (definition.minItems) options.validate = value => value.length >= definition.minItems;
@@ -51,7 +52,11 @@ export function createModels(connection) {
       },
     });
     for (const index of indexes.filter(index => index.collection === name)) schema.index(index.keys, index.options);
-    if (name === 'users') schema.path('passwordHash').select(false);
+    if (name === 'users') {
+      schema.path('passwordHash').select(false);
+      schema.path('profile.idStatus').default('unverified');
+      schema.path('profile.duplicateFlag').default(false);
+    }
     return [name, connection.model(name, schema)];
   }));
 }

@@ -1,5 +1,6 @@
-import { ArrowLeft, CalendarDays, Plus, Trash2, Users, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CalendarDays, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/card';
@@ -8,7 +9,12 @@ import { Input } from '../../components/ui/input';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
-import { tournamentApi } from '../../lib/api';
+import FilterChips from '../../components/shared/FilterChips';
+import { registrationApi, tournamentApi } from '../../lib/api';
+import {
+  CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
+  categoryLabel, entryName, statusLabel,
+} from '../../lib/registrations';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -75,6 +81,17 @@ function tournamentToForm(t) {
 
 function formToBody(f) {
   const toIso = (d, t) => d ? new Date(`${d}T${t || '00:00'}`).toISOString() : undefined;
+  const contactPerson = {
+    name: f.contactPersonName || undefined,
+    phone: f.contactPersonPhone || undefined,
+    email: f.contactPersonEmail || undefined,
+  };
+  const payment = {
+    gcashQrUrl: f.paymentGcashQrUrl || undefined,
+    bankDetails: f.paymentBankDetails || undefined,
+    refundPolicyText: f.paymentRefundPolicyText || undefined,
+    paymentDeadline: f.paymentPaymentDeadlineDate ? new Date(f.paymentPaymentDeadlineDate).toISOString() : undefined,
+  };
   return {
     name: f.name || undefined,
     venue: f.venue || undefined,
@@ -87,17 +104,8 @@ function formToBody(f) {
     perPlayerCategoryLimit: f.perPlayerCategoryLimit ? Number(f.perPlayerCategoryLimit) : undefined,
     jerseyOption: f.jerseyOption,
     posterUrl: f.posterUrl || undefined,
-    contactPerson: {
-      name: f.contactPersonName || undefined,
-      phone: f.contactPersonPhone || undefined,
-      email: f.contactPersonEmail || undefined,
-    },
-    payment: {
-      gcashQrUrl: f.paymentGcashQrUrl || undefined,
-      bankDetails: f.paymentBankDetails || undefined,
-      refundPolicyText: f.paymentRefundPolicyText || undefined,
-      paymentDeadline: f.paymentPaymentDeadlineDate ? new Date(f.paymentPaymentDeadlineDate).toISOString() : undefined,
-    },
+    ...(Object.values(contactPerson).some(Boolean) ? { contactPerson } : {}),
+    ...(Object.values(payment).some(Boolean) ? { payment } : {}),
   };
 }
 
@@ -261,7 +269,13 @@ function CategoriesPanel({ tournamentId, isDraft }) {
     }
   }, [tournamentId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    tournamentApi.categories(tournamentId)
+      .then(res => { if (active) setCats(res?.data ?? []); })
+      .catch(e => { if (active) toast.error(e.message); });
+    return () => { active = false; };
+  }, [tournamentId]);
 
   async function handleAdd(body) {
     setSaving(true);
@@ -347,6 +361,110 @@ function CategoriesPanel({ tournamentId, isDraft }) {
   );
 }
 
+// ── registered players panel ──────────────────────────────────────────────────
+
+function EntriesPanel({ tournamentId }) {
+  const navigate = useNavigate();
+  const [entries, setEntries] = useState(null);
+  const [categories, setCategories] = useState([]);
+  const [categoryIndex, setCategoryIndex] = useState(0);
+  const [confirmedOnly, setConfirmedOnly] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      registrationApi.organizer({ tournamentId, limit: 100 }),
+      tournamentApi.categories(tournamentId),
+    ])
+      .then(([entriesRes, categoriesRes]) => {
+        if (!active) return;
+        setEntries(entriesRes?.data ?? []);
+        setCategories(categoriesRes?.data ?? []);
+      })
+      .catch(e => {
+        if (!active) return;
+        setEntries([]);
+        toast.error(e.message);
+      });
+    return () => { active = false; };
+  }, [tournamentId]);
+
+  const categoryOptions = useMemo(() => {
+    const byId = new Map();
+    for (const category of categories) byId.set(String(category._id), category);
+    for (const entry of entries ?? []) {
+      if (entry.category) byId.set(String(entry.category._id), entry.category);
+    }
+    return [...byId.values()];
+  }, [categories, entries]);
+
+  const confirmedCount = (entries ?? []).filter(entry => CONFIRMED_STATUSES.includes(entry.status)).length;
+  const selectedCategory = categoryIndex > 0 ? categoryOptions[categoryIndex - 1] : null;
+  const visible = (entries ?? []).filter((entry) => {
+    if (selectedCategory && String(entry.category?._id) !== String(selectedCategory._id)) return false;
+    if (confirmedOnly && !CONFIRMED_STATUSES.includes(entry.status)) return false;
+    return true;
+  });
+
+  return (
+    <div className="space-y-3">
+      <SectionTitle>Registered players</SectionTitle>
+      {entries === null ? (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      ) : entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No registrations yet.</p>
+      ) : (
+        <>
+          <FilterChips
+            options={['All categories', ...categoryOptions.map(category => categoryLabel(category))]}
+            active={Math.min(categoryIndex, categoryOptions.length)}
+            onChange={setCategoryIndex}
+          />
+          <FilterChips
+            options={['All entries', `Confirmed (${confirmedCount})`]}
+            active={confirmedOnly ? 1 : 0}
+            onChange={index => setConfirmedOnly(index === 1)}
+          />
+          {visible.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {confirmedOnly ? 'No confirmed entries in this category yet.' : 'No entries in this category yet.'}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {visible.map(entry => (
+                <div key={entry._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">{entryName(entry)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {categoryLabel(entry.category)}{entry.teamName ? ` · ${entry.teamName}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill tone={ENTRY_STATUS_TONES[entry.status] ?? 'neutral'} className="capitalize">
+                      {statusLabel(entry.status)}
+                    </StatusPill>
+                    <StatusPill tone={PAYMENT_TONES[entry.paymentStatus] ?? 'neutral'} className="capitalize">
+                      {entry.paymentStatus ?? 'unpaid'}
+                    </StatusPill>
+                    <Button
+                      size="sm"
+                      variant="link"
+                      className="h-auto p-0 text-brand-accent"
+                      onClick={() => navigate(`/organizer/registrations/${entry._id}`)}
+                    >
+                      Review
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 // ── co-managers panel ─────────────────────────────────────────────────────────
 
 function CoManagersPanel({ tournamentId }) {
@@ -365,7 +483,13 @@ function CoManagersPanel({ tournamentId }) {
     }
   }, [tournamentId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    tournamentApi.organizers(tournamentId)
+      .then(res => { if (active) setOrganizers(res?.data ?? []); })
+      .catch(e => { if (active) toast.error(e.message); });
+    return () => { active = false; };
+  }, [tournamentId]);
 
   function handleSearch(q) {
     setQuery(q);
@@ -677,11 +801,10 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Rules</p>
               <p className="text-sm text-foreground whitespace-pre-wrap">{t.rules}</p></div>
           )}
-          {t.contactPerson?.name && (
+          {(t.contactPerson?.name || t.contactPerson?.phone || t.contactPerson?.email) && (
             <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Contact</p>
-              <p className="text-sm text-foreground">{t.contactPerson.name}
-                {t.contactPerson.phone && ` · ${t.contactPerson.phone}`}
-                {t.contactPerson.email && ` · ${t.contactPerson.email}`}
+              <p className="text-sm text-foreground">
+                {[t.contactPerson.name, t.contactPerson.phone, t.contactPerson.email].filter(Boolean).join(' · ')}
               </p></div>
           )}
         </div>
@@ -689,6 +812,9 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
       <div className="border-t border-border pt-6 space-y-6">
         <CategoriesPanel tournamentId={t._id} isDraft={isDraft} />
+        <div className="border-t border-border pt-6">
+          <EntriesPanel tournamentId={t._id} />
+        </div>
         <div className="border-t border-border pt-6">
           <CoManagersPanel tournamentId={t._id} />
         </div>
@@ -702,7 +828,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 export default function TournamentsPage() {
   const [tournaments, setTournaments] = useState(null);
   const [view, setView] = useState('list'); // 'list' | 'detail' | 'create'
-  const [selected, setSelected] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState({});
 
@@ -715,23 +841,30 @@ export default function TournamentsPage() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
-
-  // Keep selected tournament in sync after reload
   useEffect(() => {
-    if (selected && tournaments) {
-      const updated = tournaments.find(t => t._id === selected._id);
-      if (updated) setSelected(updated);
-    }
-  }, [tournaments]);
+    let active = true;
+    tournamentApi.mine()
+      .then(res => { if (active) setTournaments(res?.data ?? []); })
+      .catch(e => { if (active) toast.error(e.message); });
+    return () => { active = false; };
+  }, []);
+
+  const selected = tournaments?.find(tournament => tournament._id === selectedId) ?? null;
 
   async function handleCreate(body) {
     setSaving(true);
     try {
-      await tournamentApi.create(body);
+      const res = await tournamentApi.create(body);
+      const created = res?.data;
       toast.success('Tournament created as draft');
-      setView('list');
-      load();
+      if (created) {
+        setTournaments(prev => [created, ...(prev ?? [])]);
+        setSelectedId(created._id);
+        setView('detail');
+      } else {
+        setView('list');
+        load();
+      }
     } catch (e) {
       toast.error(e.message);
     } finally { setSaving(false); }
@@ -793,7 +926,7 @@ export default function TournamentsPage() {
           <CardContent className="pt-6">
             <TournamentDetail
               tournament={selected}
-              onBack={() => { setView('list'); setSelected(null); }}
+              onBack={() => { setView('list'); setSelectedId(null); }}
               onMutate={() => load()}
             />
           </CardContent>
@@ -845,7 +978,7 @@ export default function TournamentsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
                   <div className="flex flex-wrap gap-2">
                     <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent"
-                      onClick={() => { setSelected(t); setView('detail'); }}>
+                      onClick={() => { setSelectedId(t._id); setView('detail'); }}>
                       Manage
                     </Button>
                     {t.status === 'draft' && canPublish(t) && (

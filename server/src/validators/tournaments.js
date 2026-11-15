@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { date, text } from './common.js';
+import { date, id, text } from './common.js';
+import { DOCUMENT_REJECTION_REASONS, REJECTION_REASONS } from '../services/entries.js';
 
 export const publicStatuses = ['open', 'closed', 'ongoing', 'completed'];
 
@@ -20,19 +21,26 @@ export const publishRequiredFields = [
 
 const timeHHmm = z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm').optional();
 
-const paymentInput = z.object({
+const blankObjectToUndefined = schema => z.preprocess(
+  value => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0
+    ? undefined
+    : value,
+  schema,
+);
+
+const paymentInput = blankObjectToUndefined(z.object({
   gcashQrUrl:       text.max(2048).optional(),
   bankDetails:      text.optional(),
   paymentDeadline:  date.optional(),
   refundPolicyText: text.optional(),
   withdrawalCutoff: date.optional(),
-}).strict().optional();
+}).strict().optional());
 
-const contactPersonInput = z.object({
-  name:  text.max(255),
+const contactPersonInput = blankObjectToUndefined(z.object({
+  name:  text.max(255).optional(),
   phone: text.max(50).optional(),
   email: z.string().trim().email().optional(),
-}).strict().optional();
+}).strict().optional());
 
 export const tournamentInput = z.object({
   name:                   text.max(255),
@@ -87,3 +95,31 @@ export const categoryInput = z.object({
 }).strict();
 
 export const categoryPatch = categoryInput.partial();
+
+/** Manager approval/rejection of an entry that is currently UNDER_REVIEW. */
+export const registrationDecision = z.object({
+  action: z.enum(['approve', 'reject']),
+  rejectionReason: z.enum(Object.keys(REJECTION_REASONS)).optional(),
+  note: text.max(1000).optional(),
+  playerId: id.optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.action === 'approve') {
+    if (value.rejectionReason) {
+      ctx.addIssue({ code: 'custom', path: ['rejectionReason'], message: 'Approval does not take a rejection reason' });
+    }
+    if (value.playerId) {
+      ctx.addIssue({ code: 'custom', path: ['playerId'], message: 'Approval applies to every player in the entry' });
+    }
+    return;
+  }
+  if (!value.rejectionReason) {
+    ctx.addIssue({ code: 'custom', path: ['rejectionReason'], message: 'Choose a rejection reason' });
+    return;
+  }
+  if (DOCUMENT_REJECTION_REASONS.includes(value.rejectionReason) && !value.playerId) {
+    ctx.addIssue({ code: 'custom', path: ['playerId'], message: 'Choose which player needs to re-upload a document' });
+  }
+  if (value.rejectionReason === 'other' && !value.note) {
+    ctx.addIssue({ code: 'custom', path: ['note'], message: 'Explain the rejection in a note' });
+  }
+});

@@ -249,6 +249,11 @@ check-in/out merely by holding the owner role.
 | `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link |
 | `PATCH /tournaments/:id` | Linked organizer/admin | Partial `{name,description,rules,status}` |
 | `GET /registrations` | Signed in | Registrations where current user is a player |
+| `GET /organizer/registrations` | Organizer/admin | Every entry across managed tournaments (admin sees all); hides `pending_partner` entries and returns `meta.pendingPartnerCount`; supports `page`, `limit`, `status`, `tournamentId` |
+| `GET /organizer/registrations/:id` | Linked organizer/admin | Review payload: player details (age, sex, address, contact, team, ID status), partner, category and fee, tournament payment and contact, document metadata (no file IDs), screening `flags`, and read-only `decision` once decided |
+| `PATCH /organizer/registrations/:id` | Linked organizer/admin | `{action:"approve"}` or `{action:"reject", rejectionReason, note?, playerId?}`. Only `under_review` entries can be decided (409 otherwise). Approve issues a unique `ENT-XXXXXX` code, snapshots the tournament payment deadline, verifies both players' IDs, and enforces category capacity. Reject requires a preset reason; document reasons (`id_unclear`, `guardian_id_missing`, `birth_certificate_invalid`) require `playerId` and mark that player's ID rejected. `other` requires a note. Each decision sends in-app and email letters and writes an audit entry with before/after |
+| `GET /organizer/registrations/:id/documents/:documentId/url` | Linked organizer/admin | Short-lived manager-scoped signed content URL (`DOCUMENT_URL_TTL_SECONDS`, default 300) for a document belonging to a player on this entry |
+| `GET /organizer/registrations/:id/documents/:documentId/content?token=` | Signed link holder who is still a linked organizer | Streams the private document inline with `Cache-Control: private, no-store`; every view is audited as `document_viewed` |
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Tournament entries |
 | `POST /tournaments/:id/registrations` | Player/organizer/admin | `{}`; singles only, self-registration; 201 pending/unpaid with server-copied amount/currency snapshot |
 | `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |
