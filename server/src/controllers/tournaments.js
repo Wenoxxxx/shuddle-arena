@@ -15,6 +15,7 @@ import { buildDecisionEmail, deliverTournamentEmail } from '../services/tourname
 import {
   openDocumentStream, signedManagerDocumentToken, verifyManagerDocumentToken,
 } from '../services/documents.js';
+import { runDuePaymentJobs } from '../services/tournament-payments.js';
 
 /** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
 function assertPublishReady(tournament) {
@@ -41,6 +42,9 @@ const registrationSelect = [
   'submittedAt', 'createdAt', 'entryCode', 'paymentDeadline', 'decision', 'decidedBy',
   'decidedAt', 'approvedAt', 'rejectedAt', 'rejectionReason', 'rejectionNote',
 ].join(' ');
+
+/** Tournament fields the organizer may still change after publishing. */
+const LIVE_TOURNAMENT_FIELDS = ['officialPlayersFrom'];
 
 const DOCUMENT_LABELS = {
   valid_id: 'Valid ID',
@@ -350,12 +354,17 @@ export function createTournamentsController(models, connection, config) {
         }
       }
 
-      // Field edits only allowed on draft tournaments
-      if (Object.keys(fields).length > 0 && tournament.status !== 'draft') {
+      // Field edits only allowed on draft tournaments; the official players time stays editable after publishing
+      const liveFields = LIVE_TOURNAMENT_FIELDS;
+      const draftOnlyEdits = Object.keys(fields).filter(key => !liveFields.includes(key));
+      if (draftOnlyEdits.length > 0 && tournament.status !== 'draft') {
         fail(409, 'CONFLICT', 'Only draft tournaments can have their details edited');
       }
 
-      const $set = { ...(tournament.status === 'draft' ? fields : {}), ...(nextStatus ? { status: nextStatus } : {}) };
+      const editable = tournament.status === 'draft'
+        ? fields
+        : Object.fromEntries(Object.entries(fields).filter(([key]) => liveFields.includes(key)));
+      const $set = { ...editable, ...(nextStatus ? { status: nextStatus } : {}) };
       const updated = await models.tournaments.findOneAndUpdate(
         { _id: tournament._id, status: tournament.status },
         { $set },
@@ -551,6 +560,8 @@ export function createTournamentsController(models, connection, config) {
       }
 
       const approving = req.input.action === 'approve';
+      // Overdue approvals must release their slots before capacity is counted.
+      await runDuePaymentJobs({ models, config });
       const category = entry.categoryId
         ? await models.tournament_categories.findById(entry.categoryId).select(CATEGORY_REVIEW_FIELDS).lean()
         : null;
