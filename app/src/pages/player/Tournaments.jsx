@@ -185,6 +185,12 @@ export function PlayerTournamentDetail() {
             </div>
           )}
 
+          <div>
+            <Link to={`/player/tournaments/${t._id}/players`} className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+              Official players →
+            </Link>
+          </div>
+
           {categories.length > 0 && (
             <div>
               <p className="text-xs font-medium uppercase text-muted-foreground mb-2">Categories</p>

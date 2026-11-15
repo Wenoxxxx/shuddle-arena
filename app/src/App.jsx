@@ -25,6 +25,8 @@ import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
 import OrganizerTournaments from './pages/tournament-organizer/Tournaments';
 import OrganizerRegistrations from './pages/tournament-organizer/Registrations';
 import OrganizerRegistrationReview from './pages/tournament-organizer/RegistrationReview';
+import OrganizerPayments from './pages/tournament-organizer/Payments';
+import OrganizerPaymentReview from './pages/tournament-organizer/PaymentReview';
 import OrganizerBrackets from './pages/tournament-organizer/Brackets';
 import OrganizerMatches from './pages/tournament-organizer/Matches';
 import OrganizerPlayers from './pages/tournament-organizer/Players';
@@ -35,6 +37,8 @@ import PlayerBookCourts from './pages/player/BookCourts';
 import PlayerMyBookings from './pages/player/MyBookings';
 import PlayerTournaments, { PlayerTournamentDetail } from './pages/player/Tournaments';
 import PlayerEntries from './pages/player/Entries';
+import PlayerPayment from './pages/player/Payment';
+import PlayerOfficialPlayers from './pages/player/OfficialPlayers';
 import PlayerOrganizer from './pages/player/Organizer';
 import PlayerLiveScores from './pages/player/LiveScores';
 import PlayerRankings from './pages/player/Rankings';
@@ -107,6 +111,8 @@ function App() {
           <Route path="tournaments" element={<OrganizerTournaments />} />
           <Route path="registrations" element={<OrganizerRegistrations />} />
         <Route path="registrations/:id" element={<OrganizerRegistrationReview />} />
+        <Route path="payments" element={<OrganizerPayments />} />
+        <Route path="payments/:paymentId" element={<OrganizerPaymentReview />} />
           <Route path="brackets" element={<OrganizerBrackets />} />
           <Route path="matches" element={<OrganizerMatches />} />
           <Route path="players" element={<OrganizerPlayers />} />
@@ -123,6 +129,8 @@ function App() {
           <Route path="tournaments" element={<PlayerTournaments />} />
           <Route path="tournaments/:id" element={<PlayerTournamentDetail />} />
           <Route path="entries" element={<PlayerEntries />} />
+        <Route path="entries/:id/payment" element={<PlayerPayment />} />
+        <Route path="tournaments/:id/players" element={<PlayerOfficialPlayers />} />
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
           <Route path="rankings" element={<PlayerRankings />} />
