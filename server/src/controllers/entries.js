@@ -9,6 +9,7 @@ import {
 } from '../services/entries.js';
 import { recordActivity } from '../services/activity.js';
 import { CANCEL_REASONS } from '../validators/entries.js';
+import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
 const CATEGORY_FIELDS = '_id type gender ageGroup levelLabel entryFee slotLimit requiresBirthCert';
 const TOURNAMENT_FIELDS = 'name status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson';
@@ -65,12 +66,21 @@ async function presentEntries(models, entries, viewerId) {
   const categoryById = new Map(categories.map(category => [String(category._id), category]));
   const tournamentById = new Map(tournaments.map(tournament => [String(tournament._id), tournament]));
   const usersById = new Map(users.map(user => [String(user._id), user]));
+  const payments = await models.payments.find({
+    registrationId: { $in: objectIds(items.map(entry => entry._id)) }, type: 'tournament',
+  }).sort({ createdAt: -1 })
+    .select('registrationId status rejectionReason rejectionNote submittedAt createdAt').lean();
+  const latestPayment = new Map();
+  for (const payment of payments) {
+    if (!latestPayment.has(String(payment.registrationId))) latestPayment.set(String(payment.registrationId), payment);
+  }
 
   return items.map(entry => {
     const category = categoryById.get(String(entry.categoryId)) ?? null;
     const tournament = tournamentById.get(String(entry.tournamentId)) ?? null;
     const partner = entry.partnerId ? usersById.get(String(entry.partnerId)) : null;
     const submitter = entry.submittedBy ? usersById.get(String(entry.submittedBy)) : null;
+    const latest = latestPayment.get(String(entry._id));
     return {
       ...entry,
       category,
@@ -89,6 +99,14 @@ async function presentEntries(models, entries, viewerId) {
         && CANCELLABLE_STATUSES.includes(entry.status)
         && !(entry.status === 'approved' && entry.paymentStatus !== 'unpaid'),
       canRespond: sameId(entry.partnerId, viewerId) && entry.status === 'pending_partner',
+      canPay: (entry.playerIds ?? []).some(playerId => sameId(playerId, viewerId))
+        && !paymentWindowBlock(entry),
+      payment: latest ? {
+        status: latest.status,
+        rejectionReason: PAYMENT_REJECTION_REASONS[latest.rejectionReason] ?? '',
+        rejectionNote: latest.rejectionNote ?? '',
+        submittedAt: latest.submittedAt ?? latest.createdAt,
+      } : null,
     };
   });
 }
@@ -98,6 +116,8 @@ export function createEntriesController(models, connection, config) {
   return {
     createEntry: async (req, res) => {
       if (!req.user.roles.includes('player')) fail(403, 'FORBIDDEN', 'Only player accounts can enter tournaments');
+      // Overdue approvals must release their slots before capacity is counted.
+      await runDuePaymentJobs({ models, config });
       const tournament = await get(models.tournaments, req.params.id);
       assertNoBlock(registrationWindow(tournament), 'REGISTRATION_CLOSED');
 
@@ -181,6 +201,7 @@ export function createEntriesController(models, connection, config) {
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
       await expirePartnerInvites(models, { $or: [{ submittedBy: req.user._id }, { partnerId: req.user._id }] });
+      await runDuePaymentJobs({ models, config });
 
       const filter = { $or: [{ submittedBy: req.user._id }, { playerIds: req.user._id }] };
       const [entries, total] = await Promise.all([
