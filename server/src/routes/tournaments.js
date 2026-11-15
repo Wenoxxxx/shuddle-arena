@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { text } from '../validators/common.js';
 import { roles } from '../middleware/require-role.js';
-import { tournamentInput, tournamentPatch, categoryInput, categoryPatch } from '../validators/tournaments.js';
+import { tournamentInput, tournamentPatch, categoryInput, categoryPatch, registrationDecision } from '../validators/tournaments.js';
 import { createTournamentsController } from '../controllers/tournaments.js';
 
-export function tournamentRouter(models, connection, auth, inviteLimit) {
+export function tournamentRouter(models, connection, config, auth, inviteLimit) {
   const router = Router();
-  const c = createTournamentsController(models, connection);
+  const c = createTournamentsController(models, connection, config);
 
   // ── Public tournament list (requires sign-in per FR: everything requires sign-in) ──
   router.get('/tournaments', auth, c.getTournaments);
@@ -43,6 +43,14 @@ export function tournamentRouter(models, connection, auth, inviteLimit) {
     validate(z.object({}).strict()), c.revokeTournamentInvite);
 
   // Registrations (entry form is a future slice)
+  router.get('/organizer/registrations', auth, roles('tournament_organizer'), c.getOrganizerRegistrations);
+  router.get('/organizer/registrations/:id', auth, roles('tournament_organizer'), c.getOrganizerRegistration);
+  router.patch('/organizer/registrations/:id', auth, roles('tournament_organizer'),
+    validate(registrationDecision), c.decideOrganizerRegistration);
+  router.get('/organizer/registrations/:id/documents/:documentId/url', auth, roles('tournament_organizer'),
+    c.getOrganizerRegistrationDocumentUrl);
+  router.get('/organizer/registrations/:id/documents/:documentId/content', auth, roles('tournament_organizer'),
+    c.getOrganizerRegistrationDocumentContent);
   router.get('/registrations', auth, c.getRegistrations);
   router.get('/tournaments/:id/registrations', auth, roles('tournament_organizer'), c.getTournamentsByIdRegistrations);
   router.post('/tournaments/:id/registrations', auth, roles('player', 'tournament_organizer'),

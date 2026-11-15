@@ -17,7 +17,8 @@ export function requestSecurity(config) {
       return next(new ApiError(403, 'FORBIDDEN', 'Cross-site writes are not allowed'));
     }
     const pdfUpload = req.is('application/pdf') && req.path === '/api/drive/reports';
-    if (!req.is('application/json') && !pdfUpload) {
+    const documentUpload = req.is('multipart/form-data') && /^\/api\/profile\/documents\/[^/]+$/.test(req.path);
+    if (!req.is('application/json') && !pdfUpload && !documentUpload) {
       return next(new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use Content-Type: application/json'));
     }
     next();

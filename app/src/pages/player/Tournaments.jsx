@@ -1,15 +1,16 @@
-import { ArrowLeft, CalendarDays } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Search, UserRound, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
-import { tournamentApi } from '../../lib/api';
+import { entryApi, tournamentApi } from '../../lib/api';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -39,13 +40,32 @@ export function PlayerTournamentDetail() {
   const [tournament, setTournament] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [entryCategory, setEntryCategory] = useState(null);
+  const [teamName, setTeamName] = useState('');
+  const [partnerQuery, setPartnerQuery] = useState('');
+  const [partnerResults, setPartnerResults] = useState([]);
+  const [partner, setPartner] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
-    setLoading(true);
+    let active = true;
     tournamentApi.get(id)
-      .then(res => { setTournament(res?.data ?? null); setLoading(false); })
-      .catch(e => { setError(e.message); setLoading(false); });
+      .then(res => { if (active) { setTournament(res?.data ?? null); setLoading(false); } })
+      .catch(e => { if (active) { setError(e.message); setLoading(false); } });
+    return () => { active = false; };
   }, [id]);
+
+  useEffect(() => {
+    if (entryCategory?.type !== 'doubles' || partnerQuery.trim().length < 2) return undefined;
+    let active = true;
+    const timer = setTimeout(() => {
+      entryApi.partnerSearch(partnerQuery.trim())
+        .then(({ data }) => { if (active) setPartnerResults(data ?? []); })
+        .catch(failure => { if (active) toast.error(failure.message); });
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [entryCategory, partnerQuery]);
 
   if (loading) return <Page><p className="text-sm text-muted-foreground">Loading…</p></Page>;
   if (error) return <Page><p className="text-sm text-destructive">{error}</p></Page>;
@@ -53,6 +73,43 @@ export function PlayerTournamentDetail() {
 
   const t = tournament;
   const categories = t.categories ?? [];
+
+  const startEntry = category => {
+    setEntryCategory(category);
+    setTeamName('');
+    setPartner(null);
+    setPartnerQuery('');
+    setPartnerResults([]);
+    setFormError('');
+  };
+
+  const closeEntry = () => {
+    setEntryCategory(null);
+    setFormError('');
+  };
+
+  const submitEntry = async event => {
+    event.preventDefault();
+    setFormError('');
+    if (entryCategory.type === 'doubles' && !partner) {
+      setFormError('Select a partner account for doubles.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await entryApi.create(t._id, {
+        categoryId: entryCategory._id,
+        ...(teamName.trim() ? { teamName: teamName.trim() } : {}),
+        ...(entryCategory.type === 'doubles' ? { partnerId: partner.id } : {}),
+      });
+      toast.success(entryCategory.type === 'doubles' ? 'Invite sent to your partner' : 'Entry submitted for review');
+      navigate('/player/entries');
+    } catch (failure) {
+      setFormError(failure.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <Page>
@@ -140,20 +197,30 @@ export function PlayerTournamentDetail() {
                       <th className="pb-2 pr-4 font-medium">Age group</th>
                       <th className="pb-2 pr-4 font-medium">Level</th>
                       <th className="pb-2 pr-4 font-medium text-right">Entry fee</th>
-                      <th className="pb-2 font-medium text-right">Slots</th>
+                      <th className="pb-2 pr-4 font-medium text-right">Slots</th>
+                      <th className="pb-2 font-medium text-right">Entry</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {categories.map(c => (
-                      <tr key={c._id} className="border-b border-border last:border-0">
-                        <td className="py-2 pr-4 capitalize text-foreground">{c.type}</td>
-                        <td className="py-2 pr-4 text-foreground">{catLabel(c)}</td>
-                        <td className="py-2 pr-4 text-muted-foreground">{c.ageGroup || '—'}</td>
-                        <td className="py-2 pr-4 text-muted-foreground">{c.levelLabel || '—'}</td>
-                        <td className="py-2 pr-4 text-right text-foreground">₱{c.entryFee?.toLocaleString()}</td>
-                        <td className="py-2 text-right text-muted-foreground">{c.slotLimit}</td>
-                      </tr>
-                    ))}
+                    {categories.map(c => {
+                      const remaining = c.slotsRemaining ?? c.slotLimit;
+                      const canEnter = t.registrationOpen && remaining > 0;
+                      return (
+                        <tr key={c._id} className="border-b border-border last:border-0">
+                          <td className="py-2 pr-4 capitalize text-foreground">{c.type}</td>
+                          <td className="py-2 pr-4 text-foreground">{catLabel(c)}</td>
+                          <td className="py-2 pr-4 text-muted-foreground">{c.ageGroup || '—'}</td>
+                          <td className="py-2 pr-4 text-muted-foreground">{c.levelLabel || '—'}</td>
+                          <td className="py-2 pr-4 text-right text-foreground">₱{c.entryFee?.toLocaleString()}</td>
+                          <td className="py-2 pr-4 text-right text-muted-foreground">{remaining} / {c.slotLimit}</td>
+                          <td className="py-2 text-right">
+                            {canEnter
+                              ? <Button size="xs" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => startEntry(c)}>Enter</Button>
+                              : <span className="text-xs text-muted-foreground">{!t.registrationOpen ? 'Closed' : 'Full'}</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -161,6 +228,69 @@ export function PlayerTournamentDetail() {
           )}
         </CardContent>
       </Card>
+
+      {entryCategory && (
+        <Card className="border-brand-accent/30 bg-card shadow-sm">
+          <CardHeader>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <CardTitle className="font-display text-lg text-foreground">Enter {catLabel(entryCategory)}</CardTitle>
+                <CardDescription>Your profile, eligibility, and required documents are checked before submission.</CardDescription>
+              </div>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="Close entry form" onClick={closeEntry}><X size={16} /></Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={submitEntry}>
+              <Label className="grid gap-1.5 text-sm font-medium text-foreground">
+                Team or club (optional)
+                <Input value={teamName} onChange={event => setTeamName(event.target.value)} placeholder="Defaults to your profile team" maxLength={120} />
+              </Label>
+
+              {entryCategory.type === 'doubles' && (
+                <div className="space-y-2">
+                  <Label className="grid gap-1.5 text-sm font-medium text-foreground">
+                    Partner
+                    {partner ? (
+                      <span className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3 text-sm font-normal">
+                        <span className="flex items-center gap-2"><UserRound size={15} /> {partner.name}</span>
+                        <Button type="button" variant="ghost" size="xs" onClick={() => { setPartner(null); setPartnerQuery(''); }}>Change</Button>
+                      </span>
+                    ) : (
+                      <span className="relative">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
+                        <Input className="pl-10" value={partnerQuery} onChange={event => setPartnerQuery(event.target.value)} placeholder="Search a player by name" />
+                      </span>
+                    )}
+                  </Label>
+                  {!partner && partnerQuery.trim().length >= 2 && (
+                    <div className="overflow-hidden rounded-lg border border-border">
+                      {partnerResults.length === 0
+                        ? <p className="p-3 text-sm text-muted-foreground">No player accounts found.</p>
+                        : partnerResults.map(player => (
+                          <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPartner(player); setPartnerResults([]); }}>
+                            <span className="flex items-center gap-2"><UserRound size={15} /> {player.name}</span>
+                            <span className="text-xs capitalize text-muted-foreground">ID {player.idStatus}</span>
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">Your partner must accept the invite from My entries before the entry goes to review.</p>
+                </div>
+              )}
+
+              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+
+              <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                <Button type="submit" size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={submitting}>
+                  {submitting ? 'Submitting…' : entryCategory.type === 'doubles' ? 'Send partner invite' : 'Submit entry'}
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={submitting} onClick={closeEntry}>Cancel</Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
     </Page>
   );
 }
@@ -187,7 +317,7 @@ export default function TournamentsPage() {
   }
 
   useEffect(() => {
-    setLoading(true);
+    let active = true;
     const params = { page, limit: PAGE_LIMIT };
     if (statusFilter) params.status = statusFilter;
     if (typeFilter) params.type = typeFilter;
@@ -195,14 +325,17 @@ export default function TournamentsPage() {
 
     tournamentApi.list(params)
       .then(res => {
+        if (!active) return;
         setTournaments(res?.data ?? []);
         setMeta(res?.meta ?? null);
         setLoading(false);
       })
       .catch(e => {
+        if (!active) return;
         toast.error(e.message);
         setLoading(false);
       });
+    return () => { active = false; };
   }, [statusFilter, typeFilter, venueQuery, page]);
 
   const totalPages = meta?.total ? Math.ceil(meta.total / PAGE_LIMIT) : 1;
