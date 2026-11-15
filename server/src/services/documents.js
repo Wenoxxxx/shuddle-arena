@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
 
+export const ALLOWED_DOCUMENT_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf']);
+
 const BUCKET_NAME = 'player_documents';
 const bucket = connection => new mongoose.mongo.GridFSBucket(connection.db, { bucketName: BUCKET_NAME });
 
