@@ -4,9 +4,11 @@
  * errors are swallowed. Reads stay cheap via the actorId/createdAt index and
  * paginated admin queries (never unbounded).
  */
-export function recordActivity(models, { actorId, targetId, targetType, action, reason }) {
-  if (!actorId || !targetId || !targetType || !action) return;
+export function recordActivity(models, { actorId, targetId, targetType, action, reason, before, after }) {
+  // actorId null marks a system action (e.g. automatic payment expiry); undefined means a caller bug.
+  if (actorId === undefined || !targetId || !targetType || !action) return;
   models.admin_audit.create([{
-    actorId, targetId, targetType, action, reason: reason ?? String(action).replaceAll('_', ' '), before: '', after: '',
+    actorId, targetId, targetType, action, reason: reason ?? String(action).replaceAll('_', ' '),
+    before: before ?? '', after: after ?? '',
   }]).catch(() => {});
 }

@@ -1,6 +1,5 @@
-import { ArrowRight, Bell, CalendarDays, ClipboardList, DollarSign, Plus, Radio, Trophy, Users } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, ClipboardList, DollarSign, Radio, Trophy, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
@@ -45,11 +44,6 @@ export default function Dashboard() {
       <PageHeader
         title={`${greeting()}, Maria`}
         description="Everything running across your tournaments today."
-        actions={
-          <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
-            <Plus size={16} /> Create tournament
-          </Button>
-        }
       />
 
       <section className="flex flex-col gap-4 rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-4 lg:flex-row lg:items-center lg:justify-between" aria-label="Live event">
