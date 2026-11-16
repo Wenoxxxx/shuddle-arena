@@ -1,157 +1,944 @@
 import { randomInt } from 'node:crypto';
+import { z } from 'zod';
 import { fail, isAdmin, list, sameId } from '../utils/http.js';
-import { id } from '../validators/common.js';
+import { id, text } from '../validators/common.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { rotateSession } from '../services/auth.js';
 import { recordActivity } from '../services/activity.js';
-import { publicStatuses, transitions } from '../validators/tournaments.js';
+import { ageOn, isUnder18 } from '../services/age.js';
+import { publicStatuses, transitions, publishRequiredFields } from '../validators/tournaments.js';
+import {
+  SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
+  registrationWindow, expirePartnerInvites, notifyPlayer, generateEntryCode,
+} from '../services/entries.js';
+import { buildDecisionEmail, deliverTournamentEmail } from '../services/tournament-mail.js';
+import {
+  openDocumentStream, signedManagerDocumentToken, verifyManagerDocumentToken,
+} from '../services/documents.js';
+import { runDuePaymentJobs } from '../services/tournament-payments.js';
 
-function validateTransitionTiming(tournament, nextStatus, now = new Date()) {
-  if (nextStatus === 'registration_open' && (now < tournament.registration.opensAt || now >= tournament.registration.closesAt)) {
-    fail(409, 'CONFLICT', 'Registration cannot open outside its configured window');
-  }
-  if (nextStatus === 'in_progress' && (!tournament.startsAt || now < tournament.startsAt || now < tournament.registration.closesAt)) {
-    fail(409, 'CONFLICT', 'Tournament cannot start before its scheduled start and registration close');
-  }
-  if (nextStatus === 'completed' && (!tournament.endsAt || now < tournament.endsAt)) {
-    fail(409, 'CONFLICT', 'Tournament cannot complete before its scheduled end');
+/** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
+function assertPublishReady(tournament) {
+  for (const field of publishRequiredFields) {
+    if (!tournament[field]) {
+      fail(422, 'VALIDATION_ERROR', `Field '${field}' is required before publishing`);
+    }
   }
 }
 
-/** Request handlers for tournaments; dependencies are injected for testing. */
-export function createTournamentsController(models, connection) {
+/** Minimal player identity for organizer-facing registration lists. */
+function playerSummary(user) {
+  if (!user) return null;
+  const name = `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim();
+  return {
+    id: String(user._id), name: name || user.email || 'Player', email: user.email ?? '',
+    idStatus: user.profile?.idStatus ?? 'unverified',
+  };
+}
+
+const registrationSelect = [
+  'tournamentId', 'categoryId', 'playerIds', 'registeredBy', 'submittedBy', 'partnerId',
+  'partnerStatus', 'teamName', 'seed', 'status', 'paymentStatus', 'amount', 'currency',
+  'submittedAt', 'createdAt', 'entryCode', 'paymentDeadline', 'decision', 'decidedBy',
+  'decidedAt', 'approvedAt', 'rejectedAt', 'rejectionReason', 'rejectionNote',
+].join(' ');
+
+/** Tournament fields the organizer may still change after publishing. */
+const LIVE_TOURNAMENT_FIELDS = ['officialPlayersFrom'];
+
+const DOCUMENT_LABELS = {
+  valid_id: 'Valid ID',
+  guardian_id: 'Guardian ID',
+  birth_certificate: 'Birth certificate',
+};
+
+const CATEGORY_REVIEW_FIELDS = [
+  '_id', 'type', 'gender', 'ageGroup', 'levelLabel', 'entryFee', 'slotLimit',
+  'requiresBirthCert',
+].join(' ');
+
+function addressText(address) {
+  if (!address) return '';
+  return [address.barangayName, address.cityName, address.provinceName, address.regionName]
+    .filter(Boolean).join(', ');
+}
+
+function playerReviewSummary(user) {
+  if (!user) return null;
+  const profile = user.profile ?? {};
+  return {
+    id: String(user._id),
+    name: `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim() || user.email || 'Player',
+    firstName: profile.firstName ?? '',
+    lastName: profile.lastName ?? '',
+    email: user.email ?? '',
+    phone: profile.phone ?? '',
+    birthdate: profile.birthdate ?? null,
+    age: ageOn(profile.birthdate),
+    under18: isUnder18(profile.birthdate),
+    sex: profile.sex ?? '',
+    address: addressText(profile.address),
+    team: profile.team ?? '',
+    idStatus: profile.idStatus ?? 'unverified',
+    duplicateFlag: Boolean(profile.duplicateFlag),
+  };
+}
+
+function requiredDocumentKinds(category, user) {
+  const kinds = ['valid_id'];
+  if (isUnder18(user?.profile?.birthdate)) kinds.push('guardian_id');
+  if (category?.requiresBirthCert || category?.ageGroup) kinds.push('birth_certificate');
+  return kinds;
+}
+
+function documentSummary(document) {
+  return {
+    id: String(document._id),
+    kind: document.kind,
+    label: DOCUMENT_LABELS[document.kind] ?? document.kind,
+    contentType: document.contentType,
+    size: document.size,
+    originalName: document.originalName ?? '',
+    uploadedAt: document.uploadedAt,
+  };
+}
+
+/** Resolve tournament/category/player references for a batch of registrations. */
+async function presentRegistrations(models, registrations) {
+  const items = registrations.map(entry => entry.toObject ? entry.toObject() : entry);
+  const tournamentIds = [...new Set(items.map(entry => entry.tournamentId).filter(Boolean))];
+  const categoryIds = [...new Set(items.map(entry => entry.categoryId).filter(Boolean))];
+  const userIds = [...new Set(items
+    .flatMap(entry => [...(entry.playerIds ?? []), entry.partnerId, entry.submittedBy, entry.decidedBy])
+    .filter(Boolean)
+    .map(String))];
+
+  const [tournaments, categories, users] = await Promise.all([
+    models.tournaments.find({ _id: { $in: tournamentIds } }).select('name status').lean(),
+    models.tournament_categories.find({ _id: { $in: categoryIds } }).select('type gender ageGroup levelLabel entryFee').lean(),
+    models.users.find({ _id: { $in: userIds } }).select('email profile').lean(),
+  ]);
+  const tournamentById = new Map(tournaments.map(tournament => [String(tournament._id), tournament]));
+  const categoryById = new Map(categories.map(category => [String(category._id), category]));
+  const userById = new Map(users.map(user => [String(user._id), user]));
+
+  return items.map(entry => ({
+    ...entry,
+    tournament: tournamentById.get(String(entry.tournamentId)) ?? null,
+    category: categoryById.get(String(entry.categoryId)) ?? null,
+    players: (entry.playerIds ?? []).map(playerId => playerSummary(userById.get(String(playerId)))).filter(Boolean),
+    partner: entry.partnerId ? playerSummary(userById.get(String(entry.partnerId))) : null,
+    submitter: entry.submittedBy ? playerSummary(userById.get(String(entry.submittedBy))) : null,
+    decider: entry.decidedBy ? playerSummary(userById.get(String(entry.decidedBy))) : null,
+  }));
+}
+
+/** Full review screen payload: profile details, document metadata, and screening flags. */
+async function presentRegistrationDetail(models, entry, tournament, category, users, decider) {
+  const playerIds = entry.playerIds ?? [];
+  const byId = new Map(users.map(user => [String(user._id), user]));
+  const [documents, liveEntries] = await Promise.all([
+    models.player_documents.find({ userId: { $in: playerIds } })
+      .select('userId kind contentType size originalName uploadedAt')
+      .sort({ kind: 1 }).lean(),
+    models.tournament_registrations.find({
+      tournamentId: entry.tournamentId,
+      playerIds: { $in: playerIds },
+      status: { $in: LIVE_ENTRY_STATUSES },
+      _id: { $ne: entry._id },
+    }).select('playerIds categoryId status').lean(),
+  ]);
+
+  const documentsByPlayer = new Map();
+  for (const document of documents) {
+    const key = String(document.userId);
+    if (!documentsByPlayer.has(key)) documentsByPlayer.set(key, []);
+    documentsByPlayer.get(key).push(document);
+  }
+
+  const players = playerIds.map((playerId) => {
+    const user = byId.get(String(playerId));
+    const summary = playerReviewSummary(user);
+    if (!summary) return null;
+    const required = requiredDocumentKinds(category, user);
+    const existing = documentsByPlayer.get(String(playerId)) ?? [];
+    const missing = required.filter(kind => !existing.some(document => document.kind === kind));
+    return {
+      ...summary,
+      documents: existing.map(documentSummary),
+      requiredDocuments: required.map(kind => ({ kind, label: DOCUMENT_LABELS[kind] ?? kind })),
+      missingDocuments: missing.map(kind => ({ kind, label: DOCUMENT_LABELS[kind] ?? kind })),
+    };
+  }).filter(Boolean);
+
+  const limit = tournament?.perPlayerCategoryLimit ?? null;
+  const categoryLimit = [];
+  if (limit) {
+    for (const player of players) {
+      const count = liveEntries.filter(candidate =>
+        (candidate.playerIds ?? []).some(value => String(value) === player.id)).length;
+      if (count > limit) {
+        categoryLimit.push(`${player.name} has ${count} live entries in this tournament (limit ${limit}).`);
+      }
+    }
+  }
+
+  const pairKey = playerIds.map(String).sort().join(':');
+  const samePair = liveEntries.find(candidate =>
+    (candidate.playerIds ?? []).map(String).sort().join(':') === pairKey);
+  const overlapping = samePair ?? liveEntries.find(candidate =>
+    (candidate.playerIds ?? []).some(value => playerIds.some(playerId => String(playerId) === String(value))));
+  const duplicateEntry = overlapping
+    ? `${samePair ? 'This pair' : 'A player in this entry'} already has a live entry in this category.`
+    : '';
+
+  const duplicateAccounts = players
+    .filter(player => player.duplicateFlag)
+    .map(player => `${player.name} matches another account with the same name and birthdate.`);
+
+  const missingDocuments = players
+    .filter(player => player.missingDocuments.length > 0)
+    .map(player => `${player.name}: ${player.missingDocuments.map(document => document.label).join(', ')}`);
 
   return {
-    getTournaments: (req, res) => list(models.tournaments, { status: { $in: publicStatuses } }, req, res),
+    ...entry,
+    tournament: tournament ? {
+      _id: tournament._id, name: tournament.name, status: tournament.status,
+      startsAt: tournament.startsAt, endsAt: tournament.endsAt,
+      perPlayerCategoryLimit: tournament.perPlayerCategoryLimit,
+      jerseyOption: tournament.jerseyOption,
+      payment: tournament.payment ?? null,
+      contactPerson: tournament.contactPerson ?? null,
+    } : null,
+    category,
+    players,
+    partner: entry.partnerId ? playerReviewSummary(byId.get(String(entry.partnerId))) : null,
+    submitter: entry.submittedBy ? playerReviewSummary(byId.get(String(entry.submittedBy))) : null,
+    decision: entry.decision ? {
+      status: entry.decision,
+      by: playerReviewSummary(decider),
+      at: entry.decidedAt,
+      reasonCode: entry.rejectionReason ?? '',
+      reasonLabel: REJECTION_REASONS[entry.rejectionReason] ?? '',
+      note: entry.rejectionNote ?? '',
+      entryCode: entry.entryCode ?? '',
+      paymentDeadline: entry.paymentDeadline ?? null,
+    } : null,
+    cancellation: entry.status === 'cancelled' ? {
+      reason: entry.cancelReason ?? '',
+      at: entry.cancelledAt ?? null,
+    } : null,
+    flags: {
+      categoryLimit,
+      duplicateEntry,
+      duplicateAccounts,
+      missingDocuments,
+      partnerConfirmed: category?.type === 'doubles' ? entry.partnerStatus === 'accepted' : true,
+      paymentDeadlineSet: Boolean(tournament?.payment?.paymentDeadline),
+    },
+  };
+}
+
+/** Request handlers for tournaments; dependencies are injected for testing. */
+export function createTournamentsController(models, connection, config) {
+  return {
+
+    // ── Public / player ───────────────────────────────────────────────────────
+
+    getTournaments: async (req, res) => {
+      const { status, venue, type, page, limit } = z.object({
+        status: z.enum([...publicStatuses]).optional(),
+        venue:  z.string().trim().max(200).optional(),
+        type:   z.enum(['singles', 'doubles']).optional(),
+        page:   z.coerce.number().int().min(1).max(100000).default(1),
+        limit:  z.coerce.number().int().min(1).max(100).default(20),
+      }).parse(req.query);
+
+      const filter = { status: { $in: status ? [status] : publicStatuses } };
+      if (venue) filter.venue = { $regex: venue, $options: 'i' };
+
+      if (type) {
+        const ids = await models.tournament_categories.find({ type }).distinct('tournamentId');
+        filter._id = { $in: ids };
+      }
+
+      const [data, total] = await Promise.all([
+        models.tournaments.find(filter).sort({ startsAt: 1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        models.tournaments.countDocuments(filter),
+      ]);
+      res.json({ data, meta: { page, limit, total } });
+    },
+
     getTournamentsMine: async (req, res) => {
-      const ids = await models.tournament_organizers.find({ userId: req.user._id, status: { $ne: 'revoked' } }).distinct('tournamentId');
+      const ids = await models.tournament_organizers
+        .find({ userId: req.user._id, status: { $ne: 'revoked' } })
+        .distinct('tournamentId');
       await list(models.tournaments, isAdmin(req.user) ? {} : { _id: { $in: ids } }, req, res);
     },
+
     getTournamentsById: async (req, res) => {
-      const tournament = await models.tournaments.findOne({ _id: id.parse(req.params.id), status: { $in: publicStatuses } });
+      const tournamentId = id.parse(req.params.id);
+      let tournament = null;
+
+      // Organizers can view their own draft tournaments
+      if (req.user && (isAdmin(req.user) || req.user.roles.includes('tournament_organizer'))) {
+        const hasAccess = isAdmin(req.user) ||
+          await models.tournament_organizers.exists({
+            tournamentId, userId: req.user._id, status: { $ne: 'revoked' },
+          });
+        if (hasAccess) tournament = await models.tournaments.findById(tournamentId).lean();
+      }
+
+      // Fall back to public-only lookup
+      if (!tournament) {
+        tournament = await models.tournaments.findOne({
+          _id: tournamentId, status: { $in: publicStatuses },
+        }).lean();
+      }
+
       if (!tournament) fail(404, 'NOT_FOUND', 'Tournament not found');
-      res.json({ data: tournament });
+
+      const categories = await models.tournament_categories.find({ tournamentId }).lean();
+      const categoryIds = categories.map(category => category._id);
+      const counts = categoryIds.length
+        ? await models.tournament_registrations.aggregate([
+          { $match: { categoryId: { $in: categoryIds }, status: { $in: SLOT_STATUSES } } },
+          { $group: { _id: '$categoryId', count: { $sum: 1 } } },
+        ])
+        : [];
+      const countByCategory = new Map(counts.map(row => [String(row._id), row.count]));
+      const withSlots = categories.map(category => {
+        const entryCount = countByCategory.get(String(category._id)) ?? 0;
+        return { ...category, entryCount, slotsRemaining: Math.max(0, category.slotLimit - entryCount) };
+      });
+      res.json({ data: {
+        ...tournament,
+        categories: withSlots,
+        registrationOpen: !registrationWindow(tournament),
+      } });
     },
+
+    // ── Organizer: tournament CRUD ────────────────────────────────────────────
+
     postTournaments: async (req, res) => {
       const tournament = await connection.transaction(async session => {
-        const [created] = await models.tournaments.create([{ ...req.input, organizerId: req.user._id, status: 'draft', bracketType: 'single_elimination' }], { session });
-        await models.tournament_organizers.create([{ tournamentId: created._id, userId: req.user._id, role: 'main', status: 'active' }], { session });
+        const [created] = await models.tournaments.create(
+          [{ ...req.input, organizerId: req.user._id, status: 'draft' }],
+          { session },
+        );
+        await models.tournament_organizers.create(
+          [{ tournamentId: created._id, userId: req.user._id, role: 'main', status: 'active' }],
+          { session },
+        );
         return created;
       });
       res.status(201).json({ data: tournament });
-      recordActivity(models, { actorId: req.user._id, targetId: tournament._id, targetType: 'tournament', action: 'tournament_created', reason: tournament.name });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: tournament._id,
+        targetType: 'tournament', action: 'tournament_created', reason: tournament.name,
+      });
     },
+
     patchTournamentsById: async (req, res) => {
       const tournament = await tournamentAccess(models, req.user, req.params.id);
-      if (req.input.status && !transitions[tournament.status].includes(req.input.status)) fail(409, 'CONFLICT', 'Invalid tournament status transition');
-      if (req.input.status) validateTransitionTiming(tournament, req.input.status);
-      const updated = await models.tournaments.findOneAndUpdate({ _id: tournament._id, status: tournament.status }, { $set: req.input }, { new: true, runValidators: true });
+      const { status: nextStatus, ...fields } = req.input;
+
+      // Status transition validation
+      if (nextStatus) {
+        if (!transitions[tournament.status].includes(nextStatus)) {
+          fail(409, 'CONFLICT', `Cannot transition from '${tournament.status}' to '${nextStatus}'`);
+        }
+        if (nextStatus === 'open') {
+          // Merge pending edits into current state for publish check
+          assertPublishReady({ ...tournament.toObject(), ...fields });
+        }
+      }
+
+      // Field edits only allowed on draft tournaments; the official players time stays editable after publishing
+      const liveFields = LIVE_TOURNAMENT_FIELDS;
+      const draftOnlyEdits = Object.keys(fields).filter(key => !liveFields.includes(key));
+      if (draftOnlyEdits.length > 0 && tournament.status !== 'draft') {
+        fail(409, 'CONFLICT', 'Only draft tournaments can have their details edited');
+      }
+
+      const editable = tournament.status === 'draft'
+        ? fields
+        : Object.fromEntries(Object.entries(fields).filter(([key]) => liveFields.includes(key)));
+      const $set = { ...editable, ...(nextStatus ? { status: nextStatus } : {}) };
+      const updated = await models.tournaments.findOneAndUpdate(
+        { _id: tournament._id, status: tournament.status },
+        { $set },
+        { new: true, runValidators: true },
+      );
       if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
-      recordActivity(models, { actorId: req.user._id, targetId: updated._id, targetType: 'tournament', action: 'tournament_updated' });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: updated._id,
+        targetType: 'tournament', action: 'tournament_updated',
+      });
       res.json({ data: updated });
     },
-    getRegistrations: (req, res) => list(models.tournament_registrations, { playerIds: req.user._id }, req, res),
+
+    deleteTournamentById: async (req, res) => {
+      const tournament = await tournamentAccess(models, req.user, req.params.id);
+      if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournaments can be deleted');
+      await connection.transaction(async session => {
+        await models.tournaments.deleteOne({ _id: tournament._id }, { session });
+        await models.tournament_categories.deleteMany({ tournamentId: tournament._id }, { session });
+        await models.tournament_organizers.deleteMany({ tournamentId: tournament._id }, { session });
+      });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: tournament._id,
+        targetType: 'tournament', action: 'tournament_deleted', reason: tournament.name,
+      });
+      res.status(204).end();
+    },
+
+    // ── Organizer: categories ─────────────────────────────────────────────────
+
+    listCategories: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      const isPublic = await models.tournaments.exists({ _id: tournamentId, status: { $in: publicStatuses } });
+      if (!isPublic) {
+        // Must be an organizer of this tournament to list its categories in draft
+        await tournamentAccess(models, req.user, tournamentId);
+      }
+      const categories = await models.tournament_categories.find({ tournamentId }).lean();
+      res.json({ data: categories });
+    },
+
+    createCategory: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      const tournament = await tournamentAccess(models, req.user, tournamentId);
+      if (tournament.status !== 'draft') {
+        fail(409, 'CONFLICT', 'Categories can only be added to draft tournaments');
+      }
+      const category = await models.tournament_categories.create({ ...req.input, tournamentId });
+      res.status(201).json({ data: category });
+    },
+
+    updateCategory: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      const tournament = await tournamentAccess(models, req.user, tournamentId);
+      if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournament categories can be edited');
+      const category = await models.tournament_categories.findOneAndUpdate(
+        { _id: id.parse(req.params.catId), tournamentId },
+        { $set: req.input },
+        { new: true, runValidators: true },
+      );
+      if (!category) fail(404, 'NOT_FOUND', 'Category not found');
+      res.json({ data: category });
+    },
+
+    deleteCategory: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      const tournament = await tournamentAccess(models, req.user, tournamentId);
+      if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournament categories can be deleted');
+      const result = await models.tournament_categories.deleteOne({
+        _id: id.parse(req.params.catId), tournamentId,
+      });
+      if (!result.deletedCount) fail(404, 'NOT_FOUND', 'Category not found');
+      res.status(204).end();
+    },
+
+    // ── Organizer: co-manager direct add ─────────────────────────────────────
+
+    addCoManager: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      await tournamentAccess(models, req.user, tournamentId, true); // main only
+      const targetId = id.parse(req.input.userId);
+      if (sameId(req.user._id, targetId)) fail(409, 'CONFLICT', 'You are already the main organizer');
+      const target = await models.users.findOne({ _id: targetId, status: 'active', roles: 'player' }).lean();
+      if (!target) fail(404, 'NOT_FOUND', 'Active player account not found');
+      const link = await models.tournament_organizers.findOneAndUpdate(
+        { tournamentId, userId: targetId },
+        {
+          $set: { role: 'co', status: 'active' },
+          $unset: { revokedAt: 1, revokedBy: 1 },
+          $setOnInsert: { createdAt: new Date() },
+        },
+        { upsert: true, new: true, runValidators: true },
+      );
+      await models.users.updateOne({ _id: targetId }, { $addToSet: { roles: 'tournament_organizer' } });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: link.userId,
+        targetType: 'user', action: 'organizer_added',
+      });
+      res.status(201).json({ data: link });
+    },
+
+    // ── User search (for co-manager lookup) ───────────────────────────────────
+
+    searchUsers: async (req, res) => {
+      const { q } = z.object({ q: text.max(100) }).parse(req.query);
+      const regex = { $regex: q, $options: 'i' };
+      const users = await models.users.find({
+        status: 'active', roles: 'player',
+        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { email: regex }],
+      }).select('email profile roles').limit(20).lean();
+      res.json({ data: users });
+    },
+
+    // ── Registrations (existing; entry form is a future slice) ───────────────
+
+    getRegistrations: (req, res) =>
+      list(models.tournament_registrations, { playerIds: req.user._id }, req, res),
+
+    /** Every entry across the tournaments this organizer manages (admin sees all). */
+    getOrganizerRegistrations: async (req, res) => {
+      const query = z.object({
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        status: z.string().trim().max(40).optional(),
+        tournamentId: id.optional(),
+      }).parse(req.query);
+
+      const managedIds = isAdmin(req.user)
+        ? await models.tournaments.distinct('_id')
+        : await models.tournament_organizers
+          .find({ userId: req.user._id, status: { $ne: 'revoked' } })
+          .distinct('tournamentId');
+
+      let tournamentFilter = { $in: managedIds };
+      if (query.tournamentId) {
+        if (!managedIds.some(value => String(value) === query.tournamentId)) {
+          fail(403, 'FORBIDDEN', 'You do not manage that tournament');
+        }
+        tournamentFilter = query.tournamentId;
+      }
+
+      const filter = { tournamentId: tournamentFilter, status: { $ne: 'pending_partner' } };
+      if (query.status && query.status !== 'pending_partner') filter.status = query.status;
+
+      await expirePartnerInvites(models, {
+        tournamentId: query.tournamentId ? query.tournamentId : { $in: managedIds },
+      });
+
+      const [entries, total, pendingPartnerCount] = await Promise.all([
+        models.tournament_registrations.find(filter).select(registrationSelect)
+          .sort({ submittedAt: -1, createdAt: -1, _id: -1 })
+          .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
+        models.tournament_registrations.countDocuments(filter),
+        models.tournament_registrations.countDocuments({
+          tournamentId: tournamentFilter, status: 'pending_partner',
+        }),
+      ]);
+
+      res.json({
+        data: await presentRegistrations(models, entries),
+        meta: { page: query.page, limit: query.limit, total, pendingPartnerCount },
+      });
+    },
+
+    /** Full review screen for one entry, including document metadata and screening flags. */
+    getOrganizerRegistration: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Registration not found');
+      const tournament = await tournamentAccess(models, req.user, entry.tournamentId);
+      const [category, users] = await Promise.all([
+        entry.categoryId
+          ? models.tournament_categories.findById(entry.categoryId).select(CATEGORY_REVIEW_FIELDS).lean()
+          : null,
+        models.users.find({
+          _id: { $in: [...(entry.playerIds ?? []), entry.partnerId, entry.submittedBy, entry.decidedBy].filter(Boolean) },
+        }).select('email profile').lean(),
+      ]);
+      const userById = new Map(users.map(user => [String(user._id), user]));
+      res.json({
+        data: await presentRegistrationDetail(
+          models, entry, tournament, category, users, userById.get(String(entry.decidedBy)),
+        ),
+      });
+    },
+
+    /** Approve or reject an entry under review. Only UNDER_REVIEW can be decided. */
+    decideOrganizerRegistration: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Registration not found');
+      const tournament = await tournamentAccess(models, req.user, entry.tournamentId);
+      if (entry.status !== 'under_review') {
+        fail(409, 'CONFLICT', 'Only entries under review can be approved or rejected');
+      }
+
+      const approving = req.input.action === 'approve';
+      // Overdue approvals must release their slots before capacity is counted.
+      await runDuePaymentJobs({ models, config });
+      const category = entry.categoryId
+        ? await models.tournament_categories.findById(entry.categoryId).select(CATEGORY_REVIEW_FIELDS).lean()
+        : null;
+      if (approving && category?.type === 'doubles' && entry.partnerStatus !== 'accepted') {
+        fail(409, 'CONFLICT', 'The doubles partner has not accepted the invite yet');
+      }
+
+      const users = await models.users.find({ _id: { $in: entry.playerIds } })
+        .select('email profile').lean();
+      const byId = new Map(users.map(user => [String(user._id), user]));
+      const orderedUsers = (entry.playerIds ?? []).map(playerId => byId.get(String(playerId))).filter(Boolean);
+      const rejectionReason = req.input.rejectionReason ?? '';
+      const rejectionLabel = REJECTION_REASONS[rejectionReason] ?? '';
+      if (!approving && !rejectionLabel) {
+        fail(422, 'VALIDATION_ERROR', 'Choose a valid rejection reason');
+      }
+      if (!approving && DOCUMENT_REJECTION_REASONS.includes(rejectionReason)) {
+        const playerId = req.input.playerId;
+        if (!playerId || !entry.playerIds.some(value => String(value) === playerId)) {
+          fail(422, 'VALIDATION_ERROR', 'Choose which player needs to fix their document');
+        }
+      }
+
+      let entryCode = null;
+      if (approving) {
+        for (let attempt = 0; attempt < 5 && !entryCode; attempt += 1) {
+          const candidate = generateEntryCode();
+          if (!await models.tournament_registrations.exists({ entryCode: candidate })) entryCode = candidate;
+        }
+        if (!entryCode) fail(409, 'CONFLICT', 'Could not issue a unique entry code; try again');
+      }
+
+      const now = new Date();
+      const paymentDeadline = tournament.payment?.paymentDeadline
+        ? new Date(tournament.payment.paymentDeadline) : null;
+      let updated;
+      try {
+        updated = await connection.transaction(async (session) => {
+          if (approving) {
+            if (!category) fail(422, 'VALIDATION_ERROR', 'This registration has no category to approve');
+            const occupied = await models.tournament_registrations.countDocuments({
+              categoryId: entry.categoryId,
+              _id: { $ne: entry._id },
+              status: { $in: SLOT_STATUSES },
+            }).session(session);
+            if (occupied >= category.slotLimit) {
+              fail(409, 'CATEGORY_FULL', 'This category is already full');
+            }
+          }
+
+          const update = approving ? {
+            status: 'approved', decision: 'approved',
+            decidedBy: req.user._id, decidedAt: now, approvedAt: now,
+            entryCode, paymentDeadline,
+            $unset: { rejectionReason: 1, rejectionNote: 1 },
+          } : {
+            status: 'rejected', decision: 'rejected',
+            decidedBy: req.user._id, decidedAt: now, rejectedAt: now,
+            rejectionReason,
+            ...(req.input.note ? { rejectionNote: req.input.note } : {}),
+          };
+          const filter = { _id: entry._id, status: 'under_review' };
+          if (approving && category?.type === 'doubles') filter.partnerStatus = 'accepted';
+          const result = await models.tournament_registrations.findOneAndUpdate(
+            filter, update, { new: true, session, runValidators: true },
+          );
+          if (!result) {
+            fail(409, 'CONFLICT', 'This entry was already decided or changed; refresh and retry');
+          }
+          await models.tournaments.updateOne(
+            { _id: entry.tournamentId }, { $inc: { registrationRevision: 1 } }, { session },
+          );
+
+          if (approving) {
+            await models.users.updateMany(
+              { _id: { $in: entry.playerIds } },
+              { $set: {
+                'profile.idStatus': 'verified',
+                'profile.idVerifiedBy': req.user._id,
+                'profile.idVerifiedAt': now,
+                'profile.idStatusReason': `Verified with approved entry ${entryCode}`,
+              } },
+              { session },
+            );
+          } else if (DOCUMENT_REJECTION_REASONS.includes(rejectionReason)) {
+            await models.users.updateOne(
+              { _id: id.parse(req.input.playerId) },
+              { $set: {
+                'profile.idStatus': 'rejected',
+                'profile.idVerifiedBy': req.user._id,
+                'profile.idVerifiedAt': now,
+                'profile.idStatusReason': [rejectionLabel, req.input.note].filter(Boolean).join(' — '),
+              } },
+              { session },
+            );
+          }
+          return result;
+        });
+      } catch (error) {
+        if (error?.code === 11000) fail(409, 'CONFLICT', 'Entry code collision; try again');
+        throw error;
+      }
+
+      const playerNames = orderedUsers.map(user =>
+        `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim() || user.email).join(' & ');
+      const deadlineText = paymentDeadline
+        ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' })
+          .format(paymentDeadline)
+        : 'the deadline set by the organizer';
+      const rejectionText = [rejectionLabel, req.input.note].filter(Boolean).join(' — ');
+      await Promise.all((entry.playerIds ?? []).map(playerId => notifyPlayer(models, {
+        userId: playerId,
+        title: approving ? 'Entry approved' : 'Entry rejected',
+        message: approving
+          ? `Your entry for ${tournament.name} was approved. Entry code ${entryCode}. Pay by ${deadlineText}.`
+          : `Your entry for ${tournament.name} was rejected: ${rejectionText}. You can correct the issue and enter again.`,
+        registrationId: entry._id,
+        tournamentId: entry.tournamentId,
+      })));
+
+      const letter = buildDecisionEmail({
+        decision: approving ? 'approved' : 'rejected',
+        entryCode: approving ? entryCode : '',
+        playerNames,
+        tournamentName: tournament.name,
+        category,
+        teamName: entry.teamName,
+        amount: entry.amount,
+        currency: entry.currency || 'PHP',
+        paymentDeadline: approving ? paymentDeadline : null,
+        payment: tournament.payment ?? {},
+        contactPerson: tournament.contactPerson ?? {},
+        rejectionReason: rejectionLabel,
+        rejectionNote: req.input.note ?? '',
+      });
+      const recipients = [...new Set(orderedUsers.map(user => user.email).filter(Boolean))];
+      await Promise.all(recipients.map(to => deliverTournamentEmail(models, config, {
+        to, subject: letter.subject, textContent: letter.textContent,
+      })));
+
+      recordActivity(models, {
+        actorId: req.user._id,
+        targetId: entry._id,
+        targetType: 'registration',
+        action: approving ? 'entry_approved' : 'entry_rejected',
+        reason: approving
+          ? `Approved with entry code ${entryCode}`
+          : `Rejected: ${rejectionText}`,
+        before: JSON.stringify({ status: entry.status, decision: entry.decision ?? null }),
+        after: JSON.stringify({ status: updated.status, decision: updated.decision, entryCode: updated.entryCode ?? null }),
+      });
+
+      const [presented] = await presentRegistrations(models, [updated]);
+      res.json({ data: presented });
+    },
+
+    /** Short-lived, manager-scoped access to a document attached to this entry. */
+    getOrganizerRegistrationDocumentUrl: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Registration not found');
+      await tournamentAccess(models, req.user, entry.tournamentId);
+      const document = await models.player_documents.findOne({
+        _id: id.parse(req.params.documentId),
+        userId: { $in: entry.playerIds },
+      }).lean();
+      if (!document) fail(404, 'NOT_FOUND', 'Document not found for this entry');
+      const { token, expires } = signedManagerDocumentToken(config, {
+        managerId: req.user._id, documentId: document._id,
+      });
+      res.json({ data: {
+        url: `/api/organizer/registrations/${entry._id}/documents/${document._id}/content?token=${encodeURIComponent(token)}`,
+        expiresAt: new Date(expires * 1000),
+      } });
+    },
+
+    /** Stream a private document after checking manager scope and the signed token. */
+    getOrganizerRegistrationDocumentContent: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Registration not found');
+      await tournamentAccess(models, req.user, entry.tournamentId);
+      const document = await models.player_documents.findOne({
+        _id: id.parse(req.params.documentId),
+        userId: { $in: entry.playerIds },
+      }).lean();
+      if (!document) fail(404, 'NOT_FOUND', 'Document not found for this entry');
+      if (!verifyManagerDocumentToken(config, {
+        managerId: req.user._id, documentId: document._id, token: req.query.token,
+      })) {
+        fail(403, 'FORBIDDEN', 'This document link is invalid or expired');
+      }
+      recordActivity(models, {
+        actorId: req.user._id, targetId: document.userId, targetType: 'user',
+        action: 'document_viewed',
+        reason: `${DOCUMENT_LABELS[document.kind] ?? document.kind} (entry ${entry._id})`,
+      });
+      res.set({
+        'Content-Type': document.contentType,
+        'Content-Disposition': `inline; filename="${String(document.originalName || document.kind).replace(/["\r\n]/g, '')}"`,
+        'Cache-Control': 'private, no-store',
+      });
+      openDocumentStream(connection, document.fileId).on('error', () => {
+        if (!res.headersSent) res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Document file not found' } });
+        else res.destroy();
+      }).pipe(res);
+    },
+
     getTournamentsByIdRegistrations: async (req, res) => {
       await tournamentAccess(models, req.user, req.params.id);
       await list(models.tournament_registrations, { tournamentId: req.params.id }, req, res);
     },
-    postTournamentsByIdRegistrations: async (req, res) => {
-      const tournamentId = id.parse(req.params.id);
-      const registration = await connection.transaction(async session => {
-        const tournament = await models.tournaments.findOneAndUpdate({ _id: tournamentId, status: 'registration_open' }, { $inc: { registrationRevision: 1 } }, { session, new: true });
-        if (!tournament || tournament.registration.opensAt > new Date() || tournament.registration.closesAt <= new Date()) fail(409, 'CONFLICT', 'Registration is closed');
-        if (tournament.format !== 'singles') fail(422, 'VALIDATION_ERROR', 'This endpoint currently supports singles registration only');
-        if (await models.tournament_registrations.exists({ tournamentId, playerIds: req.user._id, status: { $ne: 'withdrawn' } }).session(session)) fail(409, 'CONFLICT', 'Already registered');
-        const count = await models.tournament_registrations.countDocuments({ tournamentId, status: { $in: ['pending', 'confirmed'] } }).session(session);
-        if (tournament.registration.capacity && count >= tournament.registration.capacity) fail(409, 'CONFLICT', 'Tournament is full');
-        const [created] = await models.tournament_registrations.create([{
-          tournamentId, playerIds: [req.user._id], registeredBy: req.user._id,
-          amount: Math.round(tournament.registration.fee * 100) / 100, currency: 'PHP',
-          status: 'pending', paymentStatus: 'unpaid',
-        }], { session });
-        return created;
-      });
-      recordActivity(models, { actorId: req.user._id, targetId: registration._id, targetType: 'registration', action: 'tournament_registered' });
-      res.status(201).json({ data: registration });
+
+    postTournamentsByIdRegistrations: (_req, res) => {
+      res.status(501).json({ error: { code: 'NOT_IMPLEMENTED', message: 'Entry form is in a future slice' } });
     },
+
+    // ── Organizer role requests (existing) ───────────────────────────────────
+
     postOrganizerRequests: async (req, res) => {
       const request = await connection.transaction(async session => {
         await models.users.updateOne({ _id: req.user._id }, { $inc: { requestRevision: 1 } }, { session });
-        if (await models.organizer_requests.exists({ playerId: req.user._id, status: 'pending' }).session(session)) fail(409, 'CONFLICT', 'A request is already pending');
-        const [created] = await models.organizer_requests.create([{ playerId: req.user._id, message: req.input.message, status: 'pending' }], { session });
+        if (await models.organizer_requests.exists({ playerId: req.user._id, status: 'pending' }).session(session)) {
+          fail(409, 'CONFLICT', 'A request is already pending');
+        }
+        const [created] = await models.organizer_requests.create(
+          [{ playerId: req.user._id, message: req.input.message, status: 'pending' }],
+          { session },
+        );
         return created;
       });
-      recordActivity(models, { actorId: req.user._id, targetId: request._id, targetType: 'user', action: 'organizer_requested' });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: request._id,
+        targetType: 'user', action: 'organizer_requested',
+      });
       res.status(201).json({ data: request });
     },
-    getOrganizerRequests: (req, res) => list(models.organizer_requests, req.user.roles.includes('staff') || isAdmin(req.user) ? {} : { playerId: req.user._id }, req, res),
+
+    getOrganizerRequests: (req, res) =>
+      list(
+        models.organizer_requests,
+        req.user.roles.includes('staff') || isAdmin(req.user) ? {} : { playerId: req.user._id },
+        req, res,
+      ),
+
     patchOrganizerRequestsById: async (req, res) => {
       const request = await connection.transaction(async session => {
-        const resolved = await models.organizer_requests.findOneAndUpdate({ _id: id.parse(req.params.id), status: 'pending' }, { $set: { status: req.input.status, reviewedBy: req.user._id, resolvedAt: new Date() } }, { new: true, session });
+        const resolved = await models.organizer_requests.findOneAndUpdate(
+          { _id: id.parse(req.params.id), status: 'pending' },
+          { $set: { status: req.input.status, reviewedBy: req.user._id, resolvedAt: new Date() } },
+          { new: true, session },
+        );
         if (!resolved) fail(409, 'CONFLICT', 'Request is missing or already resolved');
-        if (resolved.status === 'approved') await models.users.updateOne({ _id: resolved.playerId }, { $addToSet: { roles: 'tournament_organizer' } }, { session });
+        if (resolved.status === 'approved') {
+          await models.users.updateOne(
+            { _id: resolved.playerId }, { $addToSet: { roles: 'tournament_organizer' } }, { session },
+          );
+        }
         return resolved;
       });
-      recordActivity(models, { actorId: req.user._id, targetId: request._id, targetType: 'user', action: `organizer_${request.status}`, reason: `Organizer request ${request.status}` });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: request._id,
+        targetType: 'user', action: `organizer_${request.status}`,
+        reason: `Organizer request ${request.status}`,
+      });
       res.json({ data: request });
     },
+
+    // ── Invite codes (existing) ───────────────────────────────────────────────
+
     postTournamentsByIdInvites: async (req, res) => {
       await tournamentAccess(models, req.user, req.params.id, true);
-      // The unique index handles rare collisions; callers may retry a 409.
-      const invite = await models.organizer_invites.create({ tournamentId: req.params.id, createdBy: req.user._id, code: String(randomInt(100000, 1000000)), status: 'active', expiresAt: new Date(Date.now() + 86400000) });
-      recordActivity(models, { actorId: req.user._id, targetId: invite.tournamentId, targetType: 'tournament', action: 'invite_issued' });
+      const invite = await models.organizer_invites.create({
+        tournamentId: req.params.id, createdBy: req.user._id,
+        code: String(randomInt(100000, 1000000)), status: 'active',
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: invite.tournamentId,
+        targetType: 'tournament', action: 'invite_issued',
+      });
       res.status(201).json({ data: { id: invite._id, code: invite.code, expiresAt: invite.expiresAt } });
     },
+
     getTournamentsByIdInvites: async (req, res) => {
       await tournamentAccess(models, req.user, req.params.id, true);
       await list(models.organizer_invites, { tournamentId: id.parse(req.params.id) }, req, res, '-code');
     },
+
     revokeTournamentInvite: async (req, res) => {
       const tournamentId = id.parse(req.params.id);
       await tournamentAccess(models, req.user, tournamentId, true);
       const invite = await models.organizer_invites.findOneAndUpdate(
         { _id: id.parse(req.params.inviteId), tournamentId, status: 'active' },
-        { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } }, { new: true });
+        { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } },
+        { new: true },
+      );
       if (!invite) fail(409, 'CONFLICT', 'Invitation missing or no longer active');
-      recordActivity(models, { actorId: req.user._id, targetId: invite.tournamentId, targetType: 'tournament', action: 'invite_revoked' });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: invite.tournamentId,
+        targetType: 'tournament', action: 'invite_revoked',
+      });
       res.json({ data: { id: invite._id, status: invite.status } });
     },
+
     getTournamentOrganizers: async (req, res) => {
       await tournamentAccess(models, req.user, req.params.id, true);
-      await list(models.tournament_organizers, { tournamentId: id.parse(req.params.id) }, req, res);
+      const organizers = await models.tournament_organizers
+        .find({ tournamentId: id.parse(req.params.id), status: { $ne: 'revoked' } })
+        .lean();
+      const users = organizers.length
+        ? await models.users
+          .find({ _id: { $in: organizers.map(o => o.userId) } })
+          .select('email profile roles status')
+          .lean()
+        : [];
+      const userById = new Map(users.map(u => [String(u._id), u]));
+      res.json({ data: organizers.map(o => ({ ...o, user: userById.get(String(o.userId)) ?? null })) });
     },
+
     revokeTournamentOrganizer: async (req, res) => {
       const tournamentId = id.parse(req.params.id);
       await tournamentAccess(models, req.user, tournamentId, true);
       if (sameId(req.user._id, req.params.userId)) fail(409, 'CONFLICT', 'Cannot remove yourself');
       const link = await models.tournament_organizers.findOneAndUpdate(
         { tournamentId, userId: id.parse(req.params.userId), role: 'co', status: { $ne: 'revoked' } },
-        { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } }, { new: true });
+        { $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date() } },
+        { new: true },
+      );
       if (!link) fail(409, 'CONFLICT', 'Active co-organizer assignment not found');
-      recordActivity(models, { actorId: req.user._id, targetId: link.userId, targetType: 'user', action: 'organizer_revoked' });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: link.userId,
+        targetType: 'user', action: 'organizer_revoked',
+      });
       res.json({ data: link });
     },
+
     postInvitesRedeem: async (req, res) => {
       const link = await connection.transaction(async session => {
-        const invite = await models.organizer_invites.findOneAndUpdate({ code: req.input.code, status: 'active', expiresAt: { $gt: new Date() } }, { $set: { status: 'redeemed', redeemedBy: req.user._id, redeemedAt: new Date() } }, { new: true, session });
+        const invite = await models.organizer_invites.findOneAndUpdate(
+          { code: req.input.code, status: 'active', expiresAt: { $gt: new Date() } },
+          { $set: { status: 'redeemed', redeemedBy: req.user._id, redeemedAt: new Date() } },
+          { new: true, session },
+        );
         if (!invite) fail(409, 'CONFLICT', 'Code is invalid, expired, or already redeemed');
-        if (await models.tournament_organizers.exists({ tournamentId: invite.tournamentId, userId: req.user._id, status: { $ne: 'revoked' } }).session(session)) fail(409, 'CONFLICT', 'You already organize this tournament');
+        if (await models.tournament_organizers.exists({
+          tournamentId: invite.tournamentId, userId: req.user._id, status: { $ne: 'revoked' },
+        }).session(session)) {
+          fail(409, 'CONFLICT', 'You already organize this tournament');
+        }
         const created = await models.tournament_organizers.findOneAndUpdate(
           { tournamentId: invite.tournamentId, userId: req.user._id },
-          { $set: { role: 'co', status: 'active', invitedBy: invite.createdBy }, $unset: { revokedAt: 1, revokedBy: 1 }, $setOnInsert: { createdAt: new Date() } },
-          { upsert: true, new: true, session, runValidators: true });
-        await models.users.updateOne({ _id: req.user._id }, { $addToSet: { roles: 'tournament_organizer' } }, { session });
+          {
+            $set: { role: 'co', status: 'active', invitedBy: invite.createdBy },
+            $unset: { revokedAt: 1, revokedBy: 1 },
+            $setOnInsert: { createdAt: new Date() },
+          },
+          { upsert: true, new: true, session, runValidators: true },
+        );
+        await models.users.updateOne(
+          { _id: req.user._id }, { $addToSet: { roles: 'tournament_organizer' } }, { session },
+        );
         return created;
       });
       await rotateSession(req, req.user._id);
-      recordActivity(models, { actorId: req.user._id, targetId: link.tournamentId, targetType: 'tournament', action: 'invite_redeemed' });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: link.tournamentId,
+        targetType: 'tournament', action: 'invite_redeemed',
+      });
       res.json({ data: link });
     },
+
+    // ── Matches (existing public endpoint) ───────────────────────────────────
+
     getMatches: async (req, res) => {
       const filter = { status: { $in: publicStatuses } };
       if (req.query.tournamentId) filter._id = id.parse(req.query.tournamentId);
       const tournaments = await models.tournaments.find(filter).distinct('_id');
       await list(models.matches, { tournamentId: { $in: tournaments } }, req, res);
-    }
+    },
   };
 }

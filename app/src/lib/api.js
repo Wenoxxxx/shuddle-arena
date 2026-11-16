@@ -2,10 +2,14 @@ const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 
 /** Send JSON with the session cookie; reject unsuccessful responses. */
 export async function apiRequest(path, { method = 'GET', body, signal, contentType = 'application/json' } = {}) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  const headers = method === 'GET'
+    ? { Accept: 'application/json' }
+    : { Accept: 'application/json', ...(isFormData ? {} : { 'Content-Type': contentType }) };
   const response = await fetch(`${API_URL}${path}`, {
     method, credentials: 'include', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
-    headers: method === 'GET' ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': contentType },
-    ...(method === 'GET' ? {} : { body: body instanceof Blob ? body : JSON.stringify(body ?? {}) }),
+    headers,
+    ...(method === 'GET' ? {} : { body: body instanceof Blob || isFormData ? body : JSON.stringify(body ?? {}) }),
   });
   if (response.status === 204) return null;
   let payload;
@@ -19,7 +23,10 @@ export async function apiRequest(path, { method = 'GET', body, signal, contentTy
     throw error;
   }
   if (!response.ok) {
-    const error = new Error(payload.error?.message || 'Request failed');
+    const details = payload.error?.details
+      ?.map(({ path, message }) => `${(path ?? []).join('.') || 'request'}: ${message}`)
+      .join('; ');
+    const error = new Error(details ? `${payload.error?.message || 'Request failed'} — ${details}` : payload.error?.message || 'Request failed');
     error.status = response.status;
     error.code = payload.error?.code;
     throw error;
@@ -108,6 +115,67 @@ export const adminApi = {
 export const notificationApi = {
   list: () => apiRequest('/notifications?limit=20'),
   markRead: id => apiRequest(`/notifications/${encodeURIComponent(id)}`, { method: 'PATCH' }),
+};
+
+export const tournamentApi = {
+  list: (params = {}) => apiRequest(`/tournaments?${new URLSearchParams(params)}`),
+  mine: () => apiRequest('/tournaments/mine'),
+  get: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`),
+  create: body => apiRequest('/tournaments', { method: 'POST', body }),
+  update: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  remove: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  publish: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'open' } }),
+  close: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'closed' } }),
+  categories: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`),
+  addCategory: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`, { method: 'POST', body }),
+  updateCategory: (id, catId, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'PATCH', body }),
+  deleteCategory: (id, catId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'DELETE' }),
+  organizers: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers`),
+  addCoManager: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/co-managers`, { method: 'POST', body: { userId } }),
+  revokeOrganizer: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers/${encodeURIComponent(userId)}/revoke`, { method: 'PATCH', body: {} }),
+  searchUsers: q => apiRequest(`/users/search?${new URLSearchParams({ q })}`),
+};
+
+export const registrationApi = {
+  organizer: (params = {}) => apiRequest(`/organizer/registrations?${new URLSearchParams(params)}`),
+  detail: id => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}`),
+  decide: (id, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  documentUrl: (id, documentId) => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}/url`),
+};
+
+export const profileApi = {
+  get: () => apiRequest('/profile'),
+  update: body => apiRequest('/profile', { method: 'PATCH', body }),
+  teams: q => apiRequest(`/profile/teams?${new URLSearchParams({ ...(q ? { q } : {}) })}`),
+  regions: () => apiRequest('/profile/address/regions'),
+  provinces: regionCode => apiRequest(`/profile/address/provinces?${new URLSearchParams({ regionCode })}`),
+  cities: provinceCode => apiRequest(`/profile/address/cities?${new URLSearchParams({ provinceCode })}`),
+  barangays: cityCode => apiRequest(`/profile/address/barangays?${new URLSearchParams({ cityCode })}`),
+  documents: () => apiRequest('/profile/documents'),
+  uploadDocument: (kind, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest(`/profile/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
+  },
+  documentUrl: kind => apiRequest(`/profile/documents/${encodeURIComponent(kind)}/url`),
+};
+
+export const paymentApi = {
+  entry: id => apiRequest(`/entries/${encodeURIComponent(id)}/payment`),
+  submit: (id, formData) => apiRequest(`/entries/${encodeURIComponent(id)}/payment`, { method: 'POST', body: formData }),
+  organizer: (params = {}) => apiRequest(`/organizer/payments?${new URLSearchParams(params)}`),
+  review: id => apiRequest(`/organizer/payments/${encodeURIComponent(id)}`),
+  decide: (id, body) => apiRequest(`/organizer/payments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  proofUrl: id => apiRequest(`/organizer/payments/${encodeURIComponent(id)}/proof/url`),
+  officialPlayers: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/official-players?${new URLSearchParams(params)}`),
+};
+
+export const entryApi = {
+  mine: (params = {}) => apiRequest(`/entries/mine?${new URLSearchParams({ limit: 50, ...params })}`),
+  create: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/entries`, { method: 'POST', body }),
+  respond: (id, action) => apiRequest(`/entries/${encodeURIComponent(id)}/partner`, { method: 'PATCH', body: { action } }),
+  cancel: (id, body) => apiRequest(`/entries/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body }),
+  partnerSearch: q => apiRequest(`/players/partner-search?${new URLSearchParams({ q })}`),
 };
 
 export function dashboardPath(user) {

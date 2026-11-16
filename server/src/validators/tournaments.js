@@ -1,11 +1,128 @@
 import { z } from 'zod';
-import { date, text } from './common.js';
+import { date, id, text } from './common.js';
+import { DOCUMENT_REJECTION_REASONS, REJECTION_REASONS } from '../services/entries.js';
 
-export const publicStatuses = ['published', 'registration_open', 'in_progress', 'completed'];
+export const publicStatuses = ['open', 'closed', 'ongoing', 'completed'];
+
+export const transitions = {
+  draft:     ['open', 'cancelled'],
+  open:      ['closed', 'postponed', 'cancelled'],
+  closed:    ['ongoing', 'postponed', 'cancelled'],
+  ongoing:   ['completed', 'postponed', 'cancelled'],
+  completed: [],
+  postponed: [],
+  cancelled: [],
+};
+
+/** Fields that must be present before a draft may be published (draft -> open). */
+export const publishRequiredFields = [
+  'name', 'venue', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt',
+];
+
+const timeHHmm = z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm').optional();
+
+const blankObjectToUndefined = schema => z.preprocess(
+  value => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0
+    ? undefined
+    : value,
+  schema,
+);
+
+const paymentInput = blankObjectToUndefined(z.object({
+  gcashQrUrl:       text.max(2048).optional(),
+  bankDetails:      text.optional(),
+  paymentDeadline:  date.optional(),
+  reminderLeadHours: z.number().int().min(1).max(168).optional(),
+  refundPolicyText: text.optional(),
+  withdrawalCutoff: date.optional(),
+}).strict().optional());
+
+const contactPersonInput = blankObjectToUndefined(z.object({
+  name:  text.max(255).optional(),
+  phone: text.max(50).optional(),
+  email: z.string().trim().email().optional(),
+}).strict().optional());
+
 export const tournamentInput = z.object({
-  name: text.max(255), description: text.optional(), format: z.enum(['singles', 'doubles', 'team']),
-  category: text.max(100).optional(), rules: text.optional(),
-  registration: z.object({ opensAt: date, closesAt: date, fee: z.number().min(0).max(1000000), capacity: z.number().int().min(2).max(1024) }).strict().refine(value => value.closesAt > value.opensAt, 'Registration closing time must follow opening time'),
-  startsAt: date, endsAt: date,
-}).strict().refine(value => value.endsAt > value.startsAt && value.startsAt >= value.registration.closesAt, 'Tournament must follow registration and end after it starts');
-export const transitions = { draft: ['published', 'cancelled'], published: ['registration_open', 'cancelled'], registration_open: ['in_progress', 'cancelled'], in_progress: ['completed', 'cancelled'], completed: [], cancelled: [] };
+  name:                   text.max(255),
+  venue:                  text.max(500).optional(),
+  description:            text.optional(),
+  rules:                  text.optional(),
+  posterUrl:              text.max(2048).optional(),
+  startsAt:               date.optional(),
+  endsAt:                 date.optional(),
+  startTime:              timeHHmm,
+  endTime:                timeHHmm,
+  registrationOpensAt:    date.optional(),
+  registrationClosesAt:   date.optional(),
+  officialPlayersFrom:    date.nullable().optional(),
+  perPlayerCategoryLimit: z.number().int().min(1).max(100).optional(),
+  jerseyOption:           z.boolean().optional(),
+  payment:                paymentInput,
+  contactPerson:          contactPersonInput,
+}).strict();
+
+export const tournamentPatch = z.object({
+  name:                   text.max(255).optional(),
+  venue:                  text.max(500).optional(),
+  description:            text.optional(),
+  rules:                  text.optional(),
+  posterUrl:              text.max(2048).optional(),
+  startsAt:               date.optional(),
+  endsAt:                 date.optional(),
+  startTime:              timeHHmm,
+  endTime:                timeHHmm,
+  registrationOpensAt:    date.optional(),
+  registrationClosesAt:   date.optional(),
+  officialPlayersFrom:    date.nullable().optional(),
+  perPlayerCategoryLimit: z.number().int().min(1).max(100).optional(),
+  jerseyOption:           z.boolean().optional(),
+  payment:                paymentInput,
+  contactPerson:          contactPersonInput,
+  status:                 z.enum(Object.keys(transitions)).optional(),
+}).strict();
+
+export const categoryInput = z.object({
+  type:             z.enum(['singles', 'doubles']),
+  gender:           z.enum(['mens', 'womens', 'mixed']),
+  ageGroup:         text.max(50).optional(),
+  levelLabel:       text.max(100).optional(),
+  entryFee:         z.number().min(0).max(1000000),
+  slotLimit:        z.number().int().min(2).max(10000),
+  format:           z.enum(['group_then_knockout', 'round_robin', 'single_elimination']),
+  numGroups:        z.number().int().min(2).max(64).optional(),
+  groupSize:        z.number().int().min(2).max(64).optional(),
+  qualifyPerGroup:  z.number().int().min(1).max(2).optional(),
+  knockoutStartAt:  z.enum(['round_of_16', 'quarterfinals', 'semis', 'final']).optional(),
+  requiresBirthCert: z.boolean().optional(),
+}).strict();
+
+export const categoryPatch = categoryInput.partial();
+
+/** Manager approval/rejection of an entry that is currently UNDER_REVIEW. */
+export const registrationDecision = z.object({
+  action: z.enum(['approve', 'reject']),
+  rejectionReason: z.enum(Object.keys(REJECTION_REASONS)).optional(),
+  note: text.max(1000).optional(),
+  playerId: id.optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.action === 'approve') {
+    if (value.rejectionReason) {
+      ctx.addIssue({ code: 'custom', path: ['rejectionReason'], message: 'Approval does not take a rejection reason' });
+    }
+    if (value.playerId) {
+      ctx.addIssue({ code: 'custom', path: ['playerId'], message: 'Approval applies to every player in the entry' });
+    }
+    return;
+  }
+  if (!value.rejectionReason) {
+    ctx.addIssue({ code: 'custom', path: ['rejectionReason'], message: 'Choose a rejection reason' });
+    return;
+  }
+  if (DOCUMENT_REJECTION_REASONS.includes(value.rejectionReason) && !value.playerId) {
+    ctx.addIssue({ code: 'custom', path: ['playerId'], message: 'Choose which player needs to re-upload a document' });
+  }
+  if (value.rejectionReason === 'other' && !value.note) {
+    ctx.addIssue({ code: 'custom', path: ['note'], message: 'Explain the rejection in a note' });
+  }
+});

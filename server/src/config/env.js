@@ -27,6 +27,7 @@ export function readConfig(env = process.env) {
   }
 
   const config = z.object({
+    NODE_ENV: z.string().default('development'),
     MONGODB_URI: z.string().startsWith('mongodb'),
     SESSION_SECRET: z.string().min(32).refine(value => !value.startsWith('replace-'), 'Set a random session secret'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -49,6 +50,9 @@ export function readConfig(env = process.env) {
       value => value === '' || /^[0-9a-fA-F]{64}$/.test(value),
       'must be a 32-byte key encoded as 64 hexadecimal characters',
     ),
+    PARTNER_INVITE_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(48),
+    DOCUMENT_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+    DOCUMENT_MAX_BYTES: z.coerce.number().int().min(1024).max(20 * 1024 * 1024).default(5 * 1024 * 1024),
   }).parse({ ...env, SESSION_SECRET: sessionSecret, MONGODB_URI: mongodbUri });
   if (production && !config.COOKIE_SECURE) {
     throw new Error('COOKIE_SECURE=true is required in production');

@@ -1,0 +1,264 @@
+import { CalendarDays, Check, CreditCard, ShieldAlert, Swords, Trophy, UserRound, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Button } from '../../components/ui/Button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { FormSelect } from '../../components/ui/FormSelect';
+import Page from '../../components/shared/Page';
+import PageHeader from '../../components/shared/PageHeader';
+import StatusPill from '../../components/shared/StatusPill';
+import { entryApi } from '../../lib/api';
+import { CANCEL_REASONS } from '../../lib/registrations';
+
+const STATUS_TONES = {
+  submitted: 'info', pending_partner: 'warning', under_review: 'info',
+  approved: 'success', payment_submitted: 'warning', active: 'success',
+  confirmed: 'success', waitlisted: 'neutral', cancelled: 'danger', rejected: 'danger',
+};
+
+const GENDERS = { mens: "Men's", womens: "Women's", mixed: 'Mixed' };
+
+function categoryLabel(category) {
+  if (!category) return 'Category';
+  const gender = GENDERS[category.gender] ?? category.gender;
+  const type = category.type === 'doubles' ? 'Doubles' : 'Singles';
+  return [gender, type, category.ageGroup, category.levelLabel].filter(Boolean).join(' · ');
+}
+
+function fmt(value) {
+  if (!value) return '';
+  return new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+export default function MyEntriesPage() {
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelNote, setCancelNote] = useState('');
+
+  const load = useCallback(async () => {
+    const { data } = await entryApi.mine();
+    setEntries(data ?? []);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    entryApi.mine()
+      .then(({ data }) => { if (active) { setEntries(data ?? []); setError(''); } })
+      .catch(failure => { if (active) setError(failure.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const respond = async (entry, action) => {
+    setBusy(entry._id);
+    try {
+      await entryApi.respond(entry._id, action);
+      toast.success(action === 'accept' ? 'Partner invite accepted' : 'Partner invite declined');
+      await load();
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const openCancel = entry => {
+    setCancelReason('');
+    setCancelNote('');
+    setCancelTarget(entry);
+  };
+
+  const submitCancel = async event => {
+    event.preventDefault();
+    if (!cancelReason) { toast.error('Choose a cancellation reason'); return; }
+    if (cancelReason === 'other' && !cancelNote.trim()) { toast.error('Explain the cancellation reason'); return; }
+    const entry = cancelTarget;
+    setBusy(entry._id);
+    try {
+      await entryApi.cancel(entry._id, {
+        reason: cancelReason,
+        ...(cancelNote.trim() ? { note: cancelNote.trim() } : {}),
+      });
+      toast.success('Entry cancelled');
+      setCancelTarget(null);
+      await load();
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <Page>
+      <PageHeader
+        eyebrow="Compete"
+        title="My entries"
+        description="Track your tournament entries, respond to partner invites, and cancel before the deadline."
+      />
+
+      {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+
+      {loading ? (
+        <p className="text-sm text-muted-foreground">Loading entries…</p>
+      ) : entries.length === 0 ? (
+        <Card className="border-0 bg-card shadow-sm">
+          <CardContent className="py-12 text-center">
+            <Swords className="mx-auto text-muted-foreground" size={28} />
+            <p className="mt-3 text-sm text-muted-foreground">You have not entered a tournament yet.</p>
+            <Link to="/player/tournaments"><Button size="sm" className="mt-4 bg-brand-accent text-white hover:bg-[#094d12]">Browse tournaments</Button></Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-4">
+          {entries.map(entry => (
+            <Card key={entry._id} className="border-0 bg-card shadow-sm">
+              <CardHeader>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
+                      <Trophy size={18} /> {entry.tournament?.name ?? 'Tournament'}
+                    </CardTitle>
+                    <CardDescription className="mt-1">{categoryLabel(entry.category)}</CardDescription>
+                  </div>
+                  <StatusPill tone={STATUS_TONES[entry.status] ?? 'neutral'} className="capitalize">
+                    {String(entry.status).replaceAll('_', ' ')}
+                  </StatusPill>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                  {entry.submittedAt && <span className="flex items-center gap-1.5"><CalendarDays size={14} /> Submitted {fmt(entry.submittedAt)}</span>}
+                  {entry.teamName && <span>Team: {entry.teamName}</span>}
+                  {entry.amount != null && <span>Entry fee: ₱{Number(entry.amount).toLocaleString()}</span>}
+                  {entry.tournament?.perPlayerCategoryLimit && (
+                    <span>Categories entered: {entry.tournament.enteredCategoryCount ?? 1} of {entry.tournament.perPlayerCategoryLimit}</span>
+                  )}
+                </div>
+
+                {entry.partner && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/20 p-3 text-sm">
+                    <UserRound size={15} className="text-muted-foreground" />
+                    <span className="font-medium text-foreground">
+                      {entry.canRespond && entry.submitter ? `Invited by ${entry.submitter.name}` : (entry.partner.name || 'Partner')}
+                    </span>
+                    <StatusPill tone={entry.partner.status === 'accepted' ? 'success' : entry.partner.status === 'pending' ? 'warning' : 'danger'} className="capitalize">
+                      {entry.partner.status}
+                    </StatusPill>
+                    {entry.partner.status === 'pending' && entry.partner.expiresAt && (
+                      <span className="text-xs text-muted-foreground">Respond by {fmt(entry.partner.expiresAt)}</span>
+                    )}
+                  </div>
+                )}
+
+                {entry.entryCode && (
+                  <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-lg border border-border bg-muted/20 p-3 text-sm">
+                    <span>Entry code: <span className="font-mono font-semibold text-foreground">{entry.entryCode}</span></span>
+                    {entry.paymentDeadline && <span>Pay by: {fmt(entry.paymentDeadline)}</span>}
+                    {entry.status === 'approved' && entry.paymentStatus === 'unpaid' && (
+                      <span className="text-muted-foreground">Your slot is held until the payment deadline.</span>
+                    )}
+                  </div>
+                )}
+
+                {entry.status === 'rejected' && entry.rejectionReason && (
+                  <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                    Rejected: {entry.rejectionReason}{entry.rejectionNote ? ` — ${entry.rejectionNote}` : ''}
+                  </p>
+                )}
+
+                {entry.status === 'cancelled' && entry.cancelReason && (
+                  <p className="text-sm text-muted-foreground">Cancelled: {entry.cancelReason}</p>
+                )}
+
+                {!entry.canCancel && entry.paymentStatus !== 'unpaid' && ['approved', 'payment_submitted', 'active'].includes(entry.status) && (
+                  <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-sm text-muted-foreground">
+                    <ShieldAlert size={15} className="mt-0.5 shrink-0" />
+                    <span>
+                      This entry is paid. Cancellations and refunds follow the tournament refund policy:{' '}
+                      {entry.tournament?.payment?.refundPolicyText || 'contact the tournament organizer for details.'}
+                    </span>
+                  </p>
+                )}
+
+                {entry.payment?.status === 'failed' && entry.status === 'approved' && (
+                  <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                    Your payment proof was rejected: {entry.payment.rejectionReason}{entry.payment.rejectionNote ? ` — ${entry.payment.rejectionNote}` : ''}. Send a new one before the deadline.
+                  </p>
+                )}
+
+                {entry.payment?.status === 'pending' && (
+                  <p className="text-sm text-muted-foreground">Payment proof sent. Waiting for the organizer to review it.</p>
+                )}
+
+                {(entry.canRespond || entry.canCancel || entry.canPay) && (
+                  <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                    {entry.canPay && (
+                      <Link to={`/player/entries/${entry._id}/payment`}>
+                        <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]">
+                          <CreditCard size={14} /> {entry.payment?.status === 'failed' ? 'Send new proof' : 'Pay'}
+                        </Button>
+                      </Link>
+                    )}
+                    {entry.canRespond && (
+                      <>
+                        <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy === entry._id} onClick={() => respond(entry, 'accept')}>
+                          <Check size={14} /> Accept invite
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={busy === entry._id} onClick={() => respond(entry, 'decline')}>
+                          <X size={14} /> Decline
+                        </Button>
+                      </>
+                    )}
+                    {entry.canCancel && (
+                      <Button size="sm" variant="destructive" disabled={busy === entry._id} onClick={() => openCancel(entry)}>
+                        Cancel entry
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <form onSubmit={submitCancel} className="w-full max-w-md space-y-4 rounded-2xl bg-card p-6 shadow-xl">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-foreground">Cancel this entry?</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {cancelTarget.tournament?.name ?? 'Tournament'} · {categoryLabel(cancelTarget.category)}. The slot is released and the organizers are notified.
+              </p>
+            </div>
+            <FormSelect
+              label="Cancellation reason"
+              value={cancelReason}
+              onValueChange={setCancelReason}
+              options={[{ value: '', label: 'Choose a reason' }, ...CANCEL_REASONS]}
+            />
+            <textarea
+              value={cancelNote}
+              onChange={event => setCancelNote(event.target.value)}
+              maxLength={500}
+              placeholder={cancelReason === 'other' ? 'Explain the reason…' : 'Optional note…'}
+              className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setCancelTarget(null)}>Keep entry</Button>
+              <Button type="submit" variant="destructive" size="sm" disabled={busy === cancelTarget._id}>
+                {busy === cancelTarget._id ? 'Cancelling…' : 'Cancel entry'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+    </Page>
+  );
+}

@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, LayoutDashboard, Medal, Network, Radio, Settings, ShieldAlert, Star, Swords, Trophy, UserCircle, Users } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, LayoutDashboard, Medal, Network, Radio, Settings, ShieldAlert, Star, Swords, Trophy, UserCircle, Users, Wallet } from 'lucide-react';
 
 const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
@@ -49,6 +49,7 @@ const organizerNavigationGroups = [
   { label: 'Events', items: [
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
     { name: 'Registrations', segment: 'registrations', icon: ClipboardList },
+    { name: 'Payments', segment: 'payments', icon: Wallet },
   ] },
   { label: 'Competition', items: [
     { name: 'Brackets', segment: 'brackets', icon: Network },
@@ -69,6 +70,7 @@ const playerNavigationGroups = [
     { name: 'Book a Court', segment: 'book', icon: CalendarPlus },
     { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+    { name: 'My Entries', segment: 'entries', icon: ClipboardList },
     { name: 'Organizer', segment: 'organizer', icon: Crown },
   ] },
   { label: 'Compete', items: [
