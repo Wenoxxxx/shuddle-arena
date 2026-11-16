@@ -1,4 +1,4 @@
-import { CalendarDays, Check, ShieldAlert, Swords, Trophy, UserRound, X } from 'lucide-react';
+import { CalendarDays, Check, CreditCard, ShieldAlert, Swords, Trophy, UserRound, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -186,8 +186,25 @@ export default function MyEntriesPage() {
                   </p>
                 )}
 
-                {(entry.canRespond || entry.canCancel) && (
+                {entry.payment?.status === 'failed' && entry.status === 'approved' && (
+                  <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                    Your payment proof was rejected: {entry.payment.rejectionReason}{entry.payment.rejectionNote ? ` — ${entry.payment.rejectionNote}` : ''}. Send a new one before the deadline.
+                  </p>
+                )}
+
+                {entry.payment?.status === 'pending' && (
+                  <p className="text-sm text-muted-foreground">Payment proof sent. Waiting for the organizer to review it.</p>
+                )}
+
+                {(entry.canRespond || entry.canCancel || entry.canPay) && (
                   <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                    {entry.canPay && (
+                      <Link to={`/player/entries/${entry._id}/payment`}>
+                        <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]">
+                          <CreditCard size={14} /> {entry.payment?.status === 'failed' ? 'Send new proof' : 'Pay'}
+                        </Button>
+                      </Link>
+                    )}
                     {entry.canRespond && (
                       <>
                         <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy === entry._id} onClick={() => respond(entry, 'accept')}>

@@ -36,6 +36,13 @@ function canPublish(t) {
 
 // ── empty form state ──────────────────────────────────────────────────────────
 
+/** ISO timestamp to the value a datetime-local input expects, in the browser's time zone. */
+function toLocalInput(iso) {
+  const date = new Date(iso);
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function emptyForm() {
   return {
     name: '', venue: '', description: '', rules: '',
@@ -46,7 +53,7 @@ function emptyForm() {
     perPlayerCategoryLimit: '', jerseyOption: false, posterUrl: '',
     contactPersonName: '', contactPersonPhone: '', contactPersonEmail: '',
     paymentGcashQrUrl: '', paymentBankDetails: '', paymentRefundPolicyText: '',
-    paymentPaymentDeadlineDate: '',
+    paymentPaymentDeadlineDate: '', paymentReminderLeadHours: '',
   };
 }
 
@@ -76,6 +83,7 @@ function tournamentToForm(t) {
     paymentBankDetails: t.payment?.bankDetails ?? '',
     paymentRefundPolicyText: t.payment?.refundPolicyText ?? '',
     paymentPaymentDeadlineDate: toDate(t.payment?.paymentDeadline),
+    paymentReminderLeadHours: t.payment?.reminderLeadHours ? String(t.payment.reminderLeadHours) : '',
   };
 }
 
@@ -91,6 +99,7 @@ function formToBody(f) {
     bankDetails: f.paymentBankDetails || undefined,
     refundPolicyText: f.paymentRefundPolicyText || undefined,
     paymentDeadline: f.paymentPaymentDeadlineDate ? new Date(f.paymentPaymentDeadlineDate).toISOString() : undefined,
+    reminderLeadHours: f.paymentReminderLeadHours ? Number(f.paymentReminderLeadHours) : undefined,
   };
   return {
     name: f.name || undefined,
@@ -660,6 +669,9 @@ function TournamentForm({ initial, onSave, onCancel, saving }) {
         <Field label="Payment deadline">
           <Input type="date" value={f.paymentPaymentDeadlineDate} onChange={e => set('paymentPaymentDeadlineDate', e.target.value)} />
         </Field>
+        <Field label="Payment reminder (hours before deadline, default 24)">
+          <Input type="number" min="1" max="168" value={f.paymentReminderLeadHours} onChange={e => set('paymentReminderLeadHours', e.target.value)} />
+        </Field>
         <Field label="Refund policy">
           <textarea rows={2} value={f.paymentRefundPolicyText} onChange={e => set('paymentRefundPolicyText', e.target.value)}
             placeholder="Refund and withdrawal policy…"
@@ -693,6 +705,46 @@ function TournamentForm({ initial, onSave, onCancel, saving }) {
 }
 
 // ── detail view ───────────────────────────────────────────────────────────────
+
+/** When players may see the official players list (and the schedule and bracket later). */
+function OfficialPlayersSetting({ tournament, onMutate }) {
+  const [value, setValue] = useState(tournament.officialPlayersFrom ? toLocalInput(tournament.officialPlayersFrom) : '');
+  const [saving, setSaving] = useState(false);
+
+  async function save(next) {
+    setSaving(true);
+    try {
+      await tournamentApi.update(tournament._id, { officialPlayersFrom: next });
+      toast.success(next ? 'Official players visibility saved' : 'Official players hidden');
+      onMutate();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <SectionTitle>Official players</SectionTitle>
+      <p className="text-sm text-muted-foreground">
+        Players can see the official players list from the time you set. It stays hidden until then.
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <label className="text-xs font-medium text-muted-foreground" htmlFor="official-from">Visible from</label>
+          <Input id="official-from" type="datetime-local" value={value} onChange={e => setValue(e.target.value)} className="w-64" />
+        </div>
+        <Button size="sm" disabled={saving || !value} onClick={() => save(new Date(value).toISOString())}>
+          {saving ? 'Saving…' : 'Save'}
+        </Button>
+        {tournament.officialPlayersFrom && (
+          <Button size="sm" variant="outline" disabled={saving} onClick={() => save(null)}>Hide list</Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function TournamentDetail({ tournament, onBack, onMutate }) {
   const t = tournament;
@@ -811,6 +863,13 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
       )}
 
       <div className="border-t border-border pt-6 space-y-6">
+        {!isDraft && (
+          <OfficialPlayersSetting
+            key={String(t.officialPlayersFrom ?? '')}
+            tournament={t}
+            onMutate={onMutate}
+          />
+        )}
         <CategoriesPanel tournamentId={t._id} isDraft={isDraft} />
         <div className="border-t border-border pt-6">
           <EntriesPanel tournamentId={t._id} />

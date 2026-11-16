@@ -12,6 +12,7 @@ import { bookingRouter } from './routes/bookings.js';
 import { tournamentRouter } from './routes/tournaments.js';
 import { profileRouter } from './routes/profile.js';
 import { entryRouter } from './routes/entries.js';
+import { tournamentPaymentRouter } from './routes/tournament-payments.js';
 import { resourceRouter } from './routes/resources.js';
 import { staffInvitationRouter } from './routes/staff-invitations.js';
 import { adminRouter } from './routes/admin.js';
@@ -37,6 +38,7 @@ export async function createApp({ connection, models, config }) {
   app.use('/api', profileRouter(models, connection, config, auth));
   app.use('/api', entryRouter(models, connection, config, auth));
   app.use('/api', tournamentRouter(models, connection, config, auth, limit(60 * 60000, 10)));
+  app.use('/api', tournamentPaymentRouter(models, connection, config, auth));
   app.use('/api', resourceRouter(models, connection, auth));
   app.use('/api', staffInvitationRouter(models, connection, auth));
   app.use('/api', driveRouter(models, config, auth));

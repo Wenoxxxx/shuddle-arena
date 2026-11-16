@@ -103,3 +103,46 @@ export async function deliverTournamentEmail(models, config, { to, subject, text
     return { delivered: false, reason: 'delivery_failed' };
   }
 }
+
+/** Payment-stage letters: reminder, expired, ready to compete (confirmed), and proof rejected. */
+export function buildPaymentEmail({
+  kind, tournamentName, entryCode, playerNames, category, teamName, amount, currency,
+  paymentDeadline, reasonLabel, note, contactPerson = {}, resubmitAllowed = false,
+}) {
+  const deadline = date(paymentDeadline);
+  const subjects = {
+    reminder: `Payment due soon (${entryCode}) · ${tournamentName}`,
+    expired: `Entry expired (${entryCode}) · ${tournamentName}`,
+    confirmed: `Payment confirmed, ready to compete (${entryCode}) · ${tournamentName}`,
+    rejected: `Payment proof rejected (${entryCode}) · ${tournamentName}`,
+  };
+  const intros = {
+    reminder: `Payment for your entry is due ${deadline ? `by ${deadline}` : 'soon'}. Your slot is held until then.`,
+    expired: 'Your entry expired because payment was not received by the deadline. The slot has been released.',
+    confirmed: 'Your payment is confirmed. You are ready to compete.',
+    rejected: resubmitAllowed
+      ? 'The payment proof for your entry was rejected. You can send a new proof before the deadline.'
+      : 'The payment proof for your entry was rejected, and the deadline has passed, so the entry has expired.',
+  };
+  const lines = [
+    intros[kind],
+    '',
+    `Entry code: ${entryCode}`,
+    `Tournament: ${tournamentName}`,
+    `Players: ${playerNames}`,
+    `Category: ${categoryName(category)}`,
+    `Team / club: ${teamName || 'None'}`,
+  ];
+  if (amount != null && kind !== 'expired') lines.push(`Amount: ${money(amount, currency)}`);
+  if (deadline && (kind === 'reminder' || kind === 'rejected')) lines.push(`Payment deadline: ${deadline}`);
+  if (reasonLabel) lines.push(`Reason: ${reasonLabel}`);
+  if (note) lines.push(`Note from the organizer: ${note}`);
+  const contact = [contactPerson.name, contactPerson.phone, contactPerson.email].filter(Boolean).join(' · ');
+  if (contact) {
+    lines.push('');
+    lines.push(`Contact person: ${contact}`);
+  }
+  lines.push('');
+  lines.push('View My entries: /player/entries');
+  return { subject: subjects[kind], textContent: lines.join('\n') };
+}

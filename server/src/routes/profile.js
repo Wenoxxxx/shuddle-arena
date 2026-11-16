@@ -5,8 +5,7 @@ import { id } from '../validators/common.js';
 import { profileUpdate, documentKind } from '../validators/profile.js';
 import { ApiError } from '../utils/http.js';
 import { createProfileController } from '../controllers/profile.js';
-
-const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf']);
+import { ALLOWED_DOCUMENT_MIMES as ALLOWED_MIMES } from '../services/documents.js';
 
 export function profileRouter(models, connection, config, auth) {
   const router = Router();

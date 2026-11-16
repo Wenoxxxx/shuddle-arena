@@ -45,8 +45,7 @@ export function createResourcesController(models, connection) {
         await get(models.bookings, req.input.bookingId);
         await facilityAccess(models, req.user);
       } else {
-        const registration = await get(models.tournament_registrations, req.input.registrationId);
-        await tournamentAccess(models, req.user, registration.tournamentId);
+        fail(409, 'USE_ENTRY_PAYMENT', 'Tournament entry payments are sent by players and confirmed on the Payments page');
       }
       const payment = await createManualPayment(models, connection, req.input);
       recordActivity(models, { actorId: req.user._id, targetId: payment._id, targetType: 'payment', action: 'payment_recorded' });

@@ -32,6 +32,7 @@ const paymentInput = blankObjectToUndefined(z.object({
   gcashQrUrl:       text.max(2048).optional(),
   bankDetails:      text.optional(),
   paymentDeadline:  date.optional(),
+  reminderLeadHours: z.number().int().min(1).max(168).optional(),
   refundPolicyText: text.optional(),
   withdrawalCutoff: date.optional(),
 }).strict().optional());
@@ -54,6 +55,7 @@ export const tournamentInput = z.object({
   endTime:                timeHHmm,
   registrationOpensAt:    date.optional(),
   registrationClosesAt:   date.optional(),
+  officialPlayersFrom:    date.nullable().optional(),
   perPlayerCategoryLimit: z.number().int().min(1).max(100).optional(),
   jerseyOption:           z.boolean().optional(),
   payment:                paymentInput,
@@ -72,6 +74,7 @@ export const tournamentPatch = z.object({
   endTime:                timeHHmm,
   registrationOpensAt:    date.optional(),
   registrationClosesAt:   date.optional(),
+  officialPlayersFrom:    date.nullable().optional(),
   perPlayerCategoryLimit: z.number().int().min(1).max(100).optional(),
   jerseyOption:           z.boolean().optional(),
   payment:                paymentInput,
