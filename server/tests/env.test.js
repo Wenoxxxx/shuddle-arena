@@ -18,6 +18,15 @@ afterEach(() => {
   console.warn = originalWarn;
 });
 
+describe('readConfig SU_PIN', () => {
+  it('accepts exactly six digits or blank, and rejects anything else', () => {
+    const base = { NODE_ENV: 'test', MONGODB_URI, SESSION_SECRET: VALID_SECRET };
+    assert.equal(readConfig({ ...base, SU_PIN: '246810' }).SU_PIN, '246810');
+    assert.equal(readConfig(base).SU_PIN, '');
+    for (const pin of ['12345', '1234567', 'abcdef', '12 456']) assert.throws(() => readConfig({ ...base, SU_PIN: pin }));
+  });
+});
+
 describe('readConfig dev fallback', () => {
   it('generates an ephemeral secret when none is configured', () => {
     const config = readConfig({ NODE_ENV: 'test', MONGODB_URI });

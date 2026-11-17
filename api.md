@@ -38,6 +38,26 @@ If the database already contains plaintext overrides, stop the API after
 setting the key and run `npm.cmd run db:encrypt-integration-secrets` from
 `server/` before restarting it. This migration is idempotent and reports only
 the number of values encrypted, never their contents.
+
+Custom credentials saved through `PATCH /api/auth/integrations/{google,recaptcha,resend}`
+are checked with the provider before they are stored. The check covers the full
+set the change would produce, so a new key is tested against the saved other half.
+Google gets a probe of its token endpoint. reCAPTCHA needs a `verificationToken`
+solved with the site key being saved. Brevo checks the API key and that the from
+address is an active sender or belongs to an authenticated domain. Fake,
+mismatched or incomplete sets return `422` (`INVALID_CREDENTIALS` or
+`INCOMPLETE_CREDENTIALS`). If the provider can't be reached, the response is
+`503 VERIFICATION_UNAVAILABLE`. Sending every field as `null` resets the
+integration to the `.env` defaults without a check. `GET /api/auth/integrations`
+reports `defaultsConfigured`, which says whether those defaults exist.
+
+`POST /api/auth/integrations/reset-defaults` (superadmin, body `{}`) removes every
+custom Google sign-in, reCAPTCHA and Brevo credential, so each one falls back to
+`.env`. Library-only integrations such as the Leaflet location are kept. It
+requires a code requested with `POST /api/auth/integrations/request-otp`
+`{ "force": true }`, then `verify-otp` and `verify-pin`. A PIN approval from an
+ordinary unlocked session returns `403 CONFIRMATION_REQUIRED`. The response is
+`{ "data": { "reset": ["google", "resend"] } }`.
 Do not commit `.env`. For local dev only, `.env` is optional: without it the
 server uses the local replica-set URI and an ephemeral session secret (sessions
 reset on restart), and refuses to boot this way in production.
@@ -108,7 +128,7 @@ unrelated cross-site frontend/API domains are not supported by the Lax cookie.
 | `SESSION_MAX_AGE_MS` | `86400000` (24 hours); absolute and idle session limit |
 | `BCRYPT_ROUNDS` | `12`, permitted range 10–14 |
 | `CONFIG_ENCRYPTION_KEY_HEX` | Separate, stable 32-byte hex key for encrypted integration overrides; required to save custom secret keys |
-| `SU_PIN` | PIN required before any superadmin integration change; set a strong private value |
+| `SU_PIN` | Exactly 6 digits (startup fails otherwise; blank disables superadmin integration and role changes). Opening Settings emails one OTP that unlocks the session for 30 minutes, then each change needs only this PIN (5 wrong PINs require a new OTP). Resetting to defaults always needs a fresh OTP plus this PIN |
 | `SU_EMAIL` | Recipient for the Brevo confirmation OTP; falls back to the signed-in superadmin's email |
 
 For the initial administrator, set `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12–72
