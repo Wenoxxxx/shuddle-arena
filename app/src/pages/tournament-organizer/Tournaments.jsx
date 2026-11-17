@@ -1115,7 +1115,7 @@ export default function TournamentsPage() {
         </div>
       )}
 
-      {tournaments.length > LIST_PAGE_SIZE && (
+      {(tournaments?.length ?? 0) > LIST_PAGE_SIZE && (
         <div className="flex justify-end">
           <Pager
             page={listPage}
