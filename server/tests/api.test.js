@@ -235,11 +235,58 @@ describe('superadmin management', () => {
 });
 
 describe('HTTP and authentication', () => {
-  it('uses all 24 source collections with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 25);
+  it('uses every source collection with database-level validation', async () => {
+    assert.equal(Object.keys(models).length, 27);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
+  });
+  it('requires sign-in for match listings', async () => {
+    await request(app).get('/api/matches').expect(401);
+    const player = await account();
+    await player.agent.get('/api/matches').expect(200);
+  });
+  it('limits player matches to published schedule fields and organizers to managed tournaments', async () => {
+    const organizer = await account(['player', 'tournament_organizer']);
+    const player = await account();
+    const outsider = await account(['player', 'tournament_organizer']);
+    const court = await models.courts.create({ name: `Schedule ${new mongoose.Types.ObjectId()}`, courtNumber: 'S1', status: 'available' });
+    const tournament = await models.tournaments.create({
+      organizerId: organizer.user._id, name: 'Schedule Test', status: 'open',
+    });
+    await models.tournament_organizers.create({
+      tournamentId: tournament._id, userId: organizer.user._id, role: 'main', status: 'active',
+    });
+    const category = await models.tournament_categories.create({
+      tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 0,
+      slotLimit: 4, format: 'single_elimination', drawStatus: 'locked',
+    });
+    const entry = await models.tournament_registrations.create({
+      tournamentId: tournament._id, categoryId: category._id, playerIds: [player.user._id],
+      registeredBy: player.user._id, status: 'active', paymentStatus: 'paid',
+      teamName: 'Smash Club', entryCode: 'ENT-TEST01',
+    });
+    await models.matches.create({
+      tournamentId: tournament._id, categoryId: category._id, stage: 'group',
+      groupKey: 'A', round: 'Group A · Round 1', matchNumber: 'A-1-1', entryA: entry._id, entryB: null,
+      registrationIds: [entry._id], courtId: court._id, scheduledAt: new Date(Date.now() + 86400000),
+      status: 'scheduled',
+    });
+    const hidden = await player.agent.get('/api/matches').expect(200);
+    assert.equal(hidden.body.data.length, 0);
+    await models.tournaments.updateOne({ _id: tournament._id }, { $set: { schedulePublishedAt: new Date() } });
+    const visible = await player.agent.get('/api/matches').expect(200);
+    assert.deepEqual(Object.keys(visible.body.data[0]).sort(), ['court', 'scheduledAt', 'sides']);
+    assert.equal(visible.body.data[0].sides[0].team, 'Smash Club');
+    assert.equal(visible.body.data[0].sides[0].names[0], 'Test User');
+    assert.equal(visible.body.data[0].sides[0].entryCode, undefined);
+
+    const list = await organizer.agent.get(`/api/organizer/players?tournamentId=${tournament._id}`).expect(200);
+    assert.equal(list.body.data[0].entryCode, 'ENT-TEST01');
+    assert.equal(list.body.data[0].group, 'Group A');
+    assert.equal(list.body.data[0].team, 'Smash Club');
+    assert.equal(list.body.data[0].email, undefined);
+    await outsider.agent.get(`/api/organizer/players?tournamentId=${tournament._id}`).expect(403);
   });
   it('signs up only public roles, hides hashes, rotates sessions and logs out', async () => {
     const agent = request.agent(app);

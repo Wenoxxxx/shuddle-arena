@@ -2,14 +2,15 @@ import { z } from 'zod';
 import { id } from '../validators/common.js';
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
-export const fail = (status, code, message) => { throw new ApiError(status, code, message); };
+export const fail = (status, code, message, details) => { throw new ApiError(status, code, message, details); };
 
 export const sameId = (left, right) => String(left) === String(right);
 export const isAdmin = user => user.roles.includes('superadmin');

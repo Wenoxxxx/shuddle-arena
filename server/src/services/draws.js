@@ -3,6 +3,7 @@ import { fail, isAdmin } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
 import { registrationWindow } from './entries.js';
+import { releaseTournamentCourtBlocks } from './scheduling.js';
 import {
   buildSeededSlots, distributeGroups, nextPowerOfTwo, qualifierSlots, roundName, roundRobinMatches,
 } from './bracket.js';
@@ -284,16 +285,44 @@ export function createDrawsService(models, connection) {
       const risky = matches.some(match => match.score || match.scheduledAt || ['live', 'completed', 'walkover'].includes(match.status));
       if (risky && !confirm) fail(409, 'CONFIRMATION_REQUIRED', 'Reset removes scheduled or started match data');
       const nextRevision = revision + 1;
-      await connection.transaction(async session => {
+      const resetSchedule = await connection.transaction(async session => {
         const updated = await models.tournament_categories.updateOne(
           { _id: categoryId, ...revisionFilter(revision), drawStatus: category.drawStatus ?? null },
           { $set: { drawStatus: null, drawRevision: nextRevision, drawGeneratedAt: null, drawLockedAt: null, drawLockedBy: null } },
           { session },
         );
         if (!updated.modifiedCount) fail(409, 'CONFLICT', 'Draw changed; reload and retry');
+        const tournament = await models.tournaments.findById(tournamentId).session(session).lean();
+        if (tournament?.schedulePublishedAt) {
+          const releasedBlocks = await releaseTournamentCourtBlocks(models, tournamentId, session);
+          const schedule = await models.tournaments.updateOne(
+            { _id: tournamentId, schedulePublishedAt: { $type: 'date' } },
+            { $set: { schedulePublishedAt: null }, $inc: { scheduleRevision: 1 } },
+            { session },
+          );
+          if (!schedule.modifiedCount) fail(409, 'CONFLICT', 'Schedule changed; reload and retry');
+          const entries = await models.tournament_registrations.find({ tournamentId }).select('playerIds').session(session).lean();
+          const userIds = [...new Set(entries.flatMap(entry => entry.playerIds).map(String))];
+          if (userIds.length) await models.notifications.create(userIds.map(userId => ({
+            userId, type: 'schedule_change', channel: 'in_app',
+            title: 'Tournament schedule unpublished',
+            message: 'A draw reset invalidated the published schedule. The organizer must generate and publish a new schedule.',
+            related: { tournamentId },
+            actionUrl: `/player/tournaments/${tournamentId}`,
+          })), { session, ordered: true });
+          await models.matches.deleteMany({ categoryId }, { session });
+          return { unpublished: true, releasedBlocks };
+        }
         await models.matches.deleteMany({ categoryId }, { session });
+        return { unpublished: false, releasedBlocks: 0 };
       });
       record(models, user, category, 'draw_reset', { drawStatus: category.drawStatus ?? null, matchCount: matches.length }, { drawStatus: null, drawRevision: nextRevision });
+      if (resetSchedule.unpublished) recordActivity(models, {
+        actorId: user._id, targetId: tournamentId, targetType: 'tournament',
+        action: 'schedule_unpublished_by_draw_reset',
+        before: JSON.stringify({ releasedBlocks: resetSchedule.releasedBlocks }),
+        after: JSON.stringify({ categoryId, schedulePublishedAt: null }),
+      });
       return { drawStatus: null, drawRevision: nextRevision };
     },
 
