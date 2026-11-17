@@ -351,7 +351,7 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | `GET /refunds` | Signed in | Own booking refunds; full refund queue for owner/staff/admin |
 | `PATCH /refunds/:id` | Owner/staff with `refunds` permission/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance |
 | `GET /reports` | Signed in | Own report records |
-| `GET /drive/status` | Signed in | `{configured,connected}` for the caller's Google Drive link |
+| `GET /drive/status` | Signed in | `{configured,connected,folderUrl}` for the caller's Google Drive link; `folderUrl` is the "shuddle-arena reports" folder (stored on connect and on each saved report), or `null` |
 | `GET /drive/connect` | Signed in | Redirects to Google consent (`drive.file` scope); callback stores the refresh token encrypted per user |
 | `GET /drive/callback` | Google redirect | Stores the connection, then redirects to the caller's `/{workspace}/profile?drive=connected|failed` |
 | `DELETE /drive` | Signed in | Removes the caller's stored Drive connection; 204 |

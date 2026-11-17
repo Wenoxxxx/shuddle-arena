@@ -737,6 +737,18 @@ describe('HTTP and authentication', () => {
     const limited = await request(app).post('/api/auth/login').send({ email: 'missing@example.com', password: 'password123' }).expect(429);
     assert.ok(limited.headers['retry-after']);
   });
+  it('reports the saved Drive folder link only to its owner', async () => {
+    const owner = await account();
+    const other = await account();
+    await owner.agent.get('/api/drive/status').expect(200)
+      .expect(res => assert.deepEqual([res.body.data.connected, res.body.data.folderUrl], [false, null]));
+    await models.drive_connections.create({ userId: owner.user._id, refreshTokenEncrypted: 'enc:v1:test', connectedAt: new Date(),
+      folderUrl: 'https://drive.google.com/drive/folders/reports-folder' });
+    await owner.agent.get('/api/drive/status').expect(200)
+      .expect(res => assert.deepEqual([res.body.data.connected, res.body.data.folderUrl], [true, 'https://drive.google.com/drive/folders/reports-folder']));
+    await other.agent.get('/api/drive/status').expect(200)
+      .expect(res => assert.equal(res.body.data.folderUrl, null));
+  });
   it('accepts PDF uploads for Drive reports and reports an unconnected Drive', async () => {
     const { agent } = await account();
     const response = await agent.post('/api/drive/reports?filename=test.pdf&type=facility')
