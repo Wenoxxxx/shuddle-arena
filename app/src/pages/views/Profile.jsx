@@ -17,8 +17,11 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import DatePicker from '../../components/shared/DatePicker';
+import DriveFolderButton from '../../components/shared/DriveFolderButton';
 import StatusPill from '../../components/shared/StatusPill';
 import { driveApi, profileApi } from '../../lib/api';
+import { dateKey } from '../../lib/calendar-date';
 
 const matchHistory = [
   { event: 'Metro Open 2026 · Quarterfinal 1', opponent: 'Dana Cruz', score: '21–14, 21–17', outcome: 'Won' },
@@ -90,7 +93,10 @@ function DriveConnection() {
         {searchParams.get('drive') === 'failed' && <p role="alert" className="text-sm text-destructive">Could not connect Google Drive. Try again.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {!status && <Skeleton className="h-9 w-full rounded-full" />}
-        {status?.connected && <Button variant="outline" size="sm" className="w-full hover:border-destructive/60 hover:text-destructive" onClick={disconnect}>Disconnect</Button>}
+        {status?.connected && <div className="grid gap-2">
+          <DriveFolderButton status={status} size="sm" className="w-full" />
+          <Button variant="ghost" size="sm" className="w-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={disconnect}>Disconnect</Button>
+        </div>}
         {status && !status.connected && status.configured && <Button size="sm" className="w-full" onClick={() => { window.location.href = driveApi.connectUrl; }}><HardDrive aria-hidden="true" /> Connect Google Drive</Button>}
         {status && !status.configured && <p className="text-sm text-muted-foreground">Google Drive is not set up on this platform.</p>}
       </CardContent>
@@ -307,7 +313,7 @@ export default function Profile({ role = 'User' }) {
             <Field id="profile-middle-initial" label="M.I."><Input id="profile-middle-initial" maxLength={5} value={form.middleInitial} onChange={event => update('middleInitial', event.target.value)} /></Field>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="profile-birthdate" label="Birthdate"><Input id="profile-birthdate" type="date" autoComplete="bday" max={new Date().toISOString().slice(0, 10)} value={form.birthdate} onChange={event => update('birthdate', event.target.value)} /></Field>
+            <Field id="profile-birthdate" label="Birthdate"><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
             <Field label="Sex"><FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
           </div>
         </section>

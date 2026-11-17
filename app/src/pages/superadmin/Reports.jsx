@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BarChart3, CalendarDays, Download, FileText, RotateCcw, TrendingUp, Trophy, X } from 'lucide-react';
-import Calendar from 'react-calendar';
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Label } from '../../components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { TableCell, TableRow } from '../../components/ui/table';
 import { Skeleton } from '../../components/ui/skeleton';
 import { FormSelect } from '../../components/ui/FormSelect';
@@ -18,8 +16,8 @@ import DataTable from '../../components/shared/DataTable';
 import { adminApi } from '../../lib/api';
 import ReportNotice from '../../components/shared/ReportNotice';
 import { useReportDownload } from '../../lib/use-report-download';
-import { dateKey } from '../../lib/calendar-date';
-import '../../components/shared/court-calendar.css';
+import DatePicker from '../../components/shared/DatePicker';
+import DriveFolderButton from '../../components/shared/DriveFolderButton';
 
 const emptyFilters = { from: '', to: '', status: '' };
 const paymentStatuses = ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'];
@@ -44,31 +42,6 @@ function Highlight({ icon: Icon, label, value, detail }) {
 }
 
 const filterLabels = { from: 'From', to: 'To', status: 'Status' };
-
-/** Date field: an outline Button opening the house court-calendar inside a shadcn Popover. */
-function DateField({ id, label, value, min, max, onChange }) {
-  const [open, setOpen] = useState(false);
-  const today = dateKey(new Date());
-  const pick = next => { onChange(next); setOpen(false); };
-  return <div className="grid gap-2">
-    <Label htmlFor={id}>{label}</Label>
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button id={id} type="button" variant="outline" className="h-10 w-full justify-start rounded-lg px-3 font-normal data-[popup-open]:border-brand-accent/60 data-[popup-open]:ring-3 data-[popup-open]:ring-brand-accent/20" />}>
-        <CalendarDays aria-hidden="true" className="text-brand-accent" />
-        <span className={value ? 'truncate text-foreground' : 'truncate text-muted-foreground'}>{value ? longDay(value) : 'Any date'}</span>
-      </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={6} className="w-72 gap-2">
-        <Calendar className="court-calendar" value={value ? dayOf(value) : null}
-          minDate={min ? dayOf(min) : undefined} maxDate={max ? dayOf(max) : undefined}
-          minDetail="year" onChange={date => pick(dateKey(date))} />
-        <div className="flex justify-between border-t border-border pt-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => pick(today)} disabled={Boolean((min && today < min) || (max && today > max))}>Today</Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => pick('')} disabled={!value}>Clear</Button>
-        </div>
-      </PopoverContent>
-    </Popover>
-  </div>;
-}
 
 const toQuery = filters => Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
 
@@ -147,14 +120,14 @@ export default function ReportsPage() {
   const pending = !report && !error;
 
   return <Page>
-    <PageHeader title="Reports" description="Explore platform bookings and recorded payment activity." actions={<><Button variant="outline" disabled={!report || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</Button><Button variant="outline" disabled={!report} onClick={exportPdf}><Download size={16} /> Download PDF</Button></>} />
+    <PageHeader title="Reports" description="Explore platform bookings and recorded payment activity." actions={<><DriveFolderButton /><Button variant="outline" disabled={!report || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</Button><Button variant="outline" disabled={!report} onClick={exportPdf}><Download size={16} /> Download PDF</Button></>} />
     <ReportNotice notice={notice} />
     {dialog}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{pending ? [["Bookings", CalendarDays], ["Payments", FileText], ["Paid amount (PHP)", BarChart3]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <><StatCard title="Bookings" value={report?.bookings.toLocaleString() ?? '—'} icon={CalendarDays} accent="blue" /><StatCard title="Payments" value={report?.paymentCount.toLocaleString() ?? '—'} icon={FileText} accent="green" />{report?.paidTotals.length ? report.paidTotals.map(total => <StatCard key={total.currency} title={`Paid (${total.currency})`} value={`${total.currency} ${total.amount.toLocaleString()}`} icon={BarChart3} accent="amber" />) : <StatCard title="Paid amount (PHP)" value={report ? 'PHP 0' : '—'} icon={BarChart3} accent="amber" />}</>}</div>
     <Card><CardHeader><CardTitle>Report filters</CardTitle><CardDescription>Pick a period and payment status, then apply.</CardDescription></CardHeader><CardContent className="space-y-4">
       <form onSubmit={event => { event.preventDefault(); load(filters); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end">
-        <DateField id="report-from" label="From" value={filters.from} max={filters.to || undefined} onChange={from => setFilters(current => ({ ...current, from }))} />
-        <DateField id="report-to" label="To" value={filters.to} min={filters.from || undefined} onChange={to => setFilters(current => ({ ...current, to }))} />
+        <div className="grid gap-2"><Label htmlFor="report-from">From</Label><DatePicker id="report-from" value={filters.from} max={filters.to || undefined} onChange={from => setFilters(current => ({ ...current, from }))} /></div>
+        <div className="grid gap-2"><Label htmlFor="report-to">To</Label><DatePicker id="report-to" value={filters.to} min={filters.from || undefined} onChange={to => setFilters(current => ({ ...current, to }))} /></div>
         <div className="grid gap-2"><Label>Payment status</Label><FormSelect label="Payment status" value={filters.status || 'all'} onValueChange={value => setFilters(current => ({ ...current, status: value === 'all' ? '' : value }))} options={[{ value: 'all', label: 'All statuses' }, ...paymentStatuses.map(status => ({ value: status, label: status.replaceAll('_', ' ') }))]} /></div>
         <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
           <Button type="submit" disabled={loading} className="flex-1 lg:flex-none">{loading ? 'Loading…' : 'Apply'}</Button>
