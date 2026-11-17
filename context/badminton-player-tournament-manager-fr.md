@@ -247,6 +247,17 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 - Preview the draw, adjust manually, then **lock**. Locked draws freeze category settings (section 4.3). **Reset** to redo.
 - Log every manual change in the audit log.
 
+### 7.4 Current implementation boundary
+- The current badminton draw slice supports group → knockout, pure round robin, and pure single elimination. Only `ACTIVE` category entries enter the draw; slots count entries, and blank team values display as `None`.
+- Group sizes differ by at most 1. Seeds use snake placement. Team separation is best-effort; optional city separation applies to group placement. `None` is not treated as a shared team.
+- Group knockout slots show qualifier positions (for example, `Group A #1`), not predicted players. Same-group first-round pairings are repaired where possible.
+- Single-elimination brackets use standard seed positions. Byes advance their slot into the next round at generation.
+- Draft draws support entry swaps and seed edits. Seed changes to an existing draw require regeneration. Lock freezes the draw; reset removes matches and unlocks it. Reset requires extra confirmation when match data is scheduled or started.
+- Managers see warnings for an open registration window, entries awaiting payment activation, and active entries omitted from a locked draw. Late active entries are never added automatically.
+- Player draw view appears only after lock. It shows names, team, group, or bracket position; it never returns player or entry IDs or contact/payment data.
+- Draw generation, regeneration, moves, seed changes, lock, and reset are audited with actor and before/after details.
+- Scheduling, scoring, standings, winner advancement, withdrawal repair, reports, and other formats remain outside this slice.
+
 ---
 
 ## 8. Scheduling and court blocking
@@ -311,6 +322,7 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 
 All of the following require sign-in.
 - Tournament details, poster, rules, categories.
+- **Current draw slice:** players can view group and knockout positions only after a manager locks the draw.
 - **Official players page**: a list of **all entries** (approved), and a **separate list of paid entries**. Each row: player/pair names, category, team name, with search by player, team, or category. As built, the page stays hidden until the organizer sets the tournament's `officialPlayersFrom` time; organizers of that tournament always see it.
 - Schedule, standings, group/bracket view (win/loss, point difference), and **live scores**.
 - **Tournament history**: previous tournaments with scores and winners.
