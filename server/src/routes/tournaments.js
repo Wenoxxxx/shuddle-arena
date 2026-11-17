@@ -45,6 +45,8 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   // Registrations (entry form is a future slice)
   router.get('/organizer/registrations', auth, roles('tournament_organizer'), c.getOrganizerRegistrations);
   router.get('/organizer/registrations/:id', auth, roles('tournament_organizer'), c.getOrganizerRegistration);
+  router.patch('/organizer/registrations/:id/archive', auth, roles('tournament_organizer'),
+    validate(z.object({}).strict()), c.archiveOrganizerRegistration);
   router.patch('/organizer/registrations/:id', auth, roles('tournament_organizer'),
     validate(registrationDecision), c.decideOrganizerRegistration);
   router.get('/organizer/registrations/:id/documents/:documentId/url', auth, roles('tournament_organizer'),
@@ -68,10 +70,10 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
     validate(z.object({ code: z.string().regex(/^\d{6}$/) }).strict()), c.postInvitesRedeem);
 
   // Matches (public endpoint)
-  router.get('/matches', c.getMatches);
+  router.get('/matches', auth, roles('player', 'tournament_organizer', 'superadmin'), c.getMatches);
 
   // User search (for co-manager lookup)
-  router.get('/users/search', auth, c.searchUsers);
+  router.get('/users/search', auth, roles('tournament_organizer'), c.searchUsers);
 
   return router;
 }

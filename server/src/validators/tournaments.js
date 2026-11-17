@@ -10,7 +10,7 @@ export const transitions = {
   closed:    ['ongoing', 'postponed', 'cancelled'],
   ongoing:   ['completed', 'postponed', 'cancelled'],
   completed: [],
-  postponed: [],
+  postponed: ['open', 'closed', 'cancelled'], // resume with the new dates, or cancel
   cancelled: [],
 };
 

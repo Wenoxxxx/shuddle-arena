@@ -99,6 +99,8 @@ async function presentEntries(models, entries, viewerId) {
         && CANCELLABLE_STATUSES.includes(entry.status)
         && !(entry.status === 'approved' && entry.paymentStatus !== 'unpaid'),
       canRespond: sameId(entry.partnerId, viewerId) && entry.status === 'pending_partner',
+      canWithdraw: (entry.playerIds ?? []).some(playerId => sameId(playerId, viewerId))
+        && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending',
       canPay: (entry.playerIds ?? []).some(playerId => sameId(playerId, viewerId))
         && !paymentWindowBlock(entry),
       payment: latest ? {

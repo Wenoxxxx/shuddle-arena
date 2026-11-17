@@ -146,3 +146,28 @@ export function buildPaymentEmail({
   lines.push('View My entries: /player/entries');
   return { subject: subjects[kind], textContent: lines.join('\n') };
 }
+
+/**
+ * Withdrawal, refund and tournament-status letters. Plain text, same layout as the
+ * other tournament letters: an intro, entry facts, optional remarks, contact person.
+ */
+export function buildNoticeEmail({
+  subject, intro, tournamentName, entryCode, playerNames, category, teamName,
+  details = [], note, contactPerson = {}, link = '/player/entries',
+}) {
+  const lines = [intro, ''];
+  if (entryCode) lines.push(`Entry code: ${entryCode}`);
+  lines.push(`Tournament: ${tournamentName}`);
+  if (playerNames) lines.push(`Players: ${playerNames}`);
+  if (category) lines.push(`Category: ${categoryName(category)}`);
+  if (entryCode) lines.push(`Team / club: ${teamName || 'None'}`);
+  for (const detail of details.filter(Boolean)) lines.push(detail);
+  if (note) lines.push(`Note from the organizer: ${note}`);
+  const contact = [contactPerson.name, contactPerson.phone, contactPerson.email].filter(Boolean).join(' · ');
+  if (contact) lines.push('', `Contact person: ${contact}`);
+  lines.push('', `View: ${link}`);
+  return { subject: `${subject} · ${tournamentName}`, textContent: lines.join('\n') };
+}
+
+export const formatMoney = money;
+export const formatManilaDate = date;

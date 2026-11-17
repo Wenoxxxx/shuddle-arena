@@ -1,6 +1,7 @@
 import { Banknote, Clock, RefreshCw, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { FormSelect } from '../../components/ui/FormSelect';
@@ -14,6 +15,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { paymentApi } from '../../lib/api';
 import { PAYMENT_BUCKETS, paymentTone } from '../../lib/payments';
+import RefundsPanel from './RefundsPanel';
 
 const PAGE_SIZE = 20;
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
@@ -32,6 +34,7 @@ export default function PaymentsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
+  const [manualBusyId, setManualBusyId] = useState('');
 
   useEffect(() => {
     const timer = setTimeout(() => { setSearch(query.trim()); setPage(0); }, 300);
@@ -64,6 +67,50 @@ export default function PaymentsPage() {
   const totals = meta?.totals;
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
   const categoryOptions = [{ value: '', label: 'All categories' }, ...(meta?.categories ?? []).map(category => ({ value: category.id, label: category.label }))];
+  async function recordCash(row) {
+    const reference = window.prompt(`Optional cash receipt/reference for ${row.entryCode || row.players.join(' & ')}. Leave blank if none.`);
+    if (reference === null) return;
+    if (!window.confirm(`Confirm receiving ${money(row.amount)} cash in person? This marks the entry paid and cannot be undone.`)) return;
+    setManualBusyId(row.id);
+    try {
+      await paymentApi.recordManualCash({
+        registrationId: row.id,
+        ...(reference.trim() ? { reference: reference.trim() } : {}),
+      });
+      toast.success('Cash payment recorded. Entry activated and players notified.');
+      setRows(null);
+      setReloadKey(key => key + 1);
+    } catch (failure) {
+      toast.error(failure.message);
+      if (failure.status === 409) {
+        setRows(null);
+        setReloadKey(key => key + 1);
+      }
+    } finally {
+      setManualBusyId('');
+    }
+  }
+  const statusTabs = [
+    ...PAYMENT_BUCKETS.map(item => ({
+      value: item.value || 'all',
+      label: item.label,
+      count: item.value === 'unpaid' ? totals?.unpaidCount
+        : item.value === 'to_verify' ? totals?.toVerifyCount
+          : item.value === 'paid' ? totals?.paidCount
+            : undefined,
+    })),
+    { value: 'refunds', label: 'Refunds' },
+  ];
+
+  if (tab === 'refunds') {
+    return (
+      <Page>
+        <PageHeader eyebrow="Entries" title="Payments" description="Record manual refunds for withdrawn, left-out or cancelled entries. Decisions are final." />
+        <SubTabs tabs={statusTabs} value="refunds" onChange={value => { setTab(value); setPage(0); }} label="Payment sections" />
+        <RefundsPanel />
+      </Page>
+    );
+  }
 
   return (
     <Page>
@@ -109,14 +156,7 @@ export default function PaymentsPage() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <SubTabs
-              tabs={PAYMENT_BUCKETS.map(item => ({
-                value: item.value || 'all',
-                label: item.label,
-                count: item.value === 'unpaid' ? totals?.unpaidCount
-                  : item.value === 'to_verify' ? totals?.toVerifyCount
-                    : item.value === 'paid' ? totals?.paidCount
-                      : undefined,
-              }))}
+              tabs={statusTabs}
               value={bucket.value || 'all'}
               onChange={value => { setTab(value); setPage(0); }}
               label="Payment status"
@@ -165,15 +205,23 @@ export default function PaymentsPage() {
                   <td className="max-w-[12rem] px-3 py-3.5 text-muted-foreground break-words">{row.reference || '—'}</td>
                   <td className="px-3 py-3.5 whitespace-nowrap text-muted-foreground">{fmtDate(row.submittedAt)}</td>
                   <td className="px-3 py-3.5 text-right whitespace-nowrap">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={!row.paymentId}
-                      title={row.paymentId ? undefined : 'No payment proof has been sent yet'}
-                      onClick={() => navigate(`/organizer/payments/${row.paymentId}`)}
-                    >
-                      Review payment
-                    </Button>
+                    <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+                      {row.status === 'unpaid' && <Button
+                        size="sm" variant="outline" disabled={Boolean(manualBusyId)}
+                        onClick={() => recordCash(row)}
+                      >
+                        {manualBusyId === row.id ? 'Recording…' : 'Record cash'}
+                      </Button>}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!row.paymentId}
+                        title={row.paymentId ? undefined : 'No payment proof has been sent yet'}
+                        onClick={() => navigate(`/organizer/payments/${row.paymentId}`)}
+                      >
+                        Review payment
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

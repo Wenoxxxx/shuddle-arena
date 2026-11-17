@@ -29,8 +29,8 @@ import OrganizerPayments from './pages/tournament-organizer/Payments';
 import OrganizerPaymentReview from './pages/tournament-organizer/PaymentReview';
 import OrganizerBrackets from './pages/tournament-organizer/Brackets';
 import OrganizerMatches from './pages/tournament-organizer/Matches';
+import OrganizerSchedule from './pages/tournament-organizer/Schedule';
 import OrganizerPlayers from './pages/tournament-organizer/Players';
-import OrganizerEarnings from './pages/tournament-organizer/Earnings';
 import OrganizerReports from './pages/tournament-organizer/Reports';
 import PlayerDashboard from './pages/player/Dashboard';
 import PlayerBookCourts from './pages/player/BookCourts';
@@ -42,7 +42,12 @@ import PlayerOfficialPlayers from './pages/player/OfficialPlayers';
 import PlayerTournamentDraw from './pages/player/TournamentDraw';
 import PlayerOrganizer from './pages/player/Organizer';
 import PlayerLiveScores from './pages/player/LiveScores';
-import PlayerRankings from './pages/player/Rankings';
+import PlayerUmpire from './pages/player/Umpire';
+import PlayerMyMatches from './pages/player/MyMatches';
+import PlayerTournamentSchedule from './pages/player/TournamentSchedule';
+import PlayerHistory from './pages/player/History';
+import PlayerHistoryDetail from './pages/player/HistoryDetail';
+import PlayerProfilePublic from './pages/player/PlayerProfile';
 import PlayerReviews from './pages/player/Reviews';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
@@ -116,10 +121,11 @@ function App() {
         <Route path="payments/:paymentId" element={<OrganizerPaymentReview />} />
           <Route path="brackets" element={<OrganizerBrackets />} />
           <Route path="matches" element={<OrganizerMatches />} />
+          <Route path="schedule" element={<OrganizerSchedule />} />
           <Route path="players" element={<OrganizerPlayers />} />
-          <Route path="earnings" element={<OrganizerEarnings />} />
+          <Route path="earnings" element={<Navigate to="/organizer/reports" replace />} />
           <Route path="reports" element={<OrganizerReports />} />
-          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="settings" element={<Navigate to="/organizer/profile" replace />} />
           <Route path="profile" element={<Profile role="Organizer" />} />
         </Route>
 
@@ -133,9 +139,14 @@ function App() {
         <Route path="entries/:id/payment" element={<PlayerPayment />} />
           <Route path="tournaments/:id/players" element={<PlayerOfficialPlayers />} />
           <Route path="tournaments/:id/draw" element={<PlayerTournamentDraw />} />
+          <Route path="tournaments/:id/schedule" element={<PlayerTournamentSchedule />} />
+          <Route path="matches" element={<PlayerMyMatches />} />
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
-          <Route path="rankings" element={<PlayerRankings />} />
+          <Route path="umpire" element={<PlayerUmpire />} />
+          <Route path="history" element={<PlayerHistory />} />
+          <Route path="history/:id" element={<PlayerHistoryDetail />} />
+          <Route path="players/:id" element={<PlayerProfilePublic />} />
           <Route path="reviews" element={<PlayerReviews />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Player" />} />

@@ -13,9 +13,16 @@ export function createBookingsController(models, connection, _config) {
       const { startAt, endAt } = slotInput.parse({ courtId: req.params.id, startAt: req.query.startAt, endAt: req.query.endAt });
       const court = await get(models.courts, req.params.id);
       if (!['available', 'booked'].includes(court.status)) fail(404, 'NOT_FOUND', 'Court not found');
-      const occupied = await models.bookings.exists({ courtId: court._id, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } });
+      const [occupied, tournamentBlock] = await Promise.all([
+        models.bookings.exists({ courtId: court._id, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }),
+        models.court_blocks.findOne({ courtId: court._id, status: 'active', startAt: { $lt: endAt }, endAt: { $gt: startAt } }).select('tournamentId').lean(),
+      ]);
       const durationMinutes = (endAt - startAt) / 60000;
-      res.json({ data: { courtId: court._id, startAt, endAt, available: ['available', 'booked'].includes(court.status) && !occupied && withinCourtHours(court, startAt, durationMinutes) } });
+      res.json({ data: {
+        courtId: court._id, startAt, endAt,
+        available: ['available', 'booked'].includes(court.status) && !occupied && !tournamentBlock && withinCourtHours(court, startAt, durationMinutes),
+        ...(tournamentBlock ? { tournamentId: tournamentBlock.tournamentId } : {}),
+      } });
     },
     getBookings: async (req, res) => {
       const privileged = isAdmin(req.user) || req.user.roles.includes('court_owner') || req.user.roles.includes('staff');

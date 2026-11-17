@@ -2,7 +2,7 @@
 
 The backend lives in `server/`. It uses Express 5, Mongoose 8, MongoDB, and
 opaque sessions stored in MongoDB. The authoritative schema is
-[`db/schema.js`](db/schema.js); the API imports its 19 collection definitions
+[`db/schema.js`](db/schema.js); the API imports its collection definitions
 and indexes directly. `db/dbschema.sql` is a legacy relational reference and
 is **not** used by this server.
 
@@ -263,20 +263,37 @@ check-in/out merely by holding the owner role.
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
-| `GET /tournaments` | Public | Published, registration_open, in_progress, completed only |
+| `GET /tournaments` | Signed in | Non-draft tournaments; filters `status,venue,type,page,limit` |
 | `GET /tournaments/mine` | Organizer/admin | Linked tournaments (including drafts); admin sees all |
-| `GET /tournaments/:id` | Public | Same visibility as list |
+| `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts |
 | `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link |
-| `PATCH /tournaments/:id` | Linked organizer/admin | Partial `{name,description,rules,status}` |
-| `GET /registrations` | Signed in | Registrations where current user is a player |
+| `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable |
+| `POST /tournaments/:id/postpone` | Linked organizer/admin | `{startsAt,endsAt,reason?}`; dedicated action releases schedule blocks and notifies players |
+| `POST /tournaments/:id/cancel` | Linked organizer/admin | `{reason,confirm?}`; dedicated action queues eligible refunds; may require confirmation |
+| `GET /tournaments/:id/categories` | Signed in | Categories for visible tournaments; draft categories require linked organizer/admin |
+| `POST /tournaments/:id/categories` | Linked organizer/admin | Create category on a draft tournament |
+| `PATCH /tournaments/:id/categories/:catId` | Linked organizer/admin | Edit draft category before draw lock |
+| `DELETE /tournaments/:id/categories/:catId` | Linked organizer/admin | Delete draft category before draw lock |
+| `GET /tournaments/:id/organizers` | Linked main organizer/admin | Active main/co-organizer assignments |
+| `POST /tournaments/:id/co-managers` | Linked main organizer/admin | `{userId}`; add a co-manager |
+| `PATCH /tournaments/:id/organizers/:userId/revoke` | Linked main organizer/admin | `{}`; revoke co-manager access |
+| `GET /users/search` | Organizer/admin | Player name, team and email search for co-manager selection |
+| `GET /entries/mine` | Player | Own entries; paginated |
+| `POST /tournaments/:id/entries` | Player | `{categoryId,teamName?,partnerId?}`; creates an entry for review; doubles waits for partner acceptance |
+| `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline"}` |
+| `PATCH /entries/:id/cancel` | Submitting player | `{reason,note?}`; only eligible pending/unpaid entries |
+| `GET /players/partner-search` | Player | Search active players for doubles partner; hides current player |
+| `GET /registrations` | Signed-in player | Legacy own-registration listing |
 | `GET /organizer/registrations` | Organizer/admin | Every entry across managed tournaments (admin sees all); hides `pending_partner` entries and returns `meta.pendingPartnerCount`; supports `page`, `limit`, `status`, `tournamentId` |
 | `GET /organizer/registrations/:id` | Linked organizer/admin | Review payload: player details (age, sex, address, contact, team, ID status), partner, category and fee, tournament payment and contact, document metadata (no file IDs), screening `flags`, and read-only `decision` once decided |
 | `PATCH /organizer/registrations/:id` | Linked organizer/admin | `{action:"approve"}` or `{action:"reject", rejectionReason, note?, playerId?}`. Only `under_review` entries can be decided (409 otherwise). Approve issues a unique `ENT-XXXXXX` code, snapshots the tournament payment deadline, verifies both players' IDs, and enforces category capacity. Reject requires a preset reason; document reasons (`id_unclear`, `guardian_id_missing`, `birth_certificate_invalid`) require `playerId` and mark that player's ID rejected. `other` requires a note. Each decision sends in-app and email letters and writes an audit entry with before/after |
+| `PATCH /organizer/registrations/:id/archive` | Linked organizer/admin | `{}`; hide a cancelled entry from organizer lists while retaining its record, history and audit |
 | `GET /organizer/registrations/:id/documents/:documentId/url` | Linked organizer/admin | Short-lived manager-scoped signed content URL (`DOCUMENT_URL_TTL_SECONDS`, default 300) for a document belonging to a player on this entry |
 | `GET /organizer/registrations/:id/documents/:documentId/content?token=` | Signed link holder who is still a linked organizer | Streams the private document inline with `Cache-Control: private, no-store`; every view is audited as `document_viewed` |
 | `GET /entries/:id/payment` | Either partner of the entry (`player`) | Payment details (GCash QR, bank details, refund policy), amount, deadline, `canSubmit`/`blockReason`, jersey players (only when the tournament offers jerseys), and submitted proofs. Runs the deadline sweep first |
 | `POST /entries/:id/payment` | Either partner of the entry (`player`), multipart | Fields: `reference` (3–50 chars), `method` (`gcash` or `bank`), `amountPaid` (must equal the entry amount exactly), `confirmed=true`, `jerseySizes` (JSON; one `{playerId,size}` per player, only when `jerseyOption` is on; sizes XS–XXXL), file `proof` (image or PDF, `DOCUMENT_MAX_BYTES`). Moves the entry to `payment_submitted`. Errors: `PAYMENT_CLOSED` after the deadline, `PAYMENT_PENDING` if a proof is waiting, `AMOUNT_MISMATCH`, `JERSEY_NOT_OFFERED`, `DUPLICATE_REFERENCE` |
 | `GET /organizer/payments` | Organizer/admin | Entries with payment state for managed tournaments. Filters: `tournamentId`, `categoryId`, `status` (`unpaid`, `to_verify`, `paid`, `expired`), `q`, `page`, `limit`. `meta` has totals (collected, to verify, unpaid, counts), per-category totals, and category options |
+| `POST /organizer/payments/manual` | Linked organizer/admin | `{registrationId,reference?}`; record exact entry fee as cash received in person for an approved, unpaid entry before its deadline; activates entry, notifies players and audits manager |
 | `GET /organizer/payments/:paymentId` | Linked organizer/admin | Review payload: amount vs expected (`amountMismatch`), reference, submitter, jersey sizes, proof metadata (no file IDs), `canDecide`, and the read-only `decision` once decided |
 | `PATCH /organizer/payments/:paymentId` | Linked organizer/admin | `{action:"confirm"}` or `{action:"reject", rejectionReason, note?}` (reasons: `amount_not_exact`, `unclear_proof`, `wrong_account_or_reference`, `other` with a note). Only a pending proof on a `payment_submitted` entry can be decided (409 otherwise). Confirm → entry `active`, payment `paid`. Reject → entry back to `approved` before the deadline, or `expired` after it |
 | `GET /organizer/payments/:paymentId/proof/url` | Linked organizer/admin | Short-lived manager-scoped link to the proof (`DOCUMENT_URL_TTL_SECONDS`) |
@@ -286,46 +303,150 @@ check-in/out merely by holding the owner role.
 Tournament fields: `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
 
 Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline and sends one payment reminder per entry inside the lead window. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, and organizer approval, so slots are released even without the job.
-| `GET /tournaments/:id/registrations` | Linked organizer/admin | Tournament entries |
-| `POST /tournaments/:id/registrations` | Player/organizer/admin | `{}`; singles only, self-registration; 201 pending/unpaid with server-copied amount/currency snapshot |
+| `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |
+| `POST /tournaments/:id/registrations` | Signed-in player/organizer/admin | Legacy placeholder; returns 501 `NOT_IMPLEMENTED`. Use `POST /tournaments/:id/entries` |
 | `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |
 | `POST /organizer-requests` | Player/admin | `{message}`; 201 pending; duplicate pending request → 409 |
 | `PATCH /organizer-requests/:id` | Staff/admin | `{status:"approved"}` or `"rejected"`; approval atomically grants organizer role |
 | `POST /tournaments/:id/invites` | Linked main organizer/admin | `{}`; 201 `{id,code,expiresAt}`; six-digit code shown once, expires in 24 hours |
 | `GET /tournaments/:id/invites` | Linked main organizer/admin | Paged invite status/history, excluding secret codes |
 | `PATCH /tournaments/:id/invites/:inviteId/revoke` | Linked main organizer/admin | `{}`; revoke a pending active code |
-| `GET /tournaments/:id/organizers` | Linked main organizer/admin | Paged contextual assignments, including revoked history |
 | `PATCH /tournaments/:id/organizers/:userId/revoke` | Linked main organizer/admin | `{}`; remove active co-organizer access; preserves attribution |
 | `POST /invites/redeem` | Player/admin | `{code}`; atomic single-use redemption, co-organizer link, role grant, session rotation |
-| `GET /matches` | Public | Optional `tournamentId`; only matches belonging to publicly visible tournaments |
+| `GET /matches` | Signed-in player/organizer/admin | Optional `tournamentId,page,limit`; organizers see only managed tournaments; players see published schedule rows only |
+| `GET /tournaments/:id/schedule` | Linked tournament organizer | Paginated manager schedule, courts, categories and conflicts |
+| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament defaults, round overrides, duration/gaps and rest/reminder settings |
+| `POST /tournaments/:id/schedule/courts` | Linked tournament organizer | Court name, Manila availability windows, optional booking-court link and schedule revision |
+| `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
+| `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |
+| `POST /tournaments/:id/schedule/swap` | Linked tournament organizer | `{scheduleRevision,firstMatchId,secondMatchId}` |
+| `GET /tournaments/:id/schedule/conflicts` | Linked tournament organizer | Paginated conflict list |
+| `POST /tournaments/:id/schedule/publish` | Linked tournament organizer | `{scheduleRevision}`; severe conflicts or existing bookings → 409 |
+| `POST /tournaments/:id/schedule/courts/:courtId/cancel` | Linked tournament organizer | `{scheduleRevision}`; returns affected matches and releases blocks |
+| `GET /tournaments/:id/schedule/player` | Signed-in player | Published schedule only; paginated filters: category, court, Manila date, player/team |
+| `GET /my/matches` | Signed-in player | Paginated upcoming/past matches and next-match highlight |
+| `GET /organizer/players` | Linked tournament organizer | Required `tournamentId`; active, paid entries only; paginated category/search filters |
+
+Tournament schedule timestamps are stored in UTC and interpreted in `Asia/Manila`.
+Booking reservations and tournament blocks serialize through the linked court's
+revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with an
+`actionUrl` to the tournament schedule.
+
+### Withdrawals and refunds
+
+| Method/path | Access | Body/filter |
+| --- | --- | --- |
+| `GET /entries/:id/withdrawal` | Either player on the entry | Current cutoff, payment/refund policy and draw-lock consequences |
+| `POST /entries/:id/withdraw` | Either player on the entry | `{reason,note?}`; withdraw before cutoff or submit a request after it |
+| `GET /organizer/withdrawals` | Linked organizer/admin | `view=requests|withdrawn`, optional `tournamentId,page,limit` |
+| `PATCH /organizer/withdrawals/:id/request` | Linked organizer/admin | `{action:"approve"|"deny",note?}` |
+| `POST /organizer/withdrawals/:id/walkovers` | Linked organizer/admin | `{confirm?}`; review and confirm unplayed match walkovers after draw lock |
+| `POST /organizer/registrations/:id/late-entry` | Linked organizer/admin | `{action:"refund"|"reset_draw",confirm?,reason?,note?}`; reset only when existing matches have no scores |
+| `GET /organizer/refunds` | Linked organizer/admin | Optional `tournamentId,status,q,page,limit`; queue totals |
+| `GET /organizer/refunds/:refundId` | Linked organizer/admin | Private refund detail; includes proof metadata, never file ID |
+| `PATCH /organizer/refunds/:refundId` | Linked organizer/admin | Multipart `{decision:"refunded"|"denied",amount?,reference?,note?,proof?}`; one final decision |
+| `GET /organizer/refunds/:refundId/proof/url` | Linked organizer/admin | Short-lived manager-scoped proof URL |
+| `GET /organizer/refunds/:refundId/proof/content?token=` | Signed link holder who remains a linked organizer | Streams private proof; every view is audited |
+
+### Umpire assignments and scoring
+
+| Method/path | Access | Body/filter |
+| --- | --- | --- |
+| `GET /tournaments/:id/umpire-players` | Linked organizer/admin | Paginated search for eligible signed-in players |
+| `GET /tournaments/:id/umpire-eligibility` | Linked organizer/admin | Required `playerId,courtId,day`; eligibility and warnings |
+| `GET /tournaments/:id/umpire-assignments` | Linked organizer/admin | Paginated filters `day,courtId,status`; never returns court codes |
+| `POST /tournaments/:id/umpire-assignments` | Linked organizer/admin | `{playerId,tournamentCourtId,day,confirmEliminated?}`; six-digit code returned once |
+| `POST /tournaments/:id/umpire-assignments/:assignmentId/regenerate` | Linked organizer/admin | `{playerId?,confirmEliminated?}`; new code returned once |
+| `POST /tournaments/:id/umpire-assignments/:assignmentId/revoke` | Linked organizer/admin | `{}` |
+| `POST /tournaments/:id/umpire-assignments/:assignmentId/code-sent` | Linked organizer/admin | `{}`; records manual code delivery |
+| `GET /organizer/matches` | Linked organizer/admin | Required `tournamentId`; optional status and pagination |
+| `POST /organizer/matches/:matchId/result` | Linked organizer/admin | Result type, per-game scores or declared outcome |
+| `PATCH /organizer/matches/:matchId/correction` | Linked organizer/admin | Correct a result; `resetDownstream` required if played downstream matches change |
+| `GET /umpire/assignments` | Player | Own invitations and active assignments |
+| `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
+| `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
+| `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP |
+| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only |
+| `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `POST /umpire/matches/:matchId/coin-toss` | Assigned player after unlock | Serving/receiving players and court ends |
+| `POST /umpire/matches/:matchId/point` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}` |
+| `POST /umpire/matches/:matchId/undo` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `POST /umpire/matches/:matchId/prompt` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `POST /umpire/matches/:matchId/retire` | Assigned player after unlock | Losing side and optional reason |
+| `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both"}` |
+| `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only |
+| `GET /matches/:matchId/live` | Player | Live score view; signed-in only |
+
+### History, reports, exports, audit and editions
+
+All player history routes require sign-in. Other players' records include only
+completed-tournament names, teams, placements, match outcomes and scores.
+
+| Method/path | Access | Body/filter |
+| --- | --- | --- |
+| `GET /history/tournaments` | Signed in | Completed tournaments; `q,year,page,limit`; grouped by linked series and edition |
+| `GET /history/tournaments/:id` | Signed in | Completed tournament placements and linked editions |
+| `GET /history/tournaments/:id/categories/:catId/matches` | Signed in | Finished match results with per-game scores; paginated |
+| `GET /players/me/record` | Player | Own entries and records; paginated |
+| `GET /players/:id/record` | Signed in | Own full record or another player's completed results only |
+| `GET /organizer/dashboard` | Organizer/admin | Counts and today's matches for managed tournaments; admin sees all |
+| `GET /tournaments/:id/report` | Linked organizer/admin | Category registrations, payment and refund totals, schedule/result completion |
+| `GET /tournaments/:id/exports/masterlist` | Linked organizer/admin | CSV of active entries only; includes entry code, names, category, team, payment state and contacts |
+| `GET /tournaments/:id/exports/payments` | Linked organizer/admin | CSV payment and refund report |
+| `GET /tournaments/:id/exports/results` | Linked organizer/admin | CSV placements and completed match results |
+| `GET /tournaments/:id/audit` | Linked organizer/admin | Read-only, paginated tournament audit; optional `targetType,action` |
+| `PATCH /tournaments/:id/edition` | Linked organizer/admin | `{previousEditionId}`; previous edition must be completed and manager-accessible; `null` unlinks |
+
+### Tournament role scope
+
+| Role | Allowed access |
+| --- | --- |
+| Signed-in player | Non-draft tournament views, own entries and record, locked draws/results, completed history, another player's public completed record |
+| Linked tournament organizer | Manager operations and private tournament data for linked tournaments only |
+| Superadmin | Organizer operations across tournaments |
+| Unlinked organizer | No manager data or actions for another organizer's tournament |
+
+Every tournament endpoint requires sign-in. Organizer role alone never grants
+access to another manager's tournament. Public draw/results/history views omit
+player and registration IDs, other players' contacts and payment records,
+documents and umpire codes. Document and proof content uses short-lived
+manager-scoped signed links; every view is logged.
+Audit records redact code, token, salt, password and signature fields on write
+and read. CSV exports are audited, formula-safe, and exclude documents and proofs.
+Tournament reports have no PDF export.
 
 Tournament creation payload:
 
 ```json
 {
-  "name": "Arena Singles Open",
-  "format": "singles",
-  "category": "Open",
-  "registration": {
-    "opensAt": "2027-01-01T00:00:00Z",
-    "closesAt": "2027-01-20T00:00:00Z",
-    "fee": 500,
-    "capacity": 32
+  "name": "Manila Open",
+  "venue": "Shuddle Arena",
+  "startsAt": "2027-01-21T02:00:00Z",
+  "endsAt": "2027-01-22T10:00:00Z",
+  "registrationOpensAt": "2027-01-01T00:00:00Z",
+  "registrationClosesAt": "2027-01-20T16:00:00Z",
+  "payment": {
+    "gcashQrUrl": "https://example.com/gcash.png",
+    "paymentDeadline": "2027-01-20T16:00:00Z",
+    "refundPolicyText": "Refund requests follow tournament policy."
   },
-  "startsAt": "2027-01-21T00:00:00Z",
-  "endsAt": "2027-01-22T00:00:00Z"
+  "contactPerson": { "name": "Organizer", "email": "organizer@example.com" }
 }
 ```
 
-Optional fields: `description,rules`. Formats: `singles,doubles,team`, but
-registration currently supports singles only. Capacity: 2–1024. Registration
-must close after it opens, tournament start must follow registration close,
-and tournament end must follow start. Fees cannot be changed after creation.
-Registration checks the time window, capacity and duplicates within a
-serialized transaction. Tournament transitions follow
-`draft → published → registration_open → in_progress → completed`; cancellation
-is allowed from each nonterminal state. Skips and changes from terminal states
-return 409.
+`name` required; remaining fields optional until publication. The create request
+always makes a draft; add categories separately with `POST /tournaments/:id/categories`.
+Category formats are `group_then_knockout`, `round_robin`, and
+`single_elimination`; entry type is singles or doubles. Draft publication
+requires venue, event dates and registration dates. Event and registration
+timestamps use Asia/Manila semantics and are stored in UTC.
+
+Status transitions: `draft → open → closed → ongoing → completed`, with
+`postponed` and `cancelled`. Postpone and cancel use dedicated actions; a plain
+status patch to either returns 409. Completed and cancelled tournaments are
+terminal. Skips and other invalid transitions return 409.
 
 Organizer approval has no target tournament in the schema, so it grants the
 role; the main-organizer link is created when that player creates a tournament.
@@ -335,6 +456,27 @@ Only main organizers (and admins) can issue/revoke organizer codes and revoke co
 Revoked co-organizers retain a historical link but lose scoped access immediately;
 re-redeeming a fresh code can restore access. Account-level organizer role can remain
 after revocation and alone grants no tournament access. Invite codes are never listed.
+
+### Draws, results and standings
+
+| Method/path | Access | Body/filter |
+| --- | --- | --- |
+| `GET /tournaments/:id/categories/:catId/draw` | Linked organizer/admin | Draft or locked draw with entries, matches, payment warnings and revision |
+| `POST /tournaments/:id/categories/:catId/draw/generate` | Linked organizer/admin | `{drawRevision}`; 201 draw revision, warnings |
+| `POST /tournaments/:id/categories/:catId/draw/regenerate` | Linked organizer/admin | `{drawRevision,confirm}`; replaces a draft draw |
+| `POST /tournaments/:id/categories/:catId/draw/lock` | Linked organizer/admin | `{drawRevision,confirm}`; freezes the draw |
+| `POST /tournaments/:id/categories/:catId/draw/reset` | Linked organizer/admin | `{drawRevision,confirm}`; removes matches and unlocks |
+| `POST /tournaments/:id/categories/:catId/draw/move` | Linked organizer/admin | `{drawRevision,entryA,entryB}`; swap two draft entries |
+| `POST /tournaments/:id/categories/:catId/draw/seed` | Linked organizer/admin | `{drawRevision,entryId,seed}`; null clears |
+| `GET /tournaments/:id/draw?categoryId=` | Signed in | Locked draw labels for players; no IDs or contact data |
+| `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, tie-break settings, manager flag and `resultsRevision`. Manager payloads add entry IDs |
+| `GET /tournaments/:id/results` | Signed in | Per-category completion, champion, runner-up and joint third |
+| `GET /tournaments/:id/champions` | Linked organizer/admin | Champion player IDs and names, readable by the next edition for defending-champion seeding |
+| `POST /tournaments/:id/complete` | Linked organizer/admin | `{confirm}`; 409 `CONFIRMATION_REQUIRED` lists unfinished categories. Sets completed, publishes and locks results |
+| `POST /tournaments/:id/categories/:catId/entries/:entryId/disqualify` | Linked organizer/admin | `{confirm,reason?}`; played results stand, unplayed matches become walkovers after confirmation |
+| `PATCH /tournaments/:id/tie-break` | Linked organizer/admin | `{gameDifference,order?}`; blocked once a bracket match has started or results are locked |
+
+Standings are recomputed from stored matches on every read; there is no standings collection. Bracket qualifier slots show `Bracket A - Top 1` until the bracket is complete. Knockout matches carry `gameNumber` (G1, G2, …); byes keep their slot and receive no number. Winner advancement follows `nextMatchId`/`nextSlot`. Score corrections recalculate automatically; a correction that changes a started downstream match returns 409 `DOWNSTREAM_STARTED` with the affected matches unless `resetDownstream` is confirmed, which clears and audits them. All result changes bump the category `resultsRevision` inside the match transaction.
 
 ### Reviews, notifications, records, and administration
 
@@ -380,7 +522,7 @@ An organizer role alone does not grant access to another organizer's tournament.
 | 404 | `NOT_FOUND` |
 | 409 | `CONFLICT`: duplicate, overlap, stale/invalid transition, closed/full registration |
 | 413 | `PAYLOAD_TOO_LARGE`: JSON limit 100kb |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` |
+| 415 | `UNSUPPORTED_MEDIA_TYPE`: writes must be JSON; multipart is accepted only for profile documents, entry payment proofs and refund decisions (`PATCH /organizer/refunds/:refundId`) |
 | 422 | `VALIDATION_ERROR`: prohibited signup role or unsupported team registration |
 | 429 | `RATE_LIMITED`; honor `Retry-After` |
 | 500 | `INTERNAL_ERROR`; internal details are not returned |
@@ -390,27 +532,30 @@ Helmet headers, exact-origin credentialed CORS, write-origin/Fetch-Metadata
 checks, strict Zod request validation, scoped database queries, bcrypt password
 hashes, and MongoDB validators are enabled. Global rate limit is 300 requests
 per 15 minutes/IP; signup/login/recovery share 5 per 15 minutes/IP; invite
-creation/redemption share 10/hour/IP. Counters are in-process; use a shared
+creation/redemption share 10/hour/IP; umpire code attempts allow 20 per
+15 minutes/IP plus the assignment lockout. Counters are in-process; use a shared
 limiter store before running multiple API instances exposed to the internet.
 
 ## Implementation boundaries
 
-This is the runnable backend setup and first functional API slice. All 19
-domain collections have models, validators, and indexes; that does **not** mean
-every workflow in `context/BACKEND_PLAN.md` has an endpoint yet.
+Tournament registration and doubles entries, manual payment verification,
+draws, Asia/Manila scheduling, umpire scoring, standings, advancement,
+corrections, withdrawals, refunds, postponement/cancellation, history, player
+records, organizer reports, CSV exports, audit views and edition linking are
+implemented and use real API data.
 
-Implemented frontend calls: signup, login, identity, logout, organizer request
-and redemption, court browsing, booking creation/history/cancellation, and the
-recovery-unavailable error. Other dashboards still use their existing demo data.
+Not implemented: admin player rankings, platform-wide masterlist, spectator
+access, payment gateways, offline scoring, double elimination, pickleball and
+tournament PDF exports. Non-tournament dashboard screens may still use demo
+data. Email verification, staff email invitations/new-account signup, issue
+updates and distributed rate-limit storage remain outside this slice.
 
-Remaining planned workflows: email verification; staff email invitations and new-account signup; team/doubles entry and entry management;
-bracket generation, match scoring and ranking recalculation; issue updates;
-report generation/download; persistent audit logging; session concurrency caps
-and rotation on administrator-issued role grants; distributed rate-limit storage.
-Unlisted endpoints return 404. Recovery explicitly returns 503 instead of
-claiming to send an email. Payment gateways are out of scope by the existing
-project design; payments are manual staff records and booking refunds are
-linked to their payment ledger entries.
+Product decisions still marked `[OPEN]`, including current defaults, are listed
+in [README.md](README.md#open-product-decisions-open) and
+[context/badminton-player-tournament-manager-fr.md](context/badminton-player-tournament-manager-fr.md#19-open-items-do-not-invent-answers).
+Do not infer a decision from an implemented default. Unlisted endpoints return
+404. Recovery explicitly returns 503 instead of claiming to send an email.
+Payments are manual; no gateway is configured.
 
 ## Verification
 
@@ -420,9 +565,23 @@ npm.cmd test
 npm.cmd run lint
 cd ../app
 npm.cmd test
+npm.cmd run test:e2e
 npm.cmd run lint
 npm.cmd run build
 ```
+
+Install Playwright Chromium once from `app/` with `npx.cmd playwright install chromium`.
+
+`server/tests/lifecycle.test.js` is the full tournament lifecycle on marked
+TEST DATA in an in-memory replica set: sign-up, profile and ID upload, entries,
+review, payment, withdrawal before the lock and refund, seeded draw with team
+separation and a defending champion from the linked previous edition, late
+entry left out and refunded, withdrawal after the lock with confirmed
+walkovers, schedule and publish, umpire code and scoring in both stages, a
+three-way tie ranked by point difference, advancement, a correction that resets
+the final, placements, completion, history, player record, report, CSV exports,
+audit, and a postponed and a cancelled tournament. Run it alone with
+`node --test tests/lifecycle.test.js` from `server/`.
 
 Backend tests use an isolated MongoDB replica set, never your configured
 database. `mongodb-memory-server` downloads a test binary when needed. To use
@@ -436,6 +595,9 @@ npm.cmd test
 
 Tests cover auth/session rotation, validation, rate limits, role revocation,
 arena scope, concurrent overlaps, adjacent slots, booking price ownership,
-ordered check-in/out, review uniqueness, organizer redemption, and registration
-duplicates. Framework references: [Express 5](https://expressjs.com/en/guide/migrating-5/)
+ordered check-in/out, review uniqueness, organizer redemption, registration
+duplicates, history privacy, report scope, CSV exports, audit redaction and
+edition seeding. Schedule/scoring/withdrawal workflows use separate deterministic
+integration suites on isolated in-memory replica sets. Framework references:
+[Express 5](https://expressjs.com/en/guide/migrating-5/)
 and [Mongoose transactions](https://mongoosejs.com/docs/transactions.html).

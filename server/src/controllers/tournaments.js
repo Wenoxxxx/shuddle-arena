@@ -16,6 +16,7 @@ import {
   openDocumentStream, signedManagerDocumentToken, verifyManagerDocumentToken,
 } from '../services/documents.js';
 import { runDuePaymentJobs } from '../services/tournament-payments.js';
+import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
 
 /** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
 function assertPublishReady(tournament) {
@@ -255,7 +256,7 @@ export function createTournamentsController(models, connection, config) {
       }).parse(req.query);
 
       const filter = { status: { $in: status ? [status] : publicStatuses } };
-      if (venue) filter.venue = { $regex: venue, $options: 'i' };
+      if (venue) filter.venue = { $regex: venue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
 
       if (type) {
         const ids = await models.tournament_categories.find({ type }).distinct('tournamentId');
@@ -343,6 +344,13 @@ export function createTournamentsController(models, connection, config) {
       const tournament = await tournamentAccess(models, req.user, req.params.id);
       const { status: nextStatus, ...fields } = req.input;
 
+      if (['cancelled', 'postponed'].includes(nextStatus)) {
+        // These need new dates, refunds and confirmation: use POST /tournaments/:id/postpone or /cancel.
+        fail(409, 'USE_DEDICATED_ACTION', nextStatus === 'cancelled'
+          ? 'Use the Cancel tournament action, which queues refunds and asks for confirmation'
+          : 'Use the Postpone tournament action, which sets the new dates');
+      }
+
       // Status transition validation
       if (nextStatus) {
         if (!transitions[tournament.status].includes(nextStatus)) {
@@ -365,12 +373,39 @@ export function createTournamentsController(models, connection, config) {
         ? fields
         : Object.fromEntries(Object.entries(fields).filter(([key]) => liveFields.includes(key)));
       const $set = { ...editable, ...(nextStatus ? { status: nextStatus } : {}) };
-      const updated = await models.tournaments.findOneAndUpdate(
-        { _id: tournament._id, status: tournament.status },
-        { $set },
-        { new: true, runValidators: true },
-      );
+      let updated;
+      let releasedBlocks = 0;
+      if (['cancelled', 'postponed'].includes(nextStatus)) {
+        await connection.transaction(async session => {
+          updated = await models.tournaments.findOneAndUpdate(
+            { _id: tournament._id, status: tournament.status },
+            { $set }, { new: true, runValidators: true, session },
+          );
+          if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+          releasedBlocks = await releaseTournamentCourtBlocks(models, updated._id, session);
+          const entries = await models.tournament_registrations.find({ tournamentId: updated._id }).select('playerIds').session(session).lean();
+          const userIds = [...new Set(entries.flatMap(entry => entry.playerIds).map(String))];
+          if (userIds.length) await models.notifications.create(userIds.map(userId => ({
+            userId, type: 'schedule_change', channel: 'in_app',
+            title: nextStatus === 'cancelled' ? 'Tournament cancelled' : 'Tournament postponed',
+            message: `${updated.name} was ${nextStatus}.`,
+            related: { tournamentId: updated._id },
+            actionUrl: `/player/tournaments/${updated._id}`,
+          })), { session, ordered: true });
+        });
+      } else {
+        updated = await models.tournaments.findOneAndUpdate(
+          { _id: tournament._id, status: tournament.status },
+          { $set },
+          { new: true, runValidators: true },
+        );
+      }
       if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+      if (releasedBlocks) recordActivity(models, {
+        actorId: req.user._id, targetId: updated._id, targetType: 'tournament',
+        action: 'tournament_blocks_released', before: JSON.stringify({ activeBlocks: releasedBlocks }),
+        after: JSON.stringify({ status: nextStatus }),
+      });
       recordActivity(models, {
         actorId: req.user._id, targetId: updated._id,
         targetType: 'tournament', action: 'tournament_updated',
@@ -476,11 +511,13 @@ export function createTournamentsController(models, connection, config) {
 
     searchUsers: async (req, res) => {
       const { q } = z.object({ q: text.max(100) }).parse(req.query);
-      const regex = { $regex: q, $options: 'i' };
+      // Organizers only (co-manager search). Escaped pattern; name, team and email only:
+      // never address, birthdate, phone, documents or verification fields.
+      const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
       const users = await models.users.find({
         status: 'active', roles: 'player',
         $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { email: regex }],
-      }).select('email profile roles').limit(20).lean();
+      }).select('email profile.firstName profile.lastName profile.team').limit(20).lean();
       res.json({ data: users });
     },
 
@@ -512,7 +549,10 @@ export function createTournamentsController(models, connection, config) {
         tournamentFilter = query.tournamentId;
       }
 
-      const filter = { tournamentId: tournamentFilter, status: { $ne: 'pending_partner' } };
+      const filter = {
+        tournamentId: tournamentFilter, status: { $ne: 'pending_partner' },
+        organizerHiddenAt: { $exists: false },
+      };
       if (query.status && query.status !== 'pending_partner') filter.status = query.status;
 
       await expirePartnerInvites(models, {
@@ -554,6 +594,31 @@ export function createTournamentsController(models, connection, config) {
           models, entry, tournament, category, users, userById.get(String(entry.decidedBy)),
         ),
       });
+    },
+
+    /** Hide a cancelled entry from the organizer Entries list without deleting history. */
+    archiveOrganizerRegistration: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Registration not found');
+      await tournamentAccess(models, req.user, entry.tournamentId);
+      if (entry.status !== 'cancelled') fail(409, 'CONFLICT', 'Only cancelled entries can be removed from this list');
+      if (entry.organizerHiddenAt) {
+        return res.json({ data: { id: String(entry._id), hiddenAt: entry.organizerHiddenAt } });
+      }
+      const hiddenAt = new Date();
+      const updated = await models.tournament_registrations.findOneAndUpdate(
+        { _id: entry._id, status: 'cancelled', organizerHiddenAt: { $exists: false } },
+        { $set: { organizerHiddenAt: hiddenAt } },
+        { new: true },
+      ).lean();
+      if (!updated) fail(409, 'CONFLICT', 'This entry changed; reload and try again');
+      recordActivity(models, {
+        actorId: req.user._id, targetId: entry._id, targetType: 'registration',
+        action: 'cancelled_entry_hidden', reason: 'Cancelled entry hidden from organizer list',
+        before: JSON.stringify({ organizerHiddenAt: null }),
+        after: JSON.stringify({ organizerHiddenAt: hiddenAt }),
+      });
+      res.json({ data: { id: String(updated._id), hiddenAt } });
     },
 
     /** Approve or reject an entry under review. Only UNDER_REVIEW can be decided. */
@@ -776,7 +841,9 @@ export function createTournamentsController(models, connection, config) {
 
     getTournamentsByIdRegistrations: async (req, res) => {
       await tournamentAccess(models, req.user, req.params.id);
-      await list(models.tournament_registrations, { tournamentId: req.params.id }, req, res);
+      await list(models.tournament_registrations, {
+        tournamentId: req.params.id, organizerHiddenAt: { $exists: false },
+      }, req, res);
     },
 
     postTournamentsByIdRegistrations: (_req, res) => {
@@ -941,10 +1008,69 @@ export function createTournamentsController(models, connection, config) {
     // ── Matches (existing public endpoint) ───────────────────────────────────
 
     getMatches: async (req, res) => {
-      const filter = { status: { $in: publicStatuses } };
-      if (req.query.tournamentId) filter._id = id.parse(req.query.tournamentId);
-      const tournaments = await models.tournaments.find(filter).distinct('_id');
-      await list(models.matches, { tournamentId: { $in: tournaments }, scheduledAt: { $type: 'date' } }, req, res);
+      const query = z.object({
+        tournamentId: id.optional(),
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        limit: z.coerce.number().int().min(1).max(100).default(20),
+      }).strict().parse(req.query);
+      let tournamentIds;
+      let publishedOnly = !req.user.roles.includes('tournament_organizer') && !isAdmin(req.user);
+      if (isAdmin(req.user)) {
+        tournamentIds = await models.tournaments.distinct('_id');
+      } else if (req.user.roles.includes('tournament_organizer')) {
+        tournamentIds = await models.tournament_organizers.find({
+          userId: req.user._id, status: { $ne: 'revoked' },
+        }).distinct('tournamentId');
+      } else {
+        tournamentIds = await models.tournaments.find({
+          schedulePublishedAt: { $type: 'date' },
+          status: { $in: publicStatuses },
+        }).distinct('_id');
+      }
+      if (query.tournamentId) {
+        if (!tournamentIds.some(value => String(value) === query.tournamentId)) {
+          fail(404, 'NOT_FOUND', 'Tournament matches not found');
+        }
+        tournamentIds = [id.parse(query.tournamentId)];
+      }
+      const filter = {
+        tournamentId: { $in: tournamentIds },
+        scheduledAt: { $type: 'date' },
+      };
+      if (publishedOnly) filter.status = { $in: ['scheduled', 'live', 'completed', 'walkover'] };
+      const [matches, total] = await Promise.all([
+        models.matches.find(filter).sort({ scheduledAt: 1, _id: 1 })
+          .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
+        models.matches.countDocuments(filter),
+      ]);
+      let data = matches;
+      if (publishedOnly && matches.length) {
+        const entryIds = [...new Set(matches.flatMap(match => match.registrationIds ?? []).map(String))];
+        const entries = await models.tournament_registrations.find({ _id: { $in: entryIds } })
+          .select('_id playerIds teamName').lean();
+        const userIds = [...new Set(entries.flatMap(entry => entry.playerIds.map(String)))];
+        const [users, courts, tournamentCourts] = await Promise.all([
+          models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName').lean(),
+          models.courts.find({}).select('_id name').lean(),
+          models.tournament_courts.find({ tournamentId: { $in: tournamentIds } }).select('_id courtListingId name').lean(),
+        ]);
+        const entryById = new Map(entries.map(entry => [String(entry._id), entry]));
+        const names = new Map(users.map(user => [String(user._id), [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ')]));
+        const courtNames = new Map(courts.map(court => [String(court._id), court.name]));
+        for (const court of tournamentCourts) courtNames.set(String(court.courtListingId ?? court._id), court.name);
+        data = matches.map(match => ({
+          sides: [match.entryA, match.entryB].map(entryId => {
+            const entry = entryById.get(String(entryId));
+            return entry ? {
+              names: entry.playerIds.map(playerId => names.get(String(playerId))).filter(Boolean),
+              team: entry.teamName || 'None',
+            } : 'TBD';
+          }),
+          court: courtNames.get(String(match.courtId)) ?? 'Court',
+          scheduledAt: match.scheduledAt,
+        }));
+      }
+      res.json({ data, meta: { page: query.page, limit: query.limit, total } });
     },
   };
 }

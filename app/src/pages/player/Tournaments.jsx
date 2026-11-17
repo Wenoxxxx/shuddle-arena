@@ -21,7 +21,7 @@ const STATUS_TONES = {
 
 function fmt(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 }
 
 function catLabel(c) {
@@ -189,6 +189,9 @@ export function PlayerTournamentDetail() {
             <Link to={`/player/tournaments/${t._id}/players`} className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
               Official players →
             </Link>
+            {t.schedulePublishedAt && <Link to={`/player/tournaments/${t._id}/schedule`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+              Tournament schedule →
+            </Link>}
           </div>
 
           {categories.length > 0 && (
@@ -222,7 +225,7 @@ export function PlayerTournamentDetail() {
                           <td className="py-2 pr-4 text-right text-muted-foreground">{remaining} / {c.slotLimit}</td>
                           <td className="py-2 pr-4 text-right">
                             {c.drawStatus === 'locked'
-                              ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">View draw</Link>
+                              ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">Standings &amp; bracket</Link>
                               : <span className="text-xs text-muted-foreground">Not published</span>}
                           </td>
                           <td className="py-2 text-right">

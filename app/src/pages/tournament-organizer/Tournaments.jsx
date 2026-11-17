@@ -13,6 +13,12 @@ import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
+import SchedulingSettings from './SchedulingSettings';
+import ResultsPanel from './ResultsPanel';
+import TournamentStatusActions from './TournamentStatusActions';
+import TournamentAudit from './TournamentAudit';
+import TournamentEditionPicker from './TournamentEditionPicker';
+import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso, manilaDateToIso } from '../../lib/manila-time';
 import {
   CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
   categoryLabel, entryName, statusLabel,
@@ -31,7 +37,7 @@ const LIST_PAGE_SIZE = 10;
 
 function fmt(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 }
 
 function canPublish(t) {
@@ -40,11 +46,9 @@ function canPublish(t) {
 
 // ── empty form state ──────────────────────────────────────────────────────────
 
-/** ISO timestamp to the value a datetime-local input expects, in the browser's time zone. */
+/** ISO timestamp to the value a datetime-local input expects in Asia/Manila. */
 function toLocalInput(iso) {
-  const date = new Date(iso);
-  const pad = value => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return manilaDateTimeInput(iso);
 }
 
 function emptyForm() {
@@ -62,8 +66,8 @@ function emptyForm() {
 }
 
 function tournamentToForm(t) {
-  const toDate = iso => iso ? iso.slice(0, 10) : '';
-  const toTime = iso => iso ? iso.slice(11, 16) : '';
+  const toDate = manilaDateInput;
+  const toTime = iso => iso ? manilaDateTimeInput(iso).slice(11, 16) : '';
   return {
     name: t.name ?? '',
     venue: t.venue ?? '',
@@ -92,7 +96,7 @@ function tournamentToForm(t) {
 }
 
 function formToBody(f) {
-  const toIso = (d, t) => d ? new Date(`${d}T${t || '00:00'}`).toISOString() : undefined;
+  const toIso = (d, t) => d ? manilaDateTimeToIso(`${d}T${t || '00:00'}`) : undefined;
   const contactPerson = {
     name: f.contactPersonName || undefined,
     phone: f.contactPersonPhone || undefined,
@@ -102,7 +106,7 @@ function formToBody(f) {
     gcashQrUrl: f.paymentGcashQrUrl || undefined,
     bankDetails: f.paymentBankDetails || undefined,
     refundPolicyText: f.paymentRefundPolicyText || undefined,
-    paymentDeadline: f.paymentPaymentDeadlineDate ? new Date(f.paymentPaymentDeadlineDate).toISOString() : undefined,
+    paymentDeadline: manilaDateToIso(f.paymentPaymentDeadlineDate),
     reminderLeadHours: f.paymentReminderLeadHours ? Number(f.paymentReminderLeadHours) : undefined,
   };
   return {
@@ -221,18 +225,18 @@ function CategoryForm({ initial, onSave, onCancel, saving }) {
             options={[
               { value: 'single_elimination', label: 'Single Elimination' },
               { value: 'round_robin', label: 'Round Robin' },
-              { value: 'group_then_knockout', label: 'Groups → Knockout' },
+              { value: 'group_then_knockout', label: 'Round robin brackets → Knockout' },
             ]} />
         </Field>
         {f.format !== 'single_elimination' && (<>
           {f.format === 'group_then_knockout' && (<>
-            <Field label="No. of groups">
+            <Field label="No. of brackets">
               <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
             </Field>
-            <Field label="Group size">
+            <Field label="Bracket size">
               <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
             </Field>
-            <Field label="Qualify per group">
+            <Field label="Qualify per bracket">
               <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
                 options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
             </Field>
@@ -248,7 +252,7 @@ function CategoryForm({ initial, onSave, onCancel, saving }) {
           </>)}
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input type="checkbox" checked={f.citySeparation} onChange={e => set('citySeparation', e.target.checked)} />
-            Prefer different cities in groups
+            Prefer different cities in brackets
           </label>
         </>)}
         <Field label="Age group (optional)">
@@ -436,6 +440,17 @@ function EntriesPanel({ tournamentId }) {
     setPage(0);
   }
 
+  async function hideCancelledEntry(entry) {
+    if (!window.confirm('Remove this cancelled entry from the organizer list? Its record and history will remain.')) return;
+    try {
+      await registrationApi.archive(entry._id);
+      setEntries(current => current?.filter(item => String(item._id) !== String(entry._id)) ?? []);
+      toast.success('Cancelled entry hidden. Its record and history remain.');
+    } catch (failure) {
+      toast.error(failure.message);
+    }
+  }
+
   return (
     <div className="space-y-3">
       <SectionTitle>Registered players</SectionTitle>
@@ -487,6 +502,14 @@ function EntriesPanel({ tournamentId }) {
                     >
                       Review
                     </Button>
+                    {entry.status === 'cancelled' && <Button
+                      size="sm"
+                      variant="link"
+                      className="h-auto p-0 text-muted-foreground"
+                      onClick={() => hideCancelledEntry(entry)}
+                    >
+                      Remove
+                    </Button>}
                   </div>
                 </div>
               ))}
@@ -770,7 +793,7 @@ function OfficialPlayersSetting({ tournament, onMutate }) {
           <label className="text-xs font-medium text-muted-foreground" htmlFor="official-from">Visible from</label>
           <Input id="official-from" type="datetime-local" value={value} onChange={e => setValue(e.target.value)} className="w-64" />
         </div>
-        <Button size="sm" disabled={saving || !value} onClick={() => save(new Date(value).toISOString())}>
+        <Button size="sm" disabled={saving || !value} onClick={() => save(manilaDateTimeToIso(value))}>
           {saving ? 'Saving…' : 'Save'}
         </Button>
         {tournament.officialPlayersFrom && (
@@ -795,6 +818,9 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     { value: 'entries', label: 'Entries' },
     { value: 'co-managers', label: 'Co-managers' },
     ...(isDraft ? [] : [{ value: 'payment', label: 'Payment settings' }]),
+    { value: 'scheduling', label: 'Courts & scoring' },
+    ...(isDraft ? [] : [{ value: 'results', label: 'Results' }]),
+    { value: 'audit', label: 'Audit' },
   ];
   const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
 
@@ -872,6 +898,18 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
           </div>
 
+          <TournamentStatusActions key={`${t._id}-${t.status}`} tournament={t} onMutate={onMutate} />
+          {t.status === 'postponed' && t.postponement && (
+            <p className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+              Postponed. New dates: {fmt(t.startsAt)} – {fmt(t.endsAt)}{t.postponement.reason ? ` · ${t.postponement.reason}` : ''}.
+            </p>
+          )}
+          {t.status === 'cancelled' && (
+            <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+              Cancelled{t.cancellationReason ? `: ${t.cancellationReason}` : ''}. Record refunds under Payments → Refunds.
+            </p>
+          )}
+
           <SubTabs tabs={detailTabs} value={activeTab} onChange={setTab} label="Tournament sections" />
 
           {activeTab === 'details' && (
@@ -902,6 +940,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
                 <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Rules</p>
                   <p className="text-sm text-foreground whitespace-pre-wrap">{t.rules}</p></div>
               )}
+              <TournamentEditionPicker tournament={t} onMutate={onMutate} />
               {(t.contactPerson?.name || t.contactPerson?.phone || t.contactPerson?.email) && (
                 <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Contact</p>
                   <p className="text-sm text-foreground break-words">
@@ -921,6 +960,9 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
               onMutate={onMutate}
             />
           )}
+          {activeTab === 'scheduling' && <SchedulingSettings tournament={t} />}
+          {activeTab === 'results' && !isDraft && <ResultsPanel tournament={t} onMutate={onMutate} />}
+          {activeTab === 'audit' && <TournamentAudit tournamentId={t._id} />}
         </div>
       )}
     </div>
