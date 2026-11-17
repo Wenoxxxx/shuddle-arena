@@ -44,7 +44,7 @@ export function readConfig(env = process.env) {
     BREVO_FROM_EMAIL: z.string().default(''),
     RECAPTCHA_SITE_KEY: z.string().default(''),
     RECAPTCHA_SECRET_KEY: z.string().default(''),
-    SU_PIN: z.string().trim().default(''),
+    SU_PIN: z.string().trim().regex(/^(\d{6})?$/, 'must be exactly 6 digits').default(''),
     SU_EMAIL: z.string().trim().default(''),
     CONFIG_ENCRYPTION_KEY_HEX: z.string().default('').refine(
       value => value === '' || /^[0-9a-fA-F]{64}$/.test(value),

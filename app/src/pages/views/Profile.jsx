@@ -1,18 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, Camera, ExternalLink, FileText, Mail, Phone, ShieldCheck, Swords, Upload,
+  AlertTriangle, Circle, CircleCheck, ClipboardCheck, ExternalLink, FileCheck2, FileText, HardDrive, Mail, MapPin, Phone, Save,
+  ShieldCheck, Swords, Upload, UserRound, Users,
 } from 'lucide-react';
+import { Avatar, AvatarFallback } from '../../components/ui/avatar';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/card';
 import { FormSelect } from '../../components/ui/FormSelect';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
+import { Separator } from '../../components/ui/separator';
+import { Skeleton } from '../../components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import DatePicker from '../../components/shared/DatePicker';
+import DriveFolderButton from '../../components/shared/DriveFolderButton';
 import StatusPill from '../../components/shared/StatusPill';
 import { driveApi, profileApi } from '../../lib/api';
+import { dateKey } from '../../lib/calendar-date';
 
 const matchHistory = [
   { event: 'Metro Open 2026 · Quarterfinal 1', opponent: 'Dana Cruz', score: '21–14, 21–17', outcome: 'Won' },
@@ -25,8 +34,6 @@ const DOCUMENT_KINDS = [
   { value: 'guardian_id', label: "Guardian's ID" },
   { value: 'birth_certificate', label: 'Birth certificate' },
 ];
-
-const ID_TONES = { verified: 'success', rejected: 'danger', unverified: 'warning' };
 
 const blankForm = {
   firstName: '', lastName: '', middleInitial: '', birthdate: '', sex: '',
@@ -75,42 +82,65 @@ function DriveConnection() {
   };
 
   return (
-    <Card size="sm" className="bg-card shadow-sm">
+    <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-base font-semibold text-foreground">Google Drive</CardTitle>
-        <CardDescription>Generated reports are saved to a &quot;shuddle-arena reports&quot; folder in your Drive, and only you can open them.</CardDescription>
+        <CardTitle className="flex items-center gap-2"><HardDrive size={16} className="text-brand-accent" aria-hidden="true" /> Google Drive</CardTitle>
+        <CardDescription>Reports you generate are saved to a private &quot;shuddle-arena reports&quot; folder.</CardDescription>
+        {status?.connected && <CardAction><Badge className="bg-brand-accent/10 text-brand-accent">Connected</Badge></CardAction>}
       </CardHeader>
       <CardContent className="space-y-3">
         {searchParams.get('drive') === 'connected' && <p role="status" className="text-sm text-muted-foreground">Google Drive connected.</p>}
         {searchParams.get('drive') === 'failed' && <p role="alert" className="text-sm text-destructive">Could not connect Google Drive. Try again.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {status?.connected && (
-          <div className="flex flex-wrap items-center gap-3">
-            <StatusPill tone="success">Connected</StatusPill>
-            <Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={disconnect}>Disconnect</Button>
-          </div>
-        )}
-        {status && !status.connected && status.configured && (
-          <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => { window.location.href = driveApi.connectUrl; }}>Connect Google Drive</Button>
-        )}
-        {status && !status.configured && <p className="text-sm text-muted-foreground">Google Drive is not configured for this platform.</p>}
+        {!status && <Skeleton className="h-9 w-full rounded-full" />}
+        {status?.connected && <div className="grid gap-2">
+          <DriveFolderButton status={status} size="sm" className="w-full" />
+          <Button variant="ghost" size="sm" className="w-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive" onClick={disconnect}>Disconnect</Button>
+        </div>}
+        {status && !status.connected && status.configured && <Button size="sm" className="w-full" onClick={() => { window.location.href = driveApi.connectUrl; }}><HardDrive aria-hidden="true" /> Connect Google Drive</Button>}
+        {status && !status.configured && <p className="text-sm text-muted-foreground">Google Drive is not set up on this platform.</p>}
       </CardContent>
     </Card>
   );
 }
 
-function AddressField({ label, value, options, placeholder, onChange }) {
+/** Label + control pair; `id` links the label for screen readers. */
+function Field({ id, label, hint, className = '', children }) {
+  return <div className={`grid content-start gap-2 ${className}`}>
+    <Label htmlFor={id}>{label}</Label>
+    {children}
+    {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+  </div>;
+}
+
+function AddressField({ label, value, options, placeholder, onChange, disabled }) {
   return (
-    <Label className="grid gap-1.5 text-sm font-medium text-foreground">
-      {label}
+    <Field label={label}>
       <FormSelect
         label={label}
         value={value || 'none'}
         onValueChange={selected => onChange(selected === 'none' ? '' : selected)}
-        options={[{ value: 'none', label: placeholder }, ...options.map(option => ({ value: option.code, label: option.name }))]}
+        options={[{ value: 'none', label: disabled ? 'Choose the level above first' : placeholder }, ...options.map(option => ({ value: option.code, label: option.name }))]}
       />
-    </Label>
+    </Field>
   );
+}
+
+/** Icon-led section title used inside the details form. */
+function SectionTitle({ id, icon: Icon, title, description }) {
+  return <div className="flex items-start gap-3">
+    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent"><Icon size={16} aria-hidden="true" /></span>
+    <div><h3 id={id} className="font-display text-sm font-semibold text-foreground">{title}</h3><p className="text-xs text-muted-foreground">{description}</p></div>
+  </div>;
+}
+
+function ProfileSkeleton() {
+  return <Page className="mx-auto max-w-6xl">
+    <div role="status" aria-label="Loading profile" className="space-y-5">
+      <Card className="pt-0"><Skeleton className="h-28 rounded-none" /><CardContent className="flex items-end gap-4"><Skeleton className="-mt-12 size-24 rounded-full ring-4 ring-card" /><div className="flex-1 space-y-2"><Skeleton className="h-6 w-48" /><Skeleton className="h-4 w-64" /></div></CardContent></Card>
+      <div className="grid gap-5 lg:grid-cols-[1fr_320px]"><Skeleton className="h-[480px] rounded-xl" /><div className="space-y-5"><Skeleton className="h-56 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div></div>
+    </div>
+  </Page>;
 }
 
 export default function Profile({ role = 'User' }) {
@@ -123,6 +153,7 @@ export default function Profile({ role = 'User' }) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
+  const fileInputs = useRef({});
 
   useEffect(() => {
     let active = true;
@@ -241,144 +272,192 @@ export default function Profile({ role = 'User' }) {
     }
   };
 
-  if (loading) return <Page><p className="text-sm text-muted-foreground">Loading profile…</p></Page>;
+  if (loading) return <ProfileSkeleton />;
 
-  const displayName = `${form.firstName} ${form.lastName}`.trim() || 'Your profile';
-  const initial = (form.firstName || 'U').slice(0, 1).toUpperCase();
+  const isPlayer = role === 'Player';
+  const details = profile?.profile ?? {};
+  const fullName = `${form.firstName} ${form.lastName}`.trim();
+  const initials = `${form.firstName.slice(0, 1)}${form.lastName.slice(0, 1)}`.toUpperCase() || (profile?.email ?? 'U').slice(0, 1).toUpperCase();
   const documentsByKind = Object.fromEntries(documents.map(document => [document.kind, document]));
+  const idStatus = details.idStatus ?? 'unverified';
+  const nameOf = (list, code) => list.find(option => option.code === code)?.name;
+  const place = [nameOf(options.cities, form.cityCode), nameOf(options.provinces, form.provinceCode)].filter(Boolean).join(', ');
+  // Checklist mirrors what tournament entry needs; non-players only see the account basics.
+  const checklist = [
+    { label: 'Full name', done: Boolean(form.firstName && form.lastName) },
+    { label: 'Birthdate', done: Boolean(form.birthdate) },
+    { label: 'Sex', done: Boolean(form.sex) },
+    { label: 'Contact number', done: Boolean(form.phone) },
+    { label: 'Complete address', done: Boolean(form.barangayCode) },
+    ...(isPlayer ? [{ label: 'Valid ID uploaded', done: Boolean(documentsByKind.valid_id) }] : []),
+  ];
+  const completed = checklist.filter(item => item.done).length;
+  const percent = Math.round((completed / checklist.length) * 100);
+  const tabs = [
+    { value: 'details', label: 'Details', icon: UserRound },
+    ...(isPlayer ? [{ value: 'documents', label: 'Documents', icon: FileText, count: documents.length }, { value: 'matches', label: 'Matches', icon: Swords }] : []),
+  ];
+
+  const detailsForm = <Card>
+    <CardHeader className="border-b">
+      <CardTitle>Profile details</CardTitle>
+      <CardDescription>Birthdate and sex are required before entering tournaments.</CardDescription>
+    </CardHeader>
+    <form onSubmit={save}>
+      <CardContent className="space-y-6">
+        <section className="space-y-4" aria-labelledby="personal-heading">
+          <SectionTitle id="personal-heading" icon={UserRound} title="Personal" description="How your name appears on brackets and receipts." />
+          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_110px]">
+            <Field id="profile-first-name" label="First name"><Input id="profile-first-name" required autoComplete="given-name" value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Field>
+            <Field id="profile-last-name" label="Last name"><Input id="profile-last-name" required autoComplete="family-name" value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Field>
+            <Field id="profile-middle-initial" label="M.I."><Input id="profile-middle-initial" maxLength={5} value={form.middleInitial} onChange={event => update('middleInitial', event.target.value)} /></Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="profile-birthdate" label="Birthdate"><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
+            <Field label="Sex"><FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
+          </div>
+        </section>
+        <Separator />
+        <section className="space-y-4" aria-labelledby="contact-heading">
+          <SectionTitle id="contact-heading" icon={Phone} title="Contact" description="Used for match-day updates. Your email is your sign-in and can't be changed here." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="profile-email" label="Email address">
+              <div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden="true" /><Input id="profile-email" className="pl-10" type="email" value={profile?.email ?? ''} readOnly disabled /></div>
+            </Field>
+            <Field id="profile-phone" label="Contact number">
+              <div className="relative"><Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden="true" /><Input id="profile-phone" className="pl-10" type="tel" autoComplete="tel" placeholder="09XX XXX XXXX" value={form.phone} onChange={event => update('phone', event.target.value)} /></div>
+            </Field>
+            <Field id="profile-team" label="Team or club" className="sm:col-span-2">
+              <Input id="profile-team" list="team-suggestions" value={form.team} onChange={event => update('team', event.target.value)} placeholder="Start typing a team name" />
+              <datalist id="team-suggestions">{teams.map(team => <option key={team} value={team} />)}</datalist>
+            </Field>
+          </div>
+        </section>
+        <Separator />
+        <section className="space-y-4" aria-labelledby="address-heading">
+          <SectionTitle id="address-heading" icon={MapPin} title="Address" description="Official PSGC address used for age and residency checks." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <AddressField label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" onChange={value => updateAddress('regionCode', value)} />
+            <AddressField label="Province" value={form.provinceCode} options={options.provinces} placeholder="Select province" disabled={!form.regionCode} onChange={value => updateAddress('provinceCode', value)} />
+            <AddressField label="City or municipality" value={form.cityCode} options={options.cities} placeholder="Select city" disabled={!form.provinceCode} onChange={value => updateAddress('cityCode', value)} />
+            <AddressField label="Barangay" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" disabled={!form.cityCode} onChange={value => updateAddress('barangayCode', value)} />
+          </div>
+        </section>
+      </CardContent>
+      <CardFooter className="mt-6 flex-wrap justify-between gap-3 border-t bg-muted/30">
+        <p className="text-xs text-muted-foreground">Changes apply to every tournament you enter.</p>
+        <Button type="submit" disabled={saving}><Save aria-hidden="true" /> {saving ? 'Saving…' : 'Save changes'}</Button>
+      </CardFooter>
+    </form>
+  </Card>;
 
   return (
-    <Page className="mx-auto max-w-5xl">
-      <PageHeader
-        title="My profile"
-        description="Manage your personal details, address, and tournament requirements."
-      />
+    <Page className="mx-auto max-w-6xl">
+      <PageHeader title="My profile" description="Your personal details, address, and tournament requirements." />
 
-      {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{error}</p>}
 
-      <div className="grid gap-5 lg:grid-cols-[0.75fr_1.25fr]">
-        <Card size="sm" className="bg-card shadow-sm">
-          <CardContent className="flex flex-col items-center text-center">
-            <div className="relative">
-              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-brand-accent/10 text-2xl font-bold text-brand-accent">
-                {initial}
-              </div>
-              <button type="button" aria-label="Change profile photo" className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full bg-brand-accent text-white shadow-sm hover:bg-[#094d12]"><Camera size={16} /></button>
+      <Card className="pt-0">
+        <div aria-hidden="true" className="h-28 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.18),transparent_45%),linear-gradient(120deg,#0c6017,#17842a_55%,#6fbf73)]" />
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <Avatar className="-mt-14 size-24 ring-4 ring-card after:hidden">
+            <AvatarFallback className="bg-brand-accent text-2xl font-bold text-white">{initials}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="break-words font-display text-2xl font-semibold text-foreground">{fullName || 'Your profile'}</h2>
+              <Badge className="bg-brand-accent/10 text-brand-accent">{role}</Badge>
             </div>
-            <h2 className="mt-3 max-w-full break-words text-lg font-semibold text-foreground">{displayName}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{role}</p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <StatusPill tone={ID_TONES[profile?.profile?.idStatus] ?? 'neutral'} className="capitalize">
-                <ShieldCheck size={13} /> ID {profile?.profile?.idStatus ?? 'unverified'}
-              </StatusPill>
-              {profile?.profile?.duplicateFlag && (
-                <StatusPill tone="warning"><AlertTriangle size={13} /> Duplicate review</StatusPill>
-              )}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="inline-flex min-w-0 items-center gap-1.5"><Mail size={14} aria-hidden="true" /><span className="truncate">{profile?.email}</span></span>
+              {form.team && <span className="inline-flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{form.team}</span>}
+              {place && <span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" />{place}</span>}
             </div>
-            {profile?.profile?.duplicateFlag && (
-              <p className="mt-3 text-xs text-muted-foreground">Another account has the same name and birthdate. This profile is flagged for review but is not blocked.</p>
-            )}
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            <Badge variant={idStatus === 'rejected' ? 'destructive' : 'outline'} className={idStatus === 'verified' ? 'border-transparent bg-brand-accent/10 text-brand-accent' : 'capitalize'}><ShieldCheck aria-hidden="true" /> ID {idStatus}</Badge>
+            {details.duplicateFlag && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400"><AlertTriangle aria-hidden="true" /> Duplicate review</Badge>}
+          </div>
+        </CardContent>
+        {details.duplicateFlag && <CardContent><p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">Another account has the same name and birthdate. This profile is flagged for review but is not blocked.</p></CardContent>}
+      </Card>
 
-        <Card size="sm" className="bg-card shadow-sm">
-          <CardHeader><CardTitle className="text-base font-semibold text-foreground">Personal information</CardTitle><CardDescription>Required before entering tournaments: birthdate and sex.</CardDescription></CardHeader>
-          <CardContent>
-            <form className="space-y-4" onSubmit={save}>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Label className="grid gap-1.5 text-sm font-medium text-foreground">First name<Input required value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Label>
-                <Label className="grid gap-1.5 text-sm font-medium text-foreground">Last name<Input required value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Label>
-                <Label className="grid gap-1.5 text-sm font-medium text-foreground">Middle initial<Input maxLength={5} value={form.middleInitial} onChange={event => update('middleInitial', event.target.value)} /></Label>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Label className="grid gap-1.5 text-sm font-medium text-foreground">Birthdate<Input type="date" value={form.birthdate} onChange={event => update('birthdate', event.target.value)} /></Label>
-                <Label className="grid gap-1.5 text-sm font-medium text-foreground">
-                  Sex
-                  <FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)}
-                    options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
-                </Label>
-              </div>
-              <Label className="grid gap-1.5 text-sm font-medium text-foreground">Email address<div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-10" type="email" value={profile?.email ?? ''} readOnly /></div></Label>
-              <Label className="grid gap-1.5 text-sm font-medium text-foreground">Contact number<div className="relative"><Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" size={16} /><Input className="pl-10" type="tel" value={form.phone} onChange={event => update('phone', event.target.value)} /></div></Label>
-              <Label className="grid gap-1.5 text-sm font-medium text-foreground">
-                Team or club
-                <Input list="team-suggestions" value={form.team} onChange={event => update('team', event.target.value)} placeholder="Start typing a team name" />
-                <datalist id="team-suggestions">{teams.map(team => <option key={team} value={team} />)}</datalist>
-              </Label>
-
-              <div className="space-y-3 rounded-lg border border-border p-3">
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Address</p>
-                  <p className="text-xs text-muted-foreground">Official PSGC address used for age and residency checks.</p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <AddressField label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" onChange={value => updateAddress('regionCode', value)} />
-                  <AddressField label="Province" value={form.provinceCode} options={options.provinces} placeholder="Select province" onChange={value => updateAddress('provinceCode', value)} />
-                  <AddressField label="City or municipality" value={form.cityCode} options={options.cities} placeholder="Select city" onChange={value => updateAddress('cityCode', value)} />
-                  <AddressField label="Barangay" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" onChange={value => updateAddress('barangayCode', value)} />
-                </div>
-              </div>
-
-              <div className="flex justify-end border-t border-border pt-4"><Button type="submit" size="sm" disabled={saving} className="bg-brand-accent text-white hover:bg-[#094d12]">{saving ? 'Saving…' : 'Save changes'}</Button></div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-
-      {role === 'Player' && (
-        <Card size="sm" className="bg-card shadow-sm">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground"><FileText size={17} /> Private documents</CardTitle>
-            <CardDescription>Only you can view these files. A guardian ID is required under 18; a birth certificate is required for age-group categories.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {DOCUMENT_KINDS.map(kind => {
-              const document = documentsByKind[kind.value];
-              return (
-                <div key={kind.value} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 sm:flex-row sm:items-center">
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
+        {tabs.length > 1 ? <Tabs defaultValue="details" className="min-w-0 gap-4">
+          <TabsList variant="line" className="w-full justify-start gap-4 border-b px-0">
+            {tabs.map(({ value, label, icon: Icon, count }) => <TabsTrigger key={value} value={value} className="flex-none px-1"><Icon aria-hidden="true" /> {label}{count != null && <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-[10px]">{count}</Badge>}</TabsTrigger>)}
+          </TabsList>
+          <TabsContent value="details">{detailsForm}</TabsContent>
+          <TabsContent value="documents">
+            <Card>
+              <CardHeader className="border-b">
+                <CardTitle>Private documents</CardTitle>
+                <CardDescription>Only you can view these. A guardian ID is required under 18; a birth certificate is required for age-group categories.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                {DOCUMENT_KINDS.map(kind => {
+                  const document = documentsByKind[kind.value];
+                  return <div key={kind.value} className="flex flex-col gap-3 rounded-xl border border-border p-4 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${document ? 'bg-brand-accent/10 text-brand-accent' : 'bg-muted text-muted-foreground'}`}>{document ? <FileCheck2 size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-foreground">{kind.label}</p><Badge variant={document ? 'secondary' : 'outline'}>{document ? 'Uploaded' : 'Missing'}</Badge></div>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : 'JPG, PNG, HEIC or PDF'}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      {document && <Button type="button" variant="outline" size="sm" onClick={() => openDocument(kind.value)}><ExternalLink aria-hidden="true" /> View</Button>}
+                      <Button type="button" variant={document ? 'outline' : 'default'} size="sm" disabled={Boolean(uploading)} onClick={() => fileInputs.current[kind.value]?.click()}>
+                        <Upload aria-hidden="true" /> {uploading === kind.value ? 'Uploading…' : document ? 'Replace' : 'Upload'}
+                      </Button>
+                      <input ref={node => { fileInputs.current[kind.value] = node; }} type="file" className="sr-only" tabIndex={-1} aria-label={`Upload ${kind.label}`} accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" onChange={event => { void uploadDocument(kind.value, event.target.files?.[0]); event.target.value = ''; }} />
+                    </div>
+                  </div>;
+                })}
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="matches">
+            <Card>
+              <CardHeader className="border-b">
+                <CardTitle>Match history</CardTitle>
+                <CardDescription>Completed and upcoming fixtures across your tournaments.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-2">
+                {matchHistory.map(match => <div key={`${match.event}-${match.opponent}`} className="flex items-center gap-3 rounded-xl border border-border p-3 transition-colors hover:border-brand-accent/40">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent"><Swords size={16} aria-hidden="true" /></span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-foreground">{kind.label}</p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground" title={document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : undefined}>
-                      {document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : 'Not uploaded yet'}
-                    </p>
+                    <p className="truncate text-sm font-semibold text-foreground">{match.event}</p>
+                    <p className="truncate text-xs text-muted-foreground">vs {match.opponent} · <span className="tabular-nums">{match.score}</span></p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {document && <Button type="button" variant="outline" size="sm" onClick={() => openDocument(kind.value)}><ExternalLink size={14} /> View</Button>}
-                    <Label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-3 py-2 text-xs font-semibold hover:border-brand-accent/60 hover:text-brand-accent">
-                      <Upload size={14} /> {uploading === kind.value ? 'Uploading…' : document ? 'Replace' : 'Upload'}
-                      <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" disabled={Boolean(uploading)} onChange={event => { void uploadDocument(kind.value, event.target.files?.[0]); event.target.value = ''; }} />
-                    </Label>
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      )}
+                  <StatusPill tone={match.outcome === 'Won' ? 'success' : match.outcome === 'Lost' ? 'danger' : 'warning'}>{match.outcome}</StatusPill>
+                </div>)}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs> : detailsForm}
 
-      <DriveConnection />
-
-      {role === 'Player' && (
-        <Card size="sm" className="bg-card shadow-sm">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground"><Swords size={17} /> Match history</CardTitle>
-            <CardDescription>Completed and upcoming fixtures across your tournaments.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {matchHistory.map((match) => (
-              <div key={`${match.event}-${match.opponent}`} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1">
-                  <p className="break-words text-sm font-semibold text-foreground">{match.event}</p>
-                  <p className="mt-0.5 break-words text-xs text-muted-foreground">vs {match.opponent} · {match.score}</p>
-                </div>
-                <StatusPill tone={match.outcome === 'Won' ? 'success' : match.outcome === 'Lost' ? 'danger' : 'warning'}>
-                  {match.outcome}
-                </StatusPill>
+        <aside className="grid gap-5 lg:sticky lg:top-4">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><ClipboardCheck size={16} className="text-brand-accent" aria-hidden="true" /> {isPlayer ? 'Tournament readiness' : 'Profile completeness'}</CardTitle>
+              <CardDescription>{completed} of {checklist.length} done</CardDescription>
+              <CardAction><span className="font-display text-xl font-semibold tabular-nums text-brand-accent">{percent}%</span></CardAction>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness">
+                <div className="h-full rounded-full bg-brand-accent transition-[width] duration-500" style={{ width: `${percent}%` }} />
               </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+              <ul className="grid gap-2 text-sm">
+                {checklist.map(item => <li key={item.label} className="flex items-center gap-2">
+                  {item.done ? <CircleCheck size={16} className="shrink-0 text-brand-accent" aria-hidden="true" /> : <Circle size={16} className="shrink-0 text-muted-foreground/60" aria-hidden="true" />}
+                  <span className={item.done ? 'text-foreground' : 'text-muted-foreground'}>{item.label}</span>
+                  <span className="sr-only">{item.done ? 'done' : 'missing'}</span>
+                </li>)}
+              </ul>
+            </CardContent>
+          </Card>
+          <DriveConnection />
+        </aside>
+      </div>
     </Page>
   );
 }

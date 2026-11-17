@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { fail } from '../utils/http.js';
-import { sendBrevoEmail } from './brevo.js';
+import { buildOtpEmailHtml, sendBrevoEmail } from './brevo.js';
 import { integrationEnabled, recoveryConfigured, resendSettings } from './integrations.js';
 
 const hashToken = token => createHash('sha256').update(token).digest('hex');
@@ -25,6 +25,7 @@ export function passwordRecovery(models, config) {
               to: user.email,
               subject: 'Your Shuddle Arena password reset code',
               textContent: `Your password reset code is ${code}. It expires in 15 minutes. If you did not request this, ignore this message.`,
+              htmlContent: buildOtpEmailHtml({ heading: 'Reset your password', description: 'Use this code to securely reset your Shuddle Arena password.', code, expiresIn: '15 minutes' }),
             });
           } catch {
             await models.password_resets.deleteOne({ _id: record._id });
