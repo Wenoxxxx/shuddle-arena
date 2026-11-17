@@ -80,6 +80,21 @@ export function recaptchaCredentials(setting, config) {
   };
 }
 
+/** Credentials an update would produce: undefined keeps a field, null or blank falls back to the server default. */
+export async function previewCredentials(models, config, name, fields) {
+  const definition = integrationCatalog[name];
+  const setting = { ...await models.integration_settings.findOne({ key: definition.key }).lean() };
+  for (const [field, value] of Object.entries(fields)) {
+    if (value === undefined) continue;
+    if (value === null || (typeof value === 'string' && !value.trim())) delete setting[field];
+    else setting[field] = value;
+  }
+  return definition.credentials(setting, config);
+}
+
+/** Whether the server environment alone configures this integration (what a reset falls back to). */
+export const defaultsConfigured = (name, config) => integrationConfigured(name, integrationCatalog[name].credentials(null, config));
+
 export const googleConfigured = credentials => integrationConfigured('google', credentials);
 export const recoveryConfigured = credentials => integrationConfigured('resend', credentials);
 

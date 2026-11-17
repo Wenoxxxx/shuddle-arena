@@ -42,9 +42,11 @@ function useIsDarkTheme() {
   return isDark;
 }
 
-/** Render Google's standard v2 "I'm not a robot" checkbox. */
-export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSignal = 0, visible = true }) {
-  const [siteKey, setSiteKey] = useState('');
+/** Render Google's standard v2 "I'm not a robot" checkbox; pass siteKey to test a specific key instead of the live one. */
+export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSignal = 0, visible = true, siteKey: fixedSiteKey }) {
+  const [liveSiteKey, setSiteKey] = useState('');
+  const fixed = fixedSiteKey !== undefined;
+  const siteKey = fixed ? fixedSiteKey : liveSiteKey;
   const [error, setError] = useState('');
   const isDark = useIsDarkTheme();
   const container = useRef(null);
@@ -58,6 +60,7 @@ export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSign
   });
 
   useEffect(() => {
+    if (fixed) return undefined;
     let active = true;
     authApi.recaptcha().then(({ data }) => {
       if (!active) return;
@@ -71,7 +74,7 @@ export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSign
       tokenHandler.current?.('');
     });
     return () => { active = false; };
-  }, []);
+  }, [fixed]);
 
   useEffect(() => {
     if (!visible || !siteKey || !container.current) {

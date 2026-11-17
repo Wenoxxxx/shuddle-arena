@@ -23,7 +23,7 @@ export function adminRouter(models, connection, auth, config) {
   const router = Router();
   router.use(auth, roles('superadmin'));
 
-  router.post('/users/confirm-pin', validate(z.object({ pin: z.string().trim().min(1).max(200) }).strict()), async (req, res) => {
+  router.post('/users/confirm-pin', validate(z.object({ pin: z.string().regex(/^\d{6}$/, 'Enter the 6-digit admin PIN') }).strict()), async (req, res) => {
     if (!adminPinMatches(config, req.input.pin)) fail(403, 'INVALID_PIN', 'The admin PIN is incorrect.');
     req.session.roleApproval = { userId: String(req.user._id), expiresAt: Date.now() + 5 * 60000 };
     await sessionCall(req.session, 'save');
