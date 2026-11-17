@@ -1,0 +1,92 @@
+import { z } from 'zod';
+import { id } from './common.js';
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const pageQuery = z.object({
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict();
+
+export const umpirePlayerQuery = pageQuery.extend({ q: z.string().trim().min(2).max(100) }).strict();
+export const umpireAssignmentQuery = pageQuery.extend({
+  day: day.optional(),
+  courtId: id.optional(),
+  status: z.enum(['invited', 'active', 'declined', 'revoked', 'expired']).optional(),
+}).strict();
+export const umpireEligibilityQuery = z.object({ playerId: id, courtId: id, day }).strict();
+export const umpireInviteInput = z.object({
+  playerId: id,
+  tournamentCourtId: id,
+  day,
+  confirmEliminated: z.boolean().default(false),
+}).strict();
+export const umpireRegenerateInput = z.object({
+  playerId: id.optional(),
+  confirmEliminated: z.boolean().default(false),
+}).strict();
+export const assignmentActionInput = z.object({}).strict();
+export const umpireUnlockInput = z.object({
+  assignmentId: id,
+  name: z.string().trim().min(1).max(120),
+  code: z.string().regex(/^\d{6}$/),
+}).strict();
+export const assignmentIdQuery = z.object({ assignmentId: id }).strict();
+export const matchStartInput = z.object({
+  assignmentId: id,
+  expectedSequence: z.number().int().nonnegative(),
+}).strict();
+export const coinTossInput = z.object({
+  assignmentId: id,
+  expectedSequence: z.number().int().nonnegative(),
+  serverSide: z.enum(['A', 'B']),
+  serverPlayerId: id,
+  receiverPlayerId: id,
+  endA: z.enum(['near', 'far']),
+}).strict();
+export const scoreInput = z.object({
+  assignmentId: id,
+  expectedSequence: z.number().int().nonnegative(),
+  side: z.enum(['A', 'B']),
+}).strict();
+export const scoreActionInput = z.object({
+  assignmentId: id,
+  expectedSequence: z.number().int().nonnegative(),
+}).strict();
+export const defaultTimerInput = z.object({
+  assignmentId: id,
+  expectedSequence: z.number().int().nonnegative(),
+  absentSide: z.enum(['A', 'B', 'both']),
+}).strict();
+export const retirementInput = scoreActionInput.extend({
+  losingSide: z.enum(['A', 'B']),
+  reason: z.string().trim().max(500).optional(),
+}).strict();
+export const managerMatchesQuery = pageQuery.extend({
+  tournamentId: id,
+  status: z.enum(['scheduled', 'live', 'completed']).optional(),
+}).strict();
+export const liveMatchesQuery = pageQuery.extend({
+  status: z.enum(['scheduled', 'live', 'completed']).optional(),
+}).strict();
+export const resultInput = z.object({
+  expectedSequence: z.number().int().nonnegative(),
+  outcomeType: z.enum(['NORMAL', 'WALKOVER', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT']),
+  winnerSide: z.enum(['A', 'B']).nullable().optional(),
+  games: z.array(z.object({
+    a: z.number().int().min(0).max(200),
+    b: z.number().int().min(0).max(200),
+  }).strict()).max(3).optional(),
+  reason: z.string().trim().max(500).optional(),
+  confirm: z.boolean().default(false),
+  resetDownstream: z.boolean().default(false),
+}).strict().superRefine((value, context) => {
+  if (value.outcomeType === 'NORMAL' && !value.games?.length) {
+    context.addIssue({ code: 'custom', path: ['games'], message: 'Normal result needs per-game scores' });
+  }
+  if (value.outcomeType === 'DOUBLE_DEFAULT' && value.winnerSide) {
+    context.addIssue({ code: 'custom', path: ['winnerSide'], message: 'Double default has no winner' });
+  }
+  if (['WALKOVER', 'RETIRED', 'DISQUALIFIED'].includes(value.outcomeType) && !value.winnerSide) {
+    context.addIssue({ code: 'custom', path: ['winnerSide'], message: 'Choose the winning side' });
+  }
+});

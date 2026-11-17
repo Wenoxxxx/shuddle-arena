@@ -256,7 +256,7 @@ export function createTournamentsController(models, connection, config) {
       }).parse(req.query);
 
       const filter = { status: { $in: status ? [status] : publicStatuses } };
-      if (venue) filter.venue = { $regex: venue, $options: 'i' };
+      if (venue) filter.venue = { $regex: venue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
 
       if (type) {
         const ids = await models.tournament_categories.find({ type }).distinct('tournamentId');
@@ -343,6 +343,13 @@ export function createTournamentsController(models, connection, config) {
     patchTournamentsById: async (req, res) => {
       const tournament = await tournamentAccess(models, req.user, req.params.id);
       const { status: nextStatus, ...fields } = req.input;
+
+      if (['cancelled', 'postponed'].includes(nextStatus)) {
+        // These need new dates, refunds and confirmation: use POST /tournaments/:id/postpone or /cancel.
+        fail(409, 'USE_DEDICATED_ACTION', nextStatus === 'cancelled'
+          ? 'Use the Cancel tournament action, which queues refunds and asks for confirmation'
+          : 'Use the Postpone tournament action, which sets the new dates');
+      }
 
       // Status transition validation
       if (nextStatus) {
@@ -504,11 +511,13 @@ export function createTournamentsController(models, connection, config) {
 
     searchUsers: async (req, res) => {
       const { q } = z.object({ q: text.max(100) }).parse(req.query);
-      const regex = { $regex: q, $options: 'i' };
+      // Organizers only (co-manager search). Escaped pattern; name, team and email only:
+      // never address, birthdate, phone, documents or verification fields.
+      const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
       const users = await models.users.find({
         status: 'active', roles: 'player',
         $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { email: regex }],
-      }).select('email profile roles').limit(20).lean();
+      }).select('email profile.firstName profile.lastName profile.team').limit(20).lean();
       res.json({ data: users });
     },
 

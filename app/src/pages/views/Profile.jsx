@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, Camera, ExternalLink, FileText, Mail, Phone, ShieldCheck, Swords, Upload,
+  AlertTriangle, Camera, ExternalLink, FileText, Mail, Phone, ShieldCheck, Upload,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -13,12 +13,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { driveApi, profileApi } from '../../lib/api';
-
-const matchHistory = [
-  { event: 'Metro Open 2026 · Quarterfinal 1', opponent: 'Dana Cruz', score: '21–14, 21–17', outcome: 'Won' },
-  { event: 'Metro Open 2026 · Semifinal 1', opponent: 'Jamie Santos', score: 'Today · 10:00', outcome: 'Scheduled' },
-  { event: 'Summer Team Clash · Final', opponent: 'Harbor Smashers', score: '21–18, 19–21, 21–15', outcome: 'Won' },
-];
+import PlayerRecord from '../../components/tournament/PlayerRecord';
 
 const DOCUMENT_KINDS = [
   { value: 'valid_id', label: 'Valid ID' },
@@ -358,27 +353,13 @@ export default function Profile({ role = 'User' }) {
 
       <DriveConnection />
 
-      {role === 'Player' && (
-        <Card size="sm" className="bg-card shadow-sm">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground"><Swords size={17} /> Match history</CardTitle>
-            <CardDescription>Completed and upcoming fixtures across your tournaments.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {matchHistory.map((match) => (
-              <div key={`${match.event}-${match.opponent}`} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1">
-                  <p className="break-words text-sm font-semibold text-foreground">{match.event}</p>
-                  <p className="mt-0.5 break-words text-xs text-muted-foreground">vs {match.opponent} · {match.score}</p>
-                </div>
-                <StatusPill tone={match.outcome === 'Won' ? 'success' : match.outcome === 'Lost' ? 'danger' : 'warning'}>
-                  {match.outcome}
-                </StatusPill>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+      {role === 'Player' && <Card size="sm" className="bg-card shadow-sm">
+        <CardHeader>
+          <CardTitle className="text-base font-semibold text-foreground">Tournament record</CardTitle>
+          <CardDescription>Your entries, placements, partners, scores, and win/loss record.</CardDescription>
+        </CardHeader>
+        <CardContent><PlayerRecord /></CardContent>
+      </Card>}
     </Page>
   );
 }

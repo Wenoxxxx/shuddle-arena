@@ -1,9 +1,13 @@
 import { randomInt } from 'node:crypto';
+import mongoose from 'mongoose';
 import { fail, isAdmin } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
 import { registrationWindow } from './entries.js';
 import { releaseTournamentCourtBlocks } from './scheduling.js';
+import { qualifierLabel } from './results.js';
+import { defendingChampionKey } from './editions.js';
+import { championKey } from './standings.js';
 import {
   buildSeededSlots, distributeGroups, nextPowerOfTwo, qualifierSlots, roundName, roundRobinMatches,
 } from './bracket.js';
@@ -28,10 +32,10 @@ const record = (models, user, category, action, before, after) => recordActivity
   before: JSON.stringify(before), after: JSON.stringify(after),
 });
 
-function shuffled(values) {
+function shuffled(values, randomInteger = randomInt) {
   const result = [...values];
   for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = randomInt(i + 1);
+    const j = randomInteger(i + 1);
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
@@ -42,10 +46,19 @@ function sideLabel(entry) {
   return `${entry.name}${entry.team !== 'None' ? ` · ${entry.team}` : ''}`;
 }
 
+/** Group-stage qualifier placeholder fields, e.g. "Bracket A - Top 1" feeding a knockout side. */
+function sourceFields(entry, side) {
+  if (!entry || entry._id || !entry.groupKey || !entry.qualifierRank) return {};
+  return { [`sourceGroup${side}`]: entry.groupKey, [`sourceRank${side}`]: entry.qualifierRank };
+}
+
+
 function matchDoc({ tournamentId, categoryId, stage, groupKey, roundNo, position, round, matchNumber, entryA = null, entryB = null, drawRevision, nextMatchId = null, nextSlot = null }) {
   const isBye = stage === 'knockout' && Boolean(entryA) !== Boolean(entryB);
   return {
+    _id: new mongoose.Types.ObjectId(),
     tournamentId, categoryId, stage, ...(groupKey ? { groupKey } : {}), roundNo, position, round, matchNumber,
+    ...sourceFields(entryA, 'A'), ...sourceFields(entryB, 'B'),
     entryA: entryA?._id ?? null, entryB: entryB?._id ?? null,
     labelA: sideLabel(entryA), labelB: sideLabel(entryB), nextMatchId, nextSlot, drawRevision,
     registrationIds: [entryA?._id, entryB?._id].filter(Boolean),
@@ -77,11 +90,18 @@ function knockoutDocs({ tournamentId, categoryId, entries = [], slots: suppliedS
       previous.forEach((match, index) => {
         const priorPosition = index;
         const destination = round.matches[Math.floor(priorPosition / 2)];
+        match.nextMatchId = destination._id;
         match.nextSlot = priorPosition % 2 === 0 ? 'A' : 'B';
         if (match.status === 'bye') {
           const winner = match.entryA ?? match.entryB;
           const slot = priorPosition % 2 === 0 ? 'entryA' : 'entryB';
           const labelSlot = slot === 'entryA' ? 'labelA' : 'labelB';
+          const source = match.sourceGroupA ? 'A' : match.sourceGroupB ? 'B' : null;
+          if (source) {
+            const destinationSide = slot === 'entryA' ? 'A' : 'B';
+            destination[`sourceGroup${destinationSide}`] = match[`sourceGroup${source}`];
+            destination[`sourceRank${destinationSide}`] = match[`sourceRank${source}`];
+          }
           if (winner) {
             destination[slot] = winner;
             const entry = entries.find(item => idString(item._id) === idString(winner));
@@ -95,6 +115,18 @@ function knockoutDocs({ tournamentId, categoryId, entries = [], slots: suppliedS
     }
   });
   const flat = rounds.flatMap(round => round.matches);
+  let gameNumber = 0;
+  for (const match of flat) if (match.status !== 'bye') match.gameNumber = ++gameNumber;
+  for (let roundIndex = 1; roundIndex < rounds.length; roundIndex += 1) {
+    const previous = rounds[roundIndex - 1].matches;
+    rounds[roundIndex].matches.forEach((destination, index) => {
+      for (const side of ['A', 'B']) {
+        if (destination[`entry${side}`] || destination[`label${side}`] !== 'TBD') continue;
+        const source = previous[index * 2 + (side === 'A' ? 0 : 1)];
+        if (source) destination[`label${side}`] = `Winner of G${source.gameNumber ?? '?'}`;
+      }
+    });
+  }
   return flat;
 }
 
@@ -103,7 +135,7 @@ function groupMatchDocs({ tournamentId, categoryId, groups, drawRevision }) {
     const groupKey = String.fromCharCode(65 + groupIndex);
     return roundRobinMatches(group).flatMap(round => round.map(pair => matchDoc({
       tournamentId, categoryId, stage: 'group', groupKey, roundNo: pair.roundNo, position: pair.position,
-      round: `Group ${groupKey} · Round ${pair.roundNo}`,
+      round: `Bracket ${groupKey} · Round ${pair.roundNo}`,
       matchNumber: `${groupKey}-${pair.roundNo}-${pair.position}`,
       entryA: pair.entryA, entryB: pair.entryB, drawRevision,
     })));
@@ -112,18 +144,18 @@ function groupMatchDocs({ tournamentId, categoryId, groups, drawRevision }) {
 
 function groupCountFor(category, count) {
   const groupCount = category.numGroups ?? (category.groupSize ? Math.ceil(count / category.groupSize) : null);
-  if (!groupCount) fail(422, 'VALIDATION_ERROR', 'Set number of groups or group size before generating this draw');
+  if (!groupCount) fail(422, 'VALIDATION_ERROR', 'Set number of brackets or bracket size before generating this draw');
   if (!Number.isInteger(groupCount) || groupCount < 1 || groupCount > count) {
-    fail(422, 'VALIDATION_ERROR', 'Group count must be between 1 and active entry count');
+    fail(422, 'VALIDATION_ERROR', 'Bracket count must be between 1 and active entry count');
   }
   const smallest = Math.floor(count / groupCount);
   const largest = Math.ceil(count / groupCount);
-  if (smallest < 2) fail(422, 'VALIDATION_ERROR', 'Every group needs at least 2 active entries');
+  if (smallest < 2) fail(422, 'VALIDATION_ERROR', 'Every bracket needs at least 2 active entries');
   if (category.groupSize && largest > category.groupSize) {
-    fail(422, 'VALIDATION_ERROR', 'Group count and group size cannot fit all active entries');
+    fail(422, 'VALIDATION_ERROR', 'Bracket count and bracket size cannot fit all active entries');
   }
   if ((category.qualifyPerGroup ?? 1) > smallest) {
-    fail(422, 'VALIDATION_ERROR', 'Qualifiers per group cannot exceed the smallest group size');
+    fail(422, 'VALIDATION_ERROR', 'Qualifiers per bracket cannot exceed the smallest bracket size');
   }
   return groupCount;
 }
@@ -146,6 +178,7 @@ async function loadEntries(models, categoryId, session) {
       _id: entry._id,
       id: String(entry._id),
       seed: entry.seed ?? null,
+      playerIds: entry.playerIds.map(String),
       name: names.join(' / ') || 'Player',
       team: String(entry.teamName ?? first.team ?? '').trim() || 'None',
       city: String(first.address?.cityName ?? '').trim(),
@@ -165,7 +198,7 @@ async function getCategoryContext(models, user, tournamentId, categoryId) {
   return { category, tournament };
 }
 
-export function createDrawsService(models, connection) {
+export function createDrawsService(models, connection, { randomInteger = randomInt } = {}) {
   return {
     getManagerDraw: async (user, tournamentId, categoryId) => {
       const { category, tournament } = await getCategoryContext(models, user, tournamentId, categoryId);
@@ -175,10 +208,22 @@ export function createDrawsService(models, connection) {
         models.tournament_registrations.countDocuments({ categoryId, status: { $in: pendingPaymentStatuses } }),
       ]);
       const inDraw = new Set(matches.flatMap(match => [idString(match.entryA), idString(match.entryB)]).filter(Boolean));
+      const activeIds = new Set(entries.map(entry => entry.id));
+      const late = matches.length ? entries.filter(entry => !inDraw.has(entry.id)) : [];
+      const lateCodes = late.length
+        ? await models.tournament_registrations.find({ _id: { $in: late.map(entry => entry._id) } }).select('entryCode').lean()
+        : [];
       return {
         category, drawStatus: category.drawStatus ?? null, drawRevision: category.drawRevision ?? 0,
         entries: entries.map(({ _id, ...entry }) => ({ ...entry, inDraw: inDraw.has(entry.id) })),
-        matches, lateEntries: matches.length ? entries.filter(entry => !inDraw.has(entry.id)).length : 0,
+        matches, lateEntries: late.length,
+        lateEntryList: late.map(entry => ({
+          id: entry.id, name: entry.name, team: entry.team,
+          entryCode: lateCodes.find(item => String(item._id) === entry.id)?.entryCode ?? '',
+        })),
+        // Entries that withdrew while the draw was still a draft: regenerate to release their places.
+        withdrawnInDraft: category.drawStatus === 'locked' ? 0 : [...inDraw].filter(entryId => !activeIds.has(entryId)).length,
+        scoredMatches: matches.filter(match => (match.score?.sets ?? []).length || ['live', 'completed', 'walkover'].includes(match.status)).length,
         paymentWarnings, registrationOpen: !registrationWindow(tournament),
       };
     },
@@ -193,6 +238,14 @@ export function createDrawsService(models, connection) {
       if (!existing && regenerate) fail(409, 'CONFLICT', 'No existing draw to regenerate');
       const entries = await loadEntries(models, categoryId);
       if (entries.length < 2) fail(422, 'VALIDATION_ERROR', 'At least 2 active entries are required');
+      // Defending champion of the linked previous edition takes seed 1 when that seed is free.
+      const championEntryKey = await defendingChampionKey(models, tournament, category);
+      const defending = championEntryKey ? entries.find(entry => championKey(entry.playerIds) === championEntryKey) : null;
+      let defendingSeeded = null;
+      if (defending && defending.seed == null && !entries.some(entry => entry.seed === 1)) {
+        defending.seed = 1;
+        defendingSeeded = defending;
+      }
       const seeds = entries.filter(entry => entry.seed != null).map(entry => entry.seed);
       if (new Set(seeds).size !== seeds.length || seeds.some(seed => !Number.isInteger(seed) || seed < 1 || seed > entries.length)) {
         fail(422, 'VALIDATION_ERROR', 'Seeds must be unique numbers from 1 to active entry count');
@@ -200,7 +253,7 @@ export function createDrawsService(models, connection) {
       let groups = null;
       if (category.format !== 'single_elimination') {
         const groupCount = category.format === 'round_robin' ? 1 : groupCountFor(category, entries.length);
-        const randomized = shuffled(entries.filter(entry => entry.seed == null));
+        const randomized = shuffled(entries.filter(entry => entry.seed == null), randomInteger);
         let randomIndex = 0;
         const ordered = entries.map(entry => entry.seed == null ? randomized[randomIndex++] : entry);
         groups = distributeGroups(ordered, groupCount, { citySeparation: Boolean(category.citySeparation) });
@@ -225,7 +278,7 @@ export function createDrawsService(models, connection) {
       const nextRevision = revision + 1;
       const groupQualifiers = category.format === 'group_then_knockout'
         ? qualifierSlots(groups, category.qualifyPerGroup ?? 1).map(entry => entry && ({
-          ...entry, _id: null, id: null, name: `Group ${entry.groupKey} #${entry.qualifierRank}`, team: 'None',
+          ...entry, _id: null, id: null, name: qualifierLabel(entry.groupKey, entry.qualifierRank), team: 'None',
         }))
         : null;
       const docs = category.format === 'single_elimination'
@@ -240,17 +293,24 @@ export function createDrawsService(models, connection) {
       await connection.transaction(async session => {
         const updated = await models.tournament_categories.updateOne(
           compareAndSwapFilter(category, revision),
-          { $set: { drawStatus: 'draft', drawRevision: nextRevision, drawGeneratedAt: new Date(), drawLockedAt: null, drawLockedBy: null } },
+          { $set: { drawStatus: 'draft', drawRevision: nextRevision, drawGeneratedAt: new Date(), drawLockedAt: null, drawLockedBy: null }, $unset: { results: 1 } },
           { session },
         );
         if (!updated.modifiedCount) fail(409, 'CONFLICT', 'Draw changed; reload and retry');
         await models.matches.deleteMany({ categoryId }, { session });
         if (docs.length) await models.matches.insertMany(docs, { session });
+        if (defendingSeeded) {
+          await models.tournament_registrations.updateOne({ _id: defendingSeeded._id, status: ACTIVE }, { $set: { seed: 1 } }, { session });
+        }
       });
       record(models, user, category, regenerate ? 'draw_regenerated' : 'draw_generated', before, {
         drawRevision: nextRevision, matchCount: docs.length, entryCount: entries.length,
       });
-      return { drawRevision: nextRevision, warnings };
+      if (defendingSeeded) {
+        warnings.push(`Defending champion ${defendingSeeded.name} is seed 1`);
+        record(models, user, category, 'draw_defending_champion_seeded', { entryId: defendingSeeded.id, seed: null }, { entryId: defendingSeeded.id, seed: 1 });
+      }
+      return { drawRevision: nextRevision, warnings, defendingChampion: defending ? { id: defending.id, name: defending.name } : null };
     },
 
     lock: async (user, tournamentId, categoryId, { drawRevision, confirm = false } = {}) => {
@@ -288,7 +348,7 @@ export function createDrawsService(models, connection) {
       const resetSchedule = await connection.transaction(async session => {
         const updated = await models.tournament_categories.updateOne(
           { _id: categoryId, ...revisionFilter(revision), drawStatus: category.drawStatus ?? null },
-          { $set: { drawStatus: null, drawRevision: nextRevision, drawGeneratedAt: null, drawLockedAt: null, drawLockedBy: null } },
+          { $set: { drawStatus: null, drawRevision: nextRevision, drawGeneratedAt: null, drawLockedAt: null, drawLockedBy: null }, $unset: { results: 1 } },
           { session },
         );
         if (!updated.modifiedCount) fail(409, 'CONFLICT', 'Draw changed; reload and retry');
@@ -412,7 +472,7 @@ export function createDrawsService(models, connection) {
         .select('type gender ageGroup levelLabel format').lean();
       if (!category) fail(404, 'NOT_FOUND', 'Locked draw not found');
       const matches = await models.matches.find({ categoryId })
-        .select('stage groupKey roundNo position round matchNumber labelA labelB status')
+        .select('stage groupKey roundNo position round matchNumber gameNumber labelA labelB status')
         .sort({ stage: 1, groupKey: 1, roundNo: 1, position: 1 }).lean();
       return { tournamentName: tournament.name, category, matches };
     },

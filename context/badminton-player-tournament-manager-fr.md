@@ -48,6 +48,7 @@ Functional requirements and domain guide for AI coding agents and developers.
 - **Singles**: the server serves from the right service court when the server's own score is even, and from the left when it is odd. The winner of each rally serves next.
 - **Doubles**: the serving side keeps serving while it wins rallies; the same server serves again from the alternate service court after each point won. When the receiving side wins a rally it becomes the serving side, and the player in the correct service court (by the side's score parity: even right, odd left) serves.
 - The system should show current server, receiver, and service court. Players on the scoring screen are assigned to "boxes" (court sides) once at the start of each game.
+- Match start window, wrong-code attempt limit and cool-down are configurable per tournament. Match start may warn if previous match on court remains in progress; warning does not block start.
 
 ### 1.4 Formats
 - **Round robin (group)**: every entry in a group plays every other entry in that group once. Used to rank entries.
@@ -141,7 +142,9 @@ Per tournament, the manager defines the categories players can choose from:
 ### 4.3 Tournament status
 `draft -> open -> closed -> ongoing -> completed`, plus `postponed` and `cancelled`.
 - Players only see tournaments that are not in `draft`.
-- `postponed` / `cancelled`: notify all entered players. A refund process starts for paid entries according to the refund policy. Court blocks in the booking calendar are released.
+- `postponed`: the manager sets new start/end dates (Asia/Manila). Entries stay. The schedule is unpublished, court blocks are released and every entered player is notified (in-app and email). A postponed tournament can be resumed (to `closed`, or `open` when publish-ready) or cancelled; generate and publish a new schedule after resuming.
+- `cancelled` (with confirmation showing the paid count and amount): every live entry ends, paid entries (`ACTIVE`, and `PAYMENT_SUBMITTED` whose proof may hold money) move to the refund queue, court blocks are released, the schedule is unpublished and every entered player is notified. Matches and results are kept as history.
+- Both actions use dedicated manager actions (Postpone / Cancel tournament); a plain status change to `postponed` or `cancelled` is rejected.
 - Categories and format settings are **locked once brackets are generated**. The manager can **reset** the draw to unlock (this clears bracket and schedule, with a confirmation).
 - Resetting a draw after schedule publication unpublishes the tournament schedule, releases its booking blocks and notifies entered players. Generate and publish the replacement schedule again.
 
@@ -187,14 +190,22 @@ APPROVED -> EXPIRED (payment deadline passed; slot released)
 PAYMENT_SUBMITTED -> ACTIVE (manager confirms payment; entry is in masterlist and draw)
 PAYMENT_SUBMITTED -> APPROVED (proof rejected; player can resubmit before the deadline)
 
-ACTIVE -> WITHDRAWN (before the withdrawal cutoff) | CANCELLED (by manager) | DISQUALIFIED
+ACTIVE | PAYMENT_SUBMITTED -> WITHDRAWN (player, before the withdrawal cutoff;
+                               after it only through a request the manager approves)
+ACTIVE -> CANCELLED (manager leaves a late entry out of a locked draw, or the tournament is cancelled)
+ACTIVE -> DISQUALIFIED
+
+Refund state (paid entries only, separate field): REFUND_PENDING -> REFUNDED | REFUND_DENIED
 ```
 
 Rules:
 - **An approved entry holds its slot until the payment deadline.** Slot count = `ACTIVE + APPROVED + PAYMENT_SUBMITTED`.
 - **An entry is only added to the system's masterlist, brackets and standings once it is paid and confirmed (`ACTIVE`).**
 - Late payment **[DEFAULT]**: after `EXPIRED` the player must resubmit, and only if slots remain. The manager may manually reinstate an entry.
-- Withdrawals and cancellations: allowed until the cutoff set by the manager. Refunds follow the tournament's refund policy. After the draw is generated, a withdrawal triggers a manual bracket fix by the manager (a walkover for the next opponent).
+- Withdrawals: either player of the entry can withdraw until the tournament's withdrawal cutoff (if no cutoff is set, until the tournament start). A preset reason is required (schedule conflict, injury or illness, partner withdrew, cannot attend, other with a note). In doubles a withdrawal ends the whole entry and the partner is notified. After the cutoff the player can only send a request; the manager approves or denies it.
+- Before the draw is locked the slot is released at once (a draft draw shows a "regenerate" notice). After the lock the entry is marked withdrawn and stays in its matches until the manager confirms the list of unplayed matches; they then become walkovers for the opponents, later knockout matches too once their slots resolve. Played results stay; standings and advancement update through the normal recalculation. Entries and history are never deleted.
+- Late entries (paid after the lock) are never added automatically. The Draw page lists them with two actions: leave the entry out and refund it (entry cancelled, refund queued), or reset the draw, allowed only when no match has a score (the existing reset guard then applies).
+- Refunds are manual. A paid entry that is withdrawn, left out or cancelled gets one refund record (`tournament_refunds`, unique per entry) and the entry's `refundStatus` becomes `refund_pending`. The manager records the refund (amount up to the entry fee, transfer reference, optional private proof, note) or denies it with a reason, following the refund policy text. Exactly one decision is accepted; the record is read-only afterwards. Players are notified in-app and by email.
 
 ### 6.2 Screening and letters
 - The manager reviews each entry: player data, ID (and guardian ID, birth certificate), partner status, player history (flag if the same pair has won previously at the same level).
@@ -221,7 +232,8 @@ Rules:
 - Keep payment records (who confirmed, when) for the revenue reports.
 
 ### 6.4 Masterlist and reports
-- Masterlist: edit entries, replace a partner, process withdrawals, export (CSV/PDF), detect duplicates.
+- As built, the organizer Players page is read-only and lists active, paid entries for managed tournaments. Per-tournament CSV exports cover the active masterlist, payments and results; exports are audit-logged and formula-safe. PDF export, entry editing, partner replacement and duplicate detection are not built.
+- Withdrawals are handled in Registrations → Withdrawals (requests after the cutoff, walkover confirmation). Refunds are in Payments → Refunds (queue, filters, totals to refund and refunded, private proofs with signed links and view logging).
 - Reports: registration count per category, revenue per category, paid vs unpaid, exports.
 
 ---
@@ -252,13 +264,13 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 ### 7.4 Current implementation boundary
 - The current badminton draw slice supports group → knockout, pure round robin, and pure single elimination. Only `ACTIVE` category entries enter the draw; slots count entries, and blank team values display as `None`.
 - Group sizes differ by at most 1. Seeds use snake placement. Team separation is best-effort; optional city separation applies to group placement. `None` is not treated as a shared team.
-- Group knockout slots show qualifier positions (for example, `Group A #1`), not predicted players. Same-group first-round pairings are repaired where possible.
-- Single-elimination brackets use standard seed positions. Byes advance their slot into the next round at generation.
+- Group knockout slots show qualifier positions (for example, `Bracket A - Top 1`), not predicted players. Same-bracket first-round pairings are repaired where possible.
+- Single-elimination brackets use standard seed positions. Byes advance their slot into the next round at generation; a bye keeps its slot but receives no game number.
 - Draft draws support entry swaps and seed edits. Seed changes to an existing draw require regeneration. Lock freezes the draw; reset removes matches and unlocks it. Reset requires extra confirmation when match data is scheduled or started.
 - Managers see warnings for an open registration window, entries awaiting payment activation, and active entries omitted from a locked draw. Late active entries are never added automatically.
-- Player draw view appears only after lock. It shows names, team, group, or bracket position; it never returns player or entry IDs or contact/payment data.
+- Player draw view appears only after lock. It shows names, team, bracket or bracket position, standings, scores and final placements; it never returns player or entry IDs or contact/payment data.
 - Draw generation, regeneration, moves, seed changes, lock, and reset are audited with actor and before/after details.
-- Scheduling, scoring, standings, winner advancement, withdrawal repair, reports, and other formats remain outside this slice.
+- Scheduling, scoring, standings, automatic advancement, corrections, final placements, history, reports, CSV exports, read-only audit and edition linking are implemented. Withdrawals with walkover confirmation, late-entry actions and refunds are implemented. Spectator mode and other formats remain outside this slice.
 
 ---
 
@@ -284,42 +296,62 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 - **One code per court per day.** The system generates the code and the manager sends it to the invited player (in-app notification, optionally email). A code can be **revoked or regenerated**.
 - **Only 1 umpire per court per day.** Others cannot open the officiating tab for that court.
 - To unlock the umpire dashboard the player enters their **name (for validation)** and the **court code**. The dashboard lists only that court's matches for that day.
-- Codes expire at the end of that day or when the tournament ends, or when revoked. Lock a code after repeated wrong attempts **[DEFAULT]** (5 attempts, with a cool-down).
+- Codes expire at the end of that day or when the tournament ends, or when revoked. Lock a code after repeated wrong attempts **[DEFAULT]** (5 attempts; configurable cool-down).
+- Code days and expiry use Asia/Manila. Store only a salted hash; show six-digit code to manager only at generation or regeneration. Expiry job is idempotent, and code use checks expiry directly.
 - The manager can track active umpires and reassign a court's umpire.
 
 ### 9.2 Eligibility
 - **A player cannot officiate and play at the same time.**
 - **Players who are eliminated (all their entries are out) may officiate on a later day** (from the next day onward, never the same day). Players with no entry at all may officiate any day.
+- Elimination is automatic. An entry is out when it loses a knockout match (both entries for a double default), does not qualify after its bracket is complete, is disqualified, or its category is finished (pure round robin complete, or the final played). A player is not eliminated by withdrawal. When every entry of the player is out, no manual confirmation is needed; otherwise the manager can still confirm elimination manually as a fallback, and the actor is audited.
 - **[DEFAULT]** Warn the manager if the umpire's team is in the match they would score.
 
 ### 9.3 Live scoring (umpire's own device)
-1. The umpire starts the match at its scheduled time.
+1. The umpire starts the match within the configured early-start window or later.
 2. After the coin toss, the umpire records who serves, who receives, and which end each side takes, and assigns players to their court sides ("boxes"). In doubles this includes the first server and first receiver.
 3. The umpire **adds or deducts a point** (undo). The system keeps the score per game, current server and service court (section 1.3), applies the end-of-game and change-of-ends rules, and **detects the winner automatically** from the scoring rules (target, win-by, cap, games to win).
-4. Spectators and players see the score as `number-number` per game.
+4. Signed-in players see the score as `number-number` per game. Live views poll every 3 seconds.
 5. **Retire a player/pair**: the opponent wins, scores so far are kept (`RETIRED`).
 6. **Default timer**: if a player/pair is absent at the scheduled time, the umpire can start a **5-minute defaulting time**. If it runs out, the umpire records a `WALKOVER`. If **both** sides are absent, record `DOUBLE_DEFAULT`.
 7. The umpire manually "declares a winner" **only** for retirement, default or disqualification. Normal results come from the score.
-8. The match is marked completed, and winners advance automatically.
+8. The umpire confirms completion after the server detects the result. The winner advances to the next slot and standings recalculate in the same transaction; a locked or completed tournament rejects further results.
 
 ### 9.4 Corrections and audit
 - The manager can correct a score, or record a walkover, retirement or disqualification, and can complete a match manually.
-- **Every score event is logged** (who, when, device/user, previous value) so it can be reviewed. Score corrections after completion must recalculate standings and the bracket.
+- **Every score event is logged** (who, when, device/user, previous value) so it can be reviewed. A correction recalculates standings and advancement. If a later match has already started or has scores, the correction is blocked with a list of affected matches; the manager must confirm "reset downstream matches", which clears those results and audits every cleared match.
 
 ### 9.5 Outcomes and standings rules
-- `WALKOVER` **[OPEN]**: how it counts for point difference. **[DEFAULT]** the winner is credited the minimum winning score per game (for example 21-0), set in the tournament config so it can change.
-- `DOUBLE_DEFAULT`: both lose, no points for either. In a knockout the manager decides how the bracket continues.
-- `RETIRED`: the opponent wins, the real scores stand.
+- `NORMAL`, `RETIRED`: the real per-game scores stand (a retirement keeps the unfinished game's points; only completed games count as games won).
+- `WALKOVER`: the winner gets the games needed to win and the configured point credit for each of them; the loser gets the loser credit. Default 21-0 per game needed (a best-of-3 walkover counts 2-0 in games and 42-0 in points). The credit is set in Courts & scoring (`scoringSettings.walkoverPointCredit`); an unset credit uses the default. Standings always read the current setting.
+- `DOUBLE_DEFAULT`: both sides lose. Neither side gets games or points. In a knockout nobody advances from that match; the next match becomes a bye when only one side is left.
+- `DISQUALIFIED` **[OPEN]**, implemented default: played results stand. Unplayed matches of the entry (including later knockout matches once their slots resolve) become walkovers for the opponents, after the manager confirms a list of affected matches. The entry status becomes `disqualified`. A single match recorded as `DISQUALIFIED` keeps its real scores.
 
 ---
 
 ## 10. Standings and tie-breaks (round robin stages)
 
-- Standings exist only for round robin or group stages. A pure knockout bracket just shows who advanced.
-- Columns: Played, Won, Lost, **Points For, Points Against, Point Difference**. Optionally Games Won / Lost.
-- **Default ranking order** (configurable per tournament): 1) match wins; 2) head-to-head, only when exactly two entries are tied; 3) **point difference** (points for minus points against, over all group matches); 4) points scored. Anything still tied: manager decides (or a coin flip) **[OPEN]**.
-- Standings and the next round **recalculate automatically** whenever a score is entered or corrected.
-- The top 1 or top 2 per group (as configured) proceed to the knockout stage automatically.
+- Standings exist only for round robin or group stages. A pure knockout bracket just shows who advanced. The UI calls every group "Bracket A", "Bracket B", and so on; stored field names stay the same.
+- Columns: Rank, entry/team, **Matches Played, Won, Lost, Points Earned (Points For), Points Lost (Points Against), Point Difference**. Player standings use compact MP/W/L/PE/PL/PD headers with full labels available on narrow screens. Games Won / Lost and Game Difference remain optional tie-break data.
+- Standings are always recomputed from the stored matches, never incremented. They stay **provisional** until every match in the bracket has a result (or is cancelled).
+- **Ranking order** (automatic; no manual tie resolution and no randomness):
+  1. Match wins.
+  2. Head-to-head, **only when exactly two entries are tied on wins**.
+  3. Game difference, when enabled (default on, configurable per tournament).
+  4. Point difference (points for minus points against over all bracket matches).
+  5. Total points scored.
+  6. Defending-champion seed, then earlier registration. When this final fallback decides a place, the table shows the note **"ranked by registration order"**.
+- After any tie-break step, a group of exactly two still level goes to head-to-head; three or more continue with the next step. If head-to-head has no winner (for example a double default between them), the next step applies.
+- The game-difference switch and the order of steps 3-5 are set per tournament (Draw page → Settings → Tie-breaks). They lock once a bracket match has started. The defending-champion fallback treats a seeded entry as the defending champion (seeds are only for defending champions).
+- Standings and the next round **recalculate automatically** whenever a score is entered or corrected. Every result write and the recalculation share one transaction; concurrent results in the same category are serialized through `tournament_categories.resultsRevision`.
+- The top 1 or top 2 per bracket (as configured) proceed to the knockout stage automatically. Knockout slots show "Bracket A - Top 1" (and "Top 2" only when two qualify) until that bracket is complete; provisional names appear only in the standings table, never in the bracket diagram.
+
+### 10.1 Advancement, corrections and final results
+- Knockout winners move into the next slot (`nextMatchId` + `nextSlot`). Draw-time byes advance at generation and show as `BYE`. Playable knockout matches are numbered G1, G2…; unresolved slots read "Winner of G3".
+- When slots resolve: players of both entries get a "Your next match" notification (with court and Manila time when the schedule is published), the "you're next" reminder waits until both sides are known, and schedule conflicts are re-checked. Managers are notified of new conflicts.
+- A correction that changes a later knockout match that has started or has scores returns `DOWNSTREAM_STARTED` with the list of affected matches. Confirming "reset downstream matches" clears those results (score events and audit rows record each cleared match) and recalculates.
+- When a category final completes, placements are stored on the category: champion, runner-up, and joint third place for both beaten semifinalists. A pure round robin uses the standing order. The champion's player IDs, name and team are stored in `tournament_categories.results` and listed by `GET /api/tournaments/:id/champions` for the next edition. A third-place match is not built.
+- **Complete tournament** (Results tab) requires no live match; when categories are unfinished the manager confirms a list first. It sets status `completed`, locks results (no more results, corrections, disqualifications or tie-break changes), and notifies entered players.
+- Views: Draw page Standings and Knockout sub-tabs, tournament Results tab (manager), player Standings · Bracket · Results tabs per category. Views refresh every 3 seconds; the bracket is an SVG that scrolls in its own container, zooms, highlights the signed-in player's entry, and downloads as PNG.
 
 ---
 
@@ -330,10 +362,11 @@ All of the following require sign-in.
 - **Current draw slice:** players can view group and knockout positions only after a manager locks the draw.
 - **Official players page**: a list of **all entries** (approved), and a **separate list of paid entries**. Each row: player/pair names, category, team name, with search by player, team, or category. As built, the page stays hidden until the organizer sets the tournament's `officialPlayersFrom` time; organizers of that tournament always see it.
 - Schedule, standings, group/bracket view (win/loss, point difference), and **live scores**.
-- **Tournament history**: previous tournaments with scores and winners.
-- Player profile and **match history** (win/loss, scores, tournaments joined).
+- **Tournament history**: completed tournaments with series/edition grouping, placements, standings, brackets and per-game results.
+- Player profile and **tournament record** (entries, placements, partners, win/loss and scores); other players see completed results only.
 - Never visible: IDs, birth certificates, payment proofs, contact details of other players.
-- Organizer Players page shows only active, paid entries in tournaments they manage: names, category, team, entry code and locked-draw group. It is read-only; no ranking, win/loss, documents, payment or contact data.
+- Organizer Players page shows only active, paid entries in tournaments they manage: names, category, team, entry code and locked-draw bracket. It is read-only; no ranking, win/loss, documents, payment or contact data.
+- The umpire scoring view is phone-first with large score buttons. It shows only assigned court/day matches. A point is never applied twice; failed or stale requests show saved status and a retry.
 
 ---
 
@@ -352,14 +385,15 @@ Use the existing notification system, plus email where noted.
 - Entry exceeds per-player limit.
 - Draw published, schedule published, schedule change or reschedule, "you're next".
 - Officiating code and umpire assignment.
-- Tournament postponed or cancelled, refund status.
+- Tournament postponed (with new dates) or cancelled, refund status.
+- Withdrawal (all players of the entry; the doubles partner is told the whole entry ended), withdrawal request sent, approved or denied, late entry left out of the draw, refund recorded or denied (in-app and email). Managers get an in-app notice for every withdrawal and request.
 - Results and final standings.
 
 ---
 
 ## 14. Audit log
 
-Log: entry decisions and rejection reasons, payment confirmations, ID verifications and document views, bracket edits and resets, schedule generation/edits/publish, court cancellation and blocks, court code generation/revocation, every score event and correction, role changes, withdrawals and refunds. Each log has who, when, before/after.
+Log: entry decisions and rejection reasons, payment confirmations, ID verifications and document views, bracket edits and resets, schedule generation/edits/publish, court cancellation and blocks, umpire invites and code issue/revoke/regenerate/failed attempts/lockouts, every score event and correction, role changes, withdrawals and refunds (withdrawal, request and decision, walkover confirmation, late-entry action, tournament postponed/cancelled, refund queued/recorded/denied, refund proof views). Each log has who, when, before/after.
 
 ---
 
@@ -440,13 +474,13 @@ These rules apply to every page in this module, existing and future.
 **Sub-tabs in the built pages.**
 - Registrations: Pending review · Approved · Waitlisted · Rejected · Cancelled, with counts. Every entry status appears in exactly one tab.
 - Payments: All · To verify · Unpaid · Paid · Expired.
-- Organizer tournament detail: Details · Categories · Entries · Co-managers · Payment settings.
+- Organizer tournament detail: Details · Categories · Entries · Co-managers · Payment settings · Courts & scoring · Results · Audit.
 
 **UX freedom.**
 - Card placements and information in this document and earlier pages are suggestions, not fixed designs. Rearrange, merge, split or remove cards, columns and fields when irrelevant, duplicated or useless to that user. Prioritize task needs first (for example, an umpire needs score controls, not a long details list).
 - Keep clean spacing, no overflow, pagination and sub-tabs as above. Never loosen permissions, privacy or data rules for layout.
 
-Player rankings and the platform-wide player masterlist are admin features. **[OPEN]** Team to decide which admin role (Super Admin or Staff) and when to build it. The per-tournament masterlist export is deferred to the reports batch.
+Player rankings and the platform-wide player masterlist are admin features. **[OPEN]** Team to decide which admin role (Super Admin or Staff) and when to build them. Per-tournament masterlist CSV is implemented.
 
 ---
 
@@ -455,11 +489,15 @@ Player rankings and the platform-wide player masterlist are admin features. **[O
 1. Court Owner approval for blocking tournament courts, and handling of existing bookings (section 8).
 2. Whether a Tournament Manager can enter their own tournament (section 2).
 3. Retention period for ID, guardian ID and birth certificate files (section 3.2).
-4. Walkover point-difference credit (section 9.5) and tie-breaks that remain unresolved (section 10).
+4. Disqualification (section 9.5): the implemented default (played results stand, unplayed matches become walkovers after confirmation) still needs team sign-off, including whether a disqualified entry that would qualify from its bracket should give its knockout place to the next-ranked entry (today it keeps the place and its knockout match becomes a walkover). Walkover credit defaults to 21-0 per game needed and is configurable. Tie-breaks are fully automatic (section 10); no tie decision remains open.
 5. Waitlist behavior when a category is full (section 4.1).
 6. Whether max players counts entries (default) or individual players (section 4.1).
 7. Spectator/public access (team to decide).
-8. Withdrawals and refunds after the draw is locked (TODO, later batch). Do not delete locked matches automatically.
+8. Withdrawals and refunds: implemented as described in section 6.1. Still open: whether the refund amount should be calculated from the policy (today the manager enters it, capped at the entry fee), whether unverified `PAYMENT_SUBMITTED` entries belong in the refund queue on cancellation (today they do), and whether a missing withdrawal cutoff should mean "until the tournament starts" (today it does).
+9. Whether any signed-in player may view another player's completed record (current API exposes names, teams, placements and scores only).
+10. Seed scope: the standings rule says defending champions only, but manager seed-edit controls still allow manual seeds.
+11. Which role approves organizer applications: Staff or Super Admin.
+12. Which admin role owns player rankings and the platform-wide masterlist, and when those features should be built.
 
 ---
 

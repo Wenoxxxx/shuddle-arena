@@ -14,6 +14,10 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
 import SchedulingSettings from './SchedulingSettings';
+import ResultsPanel from './ResultsPanel';
+import TournamentStatusActions from './TournamentStatusActions';
+import TournamentAudit from './TournamentAudit';
+import TournamentEditionPicker from './TournamentEditionPicker';
 import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso, manilaDateToIso } from '../../lib/manila-time';
 import {
   CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
@@ -221,18 +225,18 @@ function CategoryForm({ initial, onSave, onCancel, saving }) {
             options={[
               { value: 'single_elimination', label: 'Single Elimination' },
               { value: 'round_robin', label: 'Round Robin' },
-              { value: 'group_then_knockout', label: 'Groups → Knockout' },
+              { value: 'group_then_knockout', label: 'Round robin brackets → Knockout' },
             ]} />
         </Field>
         {f.format !== 'single_elimination' && (<>
           {f.format === 'group_then_knockout' && (<>
-            <Field label="No. of groups">
+            <Field label="No. of brackets">
               <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
             </Field>
-            <Field label="Group size">
+            <Field label="Bracket size">
               <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
             </Field>
-            <Field label="Qualify per group">
+            <Field label="Qualify per bracket">
               <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
                 options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
             </Field>
@@ -248,7 +252,7 @@ function CategoryForm({ initial, onSave, onCancel, saving }) {
           </>)}
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input type="checkbox" checked={f.citySeparation} onChange={e => set('citySeparation', e.target.checked)} />
-            Prefer different cities in groups
+            Prefer different cities in brackets
           </label>
         </>)}
         <Field label="Age group (optional)">
@@ -796,6 +800,8 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     { value: 'co-managers', label: 'Co-managers' },
     ...(isDraft ? [] : [{ value: 'payment', label: 'Payment settings' }]),
     { value: 'scheduling', label: 'Courts & scoring' },
+    ...(isDraft ? [] : [{ value: 'results', label: 'Results' }]),
+    { value: 'audit', label: 'Audit' },
   ];
   const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
 
@@ -873,6 +879,18 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
           </div>
 
+          <TournamentStatusActions key={`${t._id}-${t.status}`} tournament={t} onMutate={onMutate} />
+          {t.status === 'postponed' && t.postponement && (
+            <p className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+              Postponed. New dates: {fmt(t.startsAt)} – {fmt(t.endsAt)}{t.postponement.reason ? ` · ${t.postponement.reason}` : ''}.
+            </p>
+          )}
+          {t.status === 'cancelled' && (
+            <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+              Cancelled{t.cancellationReason ? `: ${t.cancellationReason}` : ''}. Record refunds under Payments → Refunds.
+            </p>
+          )}
+
           <SubTabs tabs={detailTabs} value={activeTab} onChange={setTab} label="Tournament sections" />
 
           {activeTab === 'details' && (
@@ -903,6 +921,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
                 <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Rules</p>
                   <p className="text-sm text-foreground whitespace-pre-wrap">{t.rules}</p></div>
               )}
+              <TournamentEditionPicker tournament={t} onMutate={onMutate} />
               {(t.contactPerson?.name || t.contactPerson?.phone || t.contactPerson?.email) && (
                 <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Contact</p>
                   <p className="text-sm text-foreground break-words">
@@ -923,6 +942,8 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             />
           )}
           {activeTab === 'scheduling' && <SchedulingSettings tournament={t} />}
+          {activeTab === 'results' && !isDraft && <ResultsPanel tournament={t} onMutate={onMutate} />}
+          {activeTab === 'audit' && <TournamentAudit tournamentId={t._id} />}
         </div>
       )}
     </div>

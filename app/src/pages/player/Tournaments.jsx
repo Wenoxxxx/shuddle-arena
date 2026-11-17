@@ -225,7 +225,7 @@ export function PlayerTournamentDetail() {
                           <td className="py-2 pr-4 text-right text-muted-foreground">{remaining} / {c.slotLimit}</td>
                           <td className="py-2 pr-4 text-right">
                             {c.drawStatus === 'locked'
-                              ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">View draw</Link>
+                              ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">Standings &amp; bracket</Link>
                               : <span className="text-xs text-muted-foreground">Not published</span>}
                           </td>
                           <td className="py-2 text-right">

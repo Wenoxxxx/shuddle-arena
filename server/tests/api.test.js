@@ -236,7 +236,7 @@ describe('superadmin management', () => {
 
 describe('HTTP and authentication', () => {
   it('uses every source collection with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 27);
+    assert.equal(Object.keys(models).length, 30);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -283,7 +283,7 @@ describe('HTTP and authentication', () => {
 
     const list = await organizer.agent.get(`/api/organizer/players?tournamentId=${tournament._id}`).expect(200);
     assert.equal(list.body.data[0].entryCode, 'ENT-TEST01');
-    assert.equal(list.body.data[0].group, 'Group A');
+    assert.equal(list.body.data[0].group, 'Bracket A');
     assert.equal(list.body.data[0].team, 'Smash Club');
     assert.equal(list.body.data[0].email, undefined);
     await outsider.agent.get(`/api/organizer/players?tournamentId=${tournament._id}`).expect(403);
@@ -1908,9 +1908,9 @@ describe('tournament draws', () => {
     assert.equal(new Set(groupMatches.map(match => match.groupKey)).size, 3);
     assert.equal(knockout.length, 7);
     assert.equal(knockout.filter(match => match.roundNo === 1 && match.status === 'bye').length, 2);
-    for (const match of knockout.filter(item => item.roundNo === 1 && item.labelA.startsWith('Group') && item.labelB.startsWith('Group'))) {
+    for (const match of knockout.filter(item => item.roundNo === 1 && item.labelA.startsWith('Bracket') && item.labelB.startsWith('Bracket'))) {
       assert.notEqual(match.labelA.split(' ')[1], match.labelB.split(' ')[1]);
     }
-    assert.ok(knockout.some(match => match.roundNo === 2 && (match.labelA.startsWith('Group') || match.labelB.startsWith('Group'))));
+    assert.ok(knockout.some(match => match.roundNo === 2 && (match.labelA.startsWith('Bracket') || match.labelB.startsWith('Bracket'))));
   });
 });

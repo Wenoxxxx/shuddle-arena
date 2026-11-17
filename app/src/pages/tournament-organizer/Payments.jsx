@@ -14,6 +14,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { paymentApi } from '../../lib/api';
 import { PAYMENT_BUCKETS, paymentTone } from '../../lib/payments';
+import RefundsPanel from './RefundsPanel';
 
 const PAGE_SIZE = 20;
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
@@ -64,6 +65,27 @@ export default function PaymentsPage() {
   const totals = meta?.totals;
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
   const categoryOptions = [{ value: '', label: 'All categories' }, ...(meta?.categories ?? []).map(category => ({ value: category.id, label: category.label }))];
+  const statusTabs = [
+    ...PAYMENT_BUCKETS.map(item => ({
+      value: item.value || 'all',
+      label: item.label,
+      count: item.value === 'unpaid' ? totals?.unpaidCount
+        : item.value === 'to_verify' ? totals?.toVerifyCount
+          : item.value === 'paid' ? totals?.paidCount
+            : undefined,
+    })),
+    { value: 'refunds', label: 'Refunds' },
+  ];
+
+  if (tab === 'refunds') {
+    return (
+      <Page>
+        <PageHeader eyebrow="Entries" title="Payments" description="Record manual refunds for withdrawn, left-out or cancelled entries. Decisions are final." />
+        <SubTabs tabs={statusTabs} value="refunds" onChange={value => { setTab(value); setPage(0); }} label="Payment sections" />
+        <RefundsPanel />
+      </Page>
+    );
+  }
 
   return (
     <Page>
@@ -109,14 +131,7 @@ export default function PaymentsPage() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <SubTabs
-              tabs={PAYMENT_BUCKETS.map(item => ({
-                value: item.value || 'all',
-                label: item.label,
-                count: item.value === 'unpaid' ? totals?.unpaidCount
-                  : item.value === 'to_verify' ? totals?.toVerifyCount
-                    : item.value === 'paid' ? totals?.paidCount
-                      : undefined,
-              }))}
+              tabs={statusTabs}
               value={bucket.value || 'all'}
               onChange={value => { setTab(value); setPage(0); }}
               label="Payment status"

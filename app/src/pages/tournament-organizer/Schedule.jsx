@@ -214,7 +214,7 @@ export default function SchedulePage() {
             {tab === 'generate' && <Card>
               <CardHeader><CardTitle className="text-base">Generate schedule</CardTitle></CardHeader>
               <CardContent className="space-y-3">
-                <p className="text-sm text-muted-foreground">Only matches from locked category draws are scheduled. Group rounds run before knockout rounds. Bye matches are skipped.</p>
+                <p className="text-sm text-muted-foreground">Only matches from locked category draws are scheduled. Round-robin bracket rounds run before knockout rounds. Bye matches are skipped.</p>
                 <div className="flex flex-wrap gap-2">
                   <Button disabled={busy || !categories.some(category => category.drawStatus === 'locked')} onClick={() => act('generate')}>
                     {busy ? 'Working…' : 'Auto-schedule matches'}

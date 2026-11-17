@@ -71,7 +71,7 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   router.get('/matches', auth, roles('player', 'tournament_organizer', 'superadmin'), c.getMatches);
 
   // User search (for co-manager lookup)
-  router.get('/users/search', auth, c.searchUsers);
+  router.get('/users/search', auth, roles('tournament_organizer'), c.searchUsers);
 
   return router;
 }
