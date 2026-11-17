@@ -129,7 +129,7 @@ function emptyCatForm() {
     type: 'singles', gender: 'mens', entryFee: '', slotLimit: '',
     format: 'single_elimination', numGroups: '', groupSize: '',
     qualifyPerGroup: '1', knockoutStartAt: 'quarterfinals',
-    ageGroup: '', levelLabel: '', requiresBirthCert: false,
+    ageGroup: '', levelLabel: '', requiresBirthCert: false, citySeparation: false,
   };
 }
 
@@ -147,6 +147,7 @@ function catToForm(c) {
     ageGroup: c.ageGroup ?? '',
     levelLabel: c.levelLabel ?? '',
     requiresBirthCert: c.requiresBirthCert ?? false,
+    citySeparation: c.citySeparation ?? false,
   };
 }
 
@@ -160,6 +161,7 @@ function catFormToBody(f) {
     ageGroup: f.ageGroup || undefined,
     levelLabel: f.levelLabel || undefined,
     requiresBirthCert: f.requiresBirthCert,
+    citySeparation: f.citySeparation,
   };
   if (f.format === 'group_then_knockout') {
     body.numGroups = f.numGroups ? Number(f.numGroups) : undefined;
@@ -222,26 +224,32 @@ function CategoryForm({ initial, onSave, onCancel, saving }) {
               { value: 'group_then_knockout', label: 'Groups → Knockout' },
             ]} />
         </Field>
-        {f.format === 'group_then_knockout' && (<>
-          <Field label="No. of groups">
-            <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
-          </Field>
-          <Field label="Group size">
-            <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
-          </Field>
-          <Field label="Qualify per group">
-            <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
-              options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
-          </Field>
-          <Field label="Knockout starts at">
-            <FormSelect value={f.knockoutStartAt} onValueChange={v => set('knockoutStartAt', v)}
-              options={[
-                { value: 'round_of_16', label: 'Round of 16' },
-                { value: 'quarterfinals', label: 'Quarterfinals' },
-                { value: 'semis', label: 'Semifinals' },
-                { value: 'final', label: 'Final' },
-              ]} />
-          </Field>
+        {f.format !== 'single_elimination' && (<>
+          {f.format === 'group_then_knockout' && (<>
+            <Field label="No. of groups">
+              <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
+            </Field>
+            <Field label="Group size">
+              <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
+            </Field>
+            <Field label="Qualify per group">
+              <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
+                options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
+            </Field>
+            <Field label="Knockout starts at">
+              <FormSelect value={f.knockoutStartAt} onValueChange={v => set('knockoutStartAt', v)}
+                options={[
+                  { value: 'round_of_16', label: 'Round of 16' },
+                  { value: 'quarterfinals', label: 'Quarterfinals' },
+                  { value: 'semis', label: 'Semifinals' },
+                  { value: 'final', label: 'Final' },
+                ]} />
+            </Field>
+          </>)}
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" checked={f.citySeparation} onChange={e => set('citySeparation', e.target.checked)} />
+            Prefer different cities in groups
+          </label>
         </>)}
         <Field label="Age group (optional)">
           <Input value={f.ageGroup} onChange={e => set('ageGroup', e.target.value)} placeholder="U-18, 35+…" />

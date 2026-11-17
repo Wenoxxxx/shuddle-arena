@@ -136,6 +136,17 @@ export const tournamentApi = {
   searchUsers: q => apiRequest(`/users/search?${new URLSearchParams({ q })}`),
 };
 
+export const drawApi = {
+  manager: (tournamentId, categoryId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw`),
+  generate: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/generate`, { method: 'POST', body }),
+  regenerate: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/regenerate`, { method: 'POST', body }),
+  lock: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/lock`, { method: 'POST', body }),
+  reset: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/reset`, { method: 'POST', body }),
+  move: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/move`, { method: 'POST', body }),
+  seed: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/seed`, { method: 'POST', body }),
+  player: (tournamentId, categoryId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/draw?${new URLSearchParams({ categoryId })}`),
+};
+
 export const registrationApi = {
   organizer: (params = {}) => apiRequest(`/organizer/registrations?${new URLSearchParams(params)}`),
   detail: id => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}`),

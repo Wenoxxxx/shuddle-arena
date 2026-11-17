@@ -52,7 +52,7 @@ const organizerNavigationGroups = [
     { name: 'Payments', segment: 'payments', icon: Wallet },
   ] },
   { label: 'Competition', items: [
-    { name: 'Brackets', segment: 'brackets', icon: Network },
+    { name: 'Draws', segment: 'brackets', icon: Network },
     { name: 'Matches', segment: 'matches', icon: Swords },
   ] },
   { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
