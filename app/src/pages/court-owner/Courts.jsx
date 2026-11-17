@@ -1,94 +1,149 @@
-import { Clock3, Home, MapPin, Pencil, Plus, Wrench } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Wrench, Volleyball } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
+import { Skeleton } from '../../components/ui/skeleton';
+import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import { courtApi } from '../../lib/api';
 
-const facility = {
-  name: 'Northside Smash Arena',
-  address: '48 Court Avenue',
-  city: 'Quezon City',
-  amenities: ['Parking', 'Locker rooms', 'Pro shop', 'Cafeteria'],
-  status: 'Active',
-};
-
-const courts = [
-  { name: 'Court 01', courtNumber: '01', type: 'Standard', hourlyRate: 450, status: 'Available', statusNote: 'Open for walk-ins' },
-  { name: 'Court 02', courtNumber: '02', type: 'Standard', hourlyRate: 450, status: 'Booked', statusNote: 'Booked until 6:00 PM' },
-  { name: 'Court 03', courtNumber: '03', type: 'Tournament', hourlyRate: 800, status: 'Available', statusNote: 'Tournament-grade flooring' },
-  { name: 'Court 04', courtNumber: '04', type: 'VIP', hourlyRate: 1200, status: 'Maintenance', statusNote: 'Net replacement until Sep 08' },
-];
-
-const statusTones = { Available: 'success', Booked: 'info', Maintenance: 'warning', Inactive: 'neutral' };
+const types = [{ value: 'standard', label: 'Standard' }, { value: 'tournament', label: 'Tournament' }, { value: 'vip', label: 'VIP' }];
 
 export default function CourtsPage() {
-  return (
-    <Page>
-      <PageHeader
-        eyebrow="Facility"
-        title="My Courts"
-        description="Manage your facility details and every court in it."
-        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><Plus size={16} /> Add a court</Button>}
-      />
+  const [courts, setCourts] = useState([]);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(null);
+  const [name, setName] = useState('');
+  const [courtNumber, setCourtNumber] = useState('');
+  const [type, setType] = useState('standard');
+  const [hourlyRate, setHourlyRate] = useState('');
+  const [reason, setReason] = useState('');
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard title="Total courts" value="4" icon={Home} trend="+1" trendLabel="this quarter" />
-        <StatCard title="Available now" value="2" icon={Clock3} trendLabel="live status" />
-        <StatCard title="Under maintenance" value="1" icon={Wrench} trendLabel="back Sep 08" />
-      </div>
+  const load = async () => {
+    const { data } = await courtApi.list();
+    setCourts(data);
+  };
+  useEffect(() => {
+    let active = true;
+    courtApi.list().then(({ data }) => { if (active) setCourts(data); })
+      .catch(failure => { if (active) setError(failure.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
 
-      <Card className="border-0 bg-card shadow-sm">
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="space-y-2">
-              <CardTitle className="font-display text-xl text-foreground">{facility.name}</CardTitle>
-              <CardDescription className="mt-1 flex items-center gap-1.5">
-                <MapPin size={14} /> {facility.address} · {facility.city}
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-              <StatusPill tone="success">{facility.status}</StatusPill>
-              <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">
-                <Pencil size={14} /> Edit facility
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-2">
-            {facility.amenities.map((amenity) => (
-              <span key={amenity} className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
-                {amenity}
-              </span>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+  const openAdd = () => {
+    setName(''); setCourtNumber(''); setType('standard'); setHourlyRate(''); setReason('');
+    setError(''); setMessage(''); setEditing({ kind: 'add' });
+  };
+  const openStatus = (court, status) => {
+    setReason(''); setError(''); setMessage(''); setEditing({ kind: 'status', court, status });
+  };
+  const openRate = court => {
+    setHourlyRate(court ? String(court.hourlyRate) : '');
+    setError(''); setMessage(''); setEditing({ kind: 'rate', court });
+  };
+  const save = async event => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      if (editing.kind === 'add') {
+        await courtApi.create({ name: name.trim(), courtNumber: courtNumber.trim(), type, hourlyRate: Number(hourlyRate) });
+        setMessage('Court added successfully.');
+      } else if (editing.kind === 'rate') {
+        if (editing.court) {
+          await courtApi.setRate(editing.court._id, Number(hourlyRate));
+          setMessage(`${editing.court.name} hourly rate updated.`);
+        } else {
+          // shortcut: one request per court and not atomic (owners have no bulk-rate endpoint), add one if partial updates become a problem
+          await Promise.all(courts.map(court => courtApi.setRate(court._id, Number(hourlyRate))));
+          setMessage('Hourly rate updated for all courts.');
+        }
+      } else {
+        await courtApi.setStatus(editing.court._id, { status: editing.status, ...(editing.status !== 'available' && { statusNote: reason.trim() }) });
+        setMessage(editing.status === 'available' ? 'Court is available again.' : 'Court taken offline.');
+      }
+      await load();
+      setEditing(null); setError('');
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {courts.map((court) => (
-          <Card key={court.name} className="border-0 bg-card shadow-sm">
+  return <Page>
+    <PageHeader title="My Courts" description="Manage your arena's courts, rates, and maintenance." actions={<Button onClick={openAdd}><Plus size={16} /> Add court</Button>} />
+    {error && !editing && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
+    <div className="grid gap-4 sm:grid-cols-3">
+      {loading ? [["Total courts", Volleyball], ["Available", Volleyball], ["Offline / maintenance", Wrench]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
+      <StatCard title="Total courts" value={courts.length} icon={Volleyball} accent="green" />
+      <StatCard title="Available" value={courts.filter(court => court.status === 'available').length} icon={Volleyball} accent="teal" />
+      <StatCard title="Offline / maintenance" value={courts.filter(court => ['maintenance', 'inactive'].includes(court.status)).length} icon={Wrench} accent="amber" />
+      </>}
+    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Arena courts</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-2">Rates and availability for every playable court. <Badge variant="secondary" className="tabular-nums">{courts.length} courts</Badge></CardDescription>
+        <CardAction><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={courts.length === 0} onClick={() => openRate(null)}>Set rate for all</Button></CardAction>
+      </CardHeader>
+      <CardContent>
+        {loading ? <div role="status" aria-label="Loading courts" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-5 w-2/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-8 w-1/2" /><Skeleton className="h-9 w-full" /></CardContent></Card>)}</div>
+          : courts.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{courts.map(court => <Card key={court._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
             <CardHeader>
-              <div className="flex items-start justify-between gap-3">
-                <CardTitle className="font-display text-lg text-foreground">{court.name}</CardTitle>
-                <StatusPill tone={statusTones[court.status]}>{court.status}</StatusPill>
-              </div>
-              <CardDescription>
-                {court.type} · No. {court.courtNumber}
-              </CardDescription>
+              <CardTitle className="font-display text-lg">{court.name}</CardTitle>
+              <CardDescription className="capitalize">Court {court.courtNumber} · {court.type}</CardDescription>
+              <CardAction><StatusPill tone={court.status === 'available' ? 'success' : 'warning'}>{court.status}</StatusPill></CardAction>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground">{court.statusNote}</p>
-              <div className="flex items-center justify-between border-t border-border pt-3">
-                <span className="text-sm font-bold text-foreground">₱{court.hourlyRate}<span className="text-xs font-normal text-muted-foreground">/hr</span></span>
-                <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Edit</Button>
+            <CardContent className="flex flex-1 flex-col gap-1">
+              <p className="font-display text-2xl font-semibold tabular-nums text-foreground">₱{Number(court.hourlyRate).toLocaleString()}<span className="ml-1 text-xs font-normal text-muted-foreground">/ hour</span></p>
+              {court.statusNote && court.status !== 'available' && <p className="line-clamp-2 text-xs text-muted-foreground">Reason: {court.statusNote}</p>}
+              <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                <Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openRate(court)}>Set rate</Button>
+                {court.status === 'available' || court.status === 'booked'
+                  ? <><Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openStatus(court, 'maintenance')}>Maintenance</Button><Button size="sm" variant="destructive" onClick={() => openStatus(court, 'inactive')}>Disable</Button></>
+                  : <Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openStatus(court, 'available')}>Make available</Button>}
               </div>
             </CardContent>
-          </Card>
-        ))}
-      </div>
-    </Page>
-  );
+          </Card>)}</div>
+          : <p className="py-8 text-center text-sm text-muted-foreground">No courts added yet. Add Court 1 to get started.</p>}
+      </CardContent>
+    </Card>
+    <Dialog open={Boolean(editing)} onOpenChange={open => { if (!open && !busy) setEditing(null); }}>
+      <DialogContent className="max-w-xl">
+        {editing && <form onSubmit={save}>
+          <DialogHeader>
+            <DialogTitle>{editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? editing.court ? `Set rate for ${editing.court.name}` : 'Set rate for all courts' : `${editing.status === 'available' ? 'Restore' : editing.status === 'maintenance' ? 'Set maintenance for' : 'Disable'} ${editing.court.name}`}</DialogTitle>
+            <DialogDescription>{editing.kind === 'add' ? 'Add a playable court to the arena.' : editing.kind === 'rate' ? editing.court ? 'Change the hourly rate for this court only.' : `Apply the same hourly rate to all ${courts.length} courts.` : 'Update court availability for bookings.'}</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {editing.kind === 'add' && <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2"><Label htmlFor="court-name">Court name</Label><Input id="court-name" required maxLength={255} value={name} onChange={event => setName(event.target.value)} placeholder="Court 1" /></div>
+              <div className="grid gap-2"><Label htmlFor="court-number">Court number</Label><Input id="court-number" required maxLength={50} value={courtNumber} onChange={event => setCourtNumber(event.target.value)} placeholder="1" /></div>
+              <div className="grid gap-2"><Label>Type</Label><FormSelect label="Court type" value={type} onValueChange={setType} options={types} /></div>
+              <div className="grid gap-2"><Label htmlFor="court-rate">Hourly rate (₱)</Label><Input id="court-rate" required type="number" min="0" max="1000000" step="0.01" value={hourlyRate} onChange={event => setHourlyRate(event.target.value)} /></div>
+            </div>}
+            {editing.kind === 'rate' && <div className="grid gap-2"><Label htmlFor="court-rate">Hourly rate (₱)</Label><Input id="court-rate" required type="number" min="0" max="1000000" step="0.01" value={hourlyRate} onChange={event => setHourlyRate(event.target.value)} /></div>}
+            {editing.kind === 'status' && editing.status !== 'available' && <div className="grid gap-2"><Label htmlFor="court-reason">Reason</Label><Textarea id="court-reason" required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} placeholder="Describe maintenance or why the court is unavailable" /></div>}
+            {editing.kind === 'status' && editing.status === 'available' && <p className="text-sm text-muted-foreground">Players will be able to book {editing.court.name} again.</p>}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" variant={editing.kind === 'status' && editing.status === 'inactive' ? 'destructive' : 'default'} disabled={busy}>{busy ? 'Saving…' : editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? 'Save rate' : 'Confirm'}</Button>
+          </DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
+  </Page>;
 }

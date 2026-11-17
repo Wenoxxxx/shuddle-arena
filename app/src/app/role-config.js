@@ -18,12 +18,12 @@ const superadminNavigationGroups = [
 
 const courtOwnerNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
+  { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
   { label: 'Facility', items: [{ name: 'My Courts', segment: 'courts', icon: Home }, { name: 'Staff', segment: 'staff', icon: Users }] },
   { label: 'Operations', items: [
     { name: 'Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
   ] },
-  { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
   { label: 'Account', items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },

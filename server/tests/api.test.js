@@ -138,25 +138,42 @@ describe('staff invitations', () => {
     const invitee = await account();
     const outsider = await account();
     const path = '/api/staff-invitations';
-    await outsider.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['bookings'] }).expect(403);
-    const created = await owner.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['check_ins'] }).expect(201);
+    await outsider.agent.post(path).send({ inviteeId: String(invitee.user._id) }).expect(403);
+    const created = await owner.agent.post(path).send({ inviteeId: String(invitee.user._id) }).expect(201);
     const invitationId = created.body.data._id;
-    await owner.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['check_ins'] }).expect(409);
+    await owner.agent.post(path).send({ inviteeId: String(invitee.user._id) }).expect(409);
     await outsider.agent.patch(`/api/staff-invitations/${invitationId}`).send({ status: 'accepted' }).expect(403);
     assert.equal(await models.facility_staff.countDocuments({}), 0);
     await invitee.agent.patch(`/api/staff-invitations/${invitationId}`).send({ status: 'accepted' }).expect(200);
     const assignment = await models.facility_staff.findOne({ userId: invitee.user._id });
     assert.equal(assignment.status, 'active');
-    assert.deepEqual(assignment.permissions, ['check_ins']);
     assert.ok((await models.users.findById(invitee.user._id)).roles.includes('staff'));
     await invitee.agent.patch(`/api/staff-invitations/${invitationId}`).send({ status: 'declined' }).expect(409);
-    await owner.agent.post(path).send({ inviteeId: String(invitee.user._id), permissions: ['bookings'] }).expect(409);
+    await owner.agent.post(path).send({ inviteeId: String(invitee.user._id) }).expect(409);
     const second = await account();
-    const pending = await owner.agent.post(path).send({ inviteeId: String(second.user._id), permissions: ['bookings'] }).expect(201);
+    const pending = await owner.agent.post(path).send({ inviteeId: String(second.user._id) }).expect(201);
     await second.agent.patch(`/api/staff-invitations/${pending.body.data._id}`).send({ status: 'declined' }).expect(200);
-    const retry = await owner.agent.post(path).send({ inviteeId: String(second.user._id), permissions: ['bookings'] }).expect(201);
+    const retry = await owner.agent.post(path).send({ inviteeId: String(second.user._id) }).expect(201);
     await owner.agent.patch(`/api/staff-invitations/${retry.body.data._id}`).send({ status: 'revoked' }).expect(200);
     assert.equal(await models.facility_staff.countDocuments({ userId: second.user._id }), 0);
+  });
+
+  it('lists arena staff with name and email only, and lets the owner change status', async () => {
+    const { owner } = await venue();
+    const member = await account(['staff']);
+    const outsider = await account();
+    const assignment = await models.facility_staff.create({ userId: member.user._id, status: 'active' });
+    await outsider.agent.get('/api/staff').expect(403);
+    const { body } = await owner.agent.get('/api/staff').expect(200);
+    assert.equal(body.data.length, 1);
+    assert.equal(body.data[0].user.email, member.user.email);
+    assert.equal(body.data[0].user.profile.firstName, 'Test');
+    assert.equal(body.data[0].user.passwordHash, undefined);
+    assert.equal(body.data[0].user.roles, undefined);
+    await member.agent.patch(`/api/facility-staff/${assignment._id}`).send({ status: 'inactive' }).expect(403);
+    await owner.agent.patch(`/api/facility-staff/${assignment._id}`).send({ status: 'inactive' }).expect(200);
+    const updated = await models.facility_staff.findById(assignment._id);
+    assert.equal(updated.status, 'inactive');
   });
 });
 
@@ -210,7 +227,7 @@ describe('superadmin management', () => {
     await venue();
     const newStaff = await account();
     const other = await account();
-    const body = { roles: ['staff'], reason: 'Hire front desk', staffAssignment: { permissions: ['bookings', 'check_ins'] } };
+    const body = { roles: ['staff'], reason: 'Hire front desk' };
     await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(403)
       .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
     await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: '000000' }).expect(403);
@@ -218,7 +235,6 @@ describe('superadmin management', () => {
     await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(200);
     const assignment = await models.facility_staff.findOne({ userId: newStaff.user._id }).lean();
     assert.equal(assignment.status, 'active');
-    assert.deepEqual(assignment.permissions, ['bookings', 'check_ins']);
     assert.ok((await models.users.findById(newStaff.user._id)).roles.includes('staff'));
     assert.equal(await models.staff_invitations.countDocuments({ inviteeId: newStaff.user._id }), 0);
     await admin.agent.patch(`/api/admin/users/${other.user.id}`).send({ ...body, reason: 'Second grant' }).expect(403)
@@ -252,7 +268,7 @@ describe('superadmin management', () => {
     const admin = await account(['superadmin']);
     const outsider = await account();
     const { owner } = await venue();
-    const assignment = await models.facility_staff.create({ userId: outsider.user._id, status: 'active', permissions: ['bookings'] });
+    const assignment = await models.facility_staff.create({ userId: outsider.user._id, status: 'active' });
     await outsider.agent.get('/api/admin/staff').expect(403);
     await admin.agent.post(`/api/admin/staff/${assignment.id}/oversight`).send({ action: 'investigated', reason: 'Reviewed records' }).expect(201);
     const issue = await models.issue_reports.create({ reportedBy: owner.user._id, title: 'Damaged net', description: 'Net damaged', priority: 'high', status: 'open' });
@@ -849,11 +865,11 @@ describe('arena scope and bookings', () => {
     await winner.agent.patch(`/api/bookings/${booking._id}/cancel`).send({ reason: 'Changed plans' }).expect(200);
     await winner.agent.patch(`/api/bookings/${booking._id}/cancel`).send({ reason: 'Again' }).expect(409);
   });
-  it('enforces staff permissions, ordered check-in/out, and one review per completed booking', async () => {
+  it('enforces ordered check-in/out, and one review per completed booking', async () => {
     const { court } = await venue();
     const player = await account();
     const staff = await account(['staff']);
-    await models.facility_staff.create({ userId: staff.user._id, status: 'active', permissions: ['bookings', 'check_ins'] });
+    await models.facility_staff.create({ userId: staff.user._id, status: 'active' });
     const result = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
     const bookingId = result.body.data._id;
     await staff.agent.patch(`/api/bookings/${bookingId}/check-out`).send({}).expect(409);
@@ -874,7 +890,7 @@ describe('arena scope and bookings', () => {
   it('adds courts, sets per-court hours and refuses bookings outside them', async () => {
     const { court } = await venue();
     const staff = await account(['staff']);
-    await models.facility_staff.create({ userId: staff.user._id, status: 'active', permissions: ['bookings'] });
+    await models.facility_staff.create({ userId: staff.user._id, status: 'active' });
     const added = await staff.agent.post('/api/courts/auto-number').send({}).expect(201);
     assert.equal(added.body.data.name, 'Court 02');
     assert.equal(added.body.data.openTime, '08:00');
@@ -929,7 +945,7 @@ describe('arena scope and bookings', () => {
   it('removes a court only when it has no bookings or history', async () => {
     const { court } = await venue();
     const staff = await account(['staff']);
-    await models.facility_staff.create({ userId: staff.user._id, status: 'active', permissions: ['bookings'] });
+    await models.facility_staff.create({ userId: staff.user._id, status: 'active' });
     const added = await staff.agent.post('/api/courts/auto-number').send({}).expect(201);
     await staff.agent.delete(`/api/courts/${added.body.data._id}`).send({}).expect(200);
     assert.equal(await models.courts.countDocuments({ _id: added.body.data._id }), 0);
@@ -941,7 +957,7 @@ describe('arena scope and bookings', () => {
     const { court } = await venue();
     const player = await account();
     const staff = await account(['staff']);
-    await models.facility_staff.create({ userId: staff.user._id, status: 'active', permissions: ['bookings'] });
+    await models.facility_staff.create({ userId: staff.user._id, status: 'active' });
     const input = slot(court);
     const walkIn = await staff.agent.post('/api/bookings/walk-in').send({ ...input, guestName: 'Walk Customer' }).expect(201);
     assert.equal(walkIn.body.data.status, 'confirmed');
@@ -968,6 +984,35 @@ describe('arena scope and bookings', () => {
     const later = { ...input, startAt: new Date(new Date(input.startAt).getTime() + 7200000).toISOString(), endAt: new Date(new Date(input.endAt).getTime() + 7200000).toISOString() };
     await staff.agent.post('/api/bookings/walk-in').send({ ...later, playerEmail: 'nobody@example.com' }).expect(404);
     await staff.agent.post('/api/bookings/walk-in').send({ ...later }).expect(400);
+  });
+  it('pages the owner booking directory newest first', async () => {
+    const { owner, court } = await venue();
+    const base = Date.parse(slot(court).startAt);
+    await models.bookings.insertMany(Array.from({ length: 12 }, (_, index) => ({
+      courtId: court._id, guestName: `Guest ${index}`, startAt: new Date(base + index * 3600000), endAt: new Date(base + (index + 1) * 3600000),
+      durationMinutes: 60, amount: 450, status: 'confirmed', paymentStatus: 'unpaid', createdAt: new Date(), updatedAt: new Date(),
+    })));
+    const first = await owner.agent.get('/api/bookings?page=1&limit=10').expect(200);
+    assert.equal(first.body.meta.total, 12);
+    assert.equal(first.body.data.length, 10);
+    assert.equal(first.body.data[0].playerName, 'Guest 11');
+    const second = await owner.agent.get('/api/bookings?page=2&limit=10').expect(200);
+    assert.deepEqual(second.body.data.map(item => item.playerName), ['Guest 1', 'Guest 0']);
+  });
+  it('keeps court owners read-only on bookings; staff own every change', async () => {
+    const { owner, court } = await venue();
+    const staff = await account(['staff']);
+    await models.facility_staff.create({ userId: staff.user._id, status: 'active' });
+    const input = slot(court);
+    await owner.agent.post('/api/bookings/walk-in').send({ ...input, guestName: 'Owner Guest' }).expect(403);
+    const created = await staff.agent.post('/api/bookings/walk-in').send({ ...input, guestName: 'Staff Guest' }).expect(201);
+    const bookingPath = `/api/bookings/${created.body.data._id}`;
+    await owner.agent.patch(bookingPath).send(input).expect(403);
+    await owner.agent.patch(`${bookingPath}/color`).send({ color: 'blue' }).expect(403);
+    await owner.agent.patch(`${bookingPath}/check-in`).send({}).expect(403);
+    await owner.agent.patch(`${bookingPath}/cancel`).send({ reason: 'Owner cancel' }).expect(403);
+    await staff.agent.patch(`${bookingPath}/color`).send({ color: 'blue' }).expect(200);
+    await owner.agent.get('/api/bookings').expect(200);
   });
 });
 
@@ -1056,7 +1101,7 @@ describe('authorization hardening and manual money', () => {
   it('records, confirms, exposes, and processes a linked booking refund', async () => {
     const { owner, court } = await venue();
     const staff = await account(['staff']);
-    await models.facility_staff.create({ userId: staff.user._id, status: 'active', permissions: ['bookings', 'refunds'] });
+    await models.facility_staff.create({ userId: staff.user._id, status: 'active' });
     const player = await account();
     const booking = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
     const payment = await staff.agent.post('/api/payments').send({
