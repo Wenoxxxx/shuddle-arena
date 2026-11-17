@@ -277,7 +277,24 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `GET /tournaments/:id/organizers` | Linked main organizer/admin | Paged contextual assignments, including revoked history |
 | `PATCH /tournaments/:id/organizers/:userId/revoke` | Linked main organizer/admin | `{}`; remove active co-organizer access; preserves attribution |
 | `POST /invites/redeem` | Player/admin | `{code}`; atomic single-use redemption, co-organizer link, role grant, session rotation |
-| `GET /matches` | Public | Optional `tournamentId`; only matches belonging to publicly visible tournaments |
+| `GET /matches` | Signed-in player/organizer/admin | Optional `tournamentId,page,limit`; organizers see only managed tournaments; players see published schedule rows only |
+| `GET /tournaments/:id/schedule` | Linked tournament organizer | Paginated manager schedule, courts, categories and conflicts |
+| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament defaults, round overrides, duration/gaps and rest/reminder settings |
+| `POST /tournaments/:id/schedule/courts` | Linked tournament organizer | Court name, Manila availability windows, optional booking-court link and schedule revision |
+| `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
+| `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |
+| `POST /tournaments/:id/schedule/swap` | Linked tournament organizer | `{scheduleRevision,firstMatchId,secondMatchId}` |
+| `GET /tournaments/:id/schedule/conflicts` | Linked tournament organizer | Paginated conflict list |
+| `POST /tournaments/:id/schedule/publish` | Linked tournament organizer | `{scheduleRevision}`; severe conflicts or existing bookings → 409 |
+| `POST /tournaments/:id/schedule/courts/:courtId/cancel` | Linked tournament organizer | `{scheduleRevision}`; returns affected matches and releases blocks |
+| `GET /tournaments/:id/schedule/player` | Signed-in player | Published schedule only; paginated filters: category, court, Manila date, player/team |
+| `GET /my/matches` | Signed-in player | Paginated upcoming/past matches and next-match highlight |
+| `GET /organizer/players` | Linked tournament organizer | Required `tournamentId`; active, paid entries only; paginated category/search filters |
+
+Tournament schedule timestamps are stored in UTC and interpreted in `Asia/Manila`.
+Booking reservations and tournament blocks serialize through the linked court's
+revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with an
+`actionUrl` to the tournament schedule.
 
 Tournament creation payload:
 

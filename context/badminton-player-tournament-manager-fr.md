@@ -124,6 +124,7 @@ Rules:
 - **Payment details**: GCash QR image and/or bank details, **payment deadline**, **refund policy text** (shown before payment), and withdrawal cutoff.
 - **Jersey option**: yes/no. If yes, the payment form asks for jersey sizes (a size per player). If no, the field is not shown at all (most tournaments give a free jersey and the form should not ask).
 - **Scoring rules**: default points per game, win-by margin, cap, games per match, with per-round overrides (section 1.2).
+- **Schedule settings**: estimate match duration by scoring format; set coin toss/briefing, warm-up, interval and change-of-ends gaps; configure minimum player rest and the "you're next" reminder lead.
 - **Tie-break order** (round robin). **[DEFAULT]** see section 10, configurable.
 - Contact person (name, number, email) shown in letters.
 - Co-managers: add or remove other Tournament Managers.
@@ -142,6 +143,7 @@ Per tournament, the manager defines the categories players can choose from:
 - Players only see tournaments that are not in `draft`.
 - `postponed` / `cancelled`: notify all entered players. A refund process starts for paid entries according to the refund policy. Court blocks in the booking calendar are released.
 - Categories and format settings are **locked once brackets are generated**. The manager can **reset** the draw to unlock (this clears bracket and schedule, with a confirmation).
+- Resetting a draw after schedule publication unpublishes the tournament schedule, releases its booking blocks and notifies entered players. Generate and publish the replacement schedule again.
 
 ---
 
@@ -263,12 +265,15 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 ## 8. Scheduling and court blocking
 
 - After the draw is locked, the manager generates a schedule: each match gets **entry vs entry, team name under each, court, date, time**.
+- Tournament courts have a name or number, one or more date/time windows, active/cancelled status and an optional booking-court link. Schedule dates and times use **Asia/Manila**; timestamps are stored in UTC.
+- Schedule generation assigns group rounds before knockout rounds. Placeholder knockout slots stay provisional; bye matches are skipped. Manual moves, swaps and locked times are supported. Concurrent manager edits use a schedule revision and return 409 when stale.
 - Match duration is derived from the scoring format. Add time gaps between consecutive matches for the **coin toss and briefing, warm-up, play time, and intervals/change of ends**. The gaps are configurable.
-- **Conflict detection**: the same player or entry in two matches at once; not enough rest between a player's matches (also across categories, including a player in two categories); court double-booked.
+- **Conflict detection**: the same player or entry in two matches at once; not enough rest between a player's matches (also across categories, including a player in two categories; default 30 minutes); court double-booked; match outside its court window. Resolve severe conflicts before publishing. Recheck provisional matches when their slots resolve.
 - Reschedule a match, or handle a cancelled court (move its matches), and **notify affected players**.
-- **My matches** (player view): schedule, court, opponent, and a "you're next" notification.
+- Publish schedule before players can see it. Later changes keep the previous time and notify affected players. **My matches** has upcoming and past matches, pagination, court, opponent/team and a next-match highlight.
+- "You're next" reminders run as idempotent jobs: when the match is next on its court or within the configured reminder lead; send at most once per match.
 - **Booking system integration**: courts used by a tournament (at its date and times) are **blocked in the existing booking calendar**. A player trying to book a blocked slot sees **"No courts available - tournament ongoing"** with a link to the tournament page, suggesting that they join the tournament. Blocks are released if a court is cancelled or the tournament is cancelled or postponed.
-- **[OPEN]** Are tournament courts always court listings of the booking system, and does the Court Owner need to approve the block? **[DEFAULT]** only free slots can be blocked, and if bookings already exist on those slots the manager sees the conflict and must resolve it first. Courts at venues outside the system are not blocked in the calendar.
+- **[OPEN]** Are tournament courts always court listings of the booking system, and does the Court Owner need to approve the block? Do not decide whether Court Owner approval is required. Default behavior: no approval step; only free slots can be blocked. Pending, confirmed and checked-in bookings block publishing until the manager resolves the conflict. Courts at venues outside the system are not blocked in the calendar. Booking and block creation serialize against the same court revision to prevent races.
 
 ---
 
@@ -328,6 +333,7 @@ All of the following require sign-in.
 - **Tournament history**: previous tournaments with scores and winners.
 - Player profile and **match history** (win/loss, scores, tournaments joined).
 - Never visible: IDs, birth certificates, payment proofs, contact details of other players.
+- Organizer Players page shows only active, paid entries in tournaments they manage: names, category, team, entry code and locked-draw group. It is read-only; no ranking, win/loss, documents, payment or contact data.
 
 ---
 
@@ -353,7 +359,7 @@ Use the existing notification system, plus email where noted.
 
 ## 14. Audit log
 
-Log: entry decisions and rejection reasons, payment confirmations, ID verifications and document views, bracket edits and resets, schedule changes, court code generation/revocation, every score event and correction, role changes, withdrawals and refunds. Each log has who, when, before/after.
+Log: entry decisions and rejection reasons, payment confirmations, ID verifications and document views, bracket edits and resets, schedule generation/edits/publish, court cancellation and blocks, court code generation/revocation, every score event and correction, role changes, withdrawals and refunds. Each log has who, when, before/after.
 
 ---
 
@@ -435,6 +441,12 @@ These rules apply to every page in this module, existing and future.
 - Registrations: Pending review · Approved · Waitlisted · Rejected · Cancelled, with counts. Every entry status appears in exactly one tab.
 - Payments: All · To verify · Unpaid · Paid · Expired.
 - Organizer tournament detail: Details · Categories · Entries · Co-managers · Payment settings.
+
+**UX freedom.**
+- Card placements and information in this document and earlier pages are suggestions, not fixed designs. Rearrange, merge, split or remove cards, columns and fields when irrelevant, duplicated or useless to that user. Prioritize task needs first (for example, an umpire needs score controls, not a long details list).
+- Keep clean spacing, no overflow, pagination and sub-tabs as above. Never loosen permissions, privacy or data rules for layout.
+
+Player rankings and the platform-wide player masterlist are admin features. **[OPEN]** Team to decide which admin role (Super Admin or Staff) and when to build it. The per-tournament masterlist export is deferred to the reports batch.
 
 ---
 
