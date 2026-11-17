@@ -19,15 +19,9 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import DatePicker from '../../components/shared/DatePicker';
 import DriveFolderButton from '../../components/shared/DriveFolderButton';
-import StatusPill from '../../components/shared/StatusPill';
 import { driveApi, profileApi } from '../../lib/api';
+import PlayerRecord from '../../components/tournament/PlayerRecord';
 import { dateKey } from '../../lib/calendar-date';
-
-const matchHistory = [
-  { event: 'Metro Open 2026 · Quarterfinal 1', opponent: 'Dana Cruz', score: '21–14, 21–17', outcome: 'Won' },
-  { event: 'Metro Open 2026 · Semifinal 1', opponent: 'Jamie Santos', score: 'Today · 10:00', outcome: 'Scheduled' },
-  { event: 'Summer Team Clash · Final', opponent: 'Harbor Smashers', score: '21–18, 19–21, 21–15', outcome: 'Won' },
-];
 
 const DOCUMENT_KINDS = [
   { value: 'valid_id', label: 'Valid ID' },
@@ -418,19 +412,10 @@ export default function Profile({ role = 'User' }) {
           <TabsContent value="matches">
             <Card>
               <CardHeader className="border-b">
-                <CardTitle>Match history</CardTitle>
-                <CardDescription>Completed and upcoming fixtures across your tournaments.</CardDescription>
+                <CardTitle>Tournament record</CardTitle>
+                <CardDescription>Your entries, placements, partners, scores, and win/loss record.</CardDescription>
               </CardHeader>
-              <CardContent className="grid gap-2">
-                {matchHistory.map(match => <div key={`${match.event}-${match.opponent}`} className="flex items-center gap-3 rounded-xl border border-border p-3 transition-colors hover:border-brand-accent/40">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent"><Swords size={16} aria-hidden="true" /></span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-foreground">{match.event}</p>
-                    <p className="truncate text-xs text-muted-foreground">vs {match.opponent} · <span className="tabular-nums">{match.score}</span></p>
-                  </div>
-                  <StatusPill tone={match.outcome === 'Won' ? 'success' : match.outcome === 'Lost' ? 'danger' : 'warning'}>{match.outcome}</StatusPill>
-                </div>)}
-              </CardContent>
+              <CardContent><PlayerRecord /></CardContent>
             </Card>
           </TabsContent>
         </Tabs> : detailsForm}

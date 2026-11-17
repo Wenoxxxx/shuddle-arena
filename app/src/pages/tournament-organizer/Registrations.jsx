@@ -1,6 +1,7 @@
 import { ClipboardList, Hourglass, RefreshCw, UserCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
@@ -12,6 +13,7 @@ import DataTable from '../../components/shared/DataTable';
 import Pager from '../../components/shared/Pager';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { registrationApi } from '../../lib/api';
+import WithdrawalsPanel from './WithdrawalsPanel';
 import {
   AWAITING_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
   categoryLabel, entryName, statusLabel,
@@ -43,6 +45,7 @@ export default function RegistrationsPage() {
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
+  const [hidingId, setHidingId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -68,7 +71,23 @@ export default function RegistrationsPage() {
     setReloadKey(key => key + 1);
   }
 
+  async function hideCancelledEntry(entry) {
+    if (!window.confirm('Remove this cancelled entry from the organizer list? Its record and history will remain.')) return;
+    setHidingId(entry._id);
+    try {
+      await registrationApi.archive(entry._id);
+      setRegistrations(current => current?.filter(item => String(item._id) !== String(entry._id)) ?? []);
+      setTotal(current => Math.max(0, current - 1));
+      toast.success('Cancelled entry hidden. Its record and history remain.');
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setHidingId('');
+    }
+  }
+
   const activeTab = TAB_BY_VALUE[tab] ?? TABS[0];
+  const showWithdrawals = tab === 'withdrawals';
 
   const counts = useMemo(() => {
     const byStatus = new Map();
@@ -127,7 +146,7 @@ export default function RegistrationsPage() {
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 space-y-2">
-              <CardTitle className="font-display text-xl text-foreground">{activeTab.label}</CardTitle>
+              <CardTitle className="font-display text-xl text-foreground">{showWithdrawals ? 'Withdrawals' : activeTab.label}</CardTitle>
               <CardDescription>
                 {registrations === null
                   ? 'Loading entries…'
@@ -137,14 +156,14 @@ export default function RegistrationsPage() {
             <SearchInput placeholder="Search player or team" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} />
           </div>
           <SubTabs
-            tabs={TABS.map(t => ({ value: t.value, label: t.label, count: counts[t.value] ?? 0 }))}
-            value={activeTab.value}
+            tabs={[...TABS.map(t => ({ value: t.value, label: t.label, count: counts[t.value] ?? 0 })), { value: 'withdrawals', label: 'Withdrawals' }]}
+            value={showWithdrawals ? 'withdrawals' : activeTab.value}
             onChange={value => { setTab(value); setPage(0); }}
             label="Registration status"
           />
         </CardHeader>
         <CardContent>
-          {error ? (
+          {showWithdrawals ? <WithdrawalsPanel /> : error ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-6 text-sm">
               <p className="text-destructive">{error}</p>
               <Button size="sm" variant="outline" onClick={retry}><RefreshCw size={14} /> Retry</Button>
@@ -185,14 +204,24 @@ export default function RegistrationsPage() {
                     </div>
                   </td>
                   <td className="px-3 py-3.5 text-right whitespace-nowrap">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-brand-accent"
-                      onClick={() => navigate(`/organizer/registrations/${entry._id}`)}
-                    >
-                      Review
-                    </Button>
+                    <div className="flex items-center justify-end gap-2">
+                      {entry.status === 'cancelled' && <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(hidingId)}
+                        onClick={() => hideCancelledEntry(entry)}
+                      >
+                        {hidingId === entry._id ? 'Removing…' : 'Remove'}
+                      </Button>}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-brand-accent"
+                        onClick={() => navigate(`/organizer/registrations/${entry._id}`)}
+                      >
+                        Review
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

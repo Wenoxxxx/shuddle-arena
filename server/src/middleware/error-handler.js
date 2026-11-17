@@ -15,5 +15,9 @@ export function errorHandler(error, _req, res, _next) {
   if (error.code === 'LIMIT_UNEXPECTED_FILE') return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Upload one file under the "file" field' } });
   const status = error instanceof ApiError ? error.status : 500;
   if (status === 500) console.error('API failure:', error.name, error.code ?? 'unknown');
-  res.status(status).json({ error: { code: error instanceof ApiError ? error.code : 'INTERNAL_ERROR', message: status === 500 ? 'The request could not be completed' : error.message } });
+  res.status(status).json({ error: {
+    code: error instanceof ApiError ? error.code : 'INTERNAL_ERROR',
+    message: status === 500 ? 'The request could not be completed' : error.message,
+    ...(error instanceof ApiError && error.details ? { details: error.details } : {}),
+  } });
 }

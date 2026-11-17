@@ -28,6 +28,14 @@ export async function reserveCourt(models, connection, user, input, walkIn = fal
     if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
     const overlap = await models.bookings.exists({ courtId, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).session(session);
     if (overlap) fail(409, 'CONFLICT', 'This court is already booked during that time');
+    const tournamentBlock = await models.court_blocks.findOne({
+      courtId, status: 'active', startAt: { $lt: endAt }, endAt: { $gt: startAt },
+    }).session(session).lean();
+    if (tournamentBlock) {
+      fail(409, 'TOURNAMENT_BLOCKED', 'No courts available - tournament ongoing', {
+        actionUrl: `/player/tournaments/${tournamentBlock.tournamentId}/schedule`,
+      });
+    }
     let who;
     if (walkIn) {
       const memberEmail = input.playerEmail?.trim();

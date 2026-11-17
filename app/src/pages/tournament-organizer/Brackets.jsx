@@ -7,9 +7,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
-import { drawApi, tournamentApi } from '../../lib/api';
+import { drawApi, resultsApi, tournamentApi, withdrawalApi } from '../../lib/api';
+import { BracketSection, ResultsState, StandingsTables, useCategoryResults } from '../../components/tournament/CategoryResults';
 
 const activeStatuses = new Set(['open', 'closed', 'ongoing']);
+const TIE_BREAK_STEPS = [
+  { value: 'game_difference', label: 'Game difference' },
+  { value: 'point_difference', label: 'Point difference' },
+  { value: 'points_scored', label: 'Total points scored' },
+];
 const emptySelect = <option value="">Choose…</option>;
 
 function SelectField({ label, value, onChange, children, disabled = false }) {
@@ -42,7 +48,7 @@ function Match({ match }) {
 }
 
 export default function BracketsPage() {
-  const [tab, setTab] = useTabParam('drawTab', 'groups');
+  const [tab, setTab] = useTabParam('drawTab', 'standings');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTournament = searchParams.get('tournament');
   const requestedCategory = searchParams.get('category');
@@ -148,6 +154,7 @@ export default function BracketsPage() {
     return [...map.entries()];
   }, [matches]);
   const draft = draw?.drawStatus !== 'locked';
+  const results = useCategoryResults(tournamentId, categoryId, { poll: tab === 'knockout' || tab === 'standings' });
 
   async function act(action, confirm = false) {
     if (!draw || !selectedCategory) return;
@@ -168,6 +175,23 @@ export default function BracketsPage() {
     } catch (error) {
       toast.error(error.message);
       if (error.status === 409) await loadDraw();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function lateEntry(entry, action) {
+    const message = action === 'refund'
+      ? `Leave ${entry.entryCode} (${entry.name}) out of the draw? The entry is cancelled, a refund is queued and the players are notified.`
+      : 'Reset this draw? This clears the bracket and its schedule (the published schedule is withdrawn and players are notified). Generate and lock the draw again to include the late entry.';
+    if (!window.confirm(message)) return;
+    setBusy(true);
+    try {
+      await withdrawalApi.lateEntry(entry.id, { action, confirm: true });
+      toast.success(action === 'refund' ? 'Entry left out. Refund queued under Payments → Refunds.' : 'Draw reset. Generate it again to include the late entry.');
+      await loadDraw();
+    } catch (error) {
+      toast.error(error.message);
     } finally {
       setBusy(false);
     }
@@ -207,6 +231,20 @@ export default function BracketsPage() {
     }
   }
 
+  async function saveTieBreak(change) {
+    const current = results.data?.tieBreak ?? { gameDifference: true, order: TIE_BREAK_STEPS.map(step => step.value) };
+    setBusy(true);
+    try {
+      await resultsApi.tieBreak(tournamentId, { ...current, ...change });
+      toast.success('Tie-break settings saved');
+      await results.reload();
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function changeTournament() {
     if (!pendingTournament || String(pendingTournament._id) === tournamentId) {
       setShowTournamentPicker(false);
@@ -228,7 +266,8 @@ export default function BracketsPage() {
   }
 
   const tabs = [
-    { value: 'groups', label: 'Groups' },
+    { value: 'groups', label: 'Brackets' },
+    { value: 'standings', label: 'Standings' },
     { value: 'knockout', label: 'Knockout' },
     { value: 'settings', label: 'Settings' },
   ];
@@ -292,10 +331,31 @@ export default function BracketsPage() {
         ? <p className="text-sm text-muted-foreground">Choose an open tournament and category to manage its draw.</p>
         : <>
           {draw?.lateEntries > 0 && (
-            <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground">
-              {draw.lateEntries} active {draw.lateEntries === 1 ? 'entry is' : 'entries are'} not in this draw. They will not be added automatically.
-              {draft && ' Regenerate draft to include them.'}
+            <div role="status" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground">
+              <p>
+                {draw.lateEntries} active {draw.lateEntries === 1 ? 'entry is' : 'entries are'} not in this draw. They will not be added automatically.
+                {draft && ' Regenerate draft to include them.'}
+              </p>
+              {!draft && (draw.lateEntryList ?? []).map(entry => (
+                <div key={entry.id} className="flex min-w-0 flex-col gap-2 rounded-lg bg-card/70 p-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="min-w-0 truncate" title={`${entry.entryCode} · ${entry.name} · ${entry.team}`}>
+                    <span className="font-mono text-xs text-muted-foreground">{entry.entryCode}</span> {entry.name}
+                  </span>
+                  <span className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => lateEntry(entry, 'refund')}>Leave out and refund</Button>
+                    <Button size="sm" variant="outline" disabled={busy || draw.scoredMatches > 0}
+                      title={draw.scoredMatches > 0 ? 'Not allowed: a match already has a score' : undefined}
+                      onClick={() => lateEntry(entry, 'reset_draw')}>Reset draw</Button>
+                  </span>
+                </div>
+              ))}
+              {!draft && draw.scoredMatches > 0 && <p className="text-xs text-muted-foreground">Reset is not available because {draw.scoredMatches} match{draw.scoredMatches === 1 ? ' has' : 'es have'} a score.</p>}
             </div>
+          )}
+          {draw?.withdrawnInDraft > 0 && (
+            <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground">
+              {draw.withdrawnInDraft} withdrawn {draw.withdrawnInDraft === 1 ? 'entry is' : 'entries are'} still in this draft. Regenerate the draft to release {draw.withdrawnInDraft === 1 ? 'its place' : 'their places'}.
+            </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
             {!matches.length
@@ -323,19 +383,20 @@ export default function BracketsPage() {
             ? groups.length
               ? <div className="grid gap-4 lg:grid-cols-2">{groups.map(([key, items]) => (
                 <Card key={key} className="border-0 bg-card shadow-sm">
-                  <CardHeader><CardTitle className="font-display text-lg">Group {key}</CardTitle><CardDescription>{items.length} round-robin matches</CardDescription></CardHeader>
+                  <CardHeader><CardTitle className="font-display text-lg">Bracket {key}</CardTitle><CardDescription>{items.length} round-robin matches</CardDescription></CardHeader>
                   <CardContent className="grid gap-3 sm:grid-cols-2">{items.map(match => <Match key={match._id} match={match} />)}</CardContent>
                 </Card>
               ))}</div>
-              : <p className="text-sm text-muted-foreground">This format has no group stage.</p>
-            : tab === 'knockout'
+              : <p className="text-sm text-muted-foreground">This format has no round-robin brackets.</p>
+            : tab === 'standings'
+              ? <ResultsState loading={results.loading && !results.data} error={!results.data ? results.error : ''} onRetry={results.reload}>
+                <StandingsTables brackets={results.data?.brackets} qualifyPerGroup={results.data?.category.qualifyPerGroup} showQualify={selectedCategory.format === 'group_then_knockout'} />
+              </ResultsState>
+              : tab === 'knockout'
               ? knockoutRounds.length
-                ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{knockoutRounds.map(([name, items]) => (
-                  <Card key={name} className="border-0 bg-card shadow-sm">
-                    <CardHeader><CardTitle className="font-display text-lg">{name}</CardTitle></CardHeader>
-                    <CardContent className="space-y-3">{items.map(match => <Match key={match._id} match={match} />)}</CardContent>
-                  </Card>
-                ))}</div>
+                ? <ResultsState loading={results.loading && !results.data} error={!results.data ? results.error : ''} onRetry={results.reload}>
+                  <BracketSection data={results.data} />
+                </ResultsState>
                 : <p className="text-sm text-muted-foreground">No knockout stage generated.</p>
               : <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
                 <Card className="border-0 bg-card shadow-sm">
@@ -348,7 +409,7 @@ export default function BracketsPage() {
                       {emptySelect}{(draw?.entries ?? []).filter(entry => entry.inDraw).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                     </SelectField>
                     <Button disabled={!draft || busy || !matches.length} onClick={moveEntries} variant="outline">Swap entries</Button>
-                    {selectedCategory.citySeparation && <p className="text-xs text-muted-foreground">City separation was requested for group placement.</p>}
+                    {selectedCategory.citySeparation && <p className="text-xs text-muted-foreground">City separation was requested for bracket placement.</p>}
                   </CardContent>
                 </Card>
                 <Card className="border-0 bg-card shadow-sm">
@@ -372,6 +433,44 @@ export default function BracketsPage() {
                     <p>Registration window open: {draw?.registrationOpen ? 'Yes' : 'No'}</p>
                     <p>City separation: {selectedCategory.citySeparation ? 'On' : 'Off'}</p>
                     {selectedCategory.format === 'single_elimination' && <p>Team separation: best-effort seed placement.</p>}
+                  </CardContent>
+                </Card>
+                <Card className="border-0 bg-card shadow-sm xl:col-span-2">
+                  <CardHeader>
+                    <CardTitle className="font-display text-lg">Tie-breaks</CardTitle>
+                    <CardDescription>Automatic ranking from match results.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm text-muted-foreground">
+                    <p>Wins first. When exactly two entries are level, their head-to-head result decides. Three or more go to game difference, then point difference, then total points. The defending champion and earlier registration are the final fallbacks, shown as “ranked by registration order”.</p>
+                    <label className="flex items-center gap-2 text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={results.data?.tieBreak?.gameDifference ?? true}
+                        disabled={busy || !results.data || Boolean(results.data?.tournament?.resultsLockedAt)}
+                        onChange={event => saveTieBreak({ gameDifference: event.target.checked })}
+                      />
+                      Use game difference (when three or more are tied)
+                    </label>
+                    <ol className="space-y-1" aria-label="Tie-break order after wins and head-to-head">
+                      {(results.data?.tieBreak?.order ?? TIE_BREAK_STEPS.map(step => step.value)).map((step, index, order) => (
+                        <li key={step} className="flex min-w-0 items-center gap-2 text-foreground">
+                          <span className="w-5 tabular-nums text-muted-foreground">{index + 1}.</span>
+                          <span className="min-w-0 flex-1 truncate">{TIE_BREAK_STEPS.find(item => item.value === step)?.label ?? step}</span>
+                          {[-1, 1].map(direction => (
+                            <Button key={direction} type="button" size="xs" variant="outline"
+                              aria-label={`Move ${step.replace('_', ' ')} ${direction < 0 ? 'up' : 'down'}`}
+                              disabled={busy || !results.data || Boolean(results.data?.tournament?.resultsLockedAt) || !order[index + direction]}
+                              onClick={() => {
+                                const next = [...order];
+                                [next[index], next[index + direction]] = [next[index + direction], next[index]];
+                                saveTieBreak({ order: next });
+                              }}>{direction < 0 ? 'Up' : 'Down'}</Button>
+                          ))}
+                        </li>
+                      ))}
+                    </ol>
+                    {results.data?.tournament?.resultsLockedAt && <p>Results are locked because the tournament is complete.</p>}
+                    <p>Changing this is blocked once a bracket match has started.</p>
                   </CardContent>
                 </Card>
               </div>}

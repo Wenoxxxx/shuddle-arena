@@ -11,6 +11,7 @@ import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import { entryApi } from '../../lib/api';
 import { CANCEL_REASONS } from '../../lib/registrations';
+import WithdrawDialog from './WithdrawDialog';
 
 const PAGE_SIZE = 10;
 
@@ -18,7 +19,9 @@ const STATUS_TONES = {
   submitted: 'info', pending_partner: 'warning', under_review: 'info',
   approved: 'success', payment_submitted: 'warning', active: 'success',
   confirmed: 'success', waitlisted: 'neutral', cancelled: 'danger', rejected: 'danger',
+  withdrawn: 'danger', expired: 'neutral', disqualified: 'danger',
 };
+const REFUND_LABELS = { refund_pending: 'Refund pending', refunded: 'Refunded', refund_denied: 'Refund denied' };
 
 const GENDERS = { mens: "Men's", womens: "Women's", mixed: 'Mixed' };
 
@@ -40,6 +43,7 @@ export default function MyEntriesPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [withdrawTarget, setWithdrawTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelNote, setCancelNote] = useState('');
   const [page, setPage] = useState(0);
@@ -180,15 +184,31 @@ export default function MyEntriesPage() {
                   </p>
                 )}
 
-                {entry.status === 'cancelled' && entry.cancelReason && (
-                  <p className="text-sm text-muted-foreground">Cancelled: {entry.cancelReason}</p>
+                {['cancelled', 'withdrawn'].includes(entry.status) && entry.cancelReason && (
+                  <p className="break-words text-sm text-muted-foreground">{entry.status === 'withdrawn' ? 'Withdrawn' : 'Cancelled'}: {entry.cancelReason}</p>
+                )}
+
+                {entry.refundStatus && (
+                  <p className="text-sm text-muted-foreground">
+                    <StatusPill tone={entry.refundStatus === 'refunded' ? 'success' : entry.refundStatus === 'refund_denied' ? 'danger' : 'warning'}>
+                      {REFUND_LABELS[entry.refundStatus]}
+                    </StatusPill>
+                    <span className="ml-2">The organizer records refunds manually under the refund policy.</span>
+                  </p>
+                )}
+
+                {entry.withdrawalRequest?.status === 'pending' && (
+                  <p className="text-sm text-muted-foreground">Withdrawal request sent. Waiting for the organizer.</p>
+                )}
+                {entry.withdrawalRequest?.status === 'denied' && entry.status !== 'withdrawn' && (
+                  <p className="break-words text-sm text-muted-foreground">Your withdrawal request was denied{entry.withdrawalRequest.decisionNote ? `: ${entry.withdrawalRequest.decisionNote}` : ''}.</p>
                 )}
 
                 {!entry.canCancel && entry.paymentStatus !== 'unpaid' && ['approved', 'payment_submitted', 'active'].includes(entry.status) && (
                   <p className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-3 text-sm text-muted-foreground">
                     <ShieldAlert size={15} className="mt-0.5 shrink-0" />
                     <span>
-                      This entry is paid. Cancellations and refunds follow the tournament refund policy:{' '}
+                      This entry is paid. Withdrawals and refunds follow the tournament refund policy:{' '}
                       {entry.tournament?.payment?.refundPolicyText || 'contact the tournament organizer for details.'}
                     </span>
                   </p>
@@ -204,7 +224,7 @@ export default function MyEntriesPage() {
                   <p className="text-sm text-muted-foreground">Payment proof sent. Waiting for the organizer to review it.</p>
                 )}
 
-                {(entry.canRespond || entry.canCancel || entry.canPay) && (
+                {(entry.canRespond || entry.canCancel || entry.canPay || entry.canWithdraw) && (
                   <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                     {entry.canPay && (
                       <Link to={`/player/entries/${entry._id}/payment`}>
@@ -228,6 +248,11 @@ export default function MyEntriesPage() {
                         Cancel entry
                       </Button>
                     )}
+                    {entry.canWithdraw && (
+                      <Button size="sm" variant="outline" disabled={busy === entry._id} onClick={() => setWithdrawTarget(entry)}>
+                        Withdraw
+                      </Button>
+                    )}
                   </div>
                 )}
               </CardContent>
@@ -246,6 +271,11 @@ export default function MyEntriesPage() {
             onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
           />
         </div>
+      )}
+
+      {withdrawTarget && (
+        <WithdrawDialog entry={withdrawTarget} onClose={() => setWithdrawTarget(null)}
+          onDone={() => { setWithdrawTarget(null); load(); }} />
       )}
 
       {cancelTarget && (

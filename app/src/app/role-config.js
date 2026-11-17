@@ -53,15 +53,12 @@ const organizerNavigationGroups = [
   ] },
   { label: 'Competition', items: [
     { name: 'Draws', segment: 'brackets', icon: Network },
+    { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
     { name: 'Matches', segment: 'matches', icon: Swords },
   ] },
   { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
-  { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
-  { label: 'Account', items: [
-    { name: 'Settings', segment: 'settings', icon: Settings },
-    { name: 'Profile', segment: 'profile', icon: UserCircle },
-  ] },
+  { label: 'Account', items: [{ name: 'Profile', segment: 'profile', icon: UserCircle }] },
 ];
 
 const playerNavigationGroups = [
@@ -70,12 +67,14 @@ const playerNavigationGroups = [
     { name: 'Book a Court', segment: 'book', icon: CalendarPlus },
     { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+    { name: 'My matches', segment: 'matches', icon: Swords },
     { name: 'My Entries', segment: 'entries', icon: ClipboardList },
     { name: 'Organizer', segment: 'organizer', icon: Crown },
   ] },
   { label: 'Compete', items: [
     { name: 'Live Scores', segment: 'live', icon: Radio },
-    { name: 'Rankings', segment: 'rankings', icon: Medal },
+    { name: 'Umpire', segment: 'umpire', icon: ClipboardCheck },
+    { name: 'History', segment: 'history', icon: Medal },
   ] },
   { label: 'Feedback', items: [{ name: 'Reviews', segment: 'reviews', icon: Star }] },
   { label: 'Account', items: [
