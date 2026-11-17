@@ -910,7 +910,8 @@ const collections = {
     properties: {
       userId: { bsonType: 'objectId' },
       refreshTokenEncrypted: { bsonType: 'string' },
-      connectedAt: { bsonType: 'date' }
+      connectedAt: { bsonType: 'date' },
+      folderUrl: { bsonType: 'string' }
     }
   }
 };

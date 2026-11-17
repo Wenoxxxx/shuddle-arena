@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Activity, KeyRound, Power, PowerOff, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Activity, KeyRound, Power, PowerOff, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { SecretInput } from '../../components/ui/secret-input';
@@ -9,15 +10,56 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { Skeleton } from '../../components/ui/skeleton';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
+import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
 import { integrationApi } from '../../lib/api';
 import { integrationDisplayKeys, integrationIcon, integrationLabel, integrationMeta } from '../../lib/integrations';
 import { maskSecret } from '../../lib/mask-secret';
+
+/** Editable credentials per integration; blank inputs keep the current value. */
+const credentialFields = {
+  google: [
+    { name: 'clientId', label: 'Client ID', example: '1234567890-abc.apps.googleusercontent.com' },
+    { name: 'clientSecret', label: 'Client secret', secret: true, example: 'GOCSPX-...' },
+  ],
+  recaptcha: [
+    { name: 'siteKey', label: 'Site key', example: '40-character v2 checkbox key' },
+    { name: 'secretKey', label: 'Secret key', secret: true, example: 'Matching secret key' },
+  ],
+  resend: [
+    { name: 'apiKey', label: 'API key', secret: true, example: 'xkeysib-...' },
+    { name: 'fromEmail', label: 'From email', type: 'email', example: 'noreply@yourdomain.com' },
+  ],
+  leaflet: [
+    { name: 'latitude', label: 'Latitude', number: true, max: 90, example: '8.1575' },
+    { name: 'longitude', label: 'Longitude', number: true, max: 180, example: '125.1278' },
+  ],
+};
+
+const saveIntegration = (key, body) => ({
+  google: integrationApi.setGoogle, recaptcha: integrationApi.setRecaptcha,
+  resend: integrationApi.setResend, leaflet: integrationApi.setLeaflet,
+})[key](body);
+
+/** Provider-keyed integrations the global reset restores; library-only ones (Leaflet) keep their settings. */
+const resettableKeys = ['google', 'recaptcha', 'resend'];
+
+const isCustomized = (key, integration) => credentialFields[key].some(field => integration[field.name]?.overridden);
+
+/** Placeholder text showing what is in use now, masked for secrets. */
+function currentValue(integration, field) {
+  const entry = integration[field.name];
+  if (!entry) return '';
+  const value = entry.masked || (entry.value != null && entry.value !== '' ? (field.secret ? maskSecret(entry.value) : String(entry.value)) : '');
+  if (value) return `Current: ${value}`;
+  return entry.configured ? 'Current: saved' : '';
+}
 
 export default function SettingsPage() {
   const [integrations, setIntegrations] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -25,7 +67,20 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState({});
   const [editorError, setEditorError] = useState('');
   const [editorNotice, setEditorNotice] = useState('');
-  const [resetRecaptcha, setResetRecaptcha] = useState(false);
+  const [checkReset, setCheckReset] = useState(0);
+  const [unlocked, setUnlocked] = useState(false);
+  const [unlockSentTo, setUnlockSentTo] = useState('');
+  const unlockRequested = useRef(false);
+
+  // Email the OTP once on entry; after it is verified, each change asks only for the admin PIN.
+  useEffect(() => {
+    if (unlockRequested.current) return; // StrictMode re-runs effects; a second send would void the first code.
+    unlockRequested.current = true;
+    integrationApi.requestOtp().then(({ data }) => {
+      if (data.unlocked) setUnlocked(true);
+      else setUnlockSentTo(data.email);
+    }).catch(() => { /* Edits fall back to the full code + PIN dialog, which shows the delivery error. */ });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -44,19 +99,19 @@ export default function SettingsPage() {
     return data;
   };
 
-  const startConfirmation = (title, run) => setApproval({ title, run });
+  const startConfirmation = (title, run, inEditor = false, forceOtp = false) => setApproval({ title, run, inEditor, forceOtp });
 
   const closeConfirmation = () => setApproval(null);
 
   const runApproval = async () => {
-    const run = approval.run;
+    const { run, inEditor } = approval;
     setBusy(true);
-    setError('');
+    setActionError('');
     try {
       await run();
       await refresh();
     } catch (failure) {
-      setError(failure.message);
+      (inEditor ? setEditorError : setActionError)(failure.message);
     } finally {
       setBusy(false);
     }
@@ -71,15 +126,11 @@ export default function SettingsPage() {
   };
 
   const openEditor = key => {
-    if (editor === key) { setEditor(null); return; }
-    const integration = integrations[key];
+    if (editor === key) { closeEditor(); return; }
     setEditor(key);
+    setDraft({});
     setEditorError('');
     setEditorNotice('');
-    if (key === 'google') setDraft({ clientId: integration.clientId.overridden ? integration.clientId.value : '', clientSecret: '' });
-    else if (key === 'recaptcha') setDraft({ siteKey: integration.siteKey.overridden ? integration.siteKey.value : '', secretKey: '' });
-    else if (key === 'leaflet') setDraft({ latitude: integration.latitude.overridden && integration.latitude.value != null ? String(integration.latitude.value) : '', longitude: integration.longitude.overridden && integration.longitude.value != null ? String(integration.longitude.value) : '' });
-    else setDraft({ fromEmail: integration.fromEmail.overridden ? integration.fromEmail.value : '', apiKey: '' });
   };
 
   const closeEditor = () => {
@@ -89,174 +140,85 @@ export default function SettingsPage() {
     setEditorNotice('');
   };
 
+  // A reCAPTCHA token is single-use, so every save attempt needs a fresh solve.
+  const resetCheck = () => {
+    setDraft(value => ({ ...value, token: '' }));
+    setCheckReset(value => value + 1);
+  };
+
   const saveCredentials = event => {
     event.preventDefault();
     setEditorError('');
     setEditorNotice('');
-    let body;
-    if (editor === 'google') {
-      body = { clientId: draft.clientId.trim() };
-      if (draft.clientSecret.trim()) body.clientSecret = draft.clientSecret.trim();
-      startConfirmation('Save Google OAuth credentials?', async () => {
-        await integrationApi.setGoogle(body);
-        setDraft(value => ({ ...value, clientSecret: '' }));
-        setEditorNotice('Credentials saved.');
-      });
-    } else if (editor === 'recaptcha') {
-      body = { siteKey: draft.siteKey.trim() };
-      if (draft.secretKey.trim()) body.secretKey = draft.secretKey.trim();
-      startConfirmation('Save reCAPTCHA credentials?', async () => {
-        await integrationApi.setRecaptcha(body);
-        setDraft(value => ({ ...value, secretKey: '' }));
-        setEditorNotice('Credentials saved.');
-      });
-    } else if (editor === 'leaflet') {
-      const latitude = draft.latitude.trim() === '' ? null : Number(draft.latitude);
-      const longitude = draft.longitude.trim() === '' ? null : Number(draft.longitude);
-      if ((latitude !== null && (!Number.isFinite(latitude) || Math.abs(latitude) > 90)) || (longitude !== null && (!Number.isFinite(longitude) || Math.abs(longitude) > 180))) { setEditorError('Enter a valid latitude (-90 to 90) and longitude (-180 to 180), or leave blank for defaults.'); return; }
-      body = { latitude, longitude };
-      startConfirmation('Save map location?', async () => {
-        await integrationApi.setLeaflet(body);
-        setEditorNotice('Map location saved.');
-      });
-    } else {
-      body = { fromEmail: draft.fromEmail.trim() };
-      if (draft.apiKey.trim()) body.apiKey = draft.apiKey.trim();
-      startConfirmation('Save Brevo credentials?', async () => {
-        await integrationApi.setResend(body);
-        setDraft(value => ({ ...value, apiKey: '' }));
-        setEditorNotice('Credentials saved.');
-      });
+    const fields = credentialFields[editor];
+    const body = {};
+    for (const field of fields) {
+      const value = (draft[field.name] ?? '').trim();
+      if (!value) continue;
+      if (field.number) {
+        const number = Number(value);
+        if (!Number.isFinite(number) || Math.abs(number) > field.max) { setEditorError(`${field.label} must be a number from -${field.max} to ${field.max}.`); return; }
+        body[field.name] = number;
+      } else body[field.name] = value;
     }
+    if (!Object.keys(body).length) { setEditorError('Enter at least one new value, or close the editor.'); return; }
+    if (editor === 'recaptcha') {
+      if (!draft.token) { setEditorError('Solve the reCAPTCHA check to test the new keys.'); return; }
+      body.verificationToken = draft.token;
+    }
+    startConfirmation(`Save ${integrationLabel(editor)} credentials?`, async () => {
+      try {
+        await saveIntegration(editor, body);
+        setDraft({});
+        setEditorNotice('Credentials verified and saved.');
+      } finally {
+        if (editor === 'recaptcha') resetCheck();
+      }
+    }, true);
   };
 
-  const clearOverride = field => {
-    setEditorError('');
-    setEditorNotice('');
-    startConfirmation('Restore the server default for this credential?', async () => {
-      if (editor === 'google') await integrationApi.setGoogle({ [field]: null });
-      else if (editor === 'recaptcha') await integrationApi.setRecaptcha({ [field]: null });
-      else await integrationApi.setResend({ [field]: null });
-      setDraft(value => ({ ...value, [field]: '' }));
-      setEditorNotice('Server default restored.');
-    });
-  };
+  const customizedKeys = resettableKeys.filter(key => integrations?.[key] && isCustomized(key, integrations[key]));
 
-  const restoreRecaptchaDefaults = () => {
-    setEditorError('');
-    setEditorNotice('');
-    setResetRecaptcha(false);
-    startConfirmation('Restore the server reCAPTCHA keys?', async () => {
-      await integrationApi.setRecaptcha({ siteKey: null, secretKey: null });
-      setDraft(value => ({ ...value, siteKey: '', secretKey: '' }));
-      setEditorNotice('Server default site key and secret restored.');
-    });
-  };
-
-  const credentialSummary = (key, integration) => {
-    if (key === 'google') {
-      return <p className="mt-1 break-all text-xs text-brand-text-mute">
-        Client ID: {integration.clientId.overridden ? <span className="font-semibold text-brand-text">{maskSecret(integration.clientId.value)}</span> : 'server default'}
-      </p>;
-    }
-    if (key === 'recaptcha') {
-      return <div className="mt-1 space-y-0.5 text-xs text-brand-text-mute">
-        <p className="break-all">Site key: {integration.siteKey.value ? <span className={`font-semibold ${integration.siteKey.overridden ? 'text-brand-text' : ''}`}>{maskSecret(integration.siteKey.value)}</span> : 'not configured'}</p>
-        <p>Secret: {integration.secretKey.overridden ? <span className="font-semibold text-brand-text">custom override</span> : integration.secretKey.defaultConfigured ? 'server default' : 'not configured'}</p>
-      </div>;
-    }
-    if (key === 'leaflet') {
-      return <div className="mt-1 space-y-0.5 text-xs text-brand-text-mute">
-        <p>Latitude: {integration.latitude?.value ?? 'not set'}{integration.latitude?.overridden ? ' (custom)' : ''}</p>
-        <p>Longitude: {integration.longitude?.value ?? 'not set'}{integration.longitude?.overridden ? ' (custom)' : ''}</p>
-      </div>;
-    }
-    return <div className="mt-1 space-y-0.5 text-xs text-brand-text-mute">
-      <p>API key: {integration.apiKey.overridden ? <span className="font-semibold text-brand-text">{integration.apiKey.masked || 'custom'}</span> : integration.apiKey.configured ? 'server default' : 'not configured'}</p>
-      <p className="break-all">From: {integration.fromEmail.overridden ? <span className="font-semibold text-brand-text">{integration.fromEmail.value}</span> : integration.fromEmail.value || 'not configured'}</p>
-    </div>;
+  const resetToDefaults = () => {
+    const turnedOff = customizedKeys.filter(key => !integrations[key].defaultsConfigured).map(integrationLabel);
+    startConfirmation(`Reset ${customizedKeys.map(integrationLabel).join(', ')} to the server default credentials?${turnedOff.length ? ` ${turnedOff.join(', ')} will turn off because no server defaults are set.` : ''}`, async () => {
+      await integrationApi.resetDefaults();
+      closeEditor();
+    }, false, true);
   };
 
   const credentialEditor = (key, integration) => {
     if (editor !== key) return null;
-    return <form onSubmit={saveCredentials} className="mt-4 space-y-4 rounded-lg border border-border bg-muted/20 p-4">
-      {key === 'google' ? <>
-        <div className="space-y-1.5">
-          <Label htmlFor="google-client-id">Google client ID</Label>
-          <SecretInput id="google-client-id" autoComplete="off" spellCheck={false} value={draft.clientId}
-            placeholder={integration.clientId.overridden ? 'Custom client ID saved — leave blank to keep it' : 'Paste a Google OAuth client ID'}
-            onValueChange={clientId => setDraft(value => ({ ...value, clientId }))} />
-          <p className="text-xs text-brand-text-mute">Server default: <span className="break-all">{maskSecret(integration.clientId.default) || 'not configured'}</span></p>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="google-client-secret">Google client secret <span className="font-normal text-brand-text-mute">(optional)</span></Label>
-          <SecretInput id="google-client-secret" autoComplete="new-password" value={draft.clientSecret}
-            placeholder={integration.clientSecret.overridden ? 'Custom secret saved — leave blank to keep it' : 'Paste the matching client secret'}
-            onValueChange={clientSecret => setDraft(value => ({ ...value, clientSecret }))} />
-          <p className="text-xs text-brand-text-mute">Only needed when the custom client ID belongs to a different OAuth client.</p>
-          {integration.clientSecret.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('clientSecret')}>Use server default secret</Button>}
-        </div>
-        {integration.clientId.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('clientId')}>Use server default client ID</Button>}
-      </> : key === 'recaptcha' ? <>
-        <div className="space-y-1.5">
-          <Label htmlFor="recaptcha-site-key">reCAPTCHA site key</Label>
-          <SecretInput id="recaptcha-site-key" autoComplete="off" spellCheck={false} value={draft.siteKey}
-            placeholder={integration.siteKey.overridden ? 'Custom site key saved — leave blank to keep it' : 'Paste the v2 Invisible site key'}
-            onValueChange={siteKey => setDraft(value => ({ ...value, siteKey }))} />
-          <p className="text-xs text-brand-text-mute">Server default: <span className="break-all">{maskSecret(integration.siteKey.default) || 'not configured'}</span></p>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="recaptcha-secret-key">reCAPTCHA secret key</Label>
-          <SecretInput id="recaptcha-secret-key" autoComplete="new-password" value={draft.secretKey}
-            placeholder={integration.secretKey.overridden ? 'Custom secret saved — leave blank to keep it' : 'Paste the matching v2 secret key'}
-            onValueChange={secretKey => setDraft(value => ({ ...value, secretKey }))} />
-          <p className="text-xs text-brand-text-mute">Add <code>localhost</code> and <code>127.0.0.1</code> as domains in the Google reCAPTCHA console for local testing.</p>
-          <p className="text-xs text-brand-text-mute">Server default secret: {integration.secretKey.defaultConfigured ? 'configured' : 'not configured'}</p>
-        </div>
-        {(integration.siteKey.overridden || integration.secretKey.overridden) && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => setResetRecaptcha(true)}>Use server default site key and secret</Button>}
-      </> : key === 'leaflet' ? <>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="leaflet-latitude">Latitude</Label>
-            <Input id="leaflet-latitude" inputMode="decimal" autoComplete="off" value={draft.latitude}
-              placeholder="e.g. 8.1575"
-              onChange={event => setDraft(value => ({ ...value, latitude: event.target.value }))} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="leaflet-longitude">Longitude</Label>
-            <Input id="leaflet-longitude" inputMode="decimal" autoComplete="off" value={draft.longitude}
-              placeholder="e.g. 125.1278"
-              onChange={event => setDraft(value => ({ ...value, longitude: event.target.value }))} />
-          </div>
-        </div>
-        {(integration.latitude?.overridden || integration.longitude?.overridden) && <div className="flex flex-wrap gap-2">
-          {integration.latitude?.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('latitude')}>Use default latitude</Button>}
-          {integration.longitude?.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('longitude')}>Use default longitude</Button>}
-        </div>}
-      </> : <>
-        <div className="space-y-1.5">
-          <Label htmlFor="resend-api-key">Brevo API key</Label>
-          <SecretInput id="resend-api-key" autoComplete="new-password" value={draft.apiKey}
-            placeholder={integration.apiKey.overridden ? `Saved ${integration.apiKey.masked} — leave blank to keep it` : integration.apiKey.masked ? `Server default ${integration.apiKey.masked}` : 're_...'}
-            onValueChange={apiKey => setDraft(value => ({ ...value, apiKey }))} />
-          {integration.apiKey.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('apiKey')}>Use server default API key</Button>}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="resend-from-email">Brevo from email</Label>
-          <Input id="resend-from-email" type="email" autoComplete="off" value={draft.fromEmail}
-            placeholder={integration.fromEmail.default || integration.fromEmail.value || 'noreply@example.com'}
-            onChange={event => setDraft(value => ({ ...value, fromEmail: event.target.value }))} />
-          {integration.fromEmail.overridden && <Button type="button" variant="link" size="xs" className="px-0" disabled={busy} onClick={() => clearOverride('fromEmail')}>Use server default email</Button>}
-        </div>
-      </>}
+    const fields = credentialFields[key];
+    const enteredSiteKey = (draft.siteKey ?? '').trim();
+    const testSiteKey = enteredSiteKey || integration.siteKey?.value || '';
+    const testingRecaptcha = key === 'recaptcha' && Boolean(enteredSiteKey || (draft.secretKey ?? '').trim());
+    return <form onSubmit={saveCredentials} className="space-y-4 border-t border-border pt-4">
+      <p className="text-xs text-brand-text-mute">Leave a field blank to keep its current value. New values are checked with the provider before they are saved.</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {fields.map(field => {
+          const id = `${key}-${field.name}`;
+          const props = {
+            id, autoComplete: field.secret ? 'new-password' : 'off', spellCheck: false,
+            placeholder: currentValue(integration, field) || field.example,
+          };
+          return <div key={field.name} className="space-y-1.5">
+            <Label htmlFor={id}>{field.label}</Label>
+            {field.secret
+              ? <SecretInput {...props} value={draft[field.name] ?? ''} onValueChange={value => setDraft(current => ({ ...current, [field.name]: value }))} />
+              : <Input {...props} type={field.type ?? 'text'} inputMode={field.number ? 'decimal' : undefined} value={draft[field.name] ?? ''} onChange={event => setDraft(current => ({ ...current, [field.name]: event.target.value }))} />}
+          </div>;
+        })}
+      </div>
+      {testingRecaptcha && <div className="space-y-1.5">
+        <p className="text-xs text-brand-text-mute">Solve the check to prove the keys are a working pair. This site&apos;s domain must be allowed in the reCAPTCHA console.</p>
+        {/^[\w-]{40}$/.test(testSiteKey)
+          ? <RecaptchaCheckbox key={testSiteKey} siteKey={testSiteKey} resetSignal={checkReset} onToken={token => setDraft(value => ({ ...value, token }))} />
+          : <p className="text-xs text-destructive">Enter the full 40-character site key.</p>}
+      </div>}
       {editorError && <p role="alert" className="text-sm text-destructive">{editorError}</p>}
       {editorNotice && <p role="status" className="text-sm text-brand-accent">{editorNotice}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" size="sm" disabled={busy}>
-          Save credentials
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={closeEditor} disabled={busy}>Close</Button>
-      </div>
+      <Button type="submit" size="sm" disabled={busy}>Verify and save</Button>
     </form>;
   };
 
@@ -269,8 +231,15 @@ export default function SettingsPage() {
             <ShieldCheck size={19} className="text-brand-accent" /> Integrations
           </CardTitle>
           <CardDescription>Changes take effect immediately. Disabled features remain visible with a maintenance notice.</CardDescription>
+          <CardAction>
+            <Button type="button" variant="outline" size="sm" onClick={resetToDefaults} disabled={busy || !customizedKeys.length}
+              title={customizedKeys.length ? 'Restore the server default keys for Google sign-in, reCAPTCHA and Brevo' : 'All integrations already use the server defaults'}>
+              <RotateCcw size={14} aria-hidden="true" /> Reset to default
+            </Button>
+          </CardAction>
         </CardHeader>
         <CardContent className="space-y-4">
+           {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
            {error && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Could not load integration settings: {error} <Button type="button" variant="outline" onClick={() => { setError(''); setRetry(value => value + 1); }}>Retry</Button></div>}
            {!integrations && !error && <div role="status" aria-label="Loading integration settings" className="space-y-4">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center gap-3 rounded-lg border border-border bg-background p-4 sm:p-5"><Skeleton className="size-10 shrink-0 rounded-xl" /><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><div className="flex gap-2"><Skeleton className="h-9 w-24" /><Skeleton className="h-9 w-24" /></div></div>)}</div>}
            {integrationDisplayKeys(integrations).map(key => {
@@ -280,32 +249,40 @@ export default function SettingsPage() {
              const customisable = ['google', 'resend', 'recaptcha', 'leaflet'].includes(key);
              return <div key={key}>
               {integrationMeta[key]?.group && key === integrationDisplayKeys(integrations).find(candidate => integrationMeta[candidate]?.group === integrationMeta[key]?.group) && <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-[0.15em] text-brand-text-mute first:mt-0">{integrationMeta[key].group}</h3>}
-              <div className="rounded-lg border border-border bg-background p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={19} aria-hidden="true" /></span>
-                <div>
-                  <h2 className="font-display font-semibold text-brand-text">{label}</h2>
-                   <p className="text-sm text-muted-foreground">{integration ? <>{integration.enabled ? 'Enabled' : 'Disabled'}{!integration.configured && ' · Not configured'}{key === 'google' && ` · ${integration.googleOnlyAccounts} active Google-only accounts`}</> : 'Status unavailable'}</p>
-                   {integration && customisable && credentialSummary(key, integration)}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {integration && customisable && <Button type="button" variant="outline" onClick={() => openEditor(key)} disabled={busy} aria-expanded={editor === key} className="min-w-32 hover:border-brand-accent/60 hover:text-brand-accent">
-                  <KeyRound size={16} aria-hidden="true" /> {editor === key ? 'Close' : 'Customize'}
-                </Button>}
-                <Button type="button" variant={integration?.enabled ? 'destructive' : 'default'} onClick={() => confirmToggle(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className="min-w-32">
-                  {integration?.enabled ? 'Disable' : 'Enable'}
-                </Button>
-              </div>
-            </div>
-            {integration && customisable && credentialEditor(key, integration)}
-             {key === 'google' && integration?.enabled && integration.googleOnlyAccounts > 0 &&
-             <p className="mt-3 text-sm text-amber-700">Disabling is blocked until every Google-only user sets a password. {integrations.resend.enabled ? 'They can request a password link.' : 'Enable Brevo first so they can request a password link.'}</p>}
-          </div></div>; })}
+              <Card size="sm" className={editor === key ? 'ring-brand-accent/40' : 'transition-shadow hover:ring-brand-accent/30'}>
+                <CardHeader>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={19} aria-hidden="true" /></span>
+                    <div className="min-w-0 space-y-1.5">
+                      <CardTitle className="font-display text-base">{label}</CardTitle>
+                      <div className="flex flex-wrap gap-1.5">{integration ? <>
+                        <Badge variant={integration.enabled ? 'default' : 'destructive'} className={integration.enabled ? 'bg-brand-accent/10 text-brand-accent' : ''}>{integration.enabled ? 'Enabled' : 'Disabled'}</Badge>
+                        {!integration.configured && <Badge variant="outline">Not configured</Badge>}
+                        {customisable && isCustomized(key, integration) && <Badge variant="secondary"><KeyRound aria-hidden="true" /> Custom credentials</Badge>}
+                        {key === 'google' && integration.googleOnlyAccounts > 0 && <Badge variant="outline">{integration.googleOnlyAccounts} Google-only accounts</Badge>}
+                      </> : <Badge variant="outline">Status unavailable</Badge>}</div>
+                    </div>
+                  </div>
+                  <CardAction className="col-start-1 row-start-auto flex flex-wrap gap-2 justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
+                    {integration && customisable && <Button type="button" variant="outline" size="sm" onClick={() => openEditor(key)} disabled={busy} aria-expanded={editor === key} className="min-w-28 hover:border-brand-accent/60 hover:text-brand-accent">
+                      <KeyRound aria-hidden="true" /> {editor === key ? 'Close' : 'Customize'}
+                    </Button>}
+                    <Button type="button" size="sm" variant={integration?.enabled ? 'outline' : 'default'} onClick={() => confirmToggle(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)}
+                      className={integration?.enabled ? 'min-w-28 text-destructive hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive' : 'min-w-28'}>
+                      <Power aria-hidden="true" /> {integration?.enabled ? 'Disable' : 'Enable'}
+                    </Button>
+                  </CardAction>
+                </CardHeader>
+                {((integration && customisable && editor === key) || (key === 'google' && integration?.enabled && integration.googleOnlyAccounts > 0)) && <CardContent>
+                  {integration && customisable && credentialEditor(key, integration)}
+                  {key === 'google' && integration?.enabled && integration.googleOnlyAccounts > 0 &&
+                  <p className="mt-3 text-sm text-amber-700">Disabling is blocked until every Google-only user sets a password. {integrations.resend.enabled ? 'They can request a password link.' : 'Enable Brevo first so they can request a password link.'}</p>}
+                </CardContent>}
+              </Card>
+            </div>; })}
         </CardContent>
       </Card>
-      <Card className="mt-6 border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Activity size={19} className="text-brand-accent" /> Integration activity</CardTitle>
           <CardDescription>Recent changes, newest first. Times shown in your local timezone.</CardDescription>
@@ -333,9 +310,9 @@ export default function SettingsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-brand-text">{label}</span>
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-destructive dark:text-red-400'}`}>
+                        <Badge variant={entry.enabled ? 'default' : 'destructive'} className={entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : ''}>
                           {credentialsChanged ? 'Credentials updated' : entry.enabled ? 'Enabled' : 'Disabled'}
-                        </span>
+                        </Badge>
                       </div>
                       <p className="mt-1 break-words text-xs text-brand-text-mute">By {entry.changedByName} ({entry.changedByEmail})</p>
                       <time dateTime={entry.changedAt} className="mt-2 block text-xs text-brand-text-mute sm:hidden">{new Date(entry.changedAt).toLocaleString()}</time>
@@ -348,17 +325,8 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
-      {approval && <SecondFactorDialog title={approval.title} onClose={closeConfirmation} onVerified={runApproval} />}
-      {resetRecaptcha && <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setResetRecaptcha(false); }}>
-         <div role="alertdialog" aria-modal="true" aria-labelledby="recaptcha-defaults-title" aria-describedby="recaptcha-defaults-description" onKeyDown={event => { if (event.key === 'Escape' && !busy) setResetRecaptcha(false); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 text-center shadow-2xl">
-          <h2 id="recaptcha-defaults-title" className="font-display text-xl font-bold text-foreground">Use server default keys?</h2>
-          <p id="recaptcha-defaults-description" className="mt-2 text-sm text-brand-text-mute">This removes the custom reCAPTCHA site key and secret key. The keys currently configured on the server will be used instead.</p>
-           <div className="mt-6 flex justify-center gap-2">
-             <Button type="button" variant="outline" autoFocus onClick={() => setResetRecaptcha(false)} disabled={busy} className="rounded-full">Cancel</Button>
-             <Button type="button" onClick={restoreRecaptchaDefaults} disabled={busy} className="rounded-full">Use defaults</Button>
-           </div>
-        </div>
-      </div>}
+      {unlockSentTo && !unlocked && <SecondFactorDialog title="Verify to manage integrations." codeOnly sentTo={unlockSentTo} onClose={() => setUnlockSentTo('')} onVerified={() => setUnlocked(true)} />}
+      {approval && <SecondFactorDialog title={approval.title} pinOnly={unlocked && !approval.forceOtp} forceOtp={approval.forceOtp} onClose={closeConfirmation} onVerified={() => { setUnlocked(true); return runApproval(); }} />}
     </Page>
   );
 }

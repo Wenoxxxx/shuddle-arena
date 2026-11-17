@@ -19,8 +19,8 @@ export function driveRouter(models, config, auth) {
 
   router.get('/drive/status', auth, async (req, res) => {
     const { credentials } = await googleSettings(models, config);
-    const connected = await models.drive_connections.exists({ userId: req.user._id });
-    res.json({ data: { configured: googleConfigured(credentials), connected: Boolean(connected) } });
+    const connection = await models.drive_connections.findOne({ userId: req.user._id }).select('folderUrl').lean();
+    res.json({ data: { configured: googleConfigured(credentials), connected: Boolean(connection), folderUrl: connection?.folderUrl ?? null } });
   });
 
   router.get('/drive/connect', auth, async (req, res) => {

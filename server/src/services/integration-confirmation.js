@@ -1,11 +1,11 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { sessionCall } from './auth.js';
-import { sendBrevoEmail } from './brevo.js';
+import { buildOtpEmailHtml, sendBrevoEmail } from './brevo.js';
 import { recoveryConfigured, resendSettings } from './integrations.js';
 
 const OTP_TTL_MS = 10 * 60000;
-const STAGE_TTL_MS = 5 * 60000;
+const UNLOCK_TTL_MS = 30 * 60000;
 const APPROVAL_TTL_MS = 5 * 60000;
 const MAX_ATTEMPTS = 5;
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -21,10 +21,13 @@ function maskEmail(value) {
   return domain ? `${local.slice(0, 1)}***@${domain}` : 'the configured admin email';
 }
 
-/** Two-step superadmin confirmation: emailed OTP first, then the admin PIN from SU_PIN. */
+/** Superadmin confirmation: one emailed OTP unlocks the session, then each change needs only the admin PIN from SU_PIN. */
 export function integrationConfirmation(models, config) {
   const requestOtp = async (req, res) => {
     if (!String(config.SU_PIN ?? '').trim()) fail(503, 'CONFIRMATION_UNAVAILABLE', 'Set SU_PIN on the server before changing integrations.');
+    // force: a reset to defaults always needs its own fresh emailed code, even inside an unlocked session.
+    const forReset = req.input?.force === true;
+    if (!forReset && unlocked(req)) return res.json({ data: { unlocked: true } });
     const { credentials } = await resendSettings(models, config);
     // shortcut: confirmation mail ignores the Brevo maintenance toggle so a disabled mail integration can be re-enabled; revisit if all outbound mail must honor it.
     if (!recoveryConfigured(credentials)) {
@@ -34,14 +37,15 @@ export function integrationConfirmation(models, config) {
     const code = String(randomInt(0, 1000000)).padStart(6, '0');
     req.session.integrationOtp = {
       hash: hash(code), expiresAt: Date.now() + OTP_TTL_MS,
-      attempts: 0, userId: String(req.user._id),
+      attempts: 0, userId: String(req.user._id), forReset,
     };
-    delete req.session.integrationStage;
+    if (!forReset) delete req.session.integrationUnlock;
     try {
       await sendBrevoEmail(credentials, {
         to: recipient,
         subject: 'Confirm Shuddle Arena integration change',
         textContent: `Your integration settings confirmation code is ${code}. It expires in 10 minutes. If you did not request this, ignore this message.`,
+        htmlContent: buildOtpEmailHtml({ heading: 'Confirm this change', description: 'Use this code to confirm an integration settings change in Shuddle Arena.', code, expiresIn: '10 minutes' }),
       });
     } catch {
       delete req.session.integrationOtp;
@@ -69,26 +73,31 @@ export function integrationConfirmation(models, config) {
       fail(400, 'INVALID_OTP', 'The confirmation code is invalid or expired.');
     }
     delete req.session.integrationOtp;
-    req.session.integrationStage = { userId: String(req.user._id), expiresAt: Date.now() + STAGE_TTL_MS };
+    req.session.integrationUnlock = { userId: String(req.user._id), expiresAt: Date.now() + UNLOCK_TTL_MS, pinAttempts: 0, forReset: otp.forReset === true };
     await sessionCall(req.session, 'save');
     res.json({ data: { verified: true } });
   };
 
   const verifyPin = async (req, res) => {
-    const stage = req.session.integrationStage;
-    if (!stage || stage.userId !== String(req.user._id) || stage.expiresAt < Date.now()) {
-      delete req.session.integrationStage;
+    if (!unlocked(req)) {
+      delete req.session.integrationUnlock;
       fail(403, 'CONFIRMATION_REQUIRED', 'Enter the email code first.');
     }
     const pin = String(config.SU_PIN ?? '').trim();
     if (!pin) fail(503, 'CONFIRMATION_UNAVAILABLE', 'Set SU_PIN on the server before changing integrations.');
-    // A wrong PIN burns the email step, so every guess needs a fresh emailed code.
-    delete req.session.integrationStage;
     if (!equals(req.input.pin.trim(), pin)) {
+      // Wrong PINs count across the whole unlock window; too many forces a fresh emailed code.
+      const unlock = req.session.integrationUnlock;
+      unlock.pinAttempts += 1;
+      const exhausted = unlock.pinAttempts >= MAX_ATTEMPTS;
+      if (exhausted) delete req.session.integrationUnlock;
       await sessionCall(req.session, 'save');
-      fail(403, 'INVALID_PIN', 'The admin PIN is incorrect. Request a new email code.');
+      if (exhausted) fail(403, 'CONFIRMATION_REQUIRED', 'Too many incorrect PINs. Verify with a new email code.');
+      fail(403, 'INVALID_PIN', 'The admin PIN is incorrect.');
     }
-    req.session.integrationApproval = { userId: String(req.user._id), expiresAt: Date.now() + APPROVAL_TTL_MS };
+    const unlock = req.session.integrationUnlock;
+    req.session.integrationApproval = { userId: String(req.user._id), expiresAt: Date.now() + APPROVAL_TTL_MS, forReset: unlock.forReset === true };
+    unlock.forReset = false;
     await sessionCall(req.session, 'save');
     res.json({ data: { confirmed: true } });
   };
@@ -98,7 +107,19 @@ export function integrationConfirmation(models, config) {
     next();
   };
 
-  return { requestOtp, verifyOtp, verifyPin, requireApproval };
+  const requireResetApproval = (req, _res, next) => {
+    const forReset = req.session.integrationApproval?.forReset === true;
+    consumeApproval(req);
+    if (!forReset) fail(403, 'CONFIRMATION_REQUIRED', 'Resetting to defaults needs a new email code and the admin PIN.');
+    next();
+  };
+
+  return { requestOtp, verifyOtp, verifyPin, requireApproval, requireResetApproval };
+}
+
+function unlocked(req) {
+  const unlock = req.session.integrationUnlock;
+  return Boolean(unlock && unlock.userId === String(req.user._id) && unlock.expiresAt >= Date.now());
 }
 
 export function adminPinMatches(config, value) {
