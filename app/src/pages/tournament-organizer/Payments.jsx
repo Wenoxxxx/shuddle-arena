@@ -6,12 +6,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
 import DataTable from '../../components/shared/DataTable';
-import FilterChips from '../../components/shared/FilterChips';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import SearchInput from '../../components/shared/SearchInput';
 import StatusPill from '../../components/shared/StatusPill';
+import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { paymentApi } from '../../lib/api';
 import { PAYMENT_BUCKETS, paymentTone } from '../../lib/payments';
 
@@ -25,7 +25,8 @@ export default function PaymentsPage() {
   const [rows, setRows] = useState(null);
   const [meta, setMeta] = useState(null);
   const [error, setError] = useState('');
-  const [statusIndex, setStatusIndex] = useState(0);
+  const [tab, setTab] = useTabParam('tab', 'all');
+  const bucket = PAYMENT_BUCKETS.find(item => (item.value || 'all') === tab) ?? PAYMENT_BUCKETS[0];
   const [categoryId, setCategoryId] = useState('');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -41,7 +42,7 @@ export default function PaymentsPage() {
     let active = true;
     const params = {
       page: page + 1, limit: PAGE_SIZE,
-      ...(PAYMENT_BUCKETS[statusIndex].value ? { status: PAYMENT_BUCKETS[statusIndex].value } : {}),
+      ...(bucket.value ? { status: bucket.value } : {}),
       ...(categoryId ? { categoryId } : {}),
       ...(search ? { q: search } : {}),
     };
@@ -58,7 +59,7 @@ export default function PaymentsPage() {
         setError(failure.message);
       });
     return () => { active = false; };
-  }, [statusIndex, categoryId, search, page, reloadKey]);
+  }, [bucket.value, categoryId, search, page, reloadKey]);
 
   const totals = meta?.totals;
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
@@ -107,10 +108,18 @@ export default function PaymentsPage() {
             <SearchInput placeholder="Search entry code or player" value={query} onChange={event => setQuery(event.target.value)} />
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <FilterChips
-              options={PAYMENT_BUCKETS.map(bucket => bucket.label)}
-              active={statusIndex}
-              onChange={index => { setStatusIndex(index); setPage(0); }}
+            <SubTabs
+              tabs={PAYMENT_BUCKETS.map(item => ({
+                value: item.value || 'all',
+                label: item.label,
+                count: item.value === 'unpaid' ? totals?.unpaidCount
+                  : item.value === 'to_verify' ? totals?.toVerifyCount
+                    : item.value === 'paid' ? totals?.paidCount
+                      : undefined,
+              }))}
+              value={bucket.value || 'all'}
+              onChange={value => { setTab(value); setPage(0); }}
+              label="Payment status"
             />
             <div className="w-full sm:w-64">
               <FormSelect
@@ -122,7 +131,7 @@ export default function PaymentsPage() {
             </div>
           </div>
           <CardDescription>
-            {rows === null ? 'Loading payments…' : `${meta?.total ?? 0} entries`}
+            {rows === null ? 'Loading payments…' : `${meta?.total ?? 0} entries · page ${page + 1} of ${pageCount}`}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -141,19 +150,19 @@ export default function PaymentsPage() {
             <DataTable headers={['Entry', 'Category', 'Amount', 'Status', 'Reference', 'Submitted', { label: 'Actions', align: 'right' }]}>
               {rows.map(row => (
                 <tr key={row.id} className="align-middle">
-                  <td className="px-3 py-3.5">
+                  <td className="max-w-[16rem] px-3 py-3.5">
                     <p className="font-mono text-xs text-muted-foreground">{row.entryCode || '—'}</p>
-                    <p className="font-semibold text-foreground">{row.players.join(' & ')}</p>
-                    <p className="text-xs text-muted-foreground">{row.tournamentName}</p>
+                    <p className="break-words font-semibold text-foreground">{row.players.join(' & ')}</p>
+                    <p className="break-words text-xs text-muted-foreground">{row.tournamentName}</p>
                   </td>
-                  <td className="px-3 py-3.5 text-muted-foreground">{row.category}</td>
+                  <td className="max-w-[12rem] px-3 py-3.5 text-muted-foreground break-words">{row.category}</td>
                   <td className="px-3 py-3.5 whitespace-nowrap">{money(row.amount)}</td>
                   <td className="px-3 py-3.5 whitespace-nowrap">
                     <StatusPill tone={paymentTone(row.status)} className="capitalize">
                       {BUCKET_LABELS[row.status] ?? row.status}
                     </StatusPill>
                   </td>
-                  <td className="px-3 py-3.5 text-muted-foreground">{row.reference || '—'}</td>
+                  <td className="max-w-[12rem] px-3 py-3.5 text-muted-foreground break-words">{row.reference || '—'}</td>
                   <td className="px-3 py-3.5 whitespace-nowrap text-muted-foreground">{fmtDate(row.submittedAt)}</td>
                   <td className="px-3 py-3.5 text-right whitespace-nowrap">
                     <Button

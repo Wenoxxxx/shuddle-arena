@@ -7,9 +7,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { FormSelect } from '../../components/ui/FormSelect';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import { entryApi } from '../../lib/api';
 import { CANCEL_REASONS } from '../../lib/registrations';
+
+const PAGE_SIZE = 10;
 
 const STATUS_TONES = {
   submitted: 'info', pending_partner: 'warning', under_review: 'info',
@@ -39,6 +42,7 @@ export default function MyEntriesPage() {
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelNote, setCancelNote] = useState('');
+  const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
     const { data } = await entryApi.mine();
@@ -94,6 +98,10 @@ export default function MyEntriesPage() {
     }
   };
 
+  const pageCount = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageEntries = entries.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+
   return (
     <Page>
       <PageHeader
@@ -116,15 +124,15 @@ export default function MyEntriesPage() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {entries.map(entry => (
+          {pageEntries.map(entry => (
             <Card key={entry._id} className="border-0 bg-card shadow-sm">
               <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
-                      <Trophy size={18} /> {entry.tournament?.name ?? 'Tournament'}
+                      <Trophy size={18} className="shrink-0" /> <span className="break-words">{entry.tournament?.name ?? 'Tournament'}</span>
                     </CardTitle>
-                    <CardDescription className="mt-1">{categoryLabel(entry.category)}</CardDescription>
+                    <CardDescription className="mt-1 break-words">{categoryLabel(entry.category)}</CardDescription>
                   </div>
                   <StatusPill tone={STATUS_TONES[entry.status] ?? 'neutral'} className="capitalize">
                     {String(entry.status).replaceAll('_', ' ')}
@@ -134,7 +142,7 @@ export default function MyEntriesPage() {
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
                   {entry.submittedAt && <span className="flex items-center gap-1.5"><CalendarDays size={14} /> Submitted {fmt(entry.submittedAt)}</span>}
-                  {entry.teamName && <span>Team: {entry.teamName}</span>}
+                  {entry.teamName && <span className="min-w-0 break-words">Team: {entry.teamName}</span>}
                   {entry.amount != null && <span>Entry fee: ₱{Number(entry.amount).toLocaleString()}</span>}
                   {entry.tournament?.perPlayerCategoryLimit && (
                     <span>Categories entered: {entry.tournament.enteredCategoryCount ?? 1} of {entry.tournament.perPlayerCategoryLimit}</span>
@@ -225,6 +233,18 @@ export default function MyEntriesPage() {
               </CardContent>
             </Card>
           ))}
+        </div>
+      )}
+
+      {entries.length > PAGE_SIZE && (
+        <div className="flex justify-end">
+          <Pager
+            page={safePage}
+            pageCount={pageCount}
+            label={`Page ${safePage + 1} of ${pageCount}`}
+            onPrev={() => setPage(current => Math.max(0, current - 1))}
+            onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
+          />
         </div>
       )}
 

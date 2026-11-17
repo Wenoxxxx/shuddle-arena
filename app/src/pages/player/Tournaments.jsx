@@ -127,9 +127,9 @@ export function PlayerTournamentDetail() {
           )}
 
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-foreground">{t.name}</h2>
-              {t.venue && <p className="mt-1 text-sm text-muted-foreground">{t.venue}</p>}
+            <div className="min-w-0">
+              <h2 className="break-words font-display text-2xl font-bold text-foreground">{t.name}</h2>
+              {t.venue && <p className="mt-1 break-words text-sm text-muted-foreground">{t.venue}</p>}
             </div>
             <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
           </div>
@@ -195,7 +195,7 @@ export function PlayerTournamentDetail() {
             <div>
               <p className="text-xs font-medium uppercase text-muted-foreground mb-2">Categories</p>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
+                <table className="w-full min-w-[720px] text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted-foreground">
                       <th className="pb-2 pr-4 font-medium">Type</th>
@@ -204,6 +204,7 @@ export function PlayerTournamentDetail() {
                       <th className="pb-2 pr-4 font-medium">Level</th>
                       <th className="pb-2 pr-4 font-medium text-right">Entry fee</th>
                       <th className="pb-2 pr-4 font-medium text-right">Slots</th>
+                      <th className="pb-2 pr-4 font-medium text-right">Draw</th>
                       <th className="pb-2 font-medium text-right">Entry</th>
                     </tr>
                   </thead>
@@ -219,6 +220,11 @@ export function PlayerTournamentDetail() {
                           <td className="py-2 pr-4 text-muted-foreground">{c.levelLabel || '—'}</td>
                           <td className="py-2 pr-4 text-right text-foreground">₱{c.entryFee?.toLocaleString()}</td>
                           <td className="py-2 pr-4 text-right text-muted-foreground">{remaining} / {c.slotLimit}</td>
+                          <td className="py-2 pr-4 text-right">
+                            {c.drawStatus === 'locked'
+                              ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">View draw</Link>
+                              : <span className="text-xs text-muted-foreground">Not published</span>}
+                          </td>
                           <td className="py-2 text-right">
                             {canEnter
                               ? <Button size="xs" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => startEntry(c)}>Enter</Button>
@@ -412,10 +418,10 @@ export default function TournamentsPage() {
                 )}
                 <CardHeader>
                   <div className="flex items-start justify-between gap-3">
-                    <CardTitle className="font-display text-lg text-foreground">{t.name}</CardTitle>
+                    <CardTitle className="min-w-0 break-words font-display text-lg text-foreground">{t.name}</CardTitle>
                     <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
                   </div>
-                  {t.venue && <CardDescription>{t.venue}</CardDescription>}
+                  {t.venue && <CardDescription className="break-words">{t.venue}</CardDescription>}
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {t.startsAt && (
@@ -425,7 +431,7 @@ export default function TournamentsPage() {
                     </p>
                   )}
                   {cats.length > 0 && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="break-words text-xs text-muted-foreground">
                       {cats.map(c => `${catLabel(c)} · ₱${c.entryFee?.toLocaleString()}`).join(' | ')}
                     </p>
                   )}
@@ -452,6 +458,7 @@ export default function TournamentsPage() {
         <Pager
           page={page - 1}
           pageCount={totalPages}
+          label={`Page ${page} of ${totalPages}`}
           onPrev={() => setPage(p => Math.max(1, p - 1))}
           onNext={() => setPage(p => Math.min(totalPages, p + 1))}
         />

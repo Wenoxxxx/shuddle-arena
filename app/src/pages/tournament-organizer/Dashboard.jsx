@@ -54,7 +54,7 @@ export default function Dashboard() {
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-3">
           <Link to="/organizer/matches" className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-brand-accent hover:underline"><Radio size={14} /> Follow live scores</Link>
-          <Link to="/organizer/brackets" className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-brand-accent hover:underline">View bracket <ArrowRight size={14} /></Link>
+          <Link to="/organizer/brackets" className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-brand-accent hover:underline">Manage draws <ArrowRight size={14} /></Link>
         </div>
       </section>
 

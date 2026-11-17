@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Eye, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -120,10 +121,16 @@ export default function PaymentReviewPage() {
               The amount on this proof ({money(review.amount)}) is not the entry amount ({money(review.expectedAmount)}). Confirm is blocked; reject with a reason.
             </p>
           )}
+          {entry.drawNotice && (
+            <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900">
+              This entry is not in the locked draw. Confirming payment will not add it automatically.
+              <Link className="ml-1 font-semibold underline" to={`/organizer/brackets?tournament=${encodeURIComponent(entry.tournamentId)}&category=${encodeURIComponent(entry.categoryId)}`}>Review draw</Link>
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><p className="text-xs uppercase text-muted-foreground">Amount paid</p><p className="text-foreground">{money(review.amount)}</p></div>
             <div><p className="text-xs uppercase text-muted-foreground">Expected</p><p className="text-foreground">{money(review.expectedAmount)}</p></div>
-            <div><p className="text-xs uppercase text-muted-foreground">Reference</p><p className="font-mono text-foreground">{review.reference || '—'}</p></div>
+            <div><p className="text-xs uppercase text-muted-foreground">Reference</p><p className="break-all font-mono text-foreground">{review.reference || '—'}</p></div>
             <div><p className="text-xs uppercase text-muted-foreground">Method</p><p className="text-foreground">{review.method === 'gcash' ? 'GCash' : 'Bank transfer'}</p></div>
           </div>
           {entry.jerseyOption && review.jerseySizes.length > 0 && (
@@ -136,8 +143,8 @@ export default function PaymentReviewPage() {
           )}
           {review.proof ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
-              <div>
-                <p className="font-medium text-foreground">{review.proof.originalName || 'Payment proof'}</p>
+              <div className="min-w-0">
+                <p className="break-words font-medium text-foreground">{review.proof.originalName || 'Payment proof'}</p>
                 <p className="text-xs text-muted-foreground">{review.proof.contentType}</p>
               </div>
               <Button size="sm" variant="outline" disabled={opening} onClick={openProof}>
@@ -157,7 +164,7 @@ export default function PaymentReviewPage() {
         <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div><p className="text-xs uppercase text-muted-foreground">Entry status</p><p className="capitalize text-foreground">{entry.status.replaceAll('_', ' ')}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Payment deadline</p><p className="text-foreground">{fmtDateTime(entry.paymentDeadline)}</p></div>
-          <div className="sm:col-span-2"><p className="text-xs uppercase text-muted-foreground">Players</p><p className="text-foreground">{entry.players.join(' & ')}</p></div>
+          <div className="sm:col-span-2"><p className="text-xs uppercase text-muted-foreground">Players</p><p className="break-words text-foreground">{entry.players.join(' & ')}</p></div>
         </CardContent>
       </Card>
 

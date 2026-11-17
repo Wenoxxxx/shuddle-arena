@@ -8,9 +8,12 @@ import DataTable from '../../components/shared/DataTable';
 import FilterChips from '../../components/shared/FilterChips';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import Pager from '../../components/shared/Pager';
 import SearchInput from '../../components/shared/SearchInput';
 import { paymentApi, tournamentApi } from '../../lib/api';
 import { categoryLabel } from '../../lib/registrations';
+
+const PAGE_SIZE = 20;
 
 const fmt = value => new Date(value).toLocaleString('en-PH', {
   month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila',
@@ -27,6 +30,7 @@ export default function OfficialPlayersPage() {
   const [categoryId, setCategoryId] = useState('');
   const [query, setQuery] = useState('');
   const [tournamentName, setTournamentName] = useState('');
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -67,6 +71,10 @@ export default function OfficialPlayersPage() {
     ...categories.map(category => ({ value: String(category._id), label: categoryLabel(category) })),
   ], [categories]);
 
+  const pageCount = Math.max(1, Math.ceil((rows?.length ?? 0) / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageRows = (rows ?? []).slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+
   return (
     <Page>
       <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate(`/player/tournaments/${id}`)}>
@@ -96,19 +104,23 @@ export default function OfficialPlayersPage() {
           <CardHeader>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle className="font-display text-xl text-foreground">Players</CardTitle>
-              <SearchInput placeholder="Search player, team, or category" value={query} onChange={event => setQuery(event.target.value)} />
+              <SearchInput placeholder="Search player, team, or category" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <FilterChips
                 options={['All entries', 'Paid entries']}
                 active={paidOnly ? 1 : 0}
-                onChange={index => setPaidOnly(index === 1)}
+                onChange={index => { setPaidOnly(index === 1); setPage(0); }}
               />
               <div className="w-full sm:w-64">
-                <FormSelect label="Category" value={categoryId} onValueChange={setCategoryId} options={categoryOptions} />
+                <FormSelect label="Category" value={categoryId} onValueChange={value => { setCategoryId(value); setPage(0); }} options={categoryOptions} />
               </div>
             </div>
-            <CardDescription>{rows === null ? 'Loading…' : `${rows.length} ${paidOnly ? 'paid' : ''} entries`}</CardDescription>
+            <CardDescription>
+              {rows === null
+                ? 'Loading…'
+                : `${rows.length} ${paidOnly ? 'paid ' : ''}${rows.length === 1 ? 'entry' : 'entries'} · page ${safePage + 1} of ${pageCount}`}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {rows === null ? (
@@ -117,14 +129,25 @@ export default function OfficialPlayersPage() {
               <p className="py-6 text-sm text-muted-foreground">No players match these filters.</p>
             ) : (
               <DataTable headers={['Players', 'Category', 'Team']}>
-                {rows.map((row, index) => (
+                {pageRows.map((row, index) => (
                   <tr key={`${row.names}-${index}`} className="align-middle">
-                    <td className="px-3 py-3 font-semibold text-foreground">{row.names}</td>
-                    <td className="px-3 py-3 text-muted-foreground">{row.category}</td>
-                    <td className="px-3 py-3 text-muted-foreground">{row.team}</td>
+                    <td className="max-w-[16rem] px-3 py-3 font-semibold text-foreground break-words">{row.names}</td>
+                    <td className="max-w-[12rem] px-3 py-3 text-muted-foreground break-words">{row.category}</td>
+                    <td className="max-w-[12rem] px-3 py-3 text-muted-foreground break-words">{row.team}</td>
                   </tr>
                 ))}
               </DataTable>
+            )}
+            {rows !== null && rows.length > PAGE_SIZE && (
+              <div className="mt-4 flex justify-end">
+                <Pager
+                  page={safePage}
+                  pageCount={pageCount}
+                  label={`Page ${safePage + 1} of ${pageCount}`}
+                  onPrev={() => setPage(current => Math.max(0, current - 1))}
+                  onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
+                />
+              </div>
             )}
           </CardContent>
         </Card>
