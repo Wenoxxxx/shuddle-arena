@@ -123,7 +123,7 @@ export default function PaymentReviewPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div><p className="text-xs uppercase text-muted-foreground">Amount paid</p><p className="text-foreground">{money(review.amount)}</p></div>
             <div><p className="text-xs uppercase text-muted-foreground">Expected</p><p className="text-foreground">{money(review.expectedAmount)}</p></div>
-            <div><p className="text-xs uppercase text-muted-foreground">Reference</p><p className="font-mono text-foreground">{review.reference || '—'}</p></div>
+            <div><p className="text-xs uppercase text-muted-foreground">Reference</p><p className="break-all font-mono text-foreground">{review.reference || '—'}</p></div>
             <div><p className="text-xs uppercase text-muted-foreground">Method</p><p className="text-foreground">{review.method === 'gcash' ? 'GCash' : 'Bank transfer'}</p></div>
           </div>
           {entry.jerseyOption && review.jerseySizes.length > 0 && (
@@ -136,8 +136,8 @@ export default function PaymentReviewPage() {
           )}
           {review.proof ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
-              <div>
-                <p className="font-medium text-foreground">{review.proof.originalName || 'Payment proof'}</p>
+              <div className="min-w-0">
+                <p className="break-words font-medium text-foreground">{review.proof.originalName || 'Payment proof'}</p>
                 <p className="text-xs text-muted-foreground">{review.proof.contentType}</p>
               </div>
               <Button size="sm" variant="outline" disabled={opening} onClick={openProof}>
@@ -157,7 +157,7 @@ export default function PaymentReviewPage() {
         <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div><p className="text-xs uppercase text-muted-foreground">Entry status</p><p className="capitalize text-foreground">{entry.status.replaceAll('_', ' ')}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Payment deadline</p><p className="text-foreground">{fmtDateTime(entry.paymentDeadline)}</p></div>
-          <div className="sm:col-span-2"><p className="text-xs uppercase text-muted-foreground">Players</p><p className="text-foreground">{entry.players.join(' & ')}</p></div>
+          <div className="sm:col-span-2"><p className="text-xs uppercase text-muted-foreground">Players</p><p className="break-words text-foreground">{entry.players.join(' & ')}</p></div>
         </CardContent>
       </Card>
 
