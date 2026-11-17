@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, KeyRound, Power, PowerOff, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -192,7 +193,7 @@ export default function SettingsPage() {
     const enteredSiteKey = (draft.siteKey ?? '').trim();
     const testSiteKey = enteredSiteKey || integration.siteKey?.value || '';
     const testingRecaptcha = key === 'recaptcha' && Boolean(enteredSiteKey || (draft.secretKey ?? '').trim());
-    return <form onSubmit={saveCredentials} className="mt-4 space-y-4 border-t border-border pt-4">
+    return <form onSubmit={saveCredentials} className="space-y-4 border-t border-border pt-4">
       <p className="text-xs text-brand-text-mute">Leave a field blank to keep its current value. New values are checked with the provider before they are saved.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         {fields.map(field => {
@@ -248,31 +249,40 @@ export default function SettingsPage() {
              const customisable = ['google', 'resend', 'recaptcha', 'leaflet'].includes(key);
              return <div key={key}>
               {integrationMeta[key]?.group && key === integrationDisplayKeys(integrations).find(candidate => integrationMeta[candidate]?.group === integrationMeta[key]?.group) && <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-[0.15em] text-brand-text-mute first:mt-0">{integrationMeta[key].group}</h3>}
-              <div className="rounded-lg border border-border bg-background p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={19} aria-hidden="true" /></span>
-                <div>
-                  <h2 className="font-display font-semibold text-brand-text">{label}</h2>
-                   <p className="text-sm text-muted-foreground">{integration ? <>{integration.enabled ? 'Enabled' : 'Disabled'}{!integration.configured && ' · Not configured'}{customisable && isCustomized(key, integration) && ' · Custom credentials'}{key === 'google' && integration.googleOnlyAccounts > 0 && ` · ${integration.googleOnlyAccounts} Google-only accounts`}</> : 'Status unavailable'}</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {integration && customisable && <Button type="button" variant="outline" onClick={() => openEditor(key)} disabled={busy} aria-expanded={editor === key} className="min-w-32 hover:border-brand-accent/60 hover:text-brand-accent">
-                  <KeyRound size={16} aria-hidden="true" /> {editor === key ? 'Close' : 'Customize'}
-                </Button>}
-                <Button type="button" variant={integration?.enabled ? 'destructive' : 'default'} onClick={() => confirmToggle(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)} className="min-w-32">
-                  {integration?.enabled ? 'Disable' : 'Enable'}
-                </Button>
-              </div>
-            </div>
-            {integration && customisable && credentialEditor(key, integration)}
-             {key === 'google' && integration?.enabled && integration.googleOnlyAccounts > 0 &&
-             <p className="mt-3 text-sm text-amber-700">Disabling is blocked until every Google-only user sets a password. {integrations.resend.enabled ? 'They can request a password link.' : 'Enable Brevo first so they can request a password link.'}</p>}
-          </div></div>; })}
+              <Card size="sm" className={editor === key ? 'ring-brand-accent/40' : 'transition-shadow hover:ring-brand-accent/30'}>
+                <CardHeader>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={19} aria-hidden="true" /></span>
+                    <div className="min-w-0 space-y-1.5">
+                      <CardTitle className="font-display text-base">{label}</CardTitle>
+                      <div className="flex flex-wrap gap-1.5">{integration ? <>
+                        <Badge variant={integration.enabled ? 'default' : 'destructive'} className={integration.enabled ? 'bg-brand-accent/10 text-brand-accent' : ''}>{integration.enabled ? 'Enabled' : 'Disabled'}</Badge>
+                        {!integration.configured && <Badge variant="outline">Not configured</Badge>}
+                        {customisable && isCustomized(key, integration) && <Badge variant="secondary"><KeyRound aria-hidden="true" /> Custom credentials</Badge>}
+                        {key === 'google' && integration.googleOnlyAccounts > 0 && <Badge variant="outline">{integration.googleOnlyAccounts} Google-only accounts</Badge>}
+                      </> : <Badge variant="outline">Status unavailable</Badge>}</div>
+                    </div>
+                  </div>
+                  <CardAction className="col-start-1 row-start-auto flex flex-wrap gap-2 justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
+                    {integration && customisable && <Button type="button" variant="outline" size="sm" onClick={() => openEditor(key)} disabled={busy} aria-expanded={editor === key} className="min-w-28 hover:border-brand-accent/60 hover:text-brand-accent">
+                      <KeyRound aria-hidden="true" /> {editor === key ? 'Close' : 'Customize'}
+                    </Button>}
+                    <Button type="button" size="sm" variant={integration?.enabled ? 'outline' : 'default'} onClick={() => confirmToggle(key)} disabled={busy || !integration || (!integration.enabled && !integration.configured)}
+                      className={integration?.enabled ? 'min-w-28 text-destructive hover:border-destructive/60 hover:bg-destructive/10 hover:text-destructive' : 'min-w-28'}>
+                      <Power aria-hidden="true" /> {integration?.enabled ? 'Disable' : 'Enable'}
+                    </Button>
+                  </CardAction>
+                </CardHeader>
+                {((integration && customisable && editor === key) || (key === 'google' && integration?.enabled && integration.googleOnlyAccounts > 0)) && <CardContent>
+                  {integration && customisable && credentialEditor(key, integration)}
+                  {key === 'google' && integration?.enabled && integration.googleOnlyAccounts > 0 &&
+                  <p className="mt-3 text-sm text-amber-700">Disabling is blocked until every Google-only user sets a password. {integrations.resend.enabled ? 'They can request a password link.' : 'Enable Brevo first so they can request a password link.'}</p>}
+                </CardContent>}
+              </Card>
+            </div>; })}
         </CardContent>
       </Card>
-      <Card className="mt-6 border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Activity size={19} className="text-brand-accent" /> Integration activity</CardTitle>
           <CardDescription>Recent changes, newest first. Times shown in your local timezone.</CardDescription>
@@ -300,9 +310,9 @@ export default function SettingsPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-brand-text">{label}</span>
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : 'bg-red-500/10 text-destructive dark:text-red-400'}`}>
+                        <Badge variant={entry.enabled ? 'default' : 'destructive'} className={entry.enabled ? 'bg-brand-accent/10 text-brand-accent' : ''}>
                           {credentialsChanged ? 'Credentials updated' : entry.enabled ? 'Enabled' : 'Disabled'}
-                        </span>
+                        </Badge>
                       </div>
                       <p className="mt-1 break-words text-xs text-brand-text-mute">By {entry.changedByName} ({entry.changedByEmail})</p>
                       <time dateTime={entry.changedAt} className="mt-2 block text-xs text-brand-text-mute sm:hidden">{new Date(entry.changedAt).toLocaleString()}</time>

@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Search, ShieldCheck, Users } from 'lucide-react';
+import { ShieldCheck, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
+import SearchInput from '../../components/shared/SearchInput';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
@@ -27,7 +32,6 @@ export default function StaffPage() {
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
-  const [dialogNode, setDialogNode] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -36,12 +40,6 @@ export default function StaffPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-
-  useEffect(() => {
-    if (!dialogNode) return;
-    if (selected && !dialogNode.open) dialogNode.showModal();
-    if (!selected && dialogNode.open) dialogNode.close();
-  }, [selected, dialogNode]);
 
   const visibleStaff = staff.filter(item => {
     const name = `${item.user?.profile?.firstName ?? ''} ${item.user?.profile?.lastName ?? ''}`;
@@ -80,30 +78,51 @@ export default function StaffPage() {
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
-      <CardHeader className="flex-col items-stretch gap-3 pb-4"><div><CardTitle >Staff assignments</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{visibleStaff.length} of {staff.length} shown</p></div>
-      <label className="relative block max-w-md"><span className="sr-only">Search loaded staff</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search loaded staff" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label></CardHeader>
+      <CardHeader>
+        <CardTitle>Staff assignments</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-2">Arena staff, their access, and oversight actions. <Badge variant="secondary" className="tabular-nums">{visibleStaff.length} of {staff.length} shown</Badge></CardDescription>
+        <CardAction className="col-start-1 row-start-auto w-full sm:col-start-2 sm:row-start-1 sm:w-auto"><SearchInput label="Search loaded staff" placeholder="Search staff" type="search" value={query} onChange={event => setQuery(event.target.value)} className="sm:w-64" /></CardAction>
+      </CardHeader>
       <CardContent>
-        <div className="grid gap-4 md:grid-cols-2">{loading ? <div role="status" aria-label="Loading staff assignments" className="contents">{Array.from({ length: 4 }, (_, index) => <div key={index} aria-hidden="true" className="rounded-xl border border-border bg-background p-4 sm:p-5"><div className="flex items-start justify-between gap-3"><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div><div className="my-5 space-y-2 border-y border-border/70 py-4"><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-9 w-32" /></div>)}</div> : visibleStaff.map(item => {
+        <div className="grid gap-4 md:grid-cols-2">{loading ? <div role="status" aria-label="Loading staff assignments" className="contents">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-3 w-full" /><Skeleton className="h-9 w-32" /></CardContent></Card>)}</div> : visibleStaff.map(item => {
           const name = `${item.user?.profile?.firstName ?? ''} ${item.user?.profile?.lastName ?? ''}`.trim() || 'Unassigned staff';
           const email = item.user?.email ?? item.inviteEmail;
-          return <div key={item._id} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-4 transition-colors hover:border-brand-accent/40 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-foreground">{name}</h3><p className="mt-1 break-all text-xs text-muted-foreground">{email}</p></div><StatusPill tone={item.status === 'active' ? 'success' : 'warning'}>{item.status}</StatusPill></div>
-            <dl className="my-5 grid gap-3 border-y border-border/70 py-4 text-sm"><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Account status</dt><dd className="font-medium capitalize text-foreground">{item.user?.status ?? 'Not accepted'}</dd></div><div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Permissions</dt><dd className="font-medium text-foreground">{item.permissions?.map(permission => permission.replaceAll('_', ' ')).join(', ') || 'None'}</dd></div></dl>
-            <Button variant="outline" size="sm" className="mt-auto w-fit hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openOversight(item)}>Record oversight<span className="sr-only"> for {email ?? name}</span></Button>
-          </div>;
+          return <Card key={item._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+            <CardHeader>
+              <CardTitle>{name}</CardTitle>
+              <CardDescription className="break-all text-xs">{email}</CardDescription>
+              <CardAction><StatusPill tone={item.status === 'active' ? 'success' : 'warning'}>{item.status}</StatusPill></CardAction>
+            </CardHeader>
+            <CardContent className="flex-1">
+              <dl className="grid gap-2 text-sm">
+                <div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Account status</dt><dd className="font-medium capitalize text-foreground">{item.user?.status ?? 'Not accepted'}</dd></div>
+                <div className="grid gap-1.5"><dt className="text-muted-foreground">Permissions</dt><dd className="flex flex-wrap gap-1.5">{item.permissions?.length ? item.permissions.map(permission => <Badge key={permission} variant="outline" className="capitalize">{permission.replaceAll('_', ' ')}</Badge>) : <span className="font-medium text-foreground">None</span>}</dd></div>
+              </dl>
+            </CardContent>
+            <CardFooter><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openOversight(item)}>Record oversight<span className="sr-only"> for {email ?? name}</span></Button></CardFooter>
+          </Card>;
         })}</div>
         {!loading && visibleStaff.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{staff.length === 0 ? 'No staff assignments found.' : 'No staff assignments match this search.'}</p>}
       </CardContent>
     </Card>
-    <dialog ref={setDialogNode} aria-labelledby="staff-oversight-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/60">
-      {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="staff-oversight-title" className="break-all font-display text-xl font-semibold">Record staff oversight</h2><p className="mt-1 break-all text-sm text-muted-foreground">{selected.user?.email ?? selected.inviteEmail ?? 'Unassigned staff'}</p></div><div className="px-6 py-5">
-        {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
-        <form onSubmit={record} className="grid gap-4">
-          <div className="grid gap-2 text-sm font-medium"><span>Action</span><FormSelect label="Oversight action" value={action} onValueChange={setAction} options={actions} portalContainer={dialogNode} /></div>
-          <label className="grid gap-2 text-sm font-medium">Findings / reason<textarea required minLength={5} maxLength={1000} className="rounded-lg border border-border bg-background p-3" value={reason} onChange={event => setReason(event.target.value)} placeholder="Describe findings and why this action is being recorded" /></label>
-          <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{busy ? 'Recording…' : 'Record action'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div>
-        </form>
-      </div></div>}
-    </dialog>
+    <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
+      <DialogContent className="max-w-xl">
+        {selected && <form onSubmit={record}>
+          <DialogHeader>
+            <DialogTitle>Record staff oversight</DialogTitle>
+            <DialogDescription className="break-all">{selected.user?.email ?? selected.inviteEmail ?? 'Unassigned staff'}</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <div className="grid gap-2"><Label>Action</Label><FormSelect label="Oversight action" value={action} onValueChange={setAction} options={actions} /></div>
+            <div className="grid gap-2"><Label htmlFor="oversight-reason">Findings / reason</Label><Textarea id="oversight-reason" required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} placeholder="Describe findings and why this action is being recorded" /></div>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
+            <Button type="submit" disabled={busy}>{busy ? 'Recording…' : 'Record action'}</Button>
+          </DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
   </Page>;
 }
