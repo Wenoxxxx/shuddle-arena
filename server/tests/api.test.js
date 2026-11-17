@@ -1702,3 +1702,168 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     await player.agent.patch(`/api/entries/${entry._id}/cancel`).send({ reason: 'other', note: 'Family emergency' }).expect(200);
   });
 });
+
+describe('tournament draws', () => {
+  const DAY = 86400000;
+
+  async function fixture({ entryCount = 2, status = 'open', format = 'single_elimination', categorySettings = {} } = {}) {
+    const organizer = await account(['player', 'tournament_organizer']);
+    const coManager = await account(['player', 'tournament_organizer']);
+    const outsider = await account(['player', 'tournament_organizer']);
+    const tournament = await models.tournaments.create({
+      organizerId: organizer.user._id,
+      name: `Draw Cup ${new mongoose.Types.ObjectId()}`,
+      status,
+      registrationOpensAt: new Date(Date.now() - DAY),
+      registrationClosesAt: new Date(Date.now() + DAY),
+      startsAt: new Date(Date.now() + DAY * 2),
+      endsAt: new Date(Date.now() + DAY * 3),
+    });
+    await models.tournament_organizers.create({
+      tournamentId: tournament._id, userId: organizer.user._id, role: 'main', status: 'active',
+    });
+    await models.tournament_organizers.create({
+      tournamentId: tournament._id, userId: coManager.user._id, role: 'co', status: 'active',
+    });
+    const category = await models.tournament_categories.create({
+      tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 100,
+      slotLimit: 16, format, ...categorySettings,
+    });
+    const players = [];
+    for (let index = 0; index < entryCount; index += 1) {
+      const player = index === 0
+        ? await account(['player'])
+        : { user: await models.users.create({
+          email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash,
+          profile: { firstName: `Draw${index}`, lastName: 'Player' }, roles: ['player'], status: 'active',
+        }) };
+      players.push(player);
+      await models.tournament_registrations.create({
+        tournamentId: tournament._id, categoryId: category._id, playerIds: [player.user._id],
+        registeredBy: player.user._id, submittedBy: player.user._id,
+        status: 'active', paymentStatus: 'paid', amount: 100, currency: 'PHP',
+        teamName: index % 2 ? 'Smash B' : 'Smash A', createdAt: new Date(),
+      });
+    }
+    return { organizer, coManager, outsider, tournament, category, players };
+  }
+
+  it('generates active-only draws, gates co-manager access, and hides player draw until lock', async () => {
+    const { organizer, coManager, outsider, tournament, category, players } = await fixture();
+    await models.tournament_registrations.create({
+      tournamentId: tournament._id, categoryId: category._id, playerIds: [outsider.user._id],
+      registeredBy: outsider.user._id, status: 'approved', paymentStatus: 'unpaid', createdAt: new Date(),
+    });
+    await outsider.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(403);
+    await coManager.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(200);
+    await players[0].agent.get(`/api/tournaments/${tournament._id}/draw?categoryId=${category._id}`).expect(404);
+
+    const generated = await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(200);
+    assert.equal(generated.body.data.drawRevision, 1);
+    const managerView = await organizer.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(200);
+    assert.equal(managerView.body.data.entries.length, 2);
+    assert.equal(managerView.body.data.matches.length, 1);
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/lock`)
+      .send({ drawRevision: 1 }).expect(409);
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/lock`)
+      .send({ drawRevision: 1, confirm: true }).expect(200);
+
+    const playerView = await players[0].agent.get(`/api/tournaments/${tournament._id}/draw?categoryId=${category._id}`).expect(200);
+    assert.equal(playerView.body.data.category._id, undefined);
+    assert.equal(playerView.body.data.matches[0].entryA, undefined);
+    assert.equal(playerView.body.data.matches[0].labelA.length > 0, true);
+    assert.equal(JSON.stringify(playerView.body.data).includes(String(players[0].user._id)), false);
+    assert.equal(JSON.stringify(playerView.body.data).includes('email'), false);
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/regenerate`)
+      .send({ drawRevision: 1, confirm: true }).expect(409);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    const drawActions = await models.admin_audit.distinct('action', { targetId: category._id });
+    assert.ok(drawActions.includes('draw_generated'));
+    assert.ok(drawActions.includes('draw_locked'));
+  });
+
+  it('requires revision matches, and explicit confirmation before clearing scheduled data', async () => {
+    const { organizer, tournament, category } = await fixture();
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(200);
+    const matches = await models.matches.find({ categoryId: category._id }).lean();
+    await models.matches.updateOne({ _id: matches[0]._id }, { $set: { scheduledAt: new Date() } });
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/reset`)
+      .send({ drawRevision: 1 }).expect(409);
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/reset`)
+      .send({ drawRevision: 1, confirm: true }).expect(200);
+    assert.equal(await models.matches.countDocuments({ categoryId: category._id }), 0);
+    const categoryAfter = await models.tournament_categories.findById(category._id).lean();
+    assert.equal(categoryAfter.drawStatus, null);
+  });
+
+  it('allows one concurrent lock and rejects stale move revisions', async () => {
+    const { organizer, tournament, category } = await fixture({ entryCount: 3 });
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(200);
+    const view = await organizer.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(200);
+    const [first, second] = view.body.data.entries;
+    const moved = await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/move`)
+      .send({ drawRevision: 1, entryA: first.id, entryB: second.id }).expect(200);
+    assert.equal(moved.body.data.drawRevision, 2);
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/move`)
+      .send({ drawRevision: 1, entryA: first.id, entryB: second.id }).expect(409);
+    const lockPath = `/api/tournaments/${tournament._id}/categories/${category._id}/draw/lock`;
+    const locks = await Promise.all([
+      organizer.agent.post(lockPath).send({ drawRevision: 2, confirm: true }),
+      organizer.agent.post(lockPath).send({ drawRevision: 2, confirm: true }),
+    ]);
+    assert.deepEqual(locks.map(response => response.status).sort(), [200, 409]);
+  });
+
+  it('allows one concurrent reset and rejects the stale transaction', async () => {
+    const { organizer, tournament, category } = await fixture();
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(200);
+    const resetPath = `/api/tournaments/${tournament._id}/categories/${category._id}/draw/reset`;
+    const resets = await Promise.all([
+      organizer.agent.post(resetPath).send({ drawRevision: 1, confirm: true }),
+      organizer.agent.post(resetPath).send({ drawRevision: 1, confirm: true }),
+    ]);
+    assert.deepEqual(resets.map(response => response.status).sort(), [200, 409]);
+  });
+
+  it('enforces unique seeds and requires regeneration to apply seed changes', async () => {
+    const { organizer, tournament, category } = await fixture();
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(200);
+    const view = await organizer.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(200);
+    const [first, second] = view.body.data.entries;
+    const seeded = await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/seed`)
+      .send({ drawRevision: 1, entryId: first.id, seed: 1 }).expect(200);
+    assert.equal(seeded.body.data.regenerateRequired, true);
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/seed`)
+      .send({ drawRevision: 2, entryId: second.id, seed: 1 }).expect(409);
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/reset`)
+      .send({ drawRevision: 2 }).expect(200);
+    const stillSeeded = await models.tournament_registrations.findById(first.id).lean();
+    assert.equal(stillSeeded.seed, 1);
+  });
+
+  it('generates even group stages and group-position knockout slots with byes', async () => {
+    const { organizer, tournament, category } = await fixture({
+      entryCount: 6,
+      format: 'group_then_knockout',
+      categorySettings: { numGroups: 3, groupSize: 2, qualifyPerGroup: 2 },
+    });
+    await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(200);
+    const view = await organizer.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(200);
+    const groupMatches = view.body.data.matches.filter(match => match.stage === 'group');
+    const knockout = view.body.data.matches.filter(match => match.stage === 'knockout');
+    assert.equal(groupMatches.length, 3);
+    assert.equal(new Set(groupMatches.map(match => match.groupKey)).size, 3);
+    assert.equal(knockout.length, 7);
+    assert.equal(knockout.filter(match => match.roundNo === 1 && match.status === 'bye').length, 2);
+    for (const match of knockout.filter(item => item.roundNo === 1 && item.labelA.startsWith('Group') && item.labelB.startsWith('Group'))) {
+      assert.notEqual(match.labelA.split(' ')[1], match.labelB.split(' ')[1]);
+    }
+    assert.ok(knockout.some(match => match.roundNo === 2 && (match.labelA.startsWith('Group') || match.labelB.startsWith('Group'))));
+  });
+});
