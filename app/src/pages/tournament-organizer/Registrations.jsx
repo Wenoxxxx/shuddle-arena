@@ -9,24 +9,24 @@ import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import SearchInput from '../../components/shared/SearchInput';
 import DataTable from '../../components/shared/DataTable';
-import FilterChips from '../../components/shared/FilterChips';
+import Pager from '../../components/shared/Pager';
+import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { registrationApi } from '../../lib/api';
 import {
-  AWAITING_STATUSES, CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
+  AWAITING_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
   categoryLabel, entryName, statusLabel,
 } from '../../lib/registrations';
 
-const FILTERS = ['All', 'Awaiting review', 'Confirmed', 'Waitlisted', 'Closed'];
-const CLOSED_STATUSES = ['cancelled', 'withdrawn', 'rejected', 'expired', 'disqualified'];
-
-function matchesFilter(entry, filter) {
-  if (filter === 'All') return true;
-  if (filter === 'Awaiting review') return AWAITING_STATUSES.includes(entry.status);
-  if (filter === 'Confirmed') return CONFIRMED_STATUSES.includes(entry.status);
-  if (filter === 'Waitlisted') return entry.status === 'waitlisted';
-  if (filter === 'Closed') return CLOSED_STATUSES.includes(entry.status);
-  return true;
-}
+const PAGE_SIZE = 20;
+// Every entry status appears in exactly one tab, so no entry disappears.
+const TABS = [
+  { value: 'pending', label: 'Pending review', statuses: AWAITING_STATUSES },
+  { value: 'approved', label: 'Approved', statuses: ['approved', 'payment_submitted', 'active', 'confirmed'] },
+  { value: 'waitlisted', label: 'Waitlisted', statuses: ['waitlisted'] },
+  { value: 'rejected', label: 'Rejected', statuses: ['rejected'] },
+  { value: 'cancelled', label: 'Cancelled', statuses: ['cancelled', 'withdrawn', 'expired', 'disqualified'] },
+];
+const TAB_BY_VALUE = Object.fromEntries(TABS.map(tab => [tab.value, tab]));
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -39,7 +39,8 @@ export default function RegistrationsPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState(0);
+  const [tab, setTab] = useTabParam('tab', 'pending');
+  const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
 
@@ -67,10 +68,23 @@ export default function RegistrationsPage() {
     setReloadKey(key => key + 1);
   }
 
-  const visible = useMemo(() => {
+  const activeTab = TAB_BY_VALUE[tab] ?? TABS[0];
+
+  const counts = useMemo(() => {
+    const byStatus = new Map();
+    for (const entry of registrations ?? []) {
+      byStatus.set(entry.status, (byStatus.get(entry.status) ?? 0) + 1);
+    }
+    return Object.fromEntries(TABS.map(t => [
+      t.value,
+      t.statuses.reduce((sum, status) => sum + (byStatus.get(status) ?? 0), 0),
+    ]));
+  }, [registrations]);
+
+  const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return (registrations ?? []).filter((entry) => {
-      if (!matchesFilter(entry, FILTERS[filter])) return false;
+      if (!activeTab.statuses.includes(entry.status)) return false;
       if (!needle) return true;
       return [
         entryName(entry),
@@ -80,10 +94,14 @@ export default function RegistrationsPage() {
         ...(entry.players ?? []).map(player => player.email),
       ].filter(Boolean).some(value => String(value).toLowerCase().includes(needle));
     });
-  }, [registrations, query, filter]);
+  }, [registrations, query, activeTab]);
 
-  const awaiting = (registrations ?? []).filter(entry => AWAITING_STATUSES.includes(entry.status)).length;
-  const confirmed = (registrations ?? []).filter(entry => CONFIRMED_STATUSES.includes(entry.status)).length;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const visible = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+
+  const awaiting = counts.pending ?? 0;
+  const confirmed = counts.approved ?? 0;
 
   return (
     <Page>
@@ -108,15 +126,22 @@ export default function RegistrationsPage() {
       <Card className="border-0 bg-card shadow-sm">
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-2">
-              <CardTitle className="font-display text-xl text-foreground">All registrations</CardTitle>
+            <div className="min-w-0 space-y-2">
+              <CardTitle className="font-display text-xl text-foreground">{activeTab.label}</CardTitle>
               <CardDescription>
-                {registrations === null ? 'Loading entries…' : `${visible.length} shown${total > (registrations?.length ?? 0) ? ` · first ${registrations?.length} of ${total}` : ''}`}
+                {registrations === null
+                  ? 'Loading entries…'
+                  : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}${total > (registrations?.length ?? 0) ? ` · first ${registrations?.length} of ${total} loaded` : ''}`}
               </CardDescription>
             </div>
-            <SearchInput placeholder="Search player or team" value={query} onChange={e => setQuery(e.target.value)} />
+            <SearchInput placeholder="Search player or team" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} />
           </div>
-          <FilterChips options={FILTERS} active={filter} onChange={setFilter} />
+          <SubTabs
+            tabs={TABS.map(t => ({ value: t.value, label: t.label, count: counts[t.value] ?? 0 }))}
+            value={activeTab.value}
+            onChange={value => { setTab(value); setPage(0); }}
+            label="Registration status"
+          />
         </CardHeader>
         <CardContent>
           {error ? (
@@ -136,14 +161,14 @@ export default function RegistrationsPage() {
             <DataTable headers={['Entry', 'Tournament', 'Category', 'Status', 'Payment', { label: 'Actions', align: 'right' }]}>
               {visible.map((entry) => (
                 <tr key={entry._id} className="align-middle">
-                  <td className="px-3 py-3.5">
-                    <p className="font-semibold text-foreground">{entryName(entry)}</p>
-                    <p className="text-xs text-muted-foreground">
+                  <td className="max-w-[16rem] px-3 py-3.5">
+                    <p className="break-words font-semibold text-foreground">{entryName(entry)}</p>
+                    <p className="break-words text-xs text-muted-foreground">
                       {entry.teamName ? `${entry.teamName} · ` : ''}Submitted {fmtDate(entry.submittedAt ?? entry.createdAt)}
                     </p>
                   </td>
-                  <td className="px-3 py-3.5 text-foreground">{entry.tournament?.name ?? '—'}</td>
-                  <td className="px-3 py-3.5 text-muted-foreground">{categoryLabel(entry.category)}</td>
+                  <td className="max-w-[14rem] px-3 py-3.5 text-foreground break-words">{entry.tournament?.name ?? '—'}</td>
+                  <td className="max-w-[12rem] px-3 py-3.5 text-muted-foreground break-words">{categoryLabel(entry.category)}</td>
                   <td className="px-3 py-3.5 whitespace-nowrap">
                     <StatusPill tone={ENTRY_STATUS_TONES[entry.status] ?? 'neutral'} className="capitalize">
                       {statusLabel(entry.status)}
@@ -172,6 +197,17 @@ export default function RegistrationsPage() {
                 </tr>
               ))}
             </DataTable>
+          )}
+          {filtered.length > PAGE_SIZE && (
+            <div className="mt-4 flex justify-end">
+              <Pager
+                page={safePage}
+                pageCount={pageCount}
+                label={`Page ${safePage + 1} of ${pageCount}`}
+                onPrev={() => setPage(current => Math.max(0, current - 1))}
+                onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
+              />
+            </div>
           )}
         </CardContent>
       </Card>

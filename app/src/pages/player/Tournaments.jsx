@@ -127,9 +127,9 @@ export function PlayerTournamentDetail() {
           )}
 
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-foreground">{t.name}</h2>
-              {t.venue && <p className="mt-1 text-sm text-muted-foreground">{t.venue}</p>}
+            <div className="min-w-0">
+              <h2 className="break-words font-display text-2xl font-bold text-foreground">{t.name}</h2>
+              {t.venue && <p className="mt-1 break-words text-sm text-muted-foreground">{t.venue}</p>}
             </div>
             <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
           </div>
@@ -195,7 +195,7 @@ export function PlayerTournamentDetail() {
             <div>
               <p className="text-xs font-medium uppercase text-muted-foreground mb-2">Categories</p>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
+                <table className="w-full min-w-[640px] text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted-foreground">
                       <th className="pb-2 pr-4 font-medium">Type</th>
@@ -412,10 +412,10 @@ export default function TournamentsPage() {
                 )}
                 <CardHeader>
                   <div className="flex items-start justify-between gap-3">
-                    <CardTitle className="font-display text-lg text-foreground">{t.name}</CardTitle>
+                    <CardTitle className="min-w-0 break-words font-display text-lg text-foreground">{t.name}</CardTitle>
                     <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
                   </div>
-                  {t.venue && <CardDescription>{t.venue}</CardDescription>}
+                  {t.venue && <CardDescription className="break-words">{t.venue}</CardDescription>}
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {t.startsAt && (
@@ -425,7 +425,7 @@ export default function TournamentsPage() {
                     </p>
                   )}
                   {cats.length > 0 && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="break-words text-xs text-muted-foreground">
                       {cats.map(c => `${catLabel(c)} · ₱${c.entryFee?.toLocaleString()}`).join(' | ')}
                     </p>
                   )}
@@ -452,6 +452,7 @@ export default function TournamentsPage() {
         <Pager
           page={page - 1}
           pageCount={totalPages}
+          label={`Page ${page} of ${totalPages}`}
           onPrev={() => setPage(p => Math.max(1, p - 1))}
           onNext={() => setPage(p => Math.min(totalPages, p + 1))}
         />

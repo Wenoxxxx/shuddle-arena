@@ -47,8 +47,8 @@ function PlayerCard({ player, onView, viewing }) {
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <div className="grid gap-2 sm:grid-cols-2">
-          <div><p className="text-xs uppercase text-muted-foreground">Address</p><p className="text-foreground">{player.address || '—'}</p></div>
-          <div><p className="text-xs uppercase text-muted-foreground">Contact</p><p className="text-foreground">{[player.phone, player.email].filter(Boolean).join(' · ') || '—'}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Address</p><p className="break-words text-foreground">{player.address || '—'}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Contact</p><p className="break-words text-foreground">{[player.phone, player.email].filter(Boolean).join(' · ') || '—'}</p></div>
         </div>
 
         <div className="space-y-2 rounded-xl border border-border bg-muted/10 p-3">
@@ -215,9 +215,9 @@ export default function RegistrationReviewPage() {
           </div>
         </CardHeader>
         <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div><p className="text-xs uppercase text-muted-foreground">Category</p><p className="text-foreground">{categoryLabel(entry.category)}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Category</p><p className="break-words text-foreground">{categoryLabel(entry.category)}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Entry fee</p><p className="text-foreground">{entry.amount != null ? `₱${Number(entry.amount).toLocaleString()}` : '—'}</p></div>
-          <div><p className="text-xs uppercase text-muted-foreground">Entry code</p><p className="font-mono text-foreground">{entry.entryCode || 'Issued after approval'}</p></div>
+          <div><p className="text-xs uppercase text-muted-foreground">Entry code</p><p className="break-all font-mono text-foreground">{entry.entryCode || 'Issued after approval'}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Payment deadline</p><p className="text-foreground">{fmt(entry.paymentDeadline ?? entry.tournament?.payment?.paymentDeadline)}</p></div>
         </CardContent>
       </Card>
