@@ -1,6 +1,7 @@
 import { ClipboardList, Hourglass, RefreshCw, UserCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
@@ -44,6 +45,7 @@ export default function RegistrationsPage() {
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
+  const [hidingId, setHidingId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -67,6 +69,21 @@ export default function RegistrationsPage() {
     setRegistrations(null);
     setError('');
     setReloadKey(key => key + 1);
+  }
+
+  async function hideCancelledEntry(entry) {
+    if (!window.confirm('Remove this cancelled entry from the organizer list? Its record and history will remain.')) return;
+    setHidingId(entry._id);
+    try {
+      await registrationApi.archive(entry._id);
+      setRegistrations(current => current?.filter(item => String(item._id) !== String(entry._id)) ?? []);
+      setTotal(current => Math.max(0, current - 1));
+      toast.success('Cancelled entry hidden. Its record and history remain.');
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setHidingId('');
+    }
   }
 
   const activeTab = TAB_BY_VALUE[tab] ?? TABS[0];
@@ -187,14 +204,24 @@ export default function RegistrationsPage() {
                     </div>
                   </td>
                   <td className="px-3 py-3.5 text-right whitespace-nowrap">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-brand-accent"
-                      onClick={() => navigate(`/organizer/registrations/${entry._id}`)}
-                    >
-                      Review
-                    </Button>
+                    <div className="flex items-center justify-end gap-2">
+                      {entry.status === 'cancelled' && <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={Boolean(hidingId)}
+                        onClick={() => hideCancelledEntry(entry)}
+                      >
+                        {hidingId === entry._id ? 'Removing…' : 'Remove'}
+                      </Button>}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-brand-accent"
+                        onClick={() => navigate(`/organizer/registrations/${entry._id}`)}
+                      >
+                        Review
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
