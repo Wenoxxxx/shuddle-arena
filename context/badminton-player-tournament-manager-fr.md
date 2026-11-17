@@ -229,10 +229,12 @@ Rules:
 - Either partner can pay for a pair.
 - The player fills a **payment form**: entry code (auto-linked), a **screenshot/receipt** that shows the exact amount, reference number, jersey sizes **only if the tournament offers jerseys**, and a final "confirm details" step.
 - The manager sees a **payment confirmation page**: who has paid, who has not, proofs, and **total amount collected**. The manager confirms or rejects each proof (with a reason). Confirmation can send an automated "ready to compete" email.
+- For cash received over the counter, the manager can record the full entry fee manually without a proof upload. This activates the entry, notifies players, and records the actor in the audit log.
 - Keep payment records (who confirmed, when) for the revenue reports.
 
 ### 6.4 Masterlist and reports
 - As built, the organizer Players page is read-only and lists active, paid entries for managed tournaments. Per-tournament CSV exports cover the active masterlist, payments and results; exports are audit-logged and formula-safe. PDF export, entry editing, partner replacement and duplicate detection are not built.
+- Cancelled entries can be hidden from the organizer's Entries list; their registration and history remain stored.
 - Withdrawals are handled in Registrations → Withdrawals (requests after the cutoff, walkover confirmation). Refunds are in Payments → Refunds (queue, filters, totals to refund and refunded, private proofs with signed links and view logging).
 - Reports: registration count per category, revenue per category, paid vs unpaid, exports.
 

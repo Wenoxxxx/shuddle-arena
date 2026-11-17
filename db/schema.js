@@ -505,6 +505,7 @@ const collections = {
       partnerExpiresAt: { bsonType: ['date', 'null'] },
       submittedAt: { bsonType: ['date', 'null'] },
       cancelledAt: { bsonType: ['date', 'null'] },
+      organizerHiddenAt: { bsonType: ['date', 'null'], description: 'Organizer-list archive marker; entry and history are retained' },
       cancelReason: { bsonType: 'string' },
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'PHP entry-fee snapshot at registration' },
       currency: { bsonType: 'string', description: 'Currency snapshot, currently PHP' },

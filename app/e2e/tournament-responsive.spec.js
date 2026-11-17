@@ -134,3 +134,76 @@ test('player standings show played, wins, losses, points earned/lost and differe
   }));
   expect(widths.document).toBeLessThanOrEqual(widths.viewport);
 });
+
+test('organizer can record an in-person cash payment', async ({ page }) => {
+  let recordedBody;
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    let payload = { data: [], meta: { page: 1, limit: 20, total: 0 } };
+    if (path.endsWith('/auth/me')) {
+      payload = { data: {
+        id: 'TEST-ORGANIZER', email: 'organizer@example.test', label: 'Test Organizer',
+        roles: ['player', 'tournament_organizer'], profile: { firstName: 'Test', lastName: 'Organizer' },
+      } };
+    } else if (path.endsWith('/organizer/payments/manual')) {
+      recordedBody = route.request().postDataJSON();
+      payload = { data: { status: 'paid', method: 'cash', manual: true } };
+    } else if (path.endsWith('/organizer/payments')) {
+      const paid = Boolean(recordedBody);
+      payload = { data: paid ? [] : [{
+        id: 'entry-1', entryCode: 'ENT-TEST01', players: ['Player TEST DATA'],
+        category: "Men's Singles", categoryId: 'category-1',
+        tournamentName: 'TEST DATA - Cash Cup', amount: 500, status: 'unpaid',
+        reference: '', submittedAt: null, paymentId: null,
+      }], meta: {
+        page: 1, limit: 20, total: paid ? 0 : 1,
+        totals: { collected: paid ? 500 : 0, paidCount: paid ? 1 : 0, toVerify: 0, toVerifyCount: 0, unpaid: 0, unpaidCount: 0 },
+        perCategory: [], categories: [],
+      } };
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
+  });
+  page.on('dialog', dialog => dialog.type() === 'prompt' ? dialog.accept('CASH-TEST-01') : dialog.accept());
+  await page.goto('/organizer/payments?tab=unpaid');
+  await page.getByRole('button', { name: 'Record cash' }).click();
+  await expect(page.getByRole('button', { name: 'Record cash' })).toHaveCount(0);
+  expect(recordedBody).toEqual({ registrationId: 'entry-1', reference: 'CASH-TEST-01' });
+});
+
+test('organizer can hide cancelled entries without deleting them', async ({ page }) => {
+  let archived = false;
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    let payload = { data: [], meta: { page: 1, limit: 100, total: 0 } };
+    if (path.endsWith('/auth/me')) {
+      payload = { data: {
+        id: 'TEST-ORGANIZER', email: 'organizer@example.test', label: 'Test Organizer',
+        roles: ['player', 'tournament_organizer'], profile: { firstName: 'Test', lastName: 'Organizer' },
+      } };
+    } else if (path.endsWith('/tournaments/mine')) {
+      payload = { data: [{ _id: 't1', name: 'TEST DATA - Archive Cup', status: 'open' }] };
+    } else if (path.endsWith('/organizer/registrations/e1/archive')) {
+      archived = true;
+      payload = { data: { id: 'e1', hiddenAt: new Date().toISOString() } };
+    } else if (path.endsWith('/organizer/registrations')) {
+      payload = { data: archived ? [] : [{
+        _id: 'e1', tournamentId: 't1', categoryId: 'c1', playerIds: ['p1'],
+        players: [{ name: 'Cancelled Player', email: 'cancelled@example.test' }],
+        status: 'cancelled', paymentStatus: 'unpaid', teamName: 'TEST Club',
+        category: { _id: 'c1', type: 'singles', gender: 'mens' }, createdAt: new Date().toISOString(),
+      }], meta: { page: 1, limit: 100, total: archived ? 0 : 1, pendingPartnerCount: 0 } };
+    } else if (path.endsWith('/tournaments/t1/categories')) {
+      payload = { data: [{ _id: 'c1', type: 'singles', gender: 'mens', slotLimit: 10 }] };
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
+  });
+  page.on('dialog', dialog => dialog.accept());
+
+  await page.goto('/organizer/tournaments?tab=entries');
+  await page.getByRole('button', { name: 'Manage' }).click();
+  await expect(page.getByRole('tab', { name: 'Entries' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Cancelled Player')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByText('No registrations yet.', { exact: true })).toBeVisible();
+  expect(archived).toBe(true);
+});

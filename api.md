@@ -267,11 +267,13 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/registrations` | Organizer/admin | Every entry across managed tournaments (admin sees all); hides `pending_partner` entries and returns `meta.pendingPartnerCount`; supports `page`, `limit`, `status`, `tournamentId` |
 | `GET /organizer/registrations/:id` | Linked organizer/admin | Review payload: player details (age, sex, address, contact, team, ID status), partner, category and fee, tournament payment and contact, document metadata (no file IDs), screening `flags`, and read-only `decision` once decided |
 | `PATCH /organizer/registrations/:id` | Linked organizer/admin | `{action:"approve"}` or `{action:"reject", rejectionReason, note?, playerId?}`. Only `under_review` entries can be decided (409 otherwise). Approve issues a unique `ENT-XXXXXX` code, snapshots the tournament payment deadline, verifies both players' IDs, and enforces category capacity. Reject requires a preset reason; document reasons (`id_unclear`, `guardian_id_missing`, `birth_certificate_invalid`) require `playerId` and mark that player's ID rejected. `other` requires a note. Each decision sends in-app and email letters and writes an audit entry with before/after |
+| `PATCH /organizer/registrations/:id/archive` | Linked organizer/admin | `{}`; hide a cancelled entry from organizer lists while retaining its record, history and audit |
 | `GET /organizer/registrations/:id/documents/:documentId/url` | Linked organizer/admin | Short-lived manager-scoped signed content URL (`DOCUMENT_URL_TTL_SECONDS`, default 300) for a document belonging to a player on this entry |
 | `GET /organizer/registrations/:id/documents/:documentId/content?token=` | Signed link holder who is still a linked organizer | Streams the private document inline with `Cache-Control: private, no-store`; every view is audited as `document_viewed` |
 | `GET /entries/:id/payment` | Either partner of the entry (`player`) | Payment details (GCash QR, bank details, refund policy), amount, deadline, `canSubmit`/`blockReason`, jersey players (only when the tournament offers jerseys), and submitted proofs. Runs the deadline sweep first |
 | `POST /entries/:id/payment` | Either partner of the entry (`player`), multipart | Fields: `reference` (3–50 chars), `method` (`gcash` or `bank`), `amountPaid` (must equal the entry amount exactly), `confirmed=true`, `jerseySizes` (JSON; one `{playerId,size}` per player, only when `jerseyOption` is on; sizes XS–XXXL), file `proof` (image or PDF, `DOCUMENT_MAX_BYTES`). Moves the entry to `payment_submitted`. Errors: `PAYMENT_CLOSED` after the deadline, `PAYMENT_PENDING` if a proof is waiting, `AMOUNT_MISMATCH`, `JERSEY_NOT_OFFERED`, `DUPLICATE_REFERENCE` |
 | `GET /organizer/payments` | Organizer/admin | Entries with payment state for managed tournaments. Filters: `tournamentId`, `categoryId`, `status` (`unpaid`, `to_verify`, `paid`, `expired`), `q`, `page`, `limit`. `meta` has totals (collected, to verify, unpaid, counts), per-category totals, and category options |
+| `POST /organizer/payments/manual` | Linked organizer/admin | `{registrationId,reference?}`; record exact entry fee as cash received in person for an approved, unpaid entry before its deadline; activates entry, notifies players and audits manager |
 | `GET /organizer/payments/:paymentId` | Linked organizer/admin | Review payload: amount vs expected (`amountMismatch`), reference, submitter, jersey sizes, proof metadata (no file IDs), `canDecide`, and the read-only `decision` once decided |
 | `PATCH /organizer/payments/:paymentId` | Linked organizer/admin | `{action:"confirm"}` or `{action:"reject", rejectionReason, note?}` (reasons: `amount_not_exact`, `unclear_proof`, `wrong_account_or_reference`, `other` with a note). Only a pending proof on a `payment_submitted` entry can be decided (409 otherwise). Confirm → entry `active`, payment `paid`. Reject → entry back to `approved` before the deadline, or `expired` after it |
 | `GET /organizer/payments/:paymentId/proof/url` | Linked organizer/admin | Short-lived manager-scoped link to the proof (`DOCUMENT_URL_TTL_SECONDS`) |
@@ -500,7 +502,7 @@ An organizer role alone does not grant access to another organizer's tournament.
 | 404 | `NOT_FOUND` |
 | 409 | `CONFLICT`: duplicate, overlap, stale/invalid transition, closed/full registration |
 | 413 | `PAYLOAD_TOO_LARGE`: JSON limit 100kb |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` |
+| 415 | `UNSUPPORTED_MEDIA_TYPE`: writes must be JSON; multipart is accepted only for profile documents, entry payment proofs and refund decisions (`PATCH /organizer/refunds/:refundId`) |
 | 422 | `VALIDATION_ERROR`: prohibited signup role or unsupported team registration |
 | 429 | `RATE_LIMITED`; honor `Retry-After` |
 | 500 | `INTERNAL_ERROR`; internal details are not returned |
@@ -549,6 +551,17 @@ npm.cmd run build
 ```
 
 Install Playwright Chromium once from `app/` with `npx.cmd playwright install chromium`.
+
+`server/tests/lifecycle.test.js` is the full tournament lifecycle on marked
+TEST DATA in an in-memory replica set: sign-up, profile and ID upload, entries,
+review, payment, withdrawal before the lock and refund, seeded draw with team
+separation and a defending champion from the linked previous edition, late
+entry left out and refunded, withdrawal after the lock with confirmed
+walkovers, schedule and publish, umpire code and scoring in both stages, a
+three-way tie ranked by point difference, advancement, a correction that resets
+the final, placements, completion, history, player record, report, CSV exports,
+audit, and a postponed and a cancelled tournament. Run it alone with
+`node --test tests/lifecycle.test.js` from `server/`.
 
 Backend tests use an isolated MongoDB replica set, never your configured
 database. `mongodb-memory-server` downloads a test binary when needed. To use

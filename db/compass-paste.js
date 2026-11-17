@@ -251,6 +251,7 @@ const collections = {
       },
       registeredBy: { bsonType: 'objectId' },
       teamName: { bsonType: 'string', description: 'Smash Duo / Junior Stars / solo player display name' },
+      organizerHiddenAt: { bsonType: ['date', 'null'], description: 'Organizer-list archive marker; entry and history are retained' },
       seed: { bsonType: ['int', 'null'], description: '1,2,3... null until organizer seeds' },
       status: { enum: ['pending', 'confirmed', 'waitlisted', 'withdrawn'] },
       paymentStatus: { enum: ['unpaid', 'paid', 'refunded'] },
