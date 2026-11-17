@@ -12,16 +12,24 @@ import { drawApi, tournamentApi } from '../../lib/api';
 const activeStatuses = new Set(['open', 'closed', 'ongoing']);
 const emptySelect = <option value="">Choose…</option>;
 
-function SelectField({ label, value, onChange, children }) {
+function SelectField({ label, value, onChange, children, disabled = false }) {
   return (
     <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
       {label}
-      <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm" value={value} onChange={onChange}>
+      <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm" value={value} onChange={onChange} disabled={disabled}>
         {children}
       </select>
     </label>
   );
 }
+
+const categoryLabel = (category, index) => [
+  `Category ${index + 1}`,
+  { mens: "Men's", womens: "Women's", mixed: 'Mixed' }[category.gender] ?? category.gender,
+  category.type === 'doubles' ? 'Doubles' : 'Singles',
+  category.ageGroup,
+  category.levelLabel,
+].filter(Boolean).join(' · ');
 
 function Match({ match }) {
   return (
@@ -35,7 +43,7 @@ function Match({ match }) {
 
 export default function BracketsPage() {
   const [tab, setTab] = useTabParam('drawTab', 'groups');
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedTournament = searchParams.get('tournament');
   const requestedCategory = searchParams.get('category');
   const [tournaments, setTournaments] = useState([]);
@@ -48,6 +56,8 @@ export default function BracketsPage() {
   const [entryA, setEntryA] = useState('');
   const [entryB, setEntryB] = useState('');
   const [seedValues, setSeedValues] = useState({});
+  const [showTournamentPicker, setShowTournamentPicker] = useState(false);
+  const [pendingTournamentId, setPendingTournamentId] = useState('');
 
   const loadDraw = useCallback(async () => {
     if (!tournamentId || !categoryId) return;
@@ -93,8 +103,12 @@ export default function BracketsPage() {
         setCategoryId(current => next.some(item => String(item._id) === current)
           ? current
           : next.find(item => String(item._id) === requestedCategory)?._id ?? next[0]?._id ?? '');
+        if (next.length === 0) setLoading(false);
       })
-      .catch(error => toast.error(error.message));
+      .catch(error => {
+        toast.error(error.message);
+        setLoading(false);
+      });
     return () => { active = false; };
   }, [tournamentId, requestedCategory]);
 
@@ -114,6 +128,7 @@ export default function BracketsPage() {
 
   const selectedTournament = tournaments.find(item => String(item._id) === tournamentId);
   const selectedCategory = categories.find(item => String(item._id) === categoryId);
+  const pendingTournament = tournaments.find(item => String(item._id) === pendingTournamentId);
   const matches = useMemo(() => draw?.matches ?? [], [draw]);
   const groups = useMemo(() => {
     const map = new Map();
@@ -192,6 +207,26 @@ export default function BracketsPage() {
     }
   }
 
+  function changeTournament() {
+    if (!pendingTournament || String(pendingTournament._id) === tournamentId) {
+      setShowTournamentPicker(false);
+      return;
+    }
+    const nextId = String(pendingTournament._id);
+    setDraw(null);
+    setLoading(true);
+    setTournamentId(nextId);
+    setCategoryId('');
+    setCategories([]);
+    setShowTournamentPicker(false);
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set('tournament', nextId);
+      next.delete('category');
+      return next;
+    }, { replace: true });
+  }
+
   const tabs = [
     { value: 'groups', label: 'Groups' },
     { value: 'knockout', label: 'Knockout' },
@@ -203,16 +238,55 @@ export default function BracketsPage() {
       <PageHeader eyebrow="Competition" title="Tournament draws" description="Generate, review, and lock badminton draws." />
       <Card className="border-0 bg-card shadow-sm">
         <CardContent className="grid gap-3 pt-5 sm:grid-cols-2">
-          <SelectField label="Tournament" value={tournamentId} onChange={event => { setDraw(null); setLoading(true); setTournamentId(event.target.value); setCategoryId(''); setCategories([]); }}>
+          <div className="flex min-w-0 items-end gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-foreground">Tournament</p>
+              <p className="mt-2 break-words text-sm text-muted-foreground">
+                {selectedTournament ? `${selectedTournament.name} · ${selectedTournament.status}` : 'No eligible tournament'}
+              </p>
+            </div>
+            <Button type="button" variant="outline" disabled={loading || busy || tournaments.length < 2} onClick={() => {
+              setPendingTournamentId(tournamentId);
+              setShowTournamentPicker(value => !value);
+            }}>Change tournament</Button>
+          </div>
+          <SelectField label={`Category (${categories.length} available)`} value={categoryId} disabled={loading || busy || categories.length === 0}
+            onChange={event => { setDraw(null); setLoading(true); setCategoryId(event.target.value); }}>
             {emptySelect}
-            {tournaments.map(item => <option key={item._id} value={item._id}>{item.name} · {item.status}</option>)}
-          </SelectField>
-          <SelectField label="Category" value={categoryId} onChange={event => { setDraw(null); setLoading(true); setCategoryId(event.target.value); }}>
-            {emptySelect}
-            {categories.map(item => <option key={item._id} value={item._id}>{item.gender} {item.type}</option>)}
+            {categories.map((item, index) => <option key={item._id} value={item._id}>{categoryLabel(item, index)}</option>)}
           </SelectField>
         </CardContent>
       </Card>
+      {showTournamentPicker && (
+        <Card className="border-brand-accent/30 bg-card shadow-sm">
+          <CardHeader>
+            <CardTitle className="font-display text-lg">Choose tournament</CardTitle>
+            <CardDescription>Select target first, then confirm switch.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {tournaments.map(item => (
+                <label key={item._id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${
+                  String(item._id) === pendingTournamentId ? 'border-brand-accent bg-brand-accent/5' : 'border-border'
+                }`}>
+                  <input type="radio" name="draw-tournament" value={item._id} checked={String(item._id) === pendingTournamentId}
+                    onChange={() => setPendingTournamentId(String(item._id))} />
+                  <span className="min-w-0">
+                    <span className="block break-words text-sm font-medium text-foreground">{item.name}</span>
+                    <span className="text-xs capitalize text-muted-foreground">{item.status}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" disabled={!pendingTournament || pendingTournamentId === tournamentId || loading || busy} onClick={changeTournament}>
+                Switch to {pendingTournament?.name ?? 'selected tournament'}
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setShowTournamentPicker(false)}>Cancel</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {!selectedTournament || !selectedCategory
         ? <p className="text-sm text-muted-foreground">Choose an open tournament and category to manage its draw.</p>
