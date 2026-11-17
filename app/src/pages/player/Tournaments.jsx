@@ -21,7 +21,7 @@ const STATUS_TONES = {
 
 function fmt(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 }
 
 function catLabel(c) {
@@ -189,6 +189,9 @@ export function PlayerTournamentDetail() {
             <Link to={`/player/tournaments/${t._id}/players`} className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
               Official players →
             </Link>
+            {t.schedulePublishedAt && <Link to={`/player/tournaments/${t._id}/schedule`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+              Tournament schedule →
+            </Link>}
           </div>
 
           {categories.length > 0 && (

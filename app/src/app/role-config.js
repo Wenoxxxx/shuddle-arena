@@ -53,6 +53,7 @@ const organizerNavigationGroups = [
   ] },
   { label: 'Competition', items: [
     { name: 'Draws', segment: 'brackets', icon: Network },
+    { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
     { name: 'Matches', segment: 'matches', icon: Swords },
   ] },
   { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
@@ -70,6 +71,7 @@ const playerNavigationGroups = [
     { name: 'Book a Court', segment: 'book', icon: CalendarPlus },
     { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+    { name: 'My matches', segment: 'matches', icon: Swords },
     { name: 'My Entries', segment: 'entries', icon: ClipboardList },
     { name: 'Organizer', segment: 'organizer', icon: Crown },
   ] },
