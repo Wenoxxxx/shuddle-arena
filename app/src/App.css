@@ -137,3 +137,49 @@
   font-style: italic;
   font-display: swap;
 }
+/* Shared shell from the superadmin redesign (context/SUPERADMIN_SHADCN_REDESIGN_GUIDE.md), applied to every role.
+   superadmin.css still carries its own copy under .superadmin-shell; values match, so superadmin renders unchanged. */
+.dashboard-shell > div {
+  width: min(100%, 1280px);
+  margin-inline: auto;
+}
+.dashboard-shell > div > * + * { margin-top: 24px; }
+.dashboard-shell > div > :first-child { padding-bottom: 6px; }
+.dashboard-shell > div > :first-child p:last-child { line-height: 1.6; }
+.dashboard-shell [data-slot='card-content'] { min-width: 0; }
+
+.dashboard-shell label { color: var(--foreground); font-weight: 500; }
+/* Radio and file inputs keep native sizing; stretching them breaks layout and sr-only uploads. */
+.dashboard-shell label input:not([type='checkbox'], [type='radio'], [type='file']),
+.dashboard-shell label select,
+.dashboard-shell label textarea {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 10px;
+  color: var(--foreground);
+  font-weight: 400;
+}
+.dashboard-shell label textarea { min-height: 106px; resize: vertical; }
+.dashboard-shell label :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.dashboard-shell fieldset {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.dashboard-shell fieldset legend { padding-inline: 6px; }
+.dashboard-shell fieldset label { font-weight: 400; }
+.dashboard-shell [role='alert'] {
+  border: 1px solid rgb(220 38 38 / 24%);
+  border-radius: 12px;
+  background: rgb(220 38 38 / 7%);
+  padding: 12px 16px;
+}
+.dashboard-shell [role='status']:not([data-slot]) { color: var(--muted-foreground); }
+.dark .dashboard-shell > div > :first-child p:first-child { color: #8cd797; }
+
+@media (max-width: 640px) {
+  .dashboard-shell > div > * + * { margin-top: 20px; }
+}

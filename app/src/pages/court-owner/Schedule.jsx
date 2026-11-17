@@ -1,95 +1,183 @@
-import { useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useRef, useState } from 'react';
+import Calendar from 'react-calendar';
+import { Activity, CalendarDays, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
+import FloatingScrollbar from '../../components/shared/FloatingScrollbar';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
-import { formatScheduleDate } from '../../lib/calendar-date';
+import { useApiQuery } from '../../hooks/use-api-query';
+import { useIntegrationStatus } from '../../lib/use-integration-status';
+import { dateKey, formatScheduleDate } from '../../lib/calendar-date';
+import { courtOpenAt, isBookableCourt } from '../../lib/court-status';
+import { bookingTone } from '../../lib/booking-colors';
+import '../../components/shared/court-calendar.css';
 
-const courts = ['Court 01', 'Court 02', 'Court 03', 'Court 04'];
+// Read-only copy of the staff schedule grid: owners view, staff create and change bookings.
+const OPEN_HOUR = 8;
+const CLOSE_HOUR = 22;
+const HOURS_PER_COURT = CLOSE_HOUR - OPEN_HOUR;
+const HOUR_MS = 3600000;
 
-const slots = [
-  { time: '08:00', cells: [{ label: 'Open', style: 'open' }, { label: 'Open', style: 'open' }, { label: 'Open', style: 'open' }, { label: 'Maintenance', style: 'maintenance' }] },
-  { time: '10:00', cells: [{ label: 'A. Morgan', style: 'booked' }, { label: 'Open', style: 'open' }, { label: 'Smash Club', style: 'booked' }, { label: 'Maintenance', style: 'maintenance' }] },
-  { time: '12:00', cells: [{ label: 'Open', style: 'open' }, { label: 'M. Reyes', style: 'pending' }, { label: 'Open', style: 'open' }, { label: 'Maintenance', style: 'maintenance' }] },
-  { time: '14:00', cells: [{ label: 'J. Santos', style: 'booked' }, { label: 'Open', style: 'open' }, { label: 'League', style: 'booked' }, { label: 'Open', style: 'open' }] },
-  { time: '16:00', cells: [{ label: 'Open', style: 'open' }, { label: 'Open', style: 'open' }, { label: 'League', style: 'booked' }, { label: 'P. Aquino', style: 'pending' }] },
-  { time: '18:00', cells: [{ label: 'D. Cruz', style: 'booked' }, { label: 'Open', style: 'open' }, { label: 'Open', style: 'open' }, { label: 'Open', style: 'open' }] },
-];
+const monthKey = value => dateKey(value).slice(0, 7);
+const hourStart = (day, hour) => {
+  const start = new Date(day);
+  start.setHours(hour, 0, 0, 0);
+  return start;
+};
+const timeOf = value => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-const cellStyles = {
-  booked: 'bg-brand-accent text-white',
+const dayLevel = (summary, courtCount) => {
+  if (!summary?.bookings) return 'empty';
+  return summary.bookedMinutes / (courtCount * HOURS_PER_COURT * 60) >= 0.9 ? 'full' : 'partial';
+};
+
+const levels = {
+  empty: { label: 'Empty', dot: 'bg-gray-300' },
+  partial: { label: 'Partly booked', dot: 'bg-amber-400' },
+  full: { label: 'Full', dot: 'bg-brand-accent' },
+};
+
+const statusStyles = {
   pending: 'bg-amber-100 text-amber-700',
-  open: 'bg-muted/60 text-muted-foreground',
-  maintenance: 'bg-gray-200 text-gray-500',
+  confirmed: 'bg-brand-accent text-white',
+  checked_in: 'bg-green-700 text-white',
+  completed: 'bg-gray-200 text-gray-500',
+  no_show: 'bg-red-100 text-red-700',
 };
 
 export default function SchedulePage() {
-  const [date, setDate] = useState(() => new Date());
-  const shiftDate = days => setDate(current => {
+  const [day, setDay] = useState(() => new Date());
+  const [month, setMonth] = useState(() => monthKey(new Date()));
+  const courts = useApiQuery('/courts/all');
+  const bookableCourts = courts.data.filter(isBookableCourt);
+  const summary = useApiQuery(`/bookings/summary?month=${month}`);
+  const bookings = useApiQuery(`/bookings?date=${dateKey(day)}&limit=100`);
+  const showMonthCalendar = useIntegrationStatus('calendar', true);
+  const scheduleScrollRef = useRef(null);
+
+  const shiftDate = days => setDay(current => {
     const next = new Date(current);
     next.setDate(next.getDate() + days);
     return next;
   });
 
+  const live = bookings.data.filter(booking => !['cancelled', 'no_show'].includes(booking.status));
+  const bookedHours = live.reduce((total, booking) => total + (booking.durationMinutes ?? 0), 0) / 60;
+  const capacityHours = bookableCourts.length * HOURS_PER_COURT;
+  const utilization = capacityHours ? Math.round(bookedHours / capacityHours * 100) : 0;
+  const summaryByDay = Object.fromEntries(summary.data.map(item => [item.date, item]));
+
+  const firstHour = Math.min(OPEN_HOUR, ...live.map(booking => new Date(booking.startAt).getHours()));
+  const lastHour = Math.max(CLOSE_HOUR - 1, ...live.map(booking => new Date(new Date(booking.endAt).getTime() - 1).getHours()));
+  const hours = Array.from({ length: lastHour - firstHour + 1 }, (_, index) => firstHour + index);
+
   return (
     <Page>
-      <PageHeader
-        eyebrow="Operations"
-        title="Schedule"
-        description="Daily availability across every court at a glance."
-        actions={
-          <div className="flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
-            <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
-              <CalendarDays size={15} className="text-brand-accent" /> {formatScheduleDate(date)}
-            </span>
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
-          </div>
-        }
-      />
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard title="Slots booked" value="68%" icon={CalendarDays} trend="+6%" trendLabel="vs yesterday" />
-        <StatCard title="Pending requests" value="5" icon={CalendarDays} trendLabel="needs attention" />
-        <StatCard title="Courts offline" value="1" icon={CalendarDays} trendLabel="maintenance" />
+      <PageHeader title="Schedule" description="Daily court grid and monthly occupancy. Staff manage bookings and court hours." />
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
+          <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
+          <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
+            <CalendarDays size={15} className="text-brand-accent" /> {formatScheduleDate(day)}
+          </span>
+          <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
+        </div>
       </div>
 
-      <Card className="border-0 bg-card shadow-sm">
-        <CardHeader>
-          <CardTitle className="font-display text-xl text-foreground">Court availability</CardTitle>
-          <CardDescription>Tap a slot to update its availability or status.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="mb-4 flex flex-wrap gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-brand-accent" /> Booked</span>
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Pending</span>
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-muted-foreground/30" /> Open</span>
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gray-300" /> Maintenance</span>
-          </div>
-          <div className="overflow-x-auto">
-            <div className="min-w-[640px]">
-              <div className="grid grid-cols-[80px_repeat(4,1fr)] gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                <span>Time</span>
-                {courts.map((court) => <span key={court}>{court}</span>)}
-              </div>
-              <div className="space-y-2">
-                {slots.map((slot) => (
-                  <div key={slot.time} className="grid grid-cols-[80px_repeat(4,1fr)] items-center gap-2">
-                    <span className="font-display text-base font-bold text-foreground">{slot.time}</span>
-                    {slot.cells.map((cell, index) => (
-                      <div key={`${slot.time}-${courts[index]}`} className={`truncate rounded-xl px-3 py-2.5 text-xs font-semibold ${cellStyles[cell.style]}`}>
-                        {cell.label}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard title="Bookings" value={String(live.length)} icon={CalendarDays} accent="blue" trendLabel={formatScheduleDate(day)} />
+        <StatCard title="Booked hours" value={`${bookedHours}h`} icon={Clock3} accent="green" trendLabel={`of ${capacityHours}h capacity`} />
+        <StatCard title="Utilization" value={`${utilization}%`} icon={Activity} accent="amber" trendLabel={`${bookableCourts.length} bookable courts`} />
+      </div>
+
+      <div className={`grid gap-6 ${showMonthCalendar ? 'xl:grid-cols-[0.8fr_1.2fr]' : ''}`}>
+        {showMonthCalendar && <Card className="border-0 bg-card shadow-sm xl:h-[620px]">
+          <CardHeader>
+            <CardTitle>Month</CardTitle>
+            <CardDescription>Each day shows how full the courts are.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="mb-4 flex flex-wrap gap-4 text-xs text-muted-foreground">
+              {Object.entries(levels).map(([key, level]) => (
+                <span key={key} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 rounded-full ${level.dot}`} /> {level.label}</span>
+              ))}
             </div>
-          </div>
-        </CardContent>
-      </Card>
+            <Calendar
+              className="court-calendar"
+              value={day}
+              onChange={setDay}
+              onActiveStartDateChange={({ activeStartDate }) => activeStartDate && setMonth(monthKey(activeStartDate))}
+              tileContent={({ date, view }) => {
+                if (view !== 'month') return null;
+                const level = levels[dayLevel(summaryByDay[dateKey(date)], bookableCourts.length)];
+                return <span className={`mx-auto mt-1 block h-1.5 w-1.5 rounded-full ${level.dot}`} aria-label={level.label} />;
+              }}
+            />
+          </CardContent>
+        </Card>}
+
+        <Card className="daily-schedule-card relative border-0 bg-card shadow-sm xl:h-[620px]">
+          <CardHeader className="shrink-0">
+            <CardTitle>Daily schedule</CardTitle>
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{live.length} bookings</p>
+          </CardHeader>
+          <CardContent ref={scheduleScrollRef} className="themed-scroll min-h-0 flex-1 overflow-y-auto">
+            {bookings.loading ? <div role="status" aria-label="Loading daily schedule" className="space-y-2">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-11 w-full rounded-xl" />)}</div>
+              : bookings.error ? <p role="alert" className="text-sm text-destructive">Could not load bookings: {bookings.error}</p>
+              : courts.error ? <p role="alert" className="text-sm text-destructive">Could not load courts: {courts.error}</p>
+              : courts.data.length === 0 ? <p className="text-sm text-muted-foreground">No courts are set up yet.</p>
+              : <div className="overflow-x-auto">
+                <div className="min-w-[560px]">
+                  <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: `70px repeat(${courts.data.length}, minmax(0, 1fr))` }}>
+                    <span>Time</span>
+                    {courts.data.map(court => <span key={court._id} className="min-w-0 truncate">
+                      {court.name}
+                      <span className="block truncate text-[10px] font-medium normal-case tracking-normal text-muted-foreground">{court.openTime ?? '08:00'}–{court.closeTime ?? '22:00'}</span>
+                    </span>)}
+                  </div>
+                  <div className="grid gap-2" style={{ gridTemplateColumns: `70px repeat(${courts.data.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
+                    {hours.map((hour, index) => (
+                      <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center font-display text-base font-bold text-foreground">{`${String(hour).padStart(2, '0')}:00`}</span>
+                    ))}
+                    {courts.data.map((court, courtIndex) => hours.map((hour, hourIndex) => {
+                      const cellStart = hourStart(day, hour).getTime();
+                      const cell = { gridColumn: courtIndex + 2, gridRow: hourIndex + 1 };
+                      const booking = live.find(item => String(item.courtId) === String(court._id)
+                        && new Date(item.startAt).getTime() < cellStart + HOUR_MS && new Date(item.endAt).getTime() > cellStart);
+                      if (!booking && !isBookableCourt(court)) {
+                        return <span key={`${court._id}-${hour}`} style={cell} className="flex items-center truncate rounded-xl bg-gray-200 px-3 text-xs font-semibold text-gray-500">Offline</span>;
+                      }
+                      if (!booking && !courtOpenAt(court, hour)) {
+                        return <span key={`${court._id}-${hour}`} style={cell} className="flex items-center truncate rounded-xl bg-gray-100 px-3 text-xs font-semibold text-gray-400">Closed</span>;
+                      }
+                      if (!booking) {
+                        return <span key={`${court._id}-${hour}`} style={cell} className="flex items-center truncate rounded-xl border border-dashed border-border px-3 text-xs font-semibold text-muted-foreground">Open</span>;
+                      }
+                      if (new Date(booking.startAt).getTime() < cellStart) return null;
+                      let span = 0;
+                      for (let next = hourIndex; next < hours.length; next += 1) {
+                        const nextStart = hourStart(day, hours[next]).getTime();
+                        if (new Date(booking.startAt).getTime() < nextStart + HOUR_MS && new Date(booking.endAt).getTime() > nextStart) span += 1;
+                        else break;
+                      }
+                      const name = booking.guestName || booking.playerName;
+                      const details = `${name}, ${timeOf(booking.startAt)}–${timeOf(booking.endAt)}, ${booking.status.replaceAll('_', ' ')}`;
+                      return <span key={booking._id} title={details} aria-label={details}
+                        style={{ gridColumn: courtIndex + 2, gridRow: `${hourIndex + 1} / span ${span}` }}
+                        className={`flex items-center truncate rounded-xl px-3 text-xs font-semibold ${bookingTone(booking, statusStyles, statusStyles.pending)}`}>
+                        {name}
+                      </span>;
+                    }))}
+                  </div>
+                </div>
+              </div>}
+          </CardContent>
+          <FloatingScrollbar scrollRef={scheduleScrollRef} thumbScale={0.5} />
+        </Card>
+      </div>
     </Page>
   );
 }

@@ -190,11 +190,6 @@ const collections = {
     properties: {
       userId: { bsonType: ['objectId', 'null'], description: 'Null while invite unaccepted; created by Court Owner, never self-registered' },
       inviteEmail: { bsonType: 'string', description: 'ramon@northside.test shape' },
-      permissions: {
-        bsonType: 'array',
-        items: { enum: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] },
-        description: 'UI pills: Bookings / Check-ins / Reports / Issues / Refunds'
-      },
       status: { enum: ['invited', 'active', 'inactive'] },
       createdAt: { bsonType: 'date', description: 'UI Joined column' },
       updatedAt: { bsonType: ['date', 'null'] }
@@ -202,11 +197,10 @@ const collections = {
   },
 
   staff_invitations: {
-    required: ['inviteeId', 'invitedBy', 'permissions', 'status', 'createdAt', 'updatedAt'],
+    required: ['inviteeId', 'invitedBy', 'status', 'createdAt', 'updatedAt'],
     properties: {
       inviteeId: { bsonType: 'objectId' },
       invitedBy: { bsonType: 'objectId' },
-      permissions: { bsonType: 'array', minItems: 1, items: { enum: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] } },
       status: { enum: ['pending', 'accepted', 'declined', 'revoked', 'expired'] },
       expiresAt: { bsonType: 'date' },
       respondedAt: { bsonType: ['date', 'null'] },

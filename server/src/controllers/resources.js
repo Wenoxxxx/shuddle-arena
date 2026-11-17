@@ -97,7 +97,12 @@ export function createResourcesController(models, connection) {
     },
     getStaff: async (req, res) => {
       await facilityAccess(models, req.user);
-      await list(models.facility_staff, {}, req, res);
+      // shortcut: newest 100 assignments only, add paging once an arena outgrows that
+      const assignments = await models.facility_staff.find().sort({ createdAt: -1 }).limit(100).lean();
+      const users = await models.users.find({ _id: { $in: assignments.map(item => item.userId).filter(Boolean) } })
+        .select('profile.firstName profile.lastName email status').lean();
+      const userById = new Map(users.map(item => [String(item._id), item]));
+      res.json({ data: assignments.map(item => ({ ...item, user: userById.get(String(item.userId)) ?? null })) });
     },
     postStaff: async (req, res) => {
       await facilityAccess(models, req.user);

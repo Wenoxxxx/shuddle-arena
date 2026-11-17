@@ -7,8 +7,6 @@ import { facilityAccess } from '../middleware/authorization.js';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { recordActivity } from '../services/activity.js';
 
-const permissions = z.array(z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds'])).min(1);
-
 export function staffInvitationRouter(models, connection, auth) {
   const router = Router();
 
@@ -20,7 +18,7 @@ export function staffInvitationRouter(models, connection, auth) {
   });
 
   router.post('/staff-invitations', auth, roles('court_owner'),
-    validate(z.object({ inviteeId: id, permissions }).strict()), async (req, res) => {
+    validate(z.object({ inviteeId: id }).strict()), async (req, res) => {
       await facilityAccess(models, req.user);
       const invitee = await get(models.users, req.input.inviteeId);
       if (invitee.status !== 'active') fail(409, 'CONFLICT', 'Invitee account must be active');
@@ -37,7 +35,7 @@ export function staffInvitationRouter(models, connection, auth) {
         }
         const [invitation] = await models.staff_invitations.create([{
           inviteeId: invitee._id, invitedBy: req.user._id,
-          permissions: req.input.permissions, status: 'pending', expiresAt: new Date(now.getTime() + 7 * 86400000),
+          status: 'pending', expiresAt: new Date(now.getTime() + 7 * 86400000),
         }], { session });
         return invitation;
       });
@@ -64,7 +62,7 @@ export function staffInvitationRouter(models, connection, auth) {
           if (!invitee || invitee.status !== 'active') fail(409, 'CONFLICT', 'Invitee account is not active');
           await models.facility_staff.findOneAndUpdate(
             { userId: invitation.inviteeId },
-            { $set: { status: 'active', permissions: invitation.permissions } },
+            { $set: { status: 'active' } },
             { upsert: true, new: true, session, runValidators: true }
           );
           await models.users.updateOne({ _id: invitation.inviteeId }, { $addToSet: { roles: 'staff' } }, { session });
