@@ -265,7 +265,7 @@ export default function Profile({ role = 'User' }) {
               </div>
               <button type="button" aria-label="Change profile photo" className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full bg-brand-accent text-white shadow-sm hover:bg-[#094d12]"><Camera size={16} /></button>
             </div>
-            <h2 className="mt-3 text-lg font-semibold text-foreground">{displayName}</h2>
+            <h2 className="mt-3 max-w-full break-words text-lg font-semibold text-foreground">{displayName}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{role}</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <StatusPill tone={ID_TONES[profile?.profile?.idStatus] ?? 'neutral'} className="capitalize">
@@ -338,7 +338,7 @@ export default function Profile({ role = 'User' }) {
                 <div key={kind.value} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-foreground">{kind.label}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground" title={document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : undefined}>
                       {document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : 'Not uploaded yet'}
                     </p>
                   </div>
@@ -368,8 +368,8 @@ export default function Profile({ role = 'User' }) {
             {matchHistory.map((match) => (
               <div key={`${match.event}-${match.opponent}`} className="flex flex-col gap-2 rounded-lg border border-border bg-muted/20 p-3 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-foreground">{match.event}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">vs {match.opponent} · {match.score}</p>
+                  <p className="break-words text-sm font-semibold text-foreground">{match.event}</p>
+                  <p className="mt-0.5 break-words text-xs text-muted-foreground">vs {match.opponent} · {match.score}</p>
                 </div>
                 <StatusPill tone={match.outcome === 'Won' ? 'success' : match.outcome === 'Lost' ? 'danger' : 'warning'}>
                   {match.outcome}

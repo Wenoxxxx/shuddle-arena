@@ -34,8 +34,8 @@ export function paymentTone(status) {
 /** Manager-facing buckets used by the Payments page filter and row status. */
 export const PAYMENT_BUCKETS = [
   { value: '', label: 'All' },
-  { value: 'unpaid', label: 'Unpaid' },
   { value: 'to_verify', label: 'To verify' },
+  { value: 'unpaid', label: 'Unpaid' },
   { value: 'paid', label: 'Paid' },
   { value: 'expired', label: 'Expired' },
 ];

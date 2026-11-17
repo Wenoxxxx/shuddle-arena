@@ -8,7 +8,9 @@ import { FormSelect } from '../../components/ui/FormSelect';
 import { Input } from '../../components/ui/input';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
+import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
 import {
@@ -24,6 +26,8 @@ const STATUS_TONES = {
 };
 
 const PUBLISH_REQUIRED = ['name', 'venue', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt'];
+const ENTRIES_PAGE_SIZE = 10;
+const LIST_PAGE_SIZE = 10;
 
 function fmt(iso) {
   if (!iso) return '—';
@@ -125,7 +129,7 @@ function emptyCatForm() {
     type: 'singles', gender: 'mens', entryFee: '', slotLimit: '',
     format: 'single_elimination', numGroups: '', groupSize: '',
     qualifyPerGroup: '1', knockoutStartAt: 'quarterfinals',
-    ageGroup: '', levelLabel: '', requiresBirthCert: false,
+    ageGroup: '', levelLabel: '', requiresBirthCert: false, citySeparation: false,
   };
 }
 
@@ -143,6 +147,7 @@ function catToForm(c) {
     ageGroup: c.ageGroup ?? '',
     levelLabel: c.levelLabel ?? '',
     requiresBirthCert: c.requiresBirthCert ?? false,
+    citySeparation: c.citySeparation ?? false,
   };
 }
 
@@ -156,6 +161,7 @@ function catFormToBody(f) {
     ageGroup: f.ageGroup || undefined,
     levelLabel: f.levelLabel || undefined,
     requiresBirthCert: f.requiresBirthCert,
+    citySeparation: f.citySeparation,
   };
   if (f.format === 'group_then_knockout') {
     body.numGroups = f.numGroups ? Number(f.numGroups) : undefined;
@@ -218,26 +224,32 @@ function CategoryForm({ initial, onSave, onCancel, saving }) {
               { value: 'group_then_knockout', label: 'Groups → Knockout' },
             ]} />
         </Field>
-        {f.format === 'group_then_knockout' && (<>
-          <Field label="No. of groups">
-            <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
-          </Field>
-          <Field label="Group size">
-            <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
-          </Field>
-          <Field label="Qualify per group">
-            <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
-              options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
-          </Field>
-          <Field label="Knockout starts at">
-            <FormSelect value={f.knockoutStartAt} onValueChange={v => set('knockoutStartAt', v)}
-              options={[
-                { value: 'round_of_16', label: 'Round of 16' },
-                { value: 'quarterfinals', label: 'Quarterfinals' },
-                { value: 'semis', label: 'Semifinals' },
-                { value: 'final', label: 'Final' },
-              ]} />
-          </Field>
+        {f.format !== 'single_elimination' && (<>
+          {f.format === 'group_then_knockout' && (<>
+            <Field label="No. of groups">
+              <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
+            </Field>
+            <Field label="Group size">
+              <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
+            </Field>
+            <Field label="Qualify per group">
+              <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
+                options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
+            </Field>
+            <Field label="Knockout starts at">
+              <FormSelect value={f.knockoutStartAt} onValueChange={v => set('knockoutStartAt', v)}
+                options={[
+                  { value: 'round_of_16', label: 'Round of 16' },
+                  { value: 'quarterfinals', label: 'Quarterfinals' },
+                  { value: 'semis', label: 'Semifinals' },
+                  { value: 'final', label: 'Final' },
+                ]} />
+            </Field>
+          </>)}
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" checked={f.citySeparation} onChange={e => set('citySeparation', e.target.checked)} />
+            Prefer different cities in groups
+          </label>
         </>)}
         <Field label="Age group (optional)">
           <Input value={f.ageGroup} onChange={e => set('ageGroup', e.target.value)} placeholder="U-18, 35+…" />
@@ -378,6 +390,7 @@ function EntriesPanel({ tournamentId }) {
   const [categories, setCategories] = useState([]);
   const [categoryIndex, setCategoryIndex] = useState(0);
   const [confirmedOnly, setConfirmedOnly] = useState(false);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -414,6 +427,14 @@ function EntriesPanel({ tournamentId }) {
     if (confirmedOnly && !CONFIRMED_STATUSES.includes(entry.status)) return false;
     return true;
   });
+  const pageCount = Math.max(1, Math.ceil(visible.length / ENTRIES_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageEntries = visible.slice(safePage * ENTRIES_PAGE_SIZE, safePage * ENTRIES_PAGE_SIZE + ENTRIES_PAGE_SIZE);
+
+  function changeFilter(fn) {
+    fn();
+    setPage(0);
+  }
 
   return (
     <div className="space-y-3">
@@ -427,24 +448,27 @@ function EntriesPanel({ tournamentId }) {
           <FilterChips
             options={['All categories', ...categoryOptions.map(category => categoryLabel(category))]}
             active={Math.min(categoryIndex, categoryOptions.length)}
-            onChange={setCategoryIndex}
+            onChange={index => changeFilter(() => setCategoryIndex(index))}
           />
           <FilterChips
             options={['All entries', `Confirmed (${confirmedCount})`]}
             active={confirmedOnly ? 1 : 0}
-            onChange={index => setConfirmedOnly(index === 1)}
+            onChange={index => changeFilter(() => setConfirmedOnly(index === 1))}
           />
+          <p className="text-xs text-muted-foreground">
+            {visible.length} {visible.length === 1 ? 'entry' : 'entries'}{visible.length > ENTRIES_PAGE_SIZE ? ` · page ${safePage + 1} of ${pageCount}` : ''}
+          </p>
           {visible.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {confirmedOnly ? 'No confirmed entries in this category yet.' : 'No entries in this category yet.'}
             </p>
           ) : (
             <div className="space-y-2">
-              {visible.map(entry => (
+              {pageEntries.map(entry => (
                 <div key={entry._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
                   <div className="min-w-0">
-                    <p className="font-medium text-foreground">{entryName(entry)}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="break-words font-medium text-foreground">{entryName(entry)}</p>
+                    <p className="break-words text-xs text-muted-foreground">
                       {categoryLabel(entry.category)}{entry.teamName ? ` · ${entry.teamName}` : ''}
                     </p>
                   </div>
@@ -466,6 +490,17 @@ function EntriesPanel({ tournamentId }) {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+          {visible.length > ENTRIES_PAGE_SIZE && (
+            <div className="flex justify-end">
+              <Pager
+                page={safePage}
+                pageCount={pageCount}
+                label={`Page ${safePage + 1} of ${pageCount}`}
+                onPrev={() => setPage(current => Math.max(0, current - 1))}
+                onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
+              />
             </div>
           )}
         </>
@@ -545,9 +580,9 @@ function CoManagersPanel({ tournamentId }) {
           <div className="rounded-xl border border-border bg-background shadow-sm">
             {results.map(u => (
               <div key={u._id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm border-b border-border last:border-0">
-                <div>
-                  <p className="font-medium text-foreground">{u.name}</p>
-                  <p className="text-xs text-muted-foreground">{u.email}</p>
+                <div className="min-w-0">
+                  <p className="break-words font-medium text-foreground">{u.name}</p>
+                  <p className="break-words text-xs text-muted-foreground">{u.email}</p>
                 </div>
                 <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={adding}
                   onClick={() => handleAdd(u._id)}>Add</Button>
@@ -564,9 +599,9 @@ function CoManagersPanel({ tournamentId }) {
         <div className="space-y-2">
           {organizers.map(o => (
             <div key={o.userId?._id ?? o._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
-              <div>
-                <p className="font-medium text-foreground">{o.userId?.name ?? '—'}</p>
-                <p className="text-xs text-muted-foreground capitalize">{o.role}</p>
+              <div className="min-w-0">
+                <p className="break-words font-medium text-foreground">{o.userId?.name ?? '—'}</p>
+                <p className="text-xs capitalize text-muted-foreground">{o.role}</p>
               </div>
               {o.role !== 'main' && (
                 <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
@@ -753,6 +788,15 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
+  const [tab, setTab] = useTabParam('tab', 'details');
+  const detailTabs = [
+    { value: 'details', label: 'Details' },
+    { value: 'categories', label: 'Categories' },
+    { value: 'entries', label: 'Entries' },
+    { value: 'co-managers', label: 'Co-managers' },
+    ...(isDraft ? [] : [{ value: 'payment', label: 'Payment settings' }]),
+  ];
+  const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
 
   async function handleEdit(body) {
     setSaving(true);
@@ -821,63 +865,64 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             <img src={t.posterUrl} alt="Tournament poster" className="w-full max-h-56 rounded-2xl object-cover" />
           )}
           <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-foreground">{t.name}</h2>
-              {t.venue && <p className="mt-1 text-sm text-muted-foreground">{t.venue}</p>}
+            <div className="min-w-0">
+              <h2 className="break-words font-display text-2xl font-bold text-foreground">{t.name}</h2>
+              {t.venue && <p className="mt-1 break-words text-sm text-muted-foreground">{t.venue}</p>}
             </div>
             <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 text-sm">
-            {t.startsAt && (
-              <div><p className="text-xs font-medium text-muted-foreground uppercase">Event dates</p>
-                <p className="text-foreground">{fmt(t.startsAt)} – {fmt(t.endsAt)}</p></div>
-            )}
-            {t.registrationOpensAt && (
-              <div><p className="text-xs font-medium text-muted-foreground uppercase">Registration</p>
-                <p className="text-foreground">{fmt(t.registrationOpensAt)} – {fmt(t.registrationClosesAt)}</p></div>
-            )}
-            {t.perPlayerCategoryLimit && (
-              <div><p className="text-xs font-medium text-muted-foreground uppercase">Category limit</p>
-                <p className="text-foreground">{t.perPlayerCategoryLimit} per player</p></div>
-            )}
-            {t.jerseyOption && (
-              <div><p className="text-xs font-medium text-muted-foreground uppercase">Jersey</p>
-                <p className="text-foreground">Available</p></div>
-            )}
-          </div>
-          {t.description && (
-            <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Description</p>
-              <p className="text-sm text-foreground whitespace-pre-wrap">{t.description}</p></div>
+
+          <SubTabs tabs={detailTabs} value={activeTab} onChange={setTab} label="Tournament sections" />
+
+          {activeTab === 'details' && (
+            <div className="space-y-5">
+              <div className="grid gap-3 sm:grid-cols-2 text-sm">
+                {t.startsAt && (
+                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Event dates</p>
+                    <p className="text-foreground">{fmt(t.startsAt)} – {fmt(t.endsAt)}</p></div>
+                )}
+                {t.registrationOpensAt && (
+                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Registration</p>
+                    <p className="text-foreground">{fmt(t.registrationOpensAt)} – {fmt(t.registrationClosesAt)}</p></div>
+                )}
+                {t.perPlayerCategoryLimit && (
+                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Category limit</p>
+                    <p className="text-foreground">{t.perPlayerCategoryLimit} per player</p></div>
+                )}
+                {t.jerseyOption && (
+                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Jersey</p>
+                    <p className="text-foreground">Available</p></div>
+                )}
+              </div>
+              {t.description && (
+                <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Description</p>
+                  <p className="text-sm text-foreground whitespace-pre-wrap">{t.description}</p></div>
+              )}
+              {t.rules && (
+                <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Rules</p>
+                  <p className="text-sm text-foreground whitespace-pre-wrap">{t.rules}</p></div>
+              )}
+              {(t.contactPerson?.name || t.contactPerson?.phone || t.contactPerson?.email) && (
+                <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Contact</p>
+                  <p className="text-sm text-foreground break-words">
+                    {[t.contactPerson.name, t.contactPerson.phone, t.contactPerson.email].filter(Boolean).join(' · ')}
+                  </p></div>
+              )}
+            </div>
           )}
-          {t.rules && (
-            <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Rules</p>
-              <p className="text-sm text-foreground whitespace-pre-wrap">{t.rules}</p></div>
-          )}
-          {(t.contactPerson?.name || t.contactPerson?.phone || t.contactPerson?.email) && (
-            <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Contact</p>
-              <p className="text-sm text-foreground">
-                {[t.contactPerson.name, t.contactPerson.phone, t.contactPerson.email].filter(Boolean).join(' · ')}
-              </p></div>
+
+          {activeTab === 'categories' && <CategoriesPanel tournamentId={t._id} isDraft={isDraft} />}
+          {activeTab === 'entries' && <EntriesPanel tournamentId={t._id} />}
+          {activeTab === 'co-managers' && <CoManagersPanel tournamentId={t._id} />}
+          {activeTab === 'payment' && !isDraft && (
+            <OfficialPlayersSetting
+              key={String(t.officialPlayersFrom ?? '')}
+              tournament={t}
+              onMutate={onMutate}
+            />
           )}
         </div>
       )}
-
-      <div className="border-t border-border pt-6 space-y-6">
-        {!isDraft && (
-          <OfficialPlayersSetting
-            key={String(t.officialPlayersFrom ?? '')}
-            tournament={t}
-            onMutate={onMutate}
-          />
-        )}
-        <CategoriesPanel tournamentId={t._id} isDraft={isDraft} />
-        <div className="border-t border-border pt-6">
-          <EntriesPanel tournamentId={t._id} />
-        </div>
-        <div className="border-t border-border pt-6">
-          <CoManagersPanel tournamentId={t._id} />
-        </div>
-      </div>
     </div>
   );
 }
@@ -890,6 +935,7 @@ export default function TournamentsPage() {
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState({});
+  const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -909,6 +955,9 @@ export default function TournamentsPage() {
   }, []);
 
   const selected = tournaments?.find(tournament => tournament._id === selectedId) ?? null;
+  const listPageCount = Math.max(1, Math.ceil((tournaments?.length ?? 0) / LIST_PAGE_SIZE));
+  const listPage = Math.min(page, listPageCount - 1);
+  const pageTournaments = (tournaments ?? []).slice(listPage * LIST_PAGE_SIZE, listPage * LIST_PAGE_SIZE + LIST_PAGE_SIZE);
 
   async function handleCreate(body) {
     setSaving(true);
@@ -1018,14 +1067,14 @@ export default function TournamentsPage() {
         </Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {tournaments.map(t => (
+          {pageTournaments.map(t => (
             <Card key={t._id} className="border-0 bg-card shadow-sm">
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
-                  <CardTitle className="font-display text-lg text-foreground">{t.name}</CardTitle>
+                  <CardTitle className="min-w-0 break-words font-display text-lg text-foreground">{t.name}</CardTitle>
                   <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
                 </div>
-                {t.venue && <CardDescription>{t.venue}</CardDescription>}
+                {t.venue && <CardDescription className="break-words">{t.venue}</CardDescription>}
               </CardHeader>
               <CardContent className="space-y-3">
                 {(t.startsAt || t.endsAt) && (
@@ -1063,6 +1112,18 @@ export default function TournamentsPage() {
               </CardContent>
             </Card>
           ))}
+        </div>
+      )}
+
+      {(tournaments?.length ?? 0) > LIST_PAGE_SIZE && (
+        <div className="flex justify-end">
+          <Pager
+            page={listPage}
+            pageCount={listPageCount}
+            label={`Page ${listPage + 1} of ${listPageCount} · ${tournaments.length} tournaments`}
+            onPrev={() => setPage(current => Math.max(0, current - 1))}
+            onNext={() => setPage(current => Math.min(listPageCount - 1, current + 1))}
+          />
         </div>
       )}
     </Page>

@@ -420,8 +420,11 @@ export function createTournamentsController(models, connection, config) {
       const tournamentId = id.parse(req.params.id);
       const tournament = await tournamentAccess(models, req.user, tournamentId);
       if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournament categories can be edited');
+      const categoryId = id.parse(req.params.catId);
+      const existing = await models.tournament_categories.findOne({ _id: categoryId, tournamentId }).select('drawStatus').lean();
+      if (existing?.drawStatus === 'locked') fail(409, 'CONFLICT', 'Locked draw categories cannot be edited');
       const category = await models.tournament_categories.findOneAndUpdate(
-        { _id: id.parse(req.params.catId), tournamentId },
+        { _id: categoryId, tournamentId, drawStatus: { $ne: 'locked' } },
         { $set: req.input },
         { new: true, runValidators: true },
       );
@@ -433,8 +436,11 @@ export function createTournamentsController(models, connection, config) {
       const tournamentId = id.parse(req.params.id);
       const tournament = await tournamentAccess(models, req.user, tournamentId);
       if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournament categories can be deleted');
+      const categoryId = id.parse(req.params.catId);
+      const existing = await models.tournament_categories.findOne({ _id: categoryId, tournamentId }).select('drawStatus').lean();
+      if (existing?.drawStatus === 'locked') fail(409, 'CONFLICT', 'Locked draw categories cannot be deleted');
       const result = await models.tournament_categories.deleteOne({
-        _id: id.parse(req.params.catId), tournamentId,
+        _id: categoryId, tournamentId, drawStatus: { $ne: 'locked' },
       });
       if (!result.deletedCount) fail(404, 'NOT_FOUND', 'Category not found');
       res.status(204).end();
@@ -938,7 +944,7 @@ export function createTournamentsController(models, connection, config) {
       const filter = { status: { $in: publicStatuses } };
       if (req.query.tournamentId) filter._id = id.parse(req.query.tournamentId);
       const tournaments = await models.tournaments.find(filter).distinct('_id');
-      await list(models.matches, { tournamentId: { $in: tournaments } }, req, res);
+      await list(models.matches, { tournamentId: { $in: tournaments }, scheduledAt: { $type: 'date' } }, req, res);
     },
   };
 }
