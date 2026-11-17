@@ -96,7 +96,6 @@ export default function StaffPage() {
             <CardContent className="flex-1">
               <dl className="grid gap-2 text-sm">
                 <div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Account status</dt><dd className="font-medium capitalize text-foreground">{item.user?.status ?? 'Not accepted'}</dd></div>
-                <div className="grid gap-1.5"><dt className="text-muted-foreground">Permissions</dt><dd className="flex flex-wrap gap-1.5">{item.permissions?.length ? item.permissions.map(permission => <Badge key={permission} variant="outline" className="capitalize">{permission.replaceAll('_', ' ')}</Badge>) : <span className="font-medium text-foreground">None</span>}</dd></div>
               </dl>
             </CardContent>
             <CardFooter><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openOversight(item)}>Record oversight<span className="sr-only"> for {email ?? name}</span></Button></CardFooter>

@@ -52,7 +52,7 @@ try {
 
   await models.facility_staff.findOneAndUpdate(
     { userId: staff._id },
-    { $set: { userId: staff._id, status: 'active', permissions: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] } },
+    { $set: { userId: staff._id, status: 'active' } },
     { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
   );
 

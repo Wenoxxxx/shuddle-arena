@@ -80,12 +80,19 @@ export const bookingApi = {
 };
 
 export const courtApi = {
+  list: () => apiRequest('/courts/all'),
+  create: body => apiRequest('/courts', { method: 'POST', body }),
   add: () => apiRequest('/courts/auto-number', { method: 'POST', body: {} }),
   setHours: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/hours`, { method: 'PATCH', body }),
   setStatus: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
   update: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   setRate: (id, hourlyRate) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};
+
+export const staffApi = {
+  list: () => apiRequest('/staff'),
+  update: (id, body) => apiRequest(`/facility-staff/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
 };
 
 export const leafletApi = {

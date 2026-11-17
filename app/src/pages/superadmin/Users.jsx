@@ -19,10 +19,11 @@ import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
-import { adminApi } from '../../lib/api';
+import { adminApi, staffApi } from '../../lib/api';
 
 const roles = ['player', 'court_owner', 'staff', 'tournament_organizer', 'superadmin'];
 const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'deleted', label: 'Deactivated' }];
+const staffStatusOptions = [{ value: 'active', label: 'Active' }, { value: 'invited', label: 'Invited' }, { value: 'inactive', label: 'Inactive' }];
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
@@ -41,8 +42,10 @@ export default function UsersPage() {
   const [roleFilter, setRoleFilter] = useState('all');
   const [message, setMessage] = useState('');
   const [verifying, setVerifying] = useState(false);
-  const [staffPermissions, setStaffPermissions] = useState(['bookings']);
+  const [assignments, setAssignments] = useState(new Map());
+  const [staffStatus, setStaffStatus] = useState('');
   const needsStaffAssignment = selectedRoles.includes('staff') && !selected?.roles.includes('staff');
+  const assignment = selected ? assignments.get(String(selected._id)) : null;
 
   const pageTotal = Math.max(1, Math.ceil(meta.total / (meta.limit ?? 10)));
   const visibleUsers = users.filter(user => {
@@ -60,6 +63,14 @@ export default function UsersPage() {
     return () => { active = false; };
   }, [page]);
 
+  const loadAssignments = () => adminApi.staff().then(result => setAssignments(new Map(result.data.map(item => [String(item.userId), item]))));
+  useEffect(() => {
+    let active = true;
+    adminApi.staff().then(result => { if (active) setAssignments(new Map(result.data.map(item => [String(item.userId), item]))); })
+      .catch(failure => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
     let active = true;
     adminApi.userStats().then(result => { if (active) setStats(result.data); })
@@ -68,14 +79,14 @@ export default function UsersPage() {
   }, []);
 
   const goPage = next => { setLoading(true); setPage(next); };
-  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); setStaffPermissions(['bookings']); };
+  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); setStaffStatus(assignments.get(String(user._id))?.status ?? ''); };
   const submit = async () => {
     setBusy(true);
     try {
       await adminApi.updateUser(selected._id, {
         status, roles: selectedRoles, reason,
-        ...(needsStaffAssignment ? { staffAssignment: { permissions: staffPermissions } } : {}),
       });
+      if (assignment && staffStatus !== assignment.status) await staffApi.update(assignment._id, { status: staffStatus });
       const result = await adminApi.users(page);
       setUsers(result.data);
       setMeta(result.meta);
@@ -83,6 +94,7 @@ export default function UsersPage() {
       setError('');
       setMessage('Account changes saved and recorded in audit history.');
       adminApi.userStats().then(summary => setStats(summary.data)).catch(() => setStats(null));
+      loadAssignments().catch(() => {});
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
@@ -131,7 +143,7 @@ export default function UsersPage() {
                 <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-accent/10 text-xs font-semibold uppercase text-brand-accent">{(fullName || user.email).slice(0, 2)}</span>
                 <div className="min-w-0"><p className="text-sm font-semibold text-card-foreground">{fullName || 'Unnamed account'}</p><p className="break-all text-xs text-muted-foreground">{user.email}</p></div>
               </div></TableCell>
-              <TableCell className="px-3 whitespace-normal"><div className="flex flex-wrap gap-1">{user.roles.map(role => <Badge key={role} variant="outline" className="capitalize">{role.replaceAll('_', ' ')}</Badge>)}</div></TableCell>
+              <TableCell className="px-3 whitespace-normal"><div className="flex flex-wrap gap-1">{user.roles.map(role => <Badge key={role} variant="outline" className="capitalize">{role.replaceAll('_', ' ')}{role === 'staff' && assignments.get(String(user._id)) ? ` · ${assignments.get(String(user._id)).status}` : ''}</Badge>)}</div></TableCell>
               <TableCell className="px-3"><StatusPill tone={user.status === 'active' ? 'success' : 'warning'}>{user.status}</StatusPill></TableCell>
               <TableCell className="px-3 text-sm tabular-nums text-muted-foreground">{new Date(user.createdAt).toLocaleDateString()}</TableCell>
               <TableCell className="px-3 text-right"><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={user.roles.includes('superadmin')} onClick={() => edit(user)}>Manage<span className="sr-only"> {user.email}</span></Button></TableCell>
@@ -159,19 +171,14 @@ export default function UsersPage() {
               </fieldset>
             </div>
             <div className="grid content-start gap-4">
-              {needsStaffAssignment && <fieldset className="grid gap-1 rounded-xl border border-border p-3">
-                <legend className="px-1 text-sm font-medium">Staff permissions</legend>
-                <p className="px-2 pb-1 text-xs text-muted-foreground">Access applies to the whole arena right away. Saving requires the admin PIN.</p>
-                {[['bookings', 'Bookings'], ['check_ins', 'Check-ins'], ['reports', 'Reports'], ['issues', 'Issues'], ['refunds', 'Refunds']].map(([value, label]) => <Label key={value} className="cursor-pointer gap-3 rounded-lg px-2 py-2 font-normal transition-colors hover:bg-muted/60">
-                  <Checkbox checked={staffPermissions.includes(value)} onCheckedChange={checked => setStaffPermissions(current => checked ? [...current, value] : current.filter(item => item !== value))} className="size-5 rounded-md" />{label}
-                </Label>)}
-              </fieldset>}
+              {assignment && <div className="grid gap-2"><Label>Staff status</Label><FormSelect label="Staff status" value={staffStatus} onValueChange={setStaffStatus} options={assignment.userId ? staffStatusOptions : staffStatusOptions.filter(option => option.value !== 'active')} /></div>}
+              {needsStaffAssignment && <p className="text-xs text-muted-foreground">Granting staff gives arena access right away. Saving requires the admin PIN.</p>}
               <div className="grid gap-2"><Label htmlFor="account-reason">Reason for change</Label><Textarea id="account-reason" required minLength={5} maxLength={1000} rows={needsStaffAssignment ? 5 : 10} className="resize-none" value={reason} onChange={event => setReason(event.target.value)} placeholder="Why is this account changing?" /></div>
             </div>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
-            <Button type="submit" disabled={busy || selectedRoles.length === 0 || (needsStaffAssignment && staffPermissions.length === 0)}>{busy ? 'Saving…' : 'Save changes'}</Button>
+            <Button type="submit" disabled={busy || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </DialogFooter>
           {verifying && (selectedRoles.includes('superadmin')
             ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />

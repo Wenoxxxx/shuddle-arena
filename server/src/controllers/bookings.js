@@ -40,7 +40,8 @@ export function createBookingsController(models, connection, _config) {
         filter.startAt = { $gte: start, $lt: end };
       }
       const [bookings, total] = await Promise.all([
-        models.bookings.find(filter).sort({ startAt: 1, _id: 1 })
+        // A single day reads as a timeline; the undated directory shows the newest bookings first.
+        models.bookings.find(filter).sort(query.date ? { startAt: 1, _id: 1 } : { startAt: -1, _id: -1 })
           .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
         models.bookings.countDocuments(filter),
       ]);

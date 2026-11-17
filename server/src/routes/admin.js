@@ -11,11 +11,9 @@ import { sessionCall } from '../services/auth.js';
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin']);
-const staffPermission = z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds']);
 const accountUpdate = z.object({
   status: z.enum(['active', 'suspended', 'deleted']).optional(),
   roles: z.array(role).min(1).optional(),
-  staffAssignment: z.object({ permissions: z.array(staffPermission).min(1) }).strict().optional(),
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined);
 
@@ -57,11 +55,9 @@ export function adminRouter(models, connection, auth, config) {
         const user = await get(models.users, targetId, session);
         if (user.roles.includes('superadmin')) fail(403, 'FORBIDDEN', 'Superadmin accounts must be provisioned separately');
         if (grantsStaff) {
-          const assignment = req.input.staffAssignment;
-          if (!assignment) fail(409, 'CONFLICT', 'Choose permissions for this staff account');
           await models.facility_staff.findOneAndUpdate(
             { userId: targetId },
-            { $set: { status: 'active', permissions: assignment.permissions }, $setOnInsert: { createdAt: new Date() } },
+            { $set: { status: 'active' }, $setOnInsert: { createdAt: new Date() } },
             { upsert: true, session },
           );
         }
