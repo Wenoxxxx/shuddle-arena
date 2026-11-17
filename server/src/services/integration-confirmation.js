@@ -1,7 +1,7 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { sessionCall } from './auth.js';
-import { sendBrevoEmail } from './brevo.js';
+import { buildOtpEmailHtml, sendBrevoEmail } from './brevo.js';
 import { recoveryConfigured, resendSettings } from './integrations.js';
 
 const OTP_TTL_MS = 10 * 60000;
@@ -45,6 +45,7 @@ export function integrationConfirmation(models, config) {
         to: recipient,
         subject: 'Confirm Shuddle Arena integration change',
         textContent: `Your integration settings confirmation code is ${code}. It expires in 10 minutes. If you did not request this, ignore this message.`,
+        htmlContent: buildOtpEmailHtml({ heading: 'Confirm this change', description: 'Use this code to confirm an integration settings change in Shuddle Arena.', code, expiresIn: '10 minutes' }),
       });
     } catch {
       delete req.session.integrationOtp;
