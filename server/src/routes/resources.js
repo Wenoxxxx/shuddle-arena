@@ -22,11 +22,10 @@ export function resourceRouter(models, connection, auth) {
   router.get('/reports', auth, controller.listOwnedRecords('reports', 'reports', 'requestedBy'));
   router.get('/issues', auth, controller.getIssues);
   router.post('/issues', auth, validate(z.object({ title: text.max(255), description: text, priority: z.enum(['low', 'medium', 'high', 'critical']) }).strict()), controller.postIssues);
-  router.patch('/facility-staff/:id', auth, validate(z.object({
-    permissions: z.array(z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds'])).min(1).optional(),
-    status: z.enum(['invited', 'active', 'inactive']).optional(),
+  router.patch('/facility-staff/:id', auth, roles('court_owner'), validate(z.object({
+    status: z.enum(['invited', 'active', 'inactive']),
   }).strict()), controller.patchFacilityStaffById);
   router.get('/staff', auth, roles('court_owner'), controller.getStaff);
-  router.post('/staff', auth, roles('court_owner'), validate(z.object({ userId: id, permissions: z.array(z.enum(['bookings', 'check_ins', 'reports', 'issues', 'refunds'])).min(1) }).strict()), controller.postStaff);
+  router.post('/staff', auth, roles('court_owner'), validate(z.object({ userId: id }).strict()), controller.postStaff);
   return router;
 }

@@ -1,99 +1,138 @@
-import { ArrowUpRight, CalendarDays, DollarSign, Home, Users } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Activity, ArrowUpRight, CalendarDays, Clock, DollarSign } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from '../../components/ui/chart';
+import { Skeleton } from '../../components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import StatCard from '../../components/dashboard/StatCard';
+import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
-import StatusPill from '../../components/shared/StatusPill';
+import { useApiQuery } from '../../hooks/use-api-query';
+import { dateKey } from '../../lib/calendar-date';
 
-const courtSummary = [
-  { name: 'Court 01', type: 'Indoor badminton', bookings: '18 bookings', fill: '78%', status: 'Open' },
-  { name: 'Court 02', type: 'Indoor badminton', bookings: '15 bookings', fill: '64%', status: 'Open' },
-  { name: 'Court 03', type: 'Tournament court', bookings: '21 bookings', fill: '91%', status: 'Busy' },
-];
+const timeOf = value => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const peso = value => `₱${Number(value).toLocaleString()}`;
+const label = value => String(value).replaceAll('_', ' ');
+// Dot colour plus text label, so status never relies on colour alone.
+const dot = { pending: 'bg-amber-500', confirmed: 'bg-blue-500', checked_in: 'bg-brand-accent', available: 'bg-brand-accent', booked: 'bg-blue-500', maintenance: 'bg-amber-500' };
+const chartConfig = {
+  hours: { label: 'Booked hours', theme: { light: '#0c6017', dark: '#8cd797' } },
+  bookings: { label: 'Bookings', theme: { light: '#6fbf73', dark: '#4f9d57' } },
+};
 
-const upcomingBookings = [
-  { time: '09:00', court: 'Court 01', customer: 'Alyssa Morgan', duration: '1 hour', status: 'Confirmed' },
-  { time: '11:30', court: 'Court 03', customer: 'Northside Smash Club', duration: '2 hours', status: 'Confirmed' },
-  { time: '14:00', court: 'Court 02', customer: 'Marco Reyes', duration: '1 hour', status: 'Pending' },
-  { time: '17:30', court: 'Court 01', customer: 'Jamie Santos', duration: '2 hours', status: 'Confirmed' },
-];
+function StatusBadge({ status }) {
+  return <Badge variant="outline" className="capitalize"><span aria-hidden="true" className={`size-1.5 rounded-full ${dot[status] ?? 'bg-muted-foreground/50'}`} />{label(status)}</Badge>;
+}
+
+function CardLink({ to, children }) {
+  return <Button nativeButton={false} render={<Link to={to} />} variant="ghost" size="sm" className="gap-1 text-brand-accent">{children} <ArrowUpRight size={14} aria-hidden="true" /></Button>;
+}
 
 export default function Dashboard() {
+  const today = dateKey(new Date());
+  const courts = useApiQuery('/courts/all');
+  // shortcut: first 100 bookings of the day only, add server-side totals if an arena exceeds that
+  const bookings = useApiQuery(`/bookings?date=${today}&limit=100`);
+  const summary = useApiQuery(`/bookings/summary?month=${today.slice(0, 7)}`);
+  const [now] = useState(() => Date.now());
+  const loading = courts.loading || bookings.loading;
+  const error = courts.error || bookings.error || summary.error;
+
+  const live = bookings.data.filter(booking => !['cancelled', 'no_show'].includes(booking.status));
+  const upcoming = live.filter(booking => new Date(booking.endAt).getTime() >= now).sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
+  const paidToday = live.filter(booking => booking.paymentStatus === 'paid').reduce((sum, booking) => sum + Number(booking.amount ?? 0), 0);
+  const online = courts.data.filter(court => ['available', 'booked'].includes(court.status)).length;
+  const monthDays = summary.data.map(day => ({ ...day, hours: Math.round(day.bookedMinutes / 6) / 10 }));
+  const monthHours = monthDays.reduce((sum, day) => sum + day.hours, 0);
+  const todayByCourt = id => live.filter(booking => String(booking.courtId) === String(id)).length;
+
   return (
     <Page>
       <PageHeader
-        title="Good morning, Court Owner"
-        description="Here is what is happening across your courts today."
-        actions={
-          <Button size="sm" className="h-9 rounded-full bg-brand-accent px-4 text-sm font-medium text-white shadow-sm hover:bg-[#094d12]">
-            Add a court
-          </Button>
-        }
+        title="Dashboard"
+        description="Today's bookings, court status, and this month's utilization across your arena."
+        actions={<Button nativeButton={false} render={<Link to="/court-owner/earnings" />} variant="outline" className="gap-2">View earnings <ArrowUpRight size={16} aria-hidden="true" /></Button>}
       />
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
-      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Arena statistics">
+        {loading ? [['Bookings today', CalendarDays], ['Paid today', DollarSign], ['Courts online', Activity], ['Booked hours this month', Clock]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
+          <StatCard title="Bookings today" value={String(live.length)} icon={CalendarDays} accent="blue" trendLabel={`${upcoming.length} still ahead`} />
+          <StatCard title="Paid today (PHP)" value={peso(paidToday)} icon={DollarSign} accent="amber" trendLabel="from today's bookings" />
+          <StatCard title="Courts online" value={`${online} / ${courts.data.length}`} icon={Activity} accent="teal" trendLabel="available or booked" />
+          <StatCard title="Booked hours this month" value={summary.loading ? '—' : monthHours.toLocaleString()} icon={Clock} accent="green" trendLabel="active bookings" />
+        </>}
+      </section>
+
+      <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]">
         <Card size="sm">
-          <CardHeader><CardTitle>Upcoming bookings</CardTitle></CardHeader>
-          <CardContent className="divide-y divide-border">
-            {upcomingBookings.map((booking) => (
-              <div key={`${booking.time}-${booking.court}`} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
-                <span className="w-12 shrink-0 text-sm font-semibold tabular-nums">{booking.time}</span>
-                <div className="min-w-0 flex-1 basis-32">
-                  <p className="text-sm font-medium">{booking.customer}</p>
-                  <p className="text-xs text-muted-foreground">{booking.court} · {booking.duration}</p>
-                </div>
-                <StatusPill tone={booking.status === 'Pending' ? 'warning' : 'success'}>{booking.status}</StatusPill>
-              </div>
-            ))}
+          <CardHeader>
+            <CardTitle>Booked hours</CardTitle>
+            <CardDescription>Hours and bookings per day, this month</CardDescription>
+            <CardAction><CardLink to="/court-owner/schedule">Schedule</CardLink></CardAction>
+          </CardHeader>
+          <CardContent>
+            {summary.loading ? <div role="status" aria-label="Loading booked hours"><Skeleton className="h-64 w-full" /></div> : monthDays.length ? (
+              <ChartContainer config={chartConfig} className="aspect-auto h-64 w-full">
+                <AreaChart data={monthDays} margin={{ top: 4, right: 4, bottom: 0, left: -14 }}>
+                  <defs><linearGradient id="ownerHoursFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--color-hours)" stopOpacity={0.35} /><stop offset="100%" stopColor="var(--color-hours)" stopOpacity={0.02} /></linearGradient></defs>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="date" tickLine={false} axisLine={false} tickFormatter={value => String(value).slice(5)} minTickGap={24} />
+                  <YAxis tickLine={false} axisLine={false} width={44} />
+                  <ChartTooltip content={<ChartTooltipContent labelFormatter={value => `Day ${String(value).slice(5)}`} />} />
+                  <ChartLegend content={<ChartLegendContent />} />
+                  <Area type="monotone" dataKey="hours" stroke="var(--color-hours)" strokeWidth={2} fill="url(#ownerHoursFill)" />
+                  <Area type="monotone" dataKey="bookings" stroke="var(--color-bookings)" strokeWidth={2} strokeDasharray="6 3" fill="none" />
+                </AreaChart>
+              </ChartContainer>
+            ) : <p className="py-10 text-center text-sm text-muted-foreground">No bookings this month yet.</p>}
           </CardContent>
         </Card>
-        <div className="min-w-0 space-y-4">
-          <Card size="sm">
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="space-y-1"><CardTitle>Court performance</CardTitle><CardDescription>Utilization this month</CardDescription></div>
-                <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">Manage courts</Button>
-              </div>
-            </CardHeader>
-            <CardContent className="divide-y divide-border">
-              {courtSummary.map((court) => (
-                <div key={court.name} className="py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0"><p className="text-sm font-medium">{court.name}</p><p className="text-xs text-muted-foreground">{court.type} · {court.bookings}</p></div>
-                    <StatusPill tone={court.status === 'Busy' ? 'warning' : 'success'}>{court.status}</StatusPill>
-                  </div>
-                  <div className="mt-2 flex items-center gap-2">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-brand-accent" style={{ width: court.fill }} /></div>
-                    <span className="text-xs tabular-nums text-muted-foreground">{court.fill}</span>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-          <Card size="sm">
-            <CardHeader><CardTitle>Earnings overview</CardTitle><CardDescription>Revenue over the last seven days</CardDescription></CardHeader>
-            <CardContent>
-              <div className="flex h-28 items-end gap-2 border-b border-border">
-                {[44, 58, 48, 74, 62, 86, 68].map((height, index) => (
-                  <div key={index} className="flex h-full flex-1 items-end rounded-t-sm bg-brand-accent/5">
-                    <div className="w-full rounded-t-sm bg-brand-accent" style={{ height: `${height}%` }} />
-                  </div>
-                ))}
-              </div>
-              <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>Mon</span><span>Sun</span></div>
-              <div className="mt-3 flex items-center gap-1 text-xs text-brand-accent"><ArrowUpRight size={14} /><span>12.4% increase this week</span></div>
-            </CardContent>
-          </Card>
-        </div>
+
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Courts</CardTitle>
+            <CardDescription>Status and bookings today</CardDescription>
+            <CardAction><CardLink to="/court-owner/courts">Manage</CardLink></CardAction>
+          </CardHeader>
+          <CardContent>
+            {loading ? <div role="status" aria-label="Loading courts" className="space-y-3">{Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-10 w-full" />)}</div> : courts.data.length ? <ol className="divide-y divide-border">{courts.data.map(court => (
+              <li key={court._id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{court.name}</p><p className="text-xs capitalize text-muted-foreground"><span className="tabular-nums">{todayByCourt(court._id)}</span> today · <span className="tabular-nums">{peso(court.hourlyRate ?? 0)}</span>/hr · {court.type}</p></div>
+                <StatusBadge status={court.status} />
+              </li>
+            ))}</ol> : <p className="py-8 text-center text-sm text-muted-foreground">No courts configured yet.</p>}
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard title="Today's bookings" value="24" icon={CalendarDays} trend="+8%" trendLabel="vs last week" />
-        <StatCard title="Court utilization" value="76%" icon={Home} trend="+5%" trendLabel="this month" />
-        <StatCard title="Monthly earnings" value="$8,420" icon={DollarSign} trend="+12%" trendLabel="vs last month" />
-        <StatCard title="Active customers" value="318" icon={Users} trend="+21" trendLabel="this month" />
-      </div>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>Upcoming today</CardTitle>
+          <CardDescription>Next bookings in start order</CardDescription>
+          <CardAction><CardLink to="/court-owner/bookings">All bookings</CardLink></CardAction>
+        </CardHeader>
+        <CardContent>
+          {loading ? <div role="status" aria-label="Loading bookings" className="space-y-2">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-9 w-full" />)}</div> : upcoming.length ? (
+            <Table>
+              <TableHeader><TableRow><TableHead>Time</TableHead><TableHead>Player</TableHead><TableHead>Court</TableHead><TableHead className="text-right">Status</TableHead></TableRow></TableHeader>
+              <TableBody>{upcoming.slice(0, 8).map(booking => (
+                <TableRow key={booking._id}>
+                  <TableCell className="tabular-nums"><time dateTime={booking.startAt}>{timeOf(booking.startAt)}</time>–<time dateTime={booking.endAt}>{timeOf(booking.endAt)}</time></TableCell>
+                  <TableCell className="font-medium">{booking.playerName ?? booking.guestName ?? 'Guest'}</TableCell>
+                  <TableCell className="text-muted-foreground">{booking.courtName}</TableCell>
+                  <TableCell className="text-right"><StatusBadge status={booking.status} /></TableCell>
+                </TableRow>
+              ))}</TableBody>
+            </Table>
+          ) : <p className="py-6 text-center text-sm text-muted-foreground">No more bookings today.</p>}
+        </CardContent>
+      </Card>
     </Page>
   );
 }
