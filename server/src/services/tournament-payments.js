@@ -309,6 +309,58 @@ export async function decidePayment({ models, connection, config, payment, entry
   return { status: nextEntryStatus };
 }
 
+/** Record cash received in person for an approved entry without a player proof upload. */
+export async function recordManualCashPayment({ models, connection, config, entry, actor, reference, now = new Date() }) {
+  const blocked = paymentWindowBlock(entry, now);
+  if (blocked) fail(409, 'PAYMENT_CLOSED', blocked);
+  if (entry.paymentStatus !== 'unpaid') fail(409, 'CONFLICT', 'This entry is not awaiting an unpaid payment');
+
+  const { tournament, category, users } = await entryContext(models, entry);
+  if (!tournament) fail(404, 'NOT_FOUND', 'Tournament not found');
+
+  let recorded;
+  try {
+    recorded = await connection.transaction(async session => {
+      const active = await models.tournament_registrations.findOneAndUpdate(
+        { _id: entry._id, status: 'approved', paymentStatus: 'unpaid', paymentDeadline: { $gte: now } },
+        { $set: { status: 'active', paymentStatus: 'paid' } },
+        { new: true, session },
+      );
+      if (!active) fail(409, 'CONFLICT', 'This entry changed or its payment deadline passed');
+
+      const [payment] = await models.payments.create([{
+        userId: entry.registeredBy,
+        type: 'tournament',
+        registrationId: entry._id,
+        amount: entry.amount,
+        currency: entry.currency ?? 'PHP',
+        method: 'cash',
+        provider: 'Cash / in person',
+        ...(reference ? { providerReference: reference } : {}),
+        status: 'paid',
+        createdAt: now,
+        paidAt: now,
+        confirmedBy: actor._id,
+        confirmedAt: now,
+      }], { session });
+      await models.admin_audit.create([{
+        actorId: actor._id, targetId: entry._id, targetType: 'registration',
+        action: 'manual_payment_recorded', reason: 'Cash payment received in person',
+        before: JSON.stringify({ status: 'approved', paymentStatus: 'unpaid' }),
+        after: JSON.stringify({ status: 'active', paymentStatus: 'paid', method: 'cash', amount: entry.amount }),
+        createdAt: now,
+      }], { session });
+      return { entry: active, payment };
+    });
+  } catch (error) {
+    if (error?.code === 11000) fail(409, 'DUPLICATE_REFERENCE', 'This reference number was already recorded');
+    throw error;
+  }
+
+  await informPlayers(models, config, recorded.entry, { kind: 'confirmed', tournament, category, users });
+  return recorded;
+}
+
 /** Slot-aware totals for the manager Payments page (collected, to verify, unpaid, per category). */
 export async function paymentTotals(models, tournamentFilter) {
   // Aggregation does not cast strings to ObjectIds the way find() does, so cast explicitly.

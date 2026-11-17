@@ -6,10 +6,10 @@ import { recordActivity } from '../services/activity.js';
 import { signedManagerDocumentToken, verifyManagerDocumentToken } from '../services/documents.js';
 import { openPaymentProofStream } from '../services/payment-proofs.js';
 import {
-  paymentWindowBlock, runDuePaymentJobs, submitPayment, decidePayment, paymentTotals,
+  paymentWindowBlock, runDuePaymentJobs, submitPayment, decidePayment, recordManualCashPayment, paymentTotals,
   PAYMENT_REJECTION_REASONS, OFFICIAL_LIST_STATUSES,
 } from '../services/tournament-payments.js';
-import { paymentSubmitFields, jerseySizeList, paymentDecision } from '../validators/tournament-payments.js';
+import { paymentSubmitFields, jerseySizeList, paymentDecision, manualPaymentInput } from '../validators/tournament-payments.js';
 import { publicStatuses } from '../validators/tournaments.js';
 
 const ENTRY_PAYMENT_STATUSES = ['approved', 'payment_submitted', 'active', 'expired'];
@@ -205,6 +205,17 @@ export function createTournamentPaymentsController(models, connection, config) {
       });
     },
 
+    recordManualOrganizerPayment: async (req, res) => {
+      const input = manualPaymentInput.parse(req.body ?? {});
+      const entry = await models.tournament_registrations.findById(input.registrationId).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
+      const tournament = await tournamentAccess(models, req.user, entry.tournamentId);
+      const recorded = await recordManualCashPayment({
+        models, connection, config, entry, actor: req.user, reference: input.reference,
+      });
+      res.status(201).json({ data: await presentReview(recorded.payment, recorded.entry, tournament) });
+    },
+
     getOrganizerPayment: async (req, res) => {
       const payment = await models.payments.findOne({ _id: id.parse(req.params.paymentId), type: 'tournament' }).lean();
       if (!payment) fail(404, 'NOT_FOUND', 'Payment not found');
@@ -328,6 +339,7 @@ export function createTournamentPaymentsController(models, connection, config) {
       amount: payment.amount,
       expectedAmount: entry.amount,
       amountMismatch,
+      manual: payment.method === 'cash' && !payment.proofFileId,
       reference: payment.providerReference ?? '',
       method: payment.method,
       submittedAt: payment.submittedAt ?? payment.createdAt,

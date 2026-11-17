@@ -249,6 +249,7 @@ export const registrationApi = {
   organizer: (params = {}) => apiRequest(`/organizer/registrations?${new URLSearchParams(params)}`),
   detail: id => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}`),
   decide: (id, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  archive: id => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: {} }),
   documentUrl: (id, documentId) => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}/url`),
 };
 
@@ -273,6 +274,7 @@ export const paymentApi = {
   entry: id => apiRequest(`/entries/${encodeURIComponent(id)}/payment`),
   submit: (id, formData) => apiRequest(`/entries/${encodeURIComponent(id)}/payment`, { method: 'POST', body: formData }),
   organizer: (params = {}) => apiRequest(`/organizer/payments?${new URLSearchParams(params)}`),
+  recordManualCash: body => apiRequest('/organizer/payments/manual', { method: 'POST', body }),
   review: id => apiRequest(`/organizer/payments/${encodeURIComponent(id)}`),
   decide: (id, body) => apiRequest(`/organizer/payments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   proofUrl: id => apiRequest(`/organizer/payments/${encodeURIComponent(id)}/proof/url`),

@@ -440,6 +440,17 @@ function EntriesPanel({ tournamentId }) {
     setPage(0);
   }
 
+  async function hideCancelledEntry(entry) {
+    if (!window.confirm('Remove this cancelled entry from the organizer list? Its record and history will remain.')) return;
+    try {
+      await registrationApi.archive(entry._id);
+      setEntries(current => current?.filter(item => String(item._id) !== String(entry._id)) ?? []);
+      toast.success('Cancelled entry hidden. Its record and history remain.');
+    } catch (failure) {
+      toast.error(failure.message);
+    }
+  }
+
   return (
     <div className="space-y-3">
       <SectionTitle>Registered players</SectionTitle>
@@ -491,6 +502,14 @@ function EntriesPanel({ tournamentId }) {
                     >
                       Review
                     </Button>
+                    {entry.status === 'cancelled' && <Button
+                      size="sm"
+                      variant="link"
+                      className="h-auto p-0 text-muted-foreground"
+                      onClick={() => hideCancelledEntry(entry)}
+                    >
+                      Remove
+                    </Button>}
                   </div>
                 </div>
               ))}

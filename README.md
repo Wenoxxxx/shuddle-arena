@@ -255,7 +255,8 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - Cookie authentication, scoped authorization, organizer requests, court browsing, and booking flows are connected to the API.
 - Frontend tests run with Vitest; backend tests use the Node.js test runner, Supertest, and `mongodb-memory-server`.
 - GitHub Actions runs backend/frontend tests, lint, build, and the PR title/description check on pull requests.
-- Tournament registration, manual payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit views are API-backed.
+- Tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit views are API-backed.
+- Cancelled entries can be hidden from organizer lists without deleting records or history.
 - Admin rankings and the platform-wide player masterlist are not implemented.
 - Other demo-data screens and backend limits are listed in [api.md](api.md#implementation-boundaries).
 

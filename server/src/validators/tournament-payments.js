@@ -34,3 +34,8 @@ export const paymentDecision = z.object({
     ctx.addIssue({ code: 'custom', path: ['note'], message: 'Explain the rejection in a note' });
   }
 });
+
+export const manualPaymentInput = z.object({
+  registrationId: id,
+  reference: z.string().trim().max(120).optional(),
+}).strict();

@@ -109,8 +109,12 @@ export default function PaymentReviewPage() {
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="font-display text-xl text-foreground">Proof of payment</CardTitle>
-              <CardDescription>Sent by {review.submittedBy || 'a partner'} · {fmtDateTime(review.submittedAt)}</CardDescription>
+              <CardTitle className="font-display text-xl text-foreground">
+                {review.manual ? 'Manual cash payment' : 'Proof of payment'}
+              </CardTitle>
+              <CardDescription>{review.manual
+                ? `Recorded by ${decision?.by || 'the organizer'} · ${fmtDateTime(decision?.at)}`
+                : `Sent by ${review.submittedBy || 'a partner'} · ${fmtDateTime(review.submittedAt)}`}</CardDescription>
             </div>
             <StatusPill tone={paymentTone(review.status)} className="capitalize">{STATUS_TEXT[review.status] ?? review.status}</StatusPill>
           </div>
@@ -131,7 +135,9 @@ export default function PaymentReviewPage() {
             <div><p className="text-xs uppercase text-muted-foreground">Amount paid</p><p className="text-foreground">{money(review.amount)}</p></div>
             <div><p className="text-xs uppercase text-muted-foreground">Expected</p><p className="text-foreground">{money(review.expectedAmount)}</p></div>
             <div><p className="text-xs uppercase text-muted-foreground">Reference</p><p className="break-all font-mono text-foreground">{review.reference || '—'}</p></div>
-            <div><p className="text-xs uppercase text-muted-foreground">Method</p><p className="text-foreground">{review.method === 'gcash' ? 'GCash' : 'Bank transfer'}</p></div>
+            <div><p className="text-xs uppercase text-muted-foreground">Method</p><p className="text-foreground">
+              {{ cash: 'Cash / in person', gcash: 'GCash', bank: 'Bank transfer' }[review.method] ?? review.method}
+            </p></div>
           </div>
           {entry.jerseyOption && review.jerseySizes.length > 0 && (
             <div>

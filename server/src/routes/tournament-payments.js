@@ -26,6 +26,7 @@ export function tournamentPaymentRouter(models, connection, config, auth) {
 
   // Managers: Payments page, review, decision, and audited proof links
   router.get('/organizer/payments', auth, roles('tournament_organizer'), controller.listOrganizerPayments);
+  router.post('/organizer/payments/manual', auth, roles('tournament_organizer'), controller.recordManualOrganizerPayment);
   router.get('/organizer/payments/:paymentId', auth, roles('tournament_organizer'), controller.getOrganizerPayment);
   router.patch('/organizer/payments/:paymentId', auth, roles('tournament_organizer'), controller.patchOrganizerPayment);
   router.get('/organizer/payments/:paymentId/proof/url', auth, roles('tournament_organizer'), controller.getOrganizerPaymentProofUrl);

@@ -549,7 +549,10 @@ export function createTournamentsController(models, connection, config) {
         tournamentFilter = query.tournamentId;
       }
 
-      const filter = { tournamentId: tournamentFilter, status: { $ne: 'pending_partner' } };
+      const filter = {
+        tournamentId: tournamentFilter, status: { $ne: 'pending_partner' },
+        organizerHiddenAt: { $exists: false },
+      };
       if (query.status && query.status !== 'pending_partner') filter.status = query.status;
 
       await expirePartnerInvites(models, {
@@ -591,6 +594,31 @@ export function createTournamentsController(models, connection, config) {
           models, entry, tournament, category, users, userById.get(String(entry.decidedBy)),
         ),
       });
+    },
+
+    /** Hide a cancelled entry from the organizer Entries list without deleting history. */
+    archiveOrganizerRegistration: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Registration not found');
+      await tournamentAccess(models, req.user, entry.tournamentId);
+      if (entry.status !== 'cancelled') fail(409, 'CONFLICT', 'Only cancelled entries can be removed from this list');
+      if (entry.organizerHiddenAt) {
+        return res.json({ data: { id: String(entry._id), hiddenAt: entry.organizerHiddenAt } });
+      }
+      const hiddenAt = new Date();
+      const updated = await models.tournament_registrations.findOneAndUpdate(
+        { _id: entry._id, status: 'cancelled', organizerHiddenAt: { $exists: false } },
+        { $set: { organizerHiddenAt: hiddenAt } },
+        { new: true },
+      ).lean();
+      if (!updated) fail(409, 'CONFLICT', 'This entry changed; reload and try again');
+      recordActivity(models, {
+        actorId: req.user._id, targetId: entry._id, targetType: 'registration',
+        action: 'cancelled_entry_hidden', reason: 'Cancelled entry hidden from organizer list',
+        before: JSON.stringify({ organizerHiddenAt: null }),
+        after: JSON.stringify({ organizerHiddenAt: hiddenAt }),
+      });
+      res.json({ data: { id: String(updated._id), hiddenAt } });
     },
 
     /** Approve or reject an entry under review. Only UNDER_REVIEW can be decided. */
@@ -813,7 +841,9 @@ export function createTournamentsController(models, connection, config) {
 
     getTournamentsByIdRegistrations: async (req, res) => {
       await tournamentAccess(models, req.user, req.params.id);
-      await list(models.tournament_registrations, { tournamentId: req.params.id }, req, res);
+      await list(models.tournament_registrations, {
+        tournamentId: req.params.id, organizerHiddenAt: { $exists: false },
+      }, req, res);
     },
 
     postTournamentsByIdRegistrations: (_req, res) => {
