@@ -39,6 +39,7 @@ import PlayerTournaments, { PlayerTournamentDetail } from './pages/player/Tourna
 import PlayerEntries from './pages/player/Entries';
 import PlayerPayment from './pages/player/Payment';
 import PlayerOfficialPlayers from './pages/player/OfficialPlayers';
+import PlayerTournamentDraw from './pages/player/TournamentDraw';
 import PlayerOrganizer from './pages/player/Organizer';
 import PlayerLiveScores from './pages/player/LiveScores';
 import PlayerRankings from './pages/player/Rankings';
@@ -130,7 +131,8 @@ function App() {
           <Route path="tournaments/:id" element={<PlayerTournamentDetail />} />
           <Route path="entries" element={<PlayerEntries />} />
         <Route path="entries/:id/payment" element={<PlayerPayment />} />
-        <Route path="tournaments/:id/players" element={<PlayerOfficialPlayers />} />
+          <Route path="tournaments/:id/players" element={<PlayerOfficialPlayers />} />
+          <Route path="tournaments/:id/draw" element={<PlayerTournamentDraw />} />
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
           <Route path="rankings" element={<PlayerRankings />} />
