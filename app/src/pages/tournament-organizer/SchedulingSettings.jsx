@@ -11,6 +11,8 @@ const DEFAULTS = {
   matchDurationMinutes: { oneGame: 30, bestOfThree: 75 },
   gaps: { coinTossBriefing: 5, warmUp: 5, interval: 2, changeOfEnds: 1 },
   minimumRestMinutes: 30, youreNextMinutes: 30,
+  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
+  walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
 };
 const fields = [
   ['pointsPerGame', 'Points per game'], ['winBy', 'Win-by margin'], ['cap', 'Point cap'],
@@ -21,6 +23,9 @@ const fields = [
   ['gaps.changeOfEnds', 'Change-of-ends gap (minutes)'],
   ['minimumRestMinutes', 'Minimum player rest (minutes)'],
   ['youreNextMinutes', '“You’re next” reminder lead (minutes)'],
+  ['umpireSettings.wrongAttemptLimit', 'Wrong-code attempts before lock'],
+  ['umpireSettings.cooldownMinutes', 'Umpire code cool-down (minutes)'],
+  ['umpireSettings.startEarlyMinutes', 'Match start early window (minutes)'],
 ];
 const get = (object, path) => path.split('.').reduce((value, key) => value?.[key], object);
 const set = (object, path, value) => {
@@ -37,6 +42,8 @@ export default function SchedulingSettings({ tournament }) {
     ...DEFAULTS, ...tournament.scoringSettings,
     matchDurationMinutes: { ...DEFAULTS.matchDurationMinutes, ...tournament.scoringSettings?.matchDurationMinutes },
     gaps: { ...DEFAULTS.gaps, ...tournament.scoringSettings?.gaps },
+    umpireSettings: { ...DEFAULTS.umpireSettings, ...tournament.scoringSettings?.umpireSettings },
+    walkoverPointCredit: tournament.scoringSettings?.walkoverPointCredit ?? DEFAULTS.walkoverPointCredit,
   }));
   const [saving, setSaving] = useState(false);
   const locked = Boolean(tournament.schedulePublishedAt);
@@ -59,7 +66,7 @@ export default function SchedulingSettings({ tournament }) {
     <div className="grid gap-3 sm:grid-cols-2">
       {fields.map(([path, label]) => <label key={path} className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
         {label}
-        <Input type="number" min={path === 'minimumRestMinutes' || path === 'youreNextMinutes' || path.startsWith('gaps.') ? 0 : 1}
+        <Input type="number" min={path === 'minimumRestMinutes' || path === 'youreNextMinutes' || path.startsWith('gaps.') || path === 'umpireSettings.startEarlyMinutes' ? 0 : 1}
           value={get(settings, path)} disabled={locked}
           onChange={event => setSettings(current => set(current, path, Number(event.target.value)))} />
       </label>)}
@@ -72,6 +79,20 @@ export default function SchedulingSettings({ tournament }) {
         </select>
       </label>
     </div>
+    <section className="space-y-3 rounded-lg border border-border p-3">
+      <h3 className="text-sm font-semibold text-foreground">Walkover point credit (per game needed to win)</h3>
+      {settings.walkoverPointCredit && <div className="grid gap-3 sm:grid-cols-2">
+        {['winnerPoints', 'loserPoints'].map(field => <label key={field} className="grid gap-1.5 text-sm font-medium text-foreground">
+          {field === 'winnerPoints' ? 'Winner points per game' : 'Loser points per game'}
+          <Input type="number" min="0" max="200" disabled={locked} value={settings.walkoverPointCredit[field]}
+            onChange={event => setSettings(current => ({
+              ...current,
+              walkoverPointCredit: { ...current.walkoverPointCredit, [field]: Number(event.target.value) },
+            }))} />
+        </label>)}
+      </div>}
+      <p className="text-xs text-muted-foreground">Default 21-0 per game. In a best-of-3 match a walkover counts as 42-0 and 2 games to 0 in the standings. Double defaults give no points to either side.</p>
+    </section>
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">Round overrides</h3>

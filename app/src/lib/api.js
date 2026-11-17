@@ -120,7 +120,7 @@ export const notificationApi = {
 
 export const tournamentApi = {
   list: (params = {}) => apiRequest(`/tournaments?${new URLSearchParams(params)}`),
-  mine: () => apiRequest('/tournaments/mine'),
+  mine: (params = {}) => apiRequest(`/tournaments/mine?${new URLSearchParams(params)}`),
   get: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`),
   create: body => apiRequest('/tournaments', { method: 'POST', body }),
   update: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
@@ -159,6 +159,86 @@ export const schedulingApi = {
   cancelCourt: (tournamentId, courtId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/courts/${encodeURIComponent(courtId)}/cancel`, { method: 'POST', body }),
   player: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/player?${new URLSearchParams(params)}`),
   mine: (params = {}) => apiRequest(`/my/matches?${new URLSearchParams(params)}`),
+};
+
+export const umpireManagerApi = {
+  players: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-players?${new URLSearchParams(params)}`),
+  eligibility: (tournamentId, params) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-eligibility?${new URLSearchParams(params)}`),
+  assignments: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments?${new URLSearchParams(params)}`),
+  invite: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments`, { method: 'POST', body }),
+  regenerate: (tournamentId, assignmentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/regenerate`, { method: 'POST', body }),
+  revoke: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: 'POST', body: {} }),
+  markCodeSent: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/code-sent`, { method: 'POST', body: {} }),
+  matches: params => apiRequest(`/organizer/matches?${new URLSearchParams(params)}`),
+  result: (matchId, body) => apiRequest(`/organizer/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),
+  correct: (matchId, body) => apiRequest(`/organizer/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
+};
+
+export const umpirePlayerApi = {
+  mine: () => apiRequest('/umpire/assignments'),
+  accept: id => apiRequest(`/umpire/assignments/${encodeURIComponent(id)}/accept`, { method: 'PATCH', body: {} }),
+  decline: id => apiRequest(`/umpire/assignments/${encodeURIComponent(id)}/decline`, { method: 'PATCH', body: {} }),
+  unlock: body => apiRequest('/umpire/unlock', { method: 'POST', body }),
+  dashboard: assignmentId => apiRequest(`/umpire/dashboard?${new URLSearchParams({ assignmentId })}`),
+  start: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/start`, { method: 'POST', body }),
+  coinToss: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/coin-toss`, { method: 'POST', body }),
+  point: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/point`, { method: 'POST', body }),
+  undo: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/undo`, { method: 'POST', body }),
+  resolvePrompt: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/prompt`, { method: 'POST', body }),
+  retire: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/retire`, { method: 'POST', body }),
+  startDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-timer`, { method: 'POST', body }),
+  finalizeDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-finalize`, { method: 'POST', body }),
+  complete: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/complete`, { method: 'POST', body }),
+};
+
+export const historyApi = {
+  list: (params = {}) => apiRequest(`/history/tournaments?${new URLSearchParams(params)}`),
+  detail: id => apiRequest(`/history/tournaments/${encodeURIComponent(id)}`),
+  matches: (id, categoryId, params = {}) => apiRequest(`/history/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(categoryId)}/matches?${new URLSearchParams(params)}`),
+  myRecord: (params = {}) => apiRequest(`/players/me/record?${new URLSearchParams(params)}`),
+  playerRecord: (playerId, params = {}) => apiRequest(`/players/${encodeURIComponent(playerId)}/record?${new URLSearchParams(params)}`),
+};
+
+export const reportsApi = {
+  dashboard: () => apiRequest('/organizer/dashboard'),
+  tournament: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/report`),
+  exportUrl: (id, kind) => `${API_URL}/tournaments/${encodeURIComponent(id)}/exports/${encodeURIComponent(kind)}`,
+  audit: (id, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(id)}/audit?${new URLSearchParams(params)}`),
+  linkEdition: (id, previousEditionId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/edition`, { method: 'PATCH', body: { previousEditionId } }),
+};
+
+export const withdrawalApi = {
+  info: entryId => apiRequest(`/entries/${encodeURIComponent(entryId)}/withdrawal`),
+  withdraw: (entryId, body) => apiRequest(`/entries/${encodeURIComponent(entryId)}/withdraw`, { method: 'POST', body }),
+  list: (params = {}) => apiRequest(`/organizer/withdrawals?${new URLSearchParams(params)}`),
+  decideRequest: (entryId, body) => apiRequest(`/organizer/withdrawals/${encodeURIComponent(entryId)}/request`, { method: 'PATCH', body }),
+  confirmWalkovers: (entryId, body = {}) => apiRequest(`/organizer/withdrawals/${encodeURIComponent(entryId)}/walkovers`, { method: 'POST', body }),
+  lateEntry: (entryId, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/late-entry`, { method: 'POST', body }),
+  postpone: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/postpone`, { method: 'POST', body }),
+  cancelTournament: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/cancel`, { method: 'POST', body }),
+};
+
+export const refundApi = {
+  list: (params = {}) => apiRequest(`/organizer/refunds?${new URLSearchParams(params)}`),
+  get: id => apiRequest(`/organizer/refunds/${encodeURIComponent(id)}`),
+  decide: (id, formData) => apiRequest(`/organizer/refunds/${encodeURIComponent(id)}`, { method: 'PATCH', body: formData }),
+  proofUrl: id => apiRequest(`/organizer/refunds/${encodeURIComponent(id)}/proof/url`),
+};
+
+export const resultsApi = {
+  category: (tournamentId, categoryId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/results`),
+  tournament: tournamentId => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/results`),
+  complete: (tournamentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/complete`, { method: 'POST', body }),
+  disqualify: (tournamentId, categoryId, entryId, body = {}) => apiRequest(
+    `/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/entries/${encodeURIComponent(entryId)}/disqualify`,
+    { method: 'POST', body },
+  ),
+  tieBreak: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/tie-break`, { method: 'PATCH', body }),
+};
+
+export const liveScoreApi = {
+  tournament: (id, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(id)}/live?${new URLSearchParams(params)}`),
+  match: id => apiRequest(`/matches/${encodeURIComponent(id)}/live`),
 };
 
 export const organizerPlayersApi = {

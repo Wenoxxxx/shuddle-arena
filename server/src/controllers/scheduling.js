@@ -82,7 +82,7 @@ export function createSchedulingController(models, connection) {
       const groupByEntry = new Map();
       for (const match of groups) {
         for (const entryId of [match.entryA, match.entryB]) {
-          if (entryId) groupByEntry.set(String(entryId), `Group ${match.groupKey}`);
+          if (entryId) groupByEntry.set(String(entryId), `Bracket ${match.groupKey}`);
         }
       }
       const data = entries.map(entry => {

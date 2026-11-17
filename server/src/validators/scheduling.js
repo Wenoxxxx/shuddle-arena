@@ -28,6 +28,15 @@ const scoring = z.object({
   }).strict(),
   minimumRestMinutes: z.number().int().min(0).max(1440),
   youreNextMinutes: z.number().int().min(0).max(1440),
+  umpireSettings: z.object({
+    wrongAttemptLimit: z.number().int().min(1).max(20),
+    cooldownMinutes: z.number().int().min(1).max(1440),
+    startEarlyMinutes: z.number().int().min(0).max(60),
+  }).strict(),
+  walkoverPointCredit: z.object({
+    winnerPoints: z.number().int().min(0).max(200),
+    loserPoints: z.number().int().min(0).max(200),
+  }).strict().nullable(),
 }).strict();
 
 export const scoringSettingsInput = scoring;

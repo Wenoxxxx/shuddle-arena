@@ -57,12 +57,8 @@ const organizerNavigationGroups = [
     { name: 'Matches', segment: 'matches', icon: Swords },
   ] },
   { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
-  { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
-  { label: 'Account', items: [
-    { name: 'Settings', segment: 'settings', icon: Settings },
-    { name: 'Profile', segment: 'profile', icon: UserCircle },
-  ] },
+  { label: 'Account', items: [{ name: 'Profile', segment: 'profile', icon: UserCircle }] },
 ];
 
 const playerNavigationGroups = [
@@ -77,7 +73,8 @@ const playerNavigationGroups = [
   ] },
   { label: 'Compete', items: [
     { name: 'Live Scores', segment: 'live', icon: Radio },
-    { name: 'Rankings', segment: 'rankings', icon: Medal },
+    { name: 'Umpire', segment: 'umpire', icon: ClipboardCheck },
+    { name: 'History', segment: 'history', icon: Medal },
   ] },
   { label: 'Feedback', items: [{ name: 'Reviews', segment: 'reviews', icon: Star }] },
   { label: 'Account', items: [

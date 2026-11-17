@@ -13,6 +13,8 @@ export const DEFAULT_SCORING_SETTINGS = Object.freeze({
   gaps: { coinTossBriefing: 5, warmUp: 5, interval: 2, changeOfEnds: 1 },
   minimumRestMinutes: 30,
   youreNextMinutes: 30,
+  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
+  walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
 });
 const ACTIVE_BOOKINGS = ['pending', 'confirmed', 'checked_in'];
 const revisionQuery = (tournamentId, revision) => ({
@@ -25,6 +27,7 @@ const managerAccess = (models, user, tournamentId) => tournamentAccess(models, u
 const settingsFor = tournament => ({ ...DEFAULT_SCORING_SETTINGS, ...tournament.scoringSettings,
   matchDurationMinutes: { ...DEFAULT_SCORING_SETTINGS.matchDurationMinutes, ...tournament.scoringSettings?.matchDurationMinutes },
   gaps: { ...DEFAULT_SCORING_SETTINGS.gaps, ...tournament.scoringSettings?.gaps },
+  umpireSettings: { ...DEFAULT_SCORING_SETTINGS.umpireSettings, ...tournament.scoringSettings?.umpireSettings },
 });
 
 export function estimatedMatchMinutes(tournament, match) {
@@ -723,6 +726,8 @@ export async function runScheduleReminderJob({ models, now = new Date() }) {
     status: 'scheduled',
     scheduledAt: { $gte: now, $lte: new Date(+now + 24 * 60 * 60000) },
     youreNextNotifiedAt: null, courtId: { $ne: null },
+    // Knockout placeholders are skipped until both slots resolve, so both sides get the reminder.
+    entryA: { $ne: null }, entryB: { $ne: null },
   }).sort({ scheduledAt: 1 }).limit(500).lean();
   let sent = 0;
   for (const match of matches) {
