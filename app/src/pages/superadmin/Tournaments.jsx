@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Search, Trophy } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { CalendarDays, Trophy, UserRound } from 'lucide-react';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import SearchInput from '../../components/shared/SearchInput';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
@@ -25,15 +27,26 @@ export default function TournamentsPage() {
     <PageHeader title="Tournaments" description="View registered platform tournaments." />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {loading ? <StatSkeleton title="Total tournaments" icon={Trophy} /> : <StatCard title="Total tournaments" value={total.toLocaleString()} icon={Trophy} accent="green" />}
-    <Card><CardHeader className="flex-col items-stretch gap-3 pb-4"><div><CardTitle>Tournament directory</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{total.toLocaleString()} tournaments</p></div>
-      <label className="relative block max-w-md"><span className="sr-only">Search tournaments on this page</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search tournaments" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label></CardHeader><CardContent>
-      {loading ? <div role="status" aria-label="Loading tournaments" className="divide-y divide-border rounded-lg border border-border">{Array.from({ length: 4 }, (_, index) => <div key={index} className="flex items-center justify-between gap-3 p-4"><div className="flex-1 space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div>)}</div> : visibleTournaments.length > 0 && <div className="divide-y divide-border rounded-lg border border-border">
-        {visibleTournaments.map(item => <div key={item._id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm transition-colors hover:bg-brand-accent/5">
-          <div><p className="font-semibold">{item.name}</p><p className="text-muted-foreground">Organizer ID: {item.organizerId}{item.startsAt && ` · ${new Date(item.startsAt).toLocaleDateString()}`}</p></div>
-          <StatusPill tone={item.status === 'completed' ? 'success' : 'info'}>{item.status.replaceAll('_', ' ')}</StatusPill>
-        </div>)}
-      </div>}
-      {!loading && visibleTournaments.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{tournaments.length === 0 ? 'No tournaments found.' : 'No tournaments match this search.'}</p>}
-    </CardContent></Card>
+    <Card>
+      <CardHeader>
+        <CardTitle>Tournament directory</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-2">Every tournament registered on the platform. <Badge variant="secondary" className="tabular-nums">{total.toLocaleString()} tournaments</Badge></CardDescription>
+        <CardAction className="col-start-1 row-start-auto w-full sm:col-start-2 sm:row-start-1 sm:w-auto"><SearchInput label="Search tournaments on this page" placeholder="Search tournaments" type="search" value={query} onChange={event => setQuery(event.target.value)} className="sm:w-64" /></CardAction>
+      </CardHeader>
+      <CardContent>
+        {loading ? <div role="status" aria-label="Loading tournaments" className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></CardContent></Card>)}</div>
+          : visibleTournaments.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{visibleTournaments.map(item => <Card key={item._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent"><Trophy size={15} aria-hidden="true" /></span><span className="truncate">{item.name}</span></CardTitle>
+              <CardAction><StatusPill tone={item.status === 'completed' ? 'success' : 'info'}>{item.status.replaceAll('_', ' ')}</StatusPill></CardAction>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span className="inline-flex min-w-0 items-center gap-1.5"><UserRound size={13} aria-hidden="true" /><span className="truncate">Organizer {item.organizerId}</span></span>
+              {item.startsAt && <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden="true" />{new Date(item.startsAt).toLocaleDateString()}</span>}
+            </CardContent>
+          </Card>)}</div>}
+        {!loading && visibleTournaments.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{tournaments.length === 0 ? 'No tournaments found.' : 'No tournaments match this search.'}</p>}
+      </CardContent>
+    </Card>
   </Page>;
 }
