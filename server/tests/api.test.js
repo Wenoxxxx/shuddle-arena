@@ -112,6 +112,9 @@ describe('password recovery', () => {
       assert.deepEqual(sent.body.data, { sent: true });
       assert.equal(emailRequest.to[0].email, user.email);
       const token = emailRequest.textContent.match(/\b\d{6}\b/)[0];
+      assert.match(emailRequest.htmlContent, /SHUDDLE ARENA/);
+      assert.match(emailRequest.htmlContent, /#0c6017/);
+      assert.ok(emailRequest.htmlContent.includes(token));
       await request(app).post('/api/auth/reset-password').send({ token, password: 'new-password-123' }).expect(200);
       assert.deepEqual((await request(app).post('/api/auth/login').send({ email: user.email, password: 'new-password-123' }).expect(200)).body.data.email, user.email);
       await request(app).post('/api/auth/reset-password').send({ token, password: 'another-password-123' }).expect(400);
@@ -407,6 +410,8 @@ describe('HTTP and authentication', () => {
       await admin.agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
       assert.equal(email.to[0].email, config.SU_EMAIL);
       const code = email.textContent.match(/\b\d{6}\b/)[0];
+      assert.match(email.htmlContent, /Confirm this change/);
+      assert.ok(email.htmlContent.includes(code));
       const wrongCode = String((Number(code) + 1) % 1000000).padStart(6, '0');
       await admin.agent.post('/api/auth/integrations/verify-otp').send({ code: wrongCode }).expect(400);
       await admin.agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
