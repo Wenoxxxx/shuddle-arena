@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Eye, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -118,6 +119,12 @@ export default function PaymentReviewPage() {
           {amountMismatch && (
             <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-800">
               The amount on this proof ({money(review.amount)}) is not the entry amount ({money(review.expectedAmount)}). Confirm is blocked; reject with a reason.
+            </p>
+          )}
+          {entry.drawNotice && (
+            <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-900">
+              This entry is not in the locked draw. Confirming payment will not add it automatically.
+              <Link className="ml-1 font-semibold underline" to={`/organizer/brackets?tournament=${encodeURIComponent(entry.tournamentId)}&category=${encodeURIComponent(entry.categoryId)}`}>Review draw</Link>
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
