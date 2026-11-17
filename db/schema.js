@@ -90,7 +90,7 @@ const collections = {
     properties: {
       actorId: { bsonType: ['objectId', 'null'], description: 'Null for system actions such as automatic payment expiry' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -325,6 +325,48 @@ const collections = {
           withdrawalCutoff: { bsonType: ['date', 'null'] }
         }
       },
+      scoringSettings: {
+        bsonType: 'object',
+        properties: {
+          pointsPerGame: { bsonType: 'int' },
+          winBy: { bsonType: 'int' },
+          cap: { bsonType: 'int' },
+          gamesPerMatch: { bsonType: 'int', enum: [1, 3] },
+          roundOverrides: {
+            bsonType: 'array',
+            items: {
+              bsonType: 'object',
+              properties: {
+                round: { bsonType: 'string' },
+                pointsPerGame: { bsonType: 'int' },
+                winBy: { bsonType: 'int' },
+                cap: { bsonType: 'int' },
+                gamesPerMatch: { bsonType: 'int', enum: [1, 3] }
+              }
+            }
+          },
+          matchDurationMinutes: {
+            bsonType: 'object',
+            properties: {
+              oneGame: { bsonType: 'int' },
+              bestOfThree: { bsonType: 'int' }
+            }
+          },
+          gaps: {
+            bsonType: 'object',
+            properties: {
+              coinTossBriefing: { bsonType: 'int' },
+              warmUp: { bsonType: 'int' },
+              interval: { bsonType: 'int' },
+              changeOfEnds: { bsonType: 'int' }
+            }
+          },
+          minimumRestMinutes: { bsonType: 'int' },
+          youreNextMinutes: { bsonType: 'int' }
+        }
+      },
+      scheduleRevision: { bsonType: 'int' },
+      schedulePublishedAt: { bsonType: ['date', 'null'] },
       contactPerson: {
         bsonType: 'object',
         properties: {
@@ -414,6 +456,47 @@ const collections = {
     }
   },
 
+  tournament_courts: {
+    required: ['tournamentId', 'name', 'status', 'windows', 'createdAt', 'updatedAt'],
+    properties: {
+      tournamentId: { bsonType: 'objectId' },
+      name: { bsonType: 'string' },
+      courtListingId: { bsonType: ['objectId', 'null'], description: 'Optional court listing in the booking system' },
+      status: { enum: ['active', 'cancelled'] },
+      windows: {
+        bsonType: 'array',
+        minItems: 1,
+        items: {
+          bsonType: 'object',
+          required: ['startAt', 'endAt'],
+          properties: {
+            startAt: { bsonType: 'date' },
+            endAt: { bsonType: 'date' }
+          }
+        }
+      },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
+  court_blocks: {
+    required: ['tournamentId', 'matchId', 'courtId', 'startAt', 'endAt', 'status', 'createdAt', 'updatedAt'],
+    properties: {
+      tournamentId: { bsonType: 'objectId' },
+      matchId: { bsonType: 'objectId' },
+      courtId: { bsonType: 'objectId' },
+      startAt: { bsonType: 'date' },
+      endAt: { bsonType: 'date' },
+      status: { enum: ['active', 'released'] },
+      publishedAt: { bsonType: ['date', 'null'] },
+      releasedAt: { bsonType: ['date', 'null'] },
+      releaseReason: { bsonType: 'string' },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
   organizer_requests: {
     required: ['playerId', 'status', 'createdAt'],
     properties: {
@@ -475,6 +558,22 @@ const collections = {
       round: { bsonType: 'string', description: 'Quarterfinal 1 / Semifinal 1 / Final; Brackets groups by this' },
       matchNumber: { bsonType: 'string', description: 'QF1, QF2, SF1, SF2, F for bracket order' },
       courtId: { bsonType: ['objectId', 'null'] },
+      scheduledEndAt: { bsonType: ['date', 'null'] },
+      scheduleLocked: { bsonType: 'bool' },
+      scheduleHistory: {
+        bsonType: 'array',
+        items: {
+          bsonType: 'object',
+          properties: {
+            courtId: { bsonType: ['objectId', 'null'] },
+            scheduledAt: { bsonType: ['date', 'null'] },
+            scheduledEndAt: { bsonType: ['date', 'null'] },
+            changedAt: { bsonType: 'date' },
+            changedBy: { bsonType: 'objectId' }
+          }
+        }
+      },
+      youreNextNotifiedAt: { bsonType: ['date', 'null'] },
       registrationIds: { bsonType: 'array', items: { bsonType: 'objectId' }, description: 'Usually 2 entries; TBD = empty until draw' },
       scheduledAt: { bsonType: ['date', 'null'], description: 'Matches page Time column' },
       status: { enum: ['scheduled', 'live', 'completed', 'walkover', 'cancelled', 'bye'] },
@@ -614,6 +713,13 @@ const indexes = [
   { collection: 'refund_requests', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
   { collection: 'tournaments', keys: { organizerId: 1, status: 1 }, options: {} },
   { collection: 'tournaments', keys: { status: 1, startsAt: 1 }, options: {} },
+  { collection: 'tournament_courts', keys: { tournamentId: 1, status: 1 }, options: {} },
+  {
+    collection: 'tournament_courts', keys: { tournamentId: 1, courtListingId: 1 },
+    options: { unique: true, partialFilterExpression: { courtListingId: { $type: 'objectId' } } },
+  },
+  { collection: 'court_blocks', keys: { matchId: 1 }, options: { unique: true } },
+  { collection: 'court_blocks', keys: { courtId: 1, status: 1, startAt: 1, endAt: 1 }, options: {} },
   { collection: 'tournament_categories', keys: { tournamentId: 1 }, options: {} },
   { collection: 'tournament_categories', keys: { tournamentId: 1, type: 1, gender: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { tournamentId: 1, status: 1 }, options: {} },
@@ -643,6 +749,7 @@ const indexes = [
   { collection: 'matches', keys: { tournamentId: 1, scheduledAt: 1 }, options: {} },
   { collection: 'matches', keys: { courtId: 1, scheduledAt: 1 }, options: {} },
   { collection: 'matches', keys: { status: 1, scheduledAt: 1 }, options: {} },
+  { collection: 'matches', keys: { tournamentId: 1, youreNextNotifiedAt: 1, scheduledAt: 1 }, options: {} },
   { collection: 'court_reviews', keys: { courtId: 1, createdAt: -1 }, options: {} },
   { collection: 'court_reviews', keys: { rating: -1 }, options: {} },
   { collection: 'court_reviews', keys: { playerId: 1, bookingId: 1 }, options: { unique: true } },

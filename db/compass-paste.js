@@ -91,6 +91,7 @@ const collections = {
       type: { enum: ['standard', 'tournament', 'vip'] },
       description: { bsonType: 'string', description: 'Court details shown to staff and players' },
       hourlyRate: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per hour: 450 / 800 / 1200' },
+      bookingRevision: { bsonType: 'int', description: 'Serializes booking reservations against tournament blocks' },
       status: { enum: ['available', 'booked', 'maintenance', 'inactive'] },
       statusNote: { bsonType: 'string', description: 'Open for walk-ins / Booked until 6PM / Net replacement...' },
       createdAt: { bsonType: 'date' },
@@ -192,6 +193,36 @@ const collections = {
           capacity: { bsonType: ['int', 'null'], description: '32 / 24 / 8; entries count derived' }
         }
       },
+      scoringSettings: {
+        bsonType: 'object',
+        properties: {
+          pointsPerGame: { bsonType: 'int' },
+          winBy: { bsonType: 'int' },
+          cap: { bsonType: 'int' },
+          gamesPerMatch: { bsonType: 'int', enum: [1, 3] },
+          roundOverrides: {
+            bsonType: 'array',
+            items: { bsonType: 'object', properties: {
+              round: { bsonType: 'string' },
+              pointsPerGame: { bsonType: 'int' },
+              winBy: { bsonType: 'int' },
+              cap: { bsonType: 'int' },
+              gamesPerMatch: { bsonType: 'int', enum: [1, 3] }
+            } }
+          },
+          matchDurationMinutes: { bsonType: 'object', properties: {
+            oneGame: { bsonType: 'int' }, bestOfThree: { bsonType: 'int' }
+          } },
+          gaps: { bsonType: 'object', properties: {
+            coinTossBriefing: { bsonType: 'int' }, warmUp: { bsonType: 'int' },
+            interval: { bsonType: 'int' }, changeOfEnds: { bsonType: 'int' }
+          } },
+          minimumRestMinutes: { bsonType: 'int' },
+          youreNextMinutes: { bsonType: 'int' }
+        }
+      },
+      scheduleRevision: { bsonType: 'int' },
+      schedulePublishedAt: { bsonType: ['date', 'null'] },
       status: { enum: ['draft', 'published', 'registration_open', 'in_progress', 'completed', 'cancelled'] },
       startsAt: { bsonType: ['date', 'null'] },
       endsAt: { bsonType: ['date', 'null'] },
@@ -217,6 +248,36 @@ const collections = {
       paymentStatus: { enum: ['unpaid', 'paid', 'refunded'] },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: ['date', 'null'] }
+    }
+  },
+
+  tournament_courts: {
+    required: ['tournamentId', 'name', 'status', 'windows', 'createdAt', 'updatedAt'],
+    properties: {
+      tournamentId: { bsonType: 'objectId' },
+      name: { bsonType: 'string' },
+      courtListingId: { bsonType: ['objectId', 'null'] },
+      status: { enum: ['active', 'cancelled'] },
+      windows: {
+        bsonType: 'array', minItems: 1,
+        items: { bsonType: 'object', required: ['startAt', 'endAt'], properties: {
+          startAt: { bsonType: 'date' }, endAt: { bsonType: 'date' }
+        } }
+      },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
+  court_blocks: {
+    required: ['tournamentId', 'matchId', 'courtId', 'startAt', 'endAt', 'status', 'createdAt', 'updatedAt'],
+    properties: {
+      tournamentId: { bsonType: 'objectId' }, matchId: { bsonType: 'objectId' },
+      courtId: { bsonType: 'objectId' }, startAt: { bsonType: 'date' },
+      endAt: { bsonType: 'date' }, status: { enum: ['active', 'released'] },
+      publishedAt: { bsonType: ['date', 'null'] }, releasedAt: { bsonType: ['date', 'null'] },
+      releaseReason: { bsonType: 'string' }, createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
     }
   },
 
@@ -263,6 +324,18 @@ const collections = {
       round: { bsonType: 'string', description: 'Quarterfinal 1 / Semifinal 1 / Final; Brackets groups by this' },
       matchNumber: { bsonType: 'string', description: 'QF1, QF2, SF1, SF2, F for bracket order' },
       courtId: { bsonType: ['objectId', 'null'] },
+      scheduledEndAt: { bsonType: ['date', 'null'] },
+      scheduleLocked: { bsonType: 'bool' },
+      scheduleHistory: {
+        bsonType: 'array',
+        items: { bsonType: 'object', properties: {
+          courtId: { bsonType: ['objectId', 'null'] },
+          scheduledAt: { bsonType: ['date', 'null'] },
+          scheduledEndAt: { bsonType: ['date', 'null'] },
+          changedAt: { bsonType: 'date' }, changedBy: { bsonType: 'objectId' }
+        } }
+      },
+      youreNextNotifiedAt: { bsonType: ['date', 'null'] },
       registrationIds: { bsonType: 'array', items: { bsonType: 'objectId' }, description: 'Usually 2 entries; TBD = empty until draw' },
       scheduledAt: { bsonType: 'date', description: 'Matches page Time column' },
       status: { enum: ['scheduled', 'live', 'completed', 'walkover', 'cancelled'] },
@@ -416,6 +489,13 @@ db.refund_requests.createIndex({ requestedBy: 1, createdAt: -1 });
 // Tournament, match, ranking, feedback, and reporting lookups.
 db.tournaments.createIndex({ organizerId: 1, status: 1 });
 db.tournaments.createIndex({ status: 1, startsAt: 1 });
+db.tournament_courts.createIndex({ tournamentId: 1, status: 1 });
+db.tournament_courts.createIndex(
+  { tournamentId: 1, courtListingId: 1 },
+  { unique: true, partialFilterExpression: { courtListingId: { $type: 'objectId' } } }
+);
+db.court_blocks.createIndex({ matchId: 1 }, { unique: true });
+db.court_blocks.createIndex({ courtId: 1, status: 1, startAt: 1, endAt: 1 });
 db.tournament_registrations.createIndex({ tournamentId: 1, status: 1 });
 db.tournament_registrations.createIndex({ tournamentId: 1, playerIds: 1 });
 db.organizer_requests.createIndex({ status: 1, createdAt: -1 });
@@ -428,6 +508,7 @@ db.matches.createIndex({ tournamentId: 1, round: 1, matchNumber: 1 });
 db.matches.createIndex({ tournamentId: 1, scheduledAt: 1 });
 db.matches.createIndex({ courtId: 1, scheduledAt: 1 });
 db.matches.createIndex({ status: 1, scheduledAt: 1 });
+db.matches.createIndex({ tournamentId: 1, youreNextNotifiedAt: 1, scheduledAt: 1 });
 db.court_reviews.createIndex({ courtId: 1, createdAt: -1 });
 db.court_reviews.createIndex({ rating: -1 });
 db.court_reviews.createIndex({ playerId: 1, bookingId: 1 }, { unique: true });
