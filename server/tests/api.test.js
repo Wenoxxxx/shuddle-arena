@@ -49,8 +49,8 @@ async function confirmIntegration(agent, target = config) {
     return Response.json({ id: 'confirmation-email' });
   };
   try {
-    await agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
-    await agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
+    const { body } = await agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
+    if (!body.data.unlocked) await agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
     await agent.post('/api/auth/integrations/verify-pin').send({ pin: target.SU_PIN }).expect(200);
   } finally {
     target.BREVO_API_KEY = originalApiKey;
@@ -58,10 +58,37 @@ async function confirmIntegration(agent, target = config) {
     globalThis.fetch = originalFetch;
   }
 }
+// Fake provider APIs for credential checks: 'bad-*' values are rejected, everything else is a real pair.
+async function providerFetch(url, options) {
+  const href = String(url);
+  if (href.startsWith('https://oauth2.googleapis.com/token')) {
+    const secret = new URLSearchParams(options.body).get('client_secret');
+    return secret.startsWith('bad-') ? Response.json({ error: 'invalid_client' }, { status: 401 }) : Response.json({ error: 'invalid_grant' }, { status: 400 });
+  }
+  if (href.startsWith('https://www.google.com/recaptcha/api/siteverify')) {
+    const form = new URLSearchParams(options.body);
+    if (form.get('secret').startsWith('bad-')) return Response.json({ success: false, 'error-codes': ['invalid-input-secret'] });
+    return Response.json({ success: form.get('response') === 'valid-token' });
+  }
+  if (href === 'https://api.brevo.com/v3/senders') {
+    return options.headers['api-key'].startsWith('bad-')
+      ? Response.json({ message: 'Key not found' }, { status: 401 })
+      : Response.json({ senders: [{ email: 'custom@example.com', active: true }] });
+  }
+  if (href === 'https://api.brevo.com/v3/senders/domains') return Response.json({ domains: [{ domain_name: 'verified.example', authenticated: true }] });
+  throw new Error(`Unexpected fetch ${href}`);
+}
 async function confirmedPatch(agent, path, body, status = 200, target = config) {
   await confirmIntegration(agent, target);
-  return agent.patch(path).send(body).expect(status);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = providerFetch;
+  try {
+    return await agent.patch(path).send(body).expect(status);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 }
+const SITE_KEY = '6LcustomSiteKey_00000000000000000000000-';
 async function venue() {
   const owner = await account(['court_owner']);
   const court = await models.courts.create({ name: 'Court 1', courtNumber: '1', hourlyRate: 450, type: 'standard', status: 'available' });
@@ -183,7 +210,7 @@ describe('superadmin management', () => {
     const body = { roles: ['staff'], reason: 'Hire front desk', staffAssignment: { permissions: ['bookings', 'check_ins'] } };
     await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(403)
       .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
-    await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: 'wrong-pin' }).expect(403);
+    await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: '000000' }).expect(403);
     await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: config.SU_PIN }).expect(200);
     await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(200);
     const assignment = await models.facility_staff.findOne({ userId: newStaff.user._id }).lean();
@@ -361,7 +388,7 @@ describe('HTTP and authentication', () => {
     await confirmedPatch(admin.agent, '/api/auth/integrations/google', { enabled: true });
     await request(app).get('/api/auth/google/status').expect(200).expect(res => assert.equal(res.body.data.enabled, true));
   });
-  it('requires an emailed code and then the admin PIN before integration changes', async () => {
+  it('unlocks with one emailed code, then needs only the admin PIN per integration change', async () => {
     const admin = await account(['superadmin']);
     await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: false }).expect(403)
       .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
@@ -383,15 +410,25 @@ describe('HTTP and authentication', () => {
       const wrongCode = String((Number(code) + 1) % 1000000).padStart(6, '0');
       await admin.agent.post('/api/auth/integrations/verify-otp').send({ code: wrongCode }).expect(400);
       await admin.agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: 'wrong-pin' }).expect(403);
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(403);
-      await admin.agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
-      const nextCode = email.textContent.match(/\b\d{6}\b/)[0];
-      await admin.agent.post('/api/auth/integrations/verify-otp').send({ code: nextCode }).expect(200);
+      await admin.agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(400);
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '000000' }).expect(403)
+        .expect(res => assert.equal(res.body.error.code, 'INVALID_PIN'));
       await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
       await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: false }).expect(200);
       await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(403);
-      await admin.agent.post('/api/auth/integrations/verify-otp').send({ code: nextCode }).expect(400);
+      email = null;
+      await admin.agent.post('/api/auth/integrations/request-otp').send({}).expect(200)
+        .expect(res => assert.equal(res.body.data.unlocked, true));
+      assert.equal(email, null);
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+      await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(200);
+      for (let attempt = 2; attempt < 5; attempt += 1) {
+        await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '000000' }).expect(403)
+          .expect(res => assert.equal(res.body.error.code, 'INVALID_PIN'));
+      }
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '000000' }).expect(403)
+        .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(403);
     } finally {
       globalThis.fetch = originalFetch;
       config.BREVO_API_KEY = originalApiKey;
@@ -473,9 +510,9 @@ describe('HTTP and authentication', () => {
       globalThis.fetch = originalFetch;
     }
     const admin = await account(['superadmin']);
-    await confirmedPatch(admin.agent, '/api/auth/integrations/recaptcha', { siteKey: 'override-site', secretKey: 'override-secret' });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/recaptcha', { siteKey: SITE_KEY, secretKey: 'override-secret', verificationToken: 'valid-token' });
     await request(app).get('/api/auth/recaptcha').expect(200)
-      .expect(res => { assert.equal(res.body.data.enabled, true); assert.equal(res.body.data.siteKey, 'override-site'); });
+      .expect(res => { assert.equal(res.body.data.enabled, true); assert.equal(res.body.data.siteKey, SITE_KEY); });
     const stored = await models.integration_settings.findOne({ key: 'recaptcha' }).lean();
     assert.match(stored.recaptchaSecretKey, /^enc:v1:/);
     assert.equal(decryptIntegrationSecret(stored.recaptchaSecretKey, config, 'recaptcha', 'recaptchaSecretKey'), 'override-secret');
@@ -544,7 +581,7 @@ describe('HTTP and authentication', () => {
     assert.equal(listed.body.data.resend.enabled, false);
     await confirmedPatch(agent, '/api/auth/integrations/google', { enabled: true }, 409, emptyConfig);
     await confirmedPatch(agent, '/api/auth/integrations/resend', { enabled: true }, 409, emptyConfig);
-    await confirmedPatch(agent, '/api/auth/integrations/google', { clientId: 'override-client', clientSecret: 'override-secret' }, 200, emptyConfig);
+    await confirmedPatch(agent, '/api/auth/integrations/google', { clientId: '123-override.apps.googleusercontent.com', clientSecret: 'override-secret' }, 200, emptyConfig);
     await request(emptyApp).get('/api/auth/integrations/status').expect(200)
       .expect(res => assert.equal(res.body.data.google, true));
   });
@@ -552,9 +589,9 @@ describe('HTTP and authentication', () => {
     const admin = await account(['superadmin']);
     const player = await account();
     await player.agent.patch('/api/auth/integrations/google').send({ clientId: 'player-client' }).expect(403);
-    await confirmedPatch(admin.agent, '/api/auth/integrations/google', { clientId: 'custom-client', clientSecret: 'custom-secret' });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/google', { clientId: '123-custom.apps.googleusercontent.com', clientSecret: 'custom-secret' });
     const listed = await admin.agent.get('/api/auth/integrations').expect(200);
-    assert.equal(listed.body.data.google.clientId.value, 'custom-client');
+    assert.equal(listed.body.data.google.clientId.value, '123-custom.apps.googleusercontent.com');
     assert.equal(listed.body.data.google.clientId.overridden, true);
     assert.equal(listed.body.data.google.clientSecret.overridden, true);
     assert.doesNotMatch(JSON.stringify(listed.body), /custom-secret/);
@@ -567,7 +604,7 @@ describe('HTTP and authentication', () => {
     assert.deepEqual(history.body.data[0].changedFields, ['googleClientId', 'googleClientSecret']);
     assert.doesNotMatch(JSON.stringify(history.body), /custom-secret/);
     const start = await request(app).get('/api/auth/google').expect(302);
-    assert.equal(new URL(start.headers.location).searchParams.get('client_id'), 'custom-client');
+    assert.equal(new URL(start.headers.location).searchParams.get('client_id'), '123-custom.apps.googleusercontent.com');
     await confirmedPatch(admin.agent, '/api/auth/integrations/google', { clientId: null });
     const fallback = await request(app).get('/api/auth/google').expect(302);
     assert.equal(new URL(fallback.headers.location).searchParams.get('client_id'), 'google-client-id');
@@ -580,21 +617,21 @@ describe('HTTP and authentication', () => {
     await unkeyedAgent.post('/api/auth/login')
       .send({ email: admin.user.email, password: 'test-password-123' }).expect(200);
     const response = await confirmedPatch(unkeyedAgent, '/api/auth/integrations/resend',
-      { apiKey: 'must-not-be-plaintext' }, 503, unkeyedConfig);
+      { apiKey: 'must-not-be-plaintext', fromEmail: 'custom@example.com' }, 503, unkeyedConfig);
     assert.equal(response.body.error.code, 'INTEGRATION_SECRET_ENCRYPTION_UNAVAILABLE');
     assert.equal(await models.integration_settings.countDocuments({ key: 'resend' }), 0);
   });
   it('lets superadmins override Brevo credentials and uses them for recovery mail', async () => {
     const admin = await account(['superadmin']);
-    await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 're_custom', fromEmail: 'custom@example.com' });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 'xkeysib-custom', fromEmail: 'custom@example.com' });
     const listed = await admin.agent.get('/api/auth/integrations').expect(200);
     assert.equal(listed.body.data.resend.apiKey.overridden, true);
-    assert.equal(listed.body.data.resend.apiKey.masked, 're_••••••');
+    assert.equal(listed.body.data.resend.apiKey.masked, 'xke•••••••••••');
     assert.equal(listed.body.data.resend.fromEmail.value, 'custom@example.com');
     assert.equal(listed.body.data.resend.configured, true);
     const stored = await models.integration_settings.findOne({ key: 'resend' }).lean();
     assert.match(stored.resendApiKey, /^enc:v1:/);
-    assert.equal(decryptIntegrationSecret(stored.resendApiKey, config, 'resend', 'resendApiKey'), 're_custom');
+    assert.equal(decryptIntegrationSecret(stored.resendApiKey, config, 'resend', 'resendApiKey'), 'xkeysib-custom');
     const user = await models.users.create({ email: 'override@example.com', passwordHash: hash,
       profile: { firstName: 'Override', lastName: 'User' }, roles: ['player'], status: 'active' });
     const originalFetch = globalThis.fetch;
@@ -606,12 +643,90 @@ describe('HTTP and authentication', () => {
     };
     try {
       await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(200);
-      assert.deepEqual(sent, { from: 'custom@example.com', apiKey: 're_custom' });
+      assert.deepEqual(sent, { from: 'custom@example.com', apiKey: 'xkeysib-custom' });
     } finally {
       globalThis.fetch = originalFetch;
     }
     await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: null, fromEmail: null });
     await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(503);
+  });
+  it('rejects fake, mismatched or incomplete credentials and resets every override to the server defaults', async () => {
+    const admin = await account(['superadmin']);
+    const rejected = async (path, body, code = 'INVALID_CREDENTIALS') => {
+      const response = await confirmedPatch(admin.agent, path, body, 422);
+      assert.equal(response.body.error.code, code);
+    };
+    await rejected('/api/auth/integrations/google', { clientId: 'not-a-client-id', clientSecret: 'secret' });
+    await rejected('/api/auth/integrations/google', { clientId: '123-abc.apps.googleusercontent.com', clientSecret: 'bad-secret' });
+    await rejected('/api/auth/integrations/recaptcha', { siteKey: 'short', secretKey: 'secret', verificationToken: 'valid-token' });
+    await rejected('/api/auth/integrations/recaptcha', { siteKey: SITE_KEY, secretKey: 'secret' });
+    await rejected('/api/auth/integrations/recaptcha', { siteKey: SITE_KEY, secretKey: 'secret', verificationToken: 'stale-token' });
+    await rejected('/api/auth/integrations/recaptcha', { siteKey: SITE_KEY, secretKey: 'bad-secret', verificationToken: 'valid-token' });
+    await rejected('/api/auth/integrations/resend', { apiKey: 'bad-key', fromEmail: 'custom@example.com' });
+    await rejected('/api/auth/integrations/resend', { apiKey: 'xkeysib-real', fromEmail: 'stranger@unverified.example' });
+    await rejected('/api/auth/integrations/resend', { apiKey: 'xkeysib-real' }, 'INCOMPLETE_CREDENTIALS');
+    assert.equal(await models.integration_settings.countDocuments({ key: { $in: ['google_auth', 'recaptcha', 'resend'] } }), 0);
+
+    // A new key replaces the saved one; a changed half is checked against the saved other half.
+    await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 'xkeysib-first', fromEmail: 'custom@example.com' });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 'xkeysib-second' });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { fromEmail: 'news@verified.example' });
+    let stored = await models.integration_settings.findOne({ key: 'resend' }).lean();
+    assert.equal(decryptIntegrationSecret(stored.resendApiKey, config, 'resend', 'resendApiKey'), 'xkeysib-second');
+    assert.equal(stored.resendFromEmail, 'news@verified.example');
+
+    let listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.google.defaultsConfigured, true);
+    assert.equal(listed.body.data.resend.defaultsConfigured, false);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: null, fromEmail: null });
+    stored = await models.integration_settings.findOne({ key: 'resend' }).lean();
+    assert.equal(stored.resendApiKey, undefined);
+    assert.equal(stored.resendFromEmail, undefined);
+    listed = await admin.agent.get('/api/auth/integrations').expect(200);
+    assert.equal(listed.body.data.resend.apiKey.overridden, false);
+  });
+  it('resets provider credentials only with a fresh reset OTP and the PIN, keeping library settings', async () => {
+    const admin = await account(['superadmin']);
+    await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '12345' }).expect(400);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 'xkeysib-custom', fromEmail: 'custom@example.com' });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/google', { clientId: '123-custom.apps.googleusercontent.com', clientSecret: 'custom-secret' });
+    await confirmedPatch(admin.agent, '/api/auth/integrations/leaflet', { latitude: 8.1575, longitude: 125.1278 });
+    // An unlocked session plus the PIN is not enough for a reset.
+    await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+    await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);
+
+    const originalFetch = globalThis.fetch;
+    const originalApiKey = config.BREVO_API_KEY;
+    const originalFromEmail = config.BREVO_FROM_EMAIL;
+    config.BREVO_API_KEY = 'xkeysib-confirmation-test';
+    config.BREVO_FROM_EMAIL = 'security@example.com';
+    let code;
+    globalThis.fetch = async (_url, options) => {
+      code = JSON.parse(options.body).textContent.match(/\b\d{6}\b/)[0];
+      return Response.json({ id: 'confirmation-email' });
+    };
+    try {
+      await admin.agent.post('/api/auth/integrations/request-otp').send({ force: true }).expect(200)
+        .expect(res => assert.equal(res.body.data.sent, true));
+      await admin.agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = originalApiKey;
+      config.BREVO_FROM_EMAIL = originalFromEmail;
+    }
+    const reset = await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(200);
+    assert.deepEqual(reset.body.data.reset.sort(), ['google', 'resend']);
+    const google = await models.integration_settings.findOne({ key: 'google_auth' }).lean();
+    const resend = await models.integration_settings.findOne({ key: 'resend' }).lean();
+    const leaflet = await models.integration_settings.findOne({ key: 'leaflet' }).lean();
+    assert.equal(google.googleClientId, undefined);
+    assert.equal(google.googleClientSecret, undefined);
+    assert.equal(resend.resendApiKey, undefined);
+    assert.equal(leaflet.leafletLatitude, 8.1575);
+    // The reset approval is single-use, and the next PIN approval is an ordinary one.
+    await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+    await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);
   });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);
