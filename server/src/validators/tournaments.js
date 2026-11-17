@@ -94,6 +94,7 @@ export const categoryInput = z.object({
   groupSize:        z.number().int().min(2).max(64).optional(),
   qualifyPerGroup:  z.number().int().min(1).max(2).optional(),
   knockoutStartAt:  z.enum(['round_of_16', 'quarterfinals', 'semis', 'final']).optional(),
+  citySeparation:   z.boolean().optional(),
   requiresBirthCert: z.boolean().optional(),
 }).strict();
 

@@ -46,7 +46,7 @@ export function createTournamentPaymentsController(models, connection, config) {
   async function entryContext(entry) {
     const [tournament, category, users] = await Promise.all([
       models.tournaments.findById(entry.tournamentId).select('name payment jerseyOption contactPerson').lean(),
-      models.tournament_categories.findById(entry.categoryId).select('type gender ageGroup levelLabel').lean(),
+      models.tournament_categories.findById(entry.categoryId).select('type gender ageGroup levelLabel drawStatus').lean(),
       models.users.find({ _id: { $in: entry.playerIds } }).select('email profile').lean(),
     ]);
     return { tournament, category, users };
@@ -317,6 +317,9 @@ export function createTournamentPaymentsController(models, connection, config) {
     const decider = payment.confirmedBy ? await models.users.findById(payment.confirmedBy).select('profile email').lean() : null;
     const amountMismatch = Math.round(Number(payment.amount) * 100) !== Math.round(Number(entry.amount) * 100);
     const status = payment.status;
+    const inDraw = category?.drawStatus === 'locked' && await models.matches.exists({
+      categoryId: entry.categoryId, $or: [{ entryA: entry._id }, { entryB: entry._id }],
+    });
     return {
       id: String(payment._id),
       entryId: String(entry._id),
@@ -343,6 +346,8 @@ export function createTournamentPaymentsController(models, connection, config) {
       entry: {
         id: String(entry._id), entryCode: entry.entryCode ?? '', status: entry.status,
         paymentDeadline: entry.paymentDeadline ?? null, teamName: entry.teamName ?? '',
+        tournamentId: String(entry.tournamentId), categoryId: String(entry.categoryId),
+        drawNotice: category?.drawStatus === 'locked' && !inDraw,
         tournamentName: tournament?.name ?? '', category: categoryLabel(category),
         players: users.map(displayName), jerseyOption: Boolean(tournament?.jerseyOption),
       },

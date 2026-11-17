@@ -17,6 +17,7 @@ import { resourceRouter } from './routes/resources.js';
 import { staffInvitationRouter } from './routes/staff-invitations.js';
 import { adminRouter } from './routes/admin.js';
 import { driveRouter } from './routes/drive.js';
+import { drawRouter } from './routes/draws.js';
 
 /** Assemble an injectable Express app using an already-connected database. */
 export async function createApp({ connection, models, config }) {
@@ -38,6 +39,7 @@ export async function createApp({ connection, models, config }) {
   app.use('/api', profileRouter(models, connection, config, auth));
   app.use('/api', entryRouter(models, connection, config, auth));
   app.use('/api', tournamentRouter(models, connection, config, auth, limit(60 * 60000, 10)));
+  app.use('/api', drawRouter(models, connection, auth));
   app.use('/api', tournamentPaymentRouter(models, connection, config, auth));
   app.use('/api', resourceRouter(models, connection, auth));
   app.use('/api', staffInvitationRouter(models, connection, auth));
