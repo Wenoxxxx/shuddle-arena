@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Plus, Wrench, Volleyball } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
 import { Skeleton } from '../../components/ui/skeleton';
 import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
@@ -19,7 +24,6 @@ export default function CourtsPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [dialogNode, setDialogNode] = useState(null);
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState('');
   const [courtNumber, setCourtNumber] = useState('');
@@ -38,11 +42,6 @@ export default function CourtsPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-  useEffect(() => {
-    if (!dialogNode) return;
-    if (editing && !dialogNode.open) dialogNode.showModal();
-    if (!editing && dialogNode.open) dialogNode.close();
-  }, [editing, dialogNode]);
 
   const openAdd = () => {
     setName(''); setCourtNumber(''); setType('standard'); setHourlyRate(''); setReason('');
@@ -91,26 +90,59 @@ export default function CourtsPage() {
       <StatCard title="Offline / maintenance" value={courts.filter(court => ['maintenance', 'inactive'].includes(court.status)).length} icon={Wrench} accent="amber" />
       </>}
     </div>
-    <Card><CardHeader className="flex flex-col gap-4 pb-4 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><CardTitle>Arena courts</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{courts.length} courts</p></div><Button variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={courts.length === 0} onClick={() => openRate(null)}>Set rate for all</Button></CardHeader>
-      <CardContent>{loading ? <div role="status" aria-label="Loading courts" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 6 }, (_, index) => <div key={index} aria-hidden="true" className="rounded-xl border border-border bg-background p-5"><div className="flex items-start justify-between gap-3"><div className="flex-1 space-y-2"><Skeleton className="h-5 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div><Skeleton className="mt-4 h-3 w-1/3" /><Skeleton className="mt-5 h-9 w-full" /></div>)}</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{courts.map(court => <div key={court._id} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5 transition-colors hover:border-brand-accent/40">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-display text-lg font-semibold">{court.name}</h3><p className="text-xs text-muted-foreground">Court {court.courtNumber} · {court.type}</p></div><StatusPill tone={court.status === 'available' ? 'success' : 'warning'}>{court.status}</StatusPill></div>
-        <p className="mt-4 text-sm text-muted-foreground">₱{Number(court.hourlyRate).toLocaleString()} / hour</p>
-        {court.statusNote && court.status !== 'available' && <p className="mt-2 text-sm text-muted-foreground">Reason: {court.statusNote}</p>}
-        <div className="mt-auto flex flex-wrap gap-2 pt-5"><Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openRate(court)}>Set rate</Button>{court.status === 'available' || court.status === 'booked' ? <><Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openStatus(court, 'maintenance')}>Set maintenance</Button><Button size="sm" variant="destructive" onClick={() => openStatus(court, 'inactive')}>Disable</Button></> : <Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openStatus(court, 'available')}>Make available</Button>}</div>
-      </div>)}</div>}{courts.length === 0 && !loading && <p className="py-8 text-center text-sm text-muted-foreground">No courts added yet. Add Court 1 to get started.</p>}</CardContent>
+    <Card>
+      <CardHeader>
+        <CardTitle>Arena courts</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-2">Rates and availability for every playable court. <Badge variant="secondary" className="tabular-nums">{courts.length} courts</Badge></CardDescription>
+        <CardAction><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={courts.length === 0} onClick={() => openRate(null)}>Set rate for all</Button></CardAction>
+      </CardHeader>
+      <CardContent>
+        {loading ? <div role="status" aria-label="Loading courts" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-5 w-2/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-8 w-1/2" /><Skeleton className="h-9 w-full" /></CardContent></Card>)}</div>
+          : courts.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{courts.map(court => <Card key={court._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+            <CardHeader>
+              <CardTitle className="font-display text-lg">{court.name}</CardTitle>
+              <CardDescription className="capitalize">Court {court.courtNumber} · {court.type}</CardDescription>
+              <CardAction><StatusPill tone={court.status === 'available' ? 'success' : 'warning'}>{court.status}</StatusPill></CardAction>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col gap-1">
+              <p className="font-display text-2xl font-semibold tabular-nums text-foreground">₱{Number(court.hourlyRate).toLocaleString()}<span className="ml-1 text-xs font-normal text-muted-foreground">/ hour</span></p>
+              {court.statusNote && court.status !== 'available' && <p className="line-clamp-2 text-xs text-muted-foreground">Reason: {court.statusNote}</p>}
+              <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                <Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openRate(court)}>Set rate</Button>
+                {court.status === 'available' || court.status === 'booked'
+                  ? <><Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openStatus(court, 'maintenance')}>Maintenance</Button><Button size="sm" variant="destructive" onClick={() => openStatus(court, 'inactive')}>Disable</Button></>
+                  : <Button size="sm" variant="outline" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openStatus(court, 'available')}>Make available</Button>}
+              </div>
+            </CardContent>
+          </Card>)}</div>
+          : <p className="py-8 text-center text-sm text-muted-foreground">No courts added yet. Add Court 1 to get started.</p>}
+      </CardContent>
     </Card>
-    <dialog ref={setDialogNode} aria-labelledby="court-dialog-title" onClose={() => setEditing(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/60">
-      {editing && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="court-dialog-title" className="font-display text-xl font-semibold">{editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? editing.court ? `Set rate for ${editing.court.name}` : 'Set rate for all courts' : `${editing.status === 'available' ? 'Restore' : editing.status === 'maintenance' ? 'Set maintenance for' : 'Disable'} ${editing.court.name}`}</h2><p className="mt-1 text-sm text-muted-foreground">{editing.kind === 'add' ? 'Add a playable court to the arena.' : editing.kind === 'rate' ? editing.court ? 'Change hourly rate for this court only.' : `Apply same hourly rate to all ${courts.length} courts.` : 'Update court availability for bookings.'}</p></div><div className="px-6 py-5">
-        {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
-        <form onSubmit={save} className="grid gap-4">{editing.kind === 'add' ? <>
-          <label className="grid gap-2 text-sm font-medium">Court name<input required maxLength={255} value={name} onChange={event => setName(event.target.value)} placeholder="Court 1" className="rounded-lg border border-border bg-background p-2.5" /></label>
-          <label className="grid gap-2 text-sm font-medium">Court number<input required maxLength={50} value={courtNumber} onChange={event => setCourtNumber(event.target.value)} placeholder="1" className="rounded-lg border border-border bg-background p-2.5" /></label>
-          <div className="grid gap-2 text-sm font-medium"><span>Type</span><FormSelect label="Court type" value={type} onValueChange={setType} options={types} portalContainer={dialogNode} /></div>
-          <label className="grid gap-2 text-sm font-medium">Hourly rate (₱)<input required type="number" min="0" max="1000000" step="0.01" value={hourlyRate} onChange={event => setHourlyRate(event.target.value)} className="rounded-lg border border-border bg-background p-2.5" /></label>
-        </> : editing.kind === 'rate' ? <label className="grid gap-2 text-sm font-medium">Hourly rate (₱)<input required type="number" min="0" max="1000000" step="0.01" value={hourlyRate} onChange={event => setHourlyRate(event.target.value)} className="rounded-lg border border-border bg-background p-2.5" /></label> : editing.status !== 'available' && <label className="grid gap-2 text-sm font-medium">Reason<textarea required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} placeholder="Describe maintenance or why court is unavailable" className="rounded-lg border border-border bg-background p-3" /></label>}
-          <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{busy ? 'Saving…' : editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? 'Save rate' : 'Confirm'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button></div>
-        </form>
-      </div></div>}
-    </dialog>
+    <Dialog open={Boolean(editing)} onOpenChange={open => { if (!open && !busy) setEditing(null); }}>
+      <DialogContent className="max-w-xl">
+        {editing && <form onSubmit={save}>
+          <DialogHeader>
+            <DialogTitle>{editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? editing.court ? `Set rate for ${editing.court.name}` : 'Set rate for all courts' : `${editing.status === 'available' ? 'Restore' : editing.status === 'maintenance' ? 'Set maintenance for' : 'Disable'} ${editing.court.name}`}</DialogTitle>
+            <DialogDescription>{editing.kind === 'add' ? 'Add a playable court to the arena.' : editing.kind === 'rate' ? editing.court ? 'Change the hourly rate for this court only.' : `Apply the same hourly rate to all ${courts.length} courts.` : 'Update court availability for bookings.'}</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {editing.kind === 'add' && <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2"><Label htmlFor="court-name">Court name</Label><Input id="court-name" required maxLength={255} value={name} onChange={event => setName(event.target.value)} placeholder="Court 1" /></div>
+              <div className="grid gap-2"><Label htmlFor="court-number">Court number</Label><Input id="court-number" required maxLength={50} value={courtNumber} onChange={event => setCourtNumber(event.target.value)} placeholder="1" /></div>
+              <div className="grid gap-2"><Label>Type</Label><FormSelect label="Court type" value={type} onValueChange={setType} options={types} /></div>
+              <div className="grid gap-2"><Label htmlFor="court-rate">Hourly rate (₱)</Label><Input id="court-rate" required type="number" min="0" max="1000000" step="0.01" value={hourlyRate} onChange={event => setHourlyRate(event.target.value)} /></div>
+            </div>}
+            {editing.kind === 'rate' && <div className="grid gap-2"><Label htmlFor="court-rate">Hourly rate (₱)</Label><Input id="court-rate" required type="number" min="0" max="1000000" step="0.01" value={hourlyRate} onChange={event => setHourlyRate(event.target.value)} /></div>}
+            {editing.kind === 'status' && editing.status !== 'available' && <div className="grid gap-2"><Label htmlFor="court-reason">Reason</Label><Textarea id="court-reason" required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} placeholder="Describe maintenance or why the court is unavailable" /></div>}
+            {editing.kind === 'status' && editing.status === 'available' && <p className="text-sm text-muted-foreground">Players will be able to book {editing.court.name} again.</p>}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" variant={editing.kind === 'status' && editing.status === 'inactive' ? 'destructive' : 'default'} disabled={busy}>{busy ? 'Saving…' : editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? 'Save rate' : 'Confirm'}</Button>
+          </DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
   </Page>;
 }

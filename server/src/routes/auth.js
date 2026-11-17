@@ -7,7 +7,8 @@ import { email, password } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
 import { integrationConfirmation } from '../services/integration-confirmation.js';
-import { googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationCatalog, integrationEnabled, integrationNames, integrationState, maskSecret, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
+import { defaultsConfigured, googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationCatalog, integrationConfigured, integrationEnabled, integrationNames, integrationState, maskSecret, previewCredentials, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
+import { verifyIntegrationCredentials } from '../services/integration-verification.js';
 import { roles } from '../middleware/require-role.js';
 import { recaptchaGuard } from '../middleware/recaptcha.js';
 import { limit } from '../middleware/security.js';
@@ -19,8 +20,17 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   const verification = integrationConfirmation(models, config);
   const recaptcha = recaptchaGuard(models, config);
   const integrationLimit = limit(15 * 60000, 30);
-  const confirmationInput = z.object({ pin: z.string().trim().min(1).max(200) }).strict();
+  const confirmationInput = z.object({ pin: z.string().regex(/^\d{6}$/, 'Enter the 6-digit admin PIN') }).strict();
   const otpInput = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
+  // Any newly typed value is checked as part of the full set it produces; pure resets to server defaults are trusted.
+  const verifyChange = async (req, name, fields) => {
+    if (!Object.values(fields).some(value => typeof value === 'string' && value.trim())) return;
+    const next = await previewCredentials(models, config, name, fields);
+    if (!integrationConfigured(name, next)) {
+      fail(422, 'INCOMPLETE_CREDENTIALS', 'Enter every credential for this integration, or reset it to the server defaults.');
+    }
+    await verifyIntegrationCredentials(name, next, { token: req.input.verificationToken, remoteIp: req.ip });
+  };
 
   router.get('/google/status', async (_req, res) => res.json({ data: { enabled: await googleEnabled(models, config) } }));
   router.get('/recaptcha', async (_req, res) => {
@@ -49,27 +59,49 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     const resend = states.resend.credentials;
     const recaptcha = states.recaptcha.credentials;
     const leaflet = states.leaflet.credentials;
+    const base = Object.fromEntries(integrationNames.map(name => [name, {
+      enabled: states[name].enabled, configured: states[name].configured,
+      defaultsConfigured: defaultsConfigured(name, config),
+    }]));
     res.json({ data: {
-      ...Object.fromEntries(integrationNames.map(name => [name, {
-        enabled: states[name].enabled, configured: states[name].configured,
-      }])),
-      google: { enabled: states.google.enabled, configured: states.google.configured,
+      ...base,
+      google: { ...base.google,
         recoveryConfigured: states.resend.configured, googleOnlyAccounts: await googleOnlyAccounts(models),
         clientId: { value: google.clientId, default: config.GOOGLE_CLIENT_ID, overridden: google.clientIdOverridden },
         clientSecret: { configured: Boolean(google.clientSecret), overridden: google.clientSecretOverridden } },
-      resend: { enabled: states.resend.enabled, configured: states.resend.configured,
+      resend: { ...base.resend,
         apiKey: { configured: Boolean(resend.apiKey), overridden: resend.apiKeyOverridden, masked: maskSecret(resend.apiKey) },
-        fromEmail: { value: resend.fromEmail, default: config.RESEND_FROM_EMAIL, overridden: resend.fromEmailOverridden } },
-      recaptcha: { enabled: states.recaptcha.enabled, configured: states.recaptcha.configured,
+        fromEmail: { value: resend.fromEmail, default: config.BREVO_FROM_EMAIL, overridden: resend.fromEmailOverridden } },
+      recaptcha: { ...base.recaptcha,
         siteKey: { value: recaptcha.siteKey, default: config.RECAPTCHA_SITE_KEY, overridden: recaptcha.siteKeyOverridden },
         secretKey: { configured: Boolean(recaptcha.secretKey), overridden: recaptcha.secretKeyOverridden,
           defaultConfigured: Boolean(config.RECAPTCHA_SECRET_KEY) } },
-      leaflet: { enabled: states.leaflet.enabled, configured: states.leaflet.configured,
+      leaflet: { ...base.leaflet,
         latitude: { value: leaflet.latitude, overridden: leaflet.latitudeOverridden },
         longitude: { value: leaflet.longitude, overridden: leaflet.longitudeOverridden } },
     } });
   });
-  router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit, verification.requestOtp);
+  router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit,
+    validate(z.object({ force: z.boolean().optional() }).strict()), verification.requestOtp);
+  // Library-only integrations (Leaflet) keep their settings; only provider credentials are reset.
+  router.post('/integrations/reset-defaults', requireAuth, roles('superadmin'), validate(z.object({}).strict()),
+    verification.requireResetApproval, async (req, res) => {
+      const resettable = {
+        google: ['googleClientId', 'googleClientSecret'],
+        recaptcha: ['recaptchaSiteKey', 'recaptchaSecretKey'],
+        resend: ['resendApiKey', 'resendFromEmail'],
+      };
+      const reset = [];
+      for (const [name, fields] of Object.entries(resettable)) {
+        const { key } = integrationCatalog[name];
+        const setting = await models.integration_settings.findOne({ key }).lean();
+        const stored = fields.filter(field => setting?.[field] !== undefined);
+        if (!stored.length) continue;
+        await setIntegrationCredentials(models, key, Object.fromEntries(stored.map(field => [field, null])), req.user, config);
+        reset.push(name);
+      }
+      res.json({ data: { reset } });
+    });
   router.post('/integrations/verify-otp', requireAuth, roles('superadmin'), integrationLimit,
     validate(otpInput), verification.verifyOtp);
   router.post('/integrations/verify-pin', requireAuth, roles('superadmin'), integrationLimit,
@@ -81,8 +113,9 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
   router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(optionalCredentials), verification.requireApproval, async (req, res) => {
     if (req.input.clientId !== undefined || req.input.clientSecret !== undefined) {
-      await setIntegrationCredentials(models, 'google_auth',
-        { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret }, req.user, config);
+      const fields = { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret };
+      await verifyChange(req, 'google', fields);
+      await setIntegrationCredentials(models, 'google_auth', fields, req.user, config);
     }
     const { credentials } = await googleSettings(models, config);
     if (req.input.enabled === true && !googleConfigured(credentials)) fail(409, 'NOT_CONFIGURED', 'Configure Google OAuth before enabling it.');
@@ -100,6 +133,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     secretKey: z.union([z.string().trim().max(500), z.null()]).optional(),
     latitude: z.union([z.number().min(-90).max(90), z.null()]).optional(),
     longitude: z.union([z.number().min(-180).max(180), z.null()]).optional(),
+    verificationToken: z.string().trim().max(4000).optional(),
   }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
   const credentialFields = {
     resend: { apiKey: 'resendApiKey', fromEmail: 'resendFromEmail' },
@@ -114,8 +148,9 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     const provided = ['apiKey', 'fromEmail', 'siteKey', 'secretKey', 'latitude', 'longitude'].filter(name => req.input[name] !== undefined);
     if (provided.some(name => !mapping[name])) fail(400, 'VALIDATION_ERROR', 'This integration has no credentials to configure.');
     if (provided.length) {
-      await setIntegrationCredentials(models, definition.key,
-        Object.fromEntries(provided.map(name => [mapping[name], req.input[name]])), req.user, config);
+      const fields = Object.fromEntries(provided.map(name => [mapping[name], req.input[name]]));
+      await verifyChange(req, key, fields);
+      await setIntegrationCredentials(models, definition.key, fields, req.user, config);
     }
     if (req.input.enabled === true || provided.length) {
       const state = await integrationState(models, config, key);

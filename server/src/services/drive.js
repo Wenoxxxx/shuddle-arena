@@ -100,10 +100,18 @@ export async function connectDrive(models, config, userId, code, redirectUri) {
     redirect_uri: redirectUri, grant_type: 'authorization_code',
   });
   if (!tokens.refresh_token) fail(502, 'DRIVE_UNAVAILABLE', 'Google did not return Drive access');
+  // Create the reports folder up front so "Open Drive folder" works before the first report is saved.
+  let folderUrl;
+  try {
+    folderUrl = (await ensureFolder(tokens.access_token, ROOT_FOLDER)).webViewLink;
+  } catch {
+    // Non-fatal: the folder is created (and its link stored) on the first saved report instead.
+  }
   await models.drive_connections.findOneAndUpdate({ userId }, {
     $set: {
       refreshTokenEncrypted: encryptIntegrationSecret(tokens.refresh_token, config, PROVIDER, 'refreshToken'),
       connectedAt: new Date(),
+      ...(folderUrl && { folderUrl }),
     },
   }, { upsert: true });
 }
@@ -133,6 +141,9 @@ export async function saveReportPdf(models, config, userId, filename, pdf) {
       throw error;
     }
     const root = await ensureFolder(accessToken, ROOT_FOLDER);
+    if (root.webViewLink && root.webViewLink !== connection.folderUrl) {
+      await models.drive_connections.updateOne({ userId }, { $set: { folderUrl: root.webViewLink } });
+    }
     const day = await ensureFolder(accessToken, reportDateName(), root.id);
     const { contentType, body } = multipartBody({ name: filename, parents: [day.id] }, pdf);
     const file = await driveRequest(accessToken, `${UPLOAD_URL}?uploadType=multipart&fields=id,webViewLink`, {

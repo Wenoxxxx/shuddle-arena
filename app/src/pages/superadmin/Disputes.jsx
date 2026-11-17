@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
-import { CircleAlert, Clock3, Search, ShieldCheck } from 'lucide-react';
+import { CircleAlert, Clock3, ShieldCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/card';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
+import Pager from '../../components/shared/Pager';
+import SearchInput from '../../components/shared/SearchInput';
 import { Skeleton } from '../../components/ui/skeleton';
 import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
@@ -30,7 +36,6 @@ export default function DisputesPage() {
   const [busy, setBusy] = useState(false);
   const PAGE_SIZE = 8;
   const [loading, setLoading] = useState(true);
-  const [dialogNode, setDialogNode] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -39,11 +44,6 @@ export default function DisputesPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
-  useEffect(() => {
-    if (!dialogNode) return;
-    if (selected && !dialogNode.open) dialogNode.showModal();
-    if (!selected && dialogNode.open) dialogNode.close();
-  }, [selected, dialogNode]);
 
   const visibleCases = cases.filter(item => {
     const matchType = filter === 'all' || (filter === 'open' ? openStatuses.includes(item.status) : item.kind === filter);
@@ -84,23 +84,50 @@ export default function DisputesPage() {
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
-      <CardHeader className="flex-col items-stretch gap-3 pb-4"><div><CardTitle >Case queue</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{visibleCases.length} of {cases.length} cases</p></div>
-      <div className="flex flex-wrap items-center gap-2"><label className="relative min-w-0 flex-1 basis-48 sm:max-w-[280px]"><span className="sr-only">Search cases</span><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder="Search cases" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label><div className="flex flex-wrap items-center gap-2 sm:ml-auto"><span className="text-xs font-medium text-muted-foreground">Show</span><div className="w-44"><FormSelect label="Filter cases" value={filter} onValueChange={value => { setFilter(value); setPage(0); }} options={[{ value: 'all', label: 'All cases' }, { value: 'open', label: 'Awaiting action' }, { value: 'refund', label: 'Refund requests' }, { value: 'issue', label: 'Arena issues' }]} /></div></div><span className="text-xs tabular-nums text-muted-foreground">Page {safePage + 1} of {pageCount}</span><span className="inline-flex gap-1.5"><button type="button" aria-label="Previous cases page" disabled={safePage === 0} onClick={() => setPage(current => Math.max(0, current - 1))} className="grid size-8 place-items-center rounded-full border border-border bg-card text-sm transition-colors hover:border-brand-accent/60 hover:text-brand-accent disabled:cursor-not-allowed disabled:opacity-40">‹</button><button type="button" aria-label="Next cases page" disabled={safePage >= pageCount - 1} onClick={() => setPage(current => Math.min(pageCount - 1, current + 1))} className="grid size-8 place-items-center rounded-full border border-border bg-card text-sm transition-colors hover:border-brand-accent/60 hover:text-brand-accent disabled:cursor-not-allowed disabled:opacity-40">›</button></span></div></CardHeader>
-      <CardContent>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{loading ? <div role="status" aria-label="Loading cases" className="contents">{Array.from({ length: 4 }, (_, index) => <div key={index} aria-hidden="true" className="rounded-xl border border-border bg-background p-5"><div className="flex items-start justify-between gap-3"><div className="flex-1 space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-5 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div><Skeleton className="mt-4 h-3 w-full" /><Skeleton className="mt-2 h-3 w-4/5" /></div>)}</div> : shownCases.map(item => <div key={`${item.kind}-${item._id}`} className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5 transition-colors hover:border-brand-accent/40">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{item.kind === 'refund' ? 'Refund request' : 'Arena issue'}</p><h3 className="break-words font-display text-lg font-semibold">{item.kind === 'refund' ? `Booking ${item.bookingId}` : item.title}</h3></div><StatusPill tone={['resolved', 'approved', 'processed'].includes(item.status) ? 'success' : 'warning'}>{item.status.replaceAll('_', ' ')}</StatusPill></div>
-          <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{item.reason ?? item.description ?? 'No description provided.'}</p>
-          <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4 text-xs text-muted-foreground"><span className="break-all">{item.kind === 'refund' ? `Amount: PHP ${Number(item.amount ?? 0).toLocaleString()}` : `Priority: ${item.priority ?? 'Not set'}`}</span>{openStatuses.includes(item.status) && <Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openCase(item)}>Review case</Button>}</div>
-        </div>)}</div>
+      <CardHeader>
+        <CardTitle>Case queue</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-2">Refund requests and arena issues, newest first. <Badge variant="secondary" className="tabular-nums">{visibleCases.length} of {cases.length} cases</Badge></CardDescription>
+        <CardAction><Pager page={safePage} pageCount={pageCount} label={`Page ${safePage + 1} of ${pageCount}`} name="cases page" onPrev={() => setPage(current => Math.max(0, current - 1))} onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))} /></CardAction>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput label="Search cases" placeholder="Search cases" type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} className="flex-1 basis-48 sm:max-w-xs" />
+          <div className="w-44 sm:ml-auto"><FormSelect label="Filter cases" value={filter} onValueChange={value => { setFilter(value); setPage(0); }} options={[{ value: 'all', label: 'All cases' }, { value: 'open', label: 'Awaiting action' }, { value: 'refund', label: 'Refund requests' }, { value: 'issue', label: 'Arena issues' }]} /></div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{loading ? <div role="status" aria-label="Loading cases" className="contents">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-3 w-24" /><Skeleton className="h-5 w-3/5" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /></CardContent></Card>)}</div> : shownCases.map(item => <Card key={`${item.kind}-${item._id}`} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+          <CardHeader>
+            <CardDescription className="text-xs font-semibold uppercase tracking-wide">{item.kind === 'refund' ? 'Refund request' : 'Arena issue'}</CardDescription>
+            <CardTitle className="break-words font-display text-lg">{item.kind === 'refund' ? `Booking ${item.bookingId}` : item.title}</CardTitle>
+            <CardAction><StatusPill tone={['resolved', 'approved', 'processed'].includes(item.status) ? 'success' : 'warning'}>{item.status.replaceAll('_', ' ')}</StatusPill></CardAction>
+          </CardHeader>
+          <CardContent className="flex-1"><p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{item.reason ?? item.description ?? 'No description provided.'}</p></CardContent>
+          <CardFooter className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+            <span className="break-all">{item.kind === 'refund' ? `PHP ${Number(item.amount ?? 0).toLocaleString()}` : `Priority: ${item.priority ?? 'Not set'}`}</span>
+            {openStatuses.includes(item.status) && <Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openCase(item)}>Review case</Button>}
+          </CardFooter>
+        </Card>)}</div>
         {!loading && visibleCases.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{cases.length === 0 ? 'No reported issues or refund requests.' : 'No cases match these filters.'}</p>}
       </CardContent>
     </Card>
-    <dialog ref={setDialogNode} aria-labelledby="dispute-dialog-title" onClose={() => setSelected(null)} onCancel={event => { if (busy) event.preventDefault(); }} className="m-auto w-[calc(100%-2rem)] max-w-xl overflow-visible rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-background/60">
-      {selected && <div className="max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl"><div className="border-b border-border px-6 py-5"><h2 id="dispute-dialog-title" className="font-display text-xl font-semibold">Review {selected.kind === 'refund' ? 'refund request' : 'arena issue'}</h2><p className="mt-1 text-sm text-muted-foreground">Your decision and reason will be shared with requester.</p></div><div className="px-6 py-5">
-        {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
-        <div className="mb-5 rounded-xl bg-muted/50 p-4 text-sm"><p className="font-semibold">{selected.kind === 'refund' ? `Booking ${selected.bookingId}` : selected.title}</p><p className="mt-2 whitespace-pre-wrap text-muted-foreground">{selected.reason ?? selected.description}</p></div>
-        <form onSubmit={decide} className="grid gap-4"><div className="grid gap-2 text-sm font-medium"><span>Decision</span><FormSelect label="Case decision" value={decision} onValueChange={setDecision} options={decisions[selected.kind]} portalContainer={dialogNode} /></div><label className="grid gap-2 text-sm font-medium">Reason (sent to requester)<textarea required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} className="rounded-lg border border-border bg-background p-3" placeholder="Explain your decision" /></label><div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || reason.trim().length < 5}>{busy ? 'Recording…' : 'Record decision'}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button></div></form>
-      </div></div>}
-    </dialog>
+    <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
+      <DialogContent className="max-w-xl">
+        {selected && <form onSubmit={decide}>
+          <DialogHeader>
+            <DialogTitle>Review {selected.kind === 'refund' ? 'refund request' : 'arena issue'}</DialogTitle>
+            <DialogDescription>Your decision and reason will be shared with the requester.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <div className="rounded-xl bg-muted/50 p-4 text-sm"><p className="font-semibold">{selected.kind === 'refund' ? `Booking ${selected.bookingId}` : selected.title}</p><p className="mt-2 whitespace-pre-wrap text-muted-foreground">{selected.reason ?? selected.description}</p></div>
+            <div className="grid gap-2"><Label>Decision</Label><FormSelect label="Case decision" value={decision} onValueChange={setDecision} options={decisions[selected.kind]} /></div>
+            <div className="grid gap-2"><Label htmlFor="dispute-reason">Reason (sent to requester)</Label><Textarea id="dispute-reason" required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} placeholder="Explain your decision" /></div>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
+            <Button type="submit" disabled={busy || reason.trim().length < 5}>{busy ? 'Recording…' : 'Record decision'}</Button>
+          </DialogFooter>
+        </form>}
+      </DialogContent>
+    </Dialog>
   </Page>;
 }
