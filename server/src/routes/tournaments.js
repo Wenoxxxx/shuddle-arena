@@ -68,7 +68,7 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
     validate(z.object({ code: z.string().regex(/^\d{6}$/) }).strict()), c.postInvitesRedeem);
 
   // Matches (public endpoint)
-  router.get('/matches', c.getMatches);
+  router.get('/matches', auth, roles('player', 'tournament_organizer', 'superadmin'), c.getMatches);
 
   // User search (for co-manager lookup)
   router.get('/users/search', auth, c.searchUsers);

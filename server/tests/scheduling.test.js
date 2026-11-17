@@ -1,0 +1,233 @@
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { createModels, setupDatabase } from '../src/models/index.js';
+import { reserveCourt } from '../src/services/bookings.js';
+import { createDrawsService } from '../src/services/draws.js';
+import { createSchedulingService, detectScheduleConflicts, runScheduleReminderJob } from '../src/services/scheduling.js';
+import { manilaDateTime, manilaDayKey, manilaParts } from '../src/services/manila-time.js';
+
+let replica;
+let connection;
+let models;
+
+before(async () => {
+  replica = await MongoMemoryReplSet.create({
+    replSet: { count: 1 },
+    binary: process.env.MONGOMS_SYSTEM_BINARY ? { systemBinary: process.env.MONGOMS_SYSTEM_BINARY } : undefined,
+  });
+  connection = await mongoose.createConnection(replica.getUri('shuddle_schedule_test'), { autoIndex: false }).asPromise();
+  models = createModels(connection);
+  await setupDatabase(connection);
+}, { timeout: 180000 });
+
+beforeEach(async () => {
+  for (const model of Object.values(models)) await model.deleteMany({});
+});
+
+after(async () => {
+  await connection?.close();
+  await replica?.stop();
+});
+
+async function fixture({ startsAt = new Date(Date.now() + 60 * 60000), linkCourt = true } = {}) {
+  const [manager, playerA, playerB, booker] = await models.users.create([
+    { email: 'manager@example.test', passwordHash: 'unused', profile: { firstName: 'M', lastName: 'One' }, roles: ['player', 'tournament_organizer'], status: 'active' },
+    { email: 'player-a@example.test', passwordHash: 'unused', profile: { firstName: 'A', lastName: 'Player' }, roles: ['player'], status: 'active' },
+    { email: 'player-b@example.test', passwordHash: 'unused', profile: { firstName: 'B', lastName: 'Player' }, roles: ['player'], status: 'active' },
+    { email: 'booker@example.test', passwordHash: 'unused', profile: { firstName: 'Booker', lastName: 'Player' }, roles: ['player'], status: 'active' },
+  ]);
+  const bookingCourt = await models.courts.create({
+    name: `Court ${new mongoose.Types.ObjectId()}`, courtNumber: '1', hourlyRate: 450, type: 'standard', status: 'available',
+  });
+  const tournament = await models.tournaments.create({
+    organizerId: manager._id, name: 'Manila Open', status: 'closed',
+    scoringSettings: {
+      pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [],
+      matchDurationMinutes: { oneGame: 30, bestOfThree: 75 },
+      gaps: { coinTossBriefing: 0, warmUp: 0, interval: 0, changeOfEnds: 0 },
+      minimumRestMinutes: 30, youreNextMinutes: 30,
+    },
+  });
+  await models.tournament_organizers.create({
+    tournamentId: tournament._id, userId: manager._id, role: 'main', status: 'active',
+  });
+  const category = await models.tournament_categories.create({
+    tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 0, slotLimit: 8,
+    format: 'round_robin', drawStatus: 'locked',
+  });
+  const [entryA, entryB] = await models.tournament_registrations.create([
+    { tournamentId: tournament._id, categoryId: category._id, playerIds: [playerA._id], registeredBy: playerA._id, status: 'active', paymentStatus: 'paid', entryCode: 'ENT-AAAAAA' },
+    { tournamentId: tournament._id, categoryId: category._id, playerIds: [playerB._id], registeredBy: playerB._id, status: 'active', paymentStatus: 'paid', entryCode: 'ENT-BBBBBB' },
+  ]);
+  const endAt = new Date(+startsAt + 30 * 60000);
+  const tournamentCourt = await models.tournament_courts.create({
+    tournamentId: tournament._id, name: 'Court 1', courtListingId: linkCourt ? bookingCourt._id : null,
+    status: 'active',
+    windows: [{ startAt: new Date(+startsAt - 60 * 60000), endAt: new Date(+startsAt + 5 * 60 * 60000) }],
+  });
+  const match = await models.matches.create({
+    tournamentId: tournament._id, categoryId: category._id, stage: 'group', groupKey: 'A',
+    roundNo: 1, position: 1, round: 'Group A · Round 1', matchNumber: 'A-1-1',
+    entryA: entryA._id, entryB: entryB._id, registrationIds: [entryA._id, entryB._id],
+    courtId: linkCourt ? bookingCourt._id : tournamentCourt._id,
+    scheduledAt: startsAt, scheduledEndAt: endAt, status: 'scheduled',
+  });
+  return { manager, playerA, playerB, booker, bookingCourt, tournament, category, entryA, entryB, tournamentCourt, match, endAt };
+}
+
+describe('schedule conflicts', () => {
+  it('detects shared-player overlap, insufficient rest, double-booked courts and court windows', async () => {
+    const { tournament, bookingCourt, entryA, entryB } = await fixture();
+    const secondEntry = await models.tournament_registrations.create({
+      tournamentId: tournament._id, playerIds: [entryA.playerIds[0]], registeredBy: entryA.playerIds[0],
+      status: 'active', paymentStatus: 'paid',
+    });
+    const start = manilaDateTime('2027-02-01', '10:00');
+    const first = {
+      _id: new mongoose.Types.ObjectId(), tournamentId: tournament._id, entryA: entryA._id, entryB: entryB._id,
+      status: 'scheduled', scheduledAt: start, scheduledEndAt: new Date(+start + 30 * 60000), courtId: bookingCourt._id,
+    };
+    const overlap = {
+      _id: new mongoose.Types.ObjectId(), tournamentId: tournament._id, entryA: secondEntry._id, entryB: entryB._id,
+      status: 'scheduled', scheduledAt: new Date(+start + 10 * 60000),
+      scheduledEndAt: new Date(+start + 40 * 60000), courtId: bookingCourt._id,
+    };
+    const conflicts = await detectScheduleConflicts(models, tournament._id, [first, overlap], [{
+      _id: new mongoose.Types.ObjectId(), name: 'Tournament court', courtListingId: bookingCourt._id,
+      windows: [{ startAt: new Date(+start + 15 * 60000), endAt: new Date(+start + 35 * 60000) }],
+    }], tournament);
+    assert.ok(conflicts.some(item => item.type === 'court_double_booked'));
+    assert.ok(conflicts.some(item => item.type === 'player_overlap'));
+    assert.ok(conflicts.some(item => item.type === 'outside_court_window'));
+
+    const rested = {
+      ...overlap, _id: new mongoose.Types.ObjectId(),
+      scheduledAt: new Date(+first.scheduledEndAt + 10 * 60000),
+      scheduledEndAt: new Date(+first.scheduledEndAt + 40 * 60000),
+      courtId: new mongoose.Types.ObjectId(),
+    };
+    const restConflicts = await detectScheduleConflicts(models, tournament._id, [first, rested], [], tournament);
+    assert.ok(restConflicts.some(item => item.type === 'insufficient_rest' && item.restMinutes === 10));
+  });
+});
+
+describe('schedule publishing, notifications and booking race', () => {
+  it('publishes blocks, sends notices once, and releases affected court blocks on cancellation', async () => {
+    const startsAt = manilaDateTime(manilaDayKey(new Date(Date.now() + 86400000)), '10:00');
+    const data = await fixture({ startsAt });
+    const service = createSchedulingService(models, connection);
+    const published = await service.publish(data.manager, data.tournament._id, 0);
+    assert.equal(published.matchCount, 1);
+    assert.equal(await models.court_blocks.countDocuments({ matchId: data.match._id, status: 'active' }), 1);
+    assert.equal(await models.notifications.countDocuments({ related: { tournamentId: data.tournament._id } }), 2);
+    await assert.rejects(reserveCourt(models, connection, data.booker, {
+      courtId: data.bookingCourt._id, startAt: startsAt, endAt: data.endAt,
+    }), error => error.code === 'TOURNAMENT_BLOCKED'
+      && error.details.actionUrl === `/player/tournaments/${data.tournament._id}/schedule`);
+
+    const secondBookingCourt = await models.courts.create({
+      name: `Court ${new mongoose.Types.ObjectId()}`, courtNumber: '2', hourlyRate: 450, type: 'standard', status: 'available',
+    });
+    const secondTournamentCourt = await models.tournament_courts.create({
+      tournamentId: data.tournament._id, name: 'Court 2', courtListingId: secondBookingCourt._id, status: 'active',
+      windows: [{ startAt: new Date(+startsAt - 60 * 60000), endAt: new Date(+startsAt + 5 * 60 * 60000) }],
+    });
+    const parts = manilaParts(startsAt);
+    await service.edit(data.manager, data.tournament._id, data.match._id, {
+      scheduleRevision: 1, courtId: String(secondTournamentCourt._id),
+      date: manilaDayKey(startsAt), startTime: `${parts.hour}:${parts.minute}`, locked: false,
+    });
+    const moved = await models.matches.findById(data.match._id).lean();
+    assert.equal(moved.scheduleHistory.length, 1);
+    assert.equal(String(moved.courtId), String(secondBookingCourt._id));
+    assert.equal(await models.court_blocks.countDocuments({ courtId: data.bookingCourt._id, status: 'active' }), 0);
+    assert.equal(await models.court_blocks.countDocuments({ courtId: secondBookingCourt._id, status: 'active' }), 1);
+    assert.equal(await models.notifications.countDocuments({ related: { tournamentId: data.tournament._id } }), 4);
+
+    const jobNow = new Date(+startsAt - 5 * 60000);
+    assert.deepEqual(await runScheduleReminderJob({ models, now: jobNow }), { reminders: 1 });
+    assert.deepEqual(await runScheduleReminderJob({ models, now: jobNow }), { reminders: 0 });
+    assert.equal(await models.notifications.countDocuments({ title: "You're next" }), 2);
+
+    const cancelled = await service.cancelCourt(data.manager, data.tournament._id, secondTournamentCourt._id, 2);
+    assert.equal(cancelled.affectedMatches.length, 1);
+    assert.equal(await models.court_blocks.countDocuments({ matchId: data.match._id, status: 'active' }), 0);
+    assert.equal(await models.court_blocks.countDocuments({ matchId: data.match._id, status: 'released' }), 1);
+  });
+
+  it('auto-schedules locked category matches in round order and skips byes', async () => {
+    const data = await fixture({ startsAt: new Date(Date.now() + 60 * 60000), linkCourt: false });
+    const placeholder = await models.matches.create({
+      tournamentId: data.tournament._id, categoryId: data.category._id,
+      stage: 'knockout', roundNo: 1, position: 1, round: 'Quarterfinal 1', matchNumber: 'QF1',
+      entryA: null, entryB: null, registrationIds: [], status: 'scheduled',
+    });
+    const bye = await models.matches.create({
+      tournamentId: data.tournament._id, categoryId: data.category._id,
+      stage: 'knockout', roundNo: 1, position: 2, round: 'Quarterfinal 2', matchNumber: 'QF2',
+      entryA: data.entryA._id, entryB: null, registrationIds: [data.entryA._id], status: 'bye',
+    });
+    const result = await createSchedulingService(models, connection).generate(data.manager, data.tournament._id, 0);
+    assert.equal(result.count, 2);
+    const [group, knockout, skipped] = await Promise.all([
+      models.matches.findById(data.match._id).lean(),
+      models.matches.findById(placeholder._id).lean(),
+      models.matches.findById(bye._id).lean(),
+    ]);
+    assert.ok(group.scheduledAt < knockout.scheduledAt);
+    assert.equal(skipped.scheduledAt, undefined);
+    assert.equal(String(group.courtId), String(data.tournamentCourt._id));
+  });
+
+  it('rejects one of two concurrent edits with the same schedule revision', async () => {
+    const startsAt = new Date(Date.now() + 60 * 60000);
+    const data = await fixture({ startsAt, linkCourt: false });
+    const service = createSchedulingService(models, connection);
+    const times = [startsAt, new Date(+startsAt + 30 * 60000)].map(value => {
+      const parts = manilaParts(value);
+      return {
+        date: manilaDayKey(value), startTime: `${parts.hour}:${parts.minute}`,
+      };
+    });
+    const changes = times.map(time => service.edit(data.manager, data.tournament._id, data.match._id, {
+      scheduleRevision: 0, courtId: String(data.tournamentCourt._id), ...time, locked: false,
+    }));
+    const outcomes = await Promise.allSettled(changes);
+    assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(outcomes.filter(result => result.status === 'rejected').length, 1);
+    assert.equal((await models.tournaments.findById(data.tournament._id)).scheduleRevision, 1);
+  });
+
+  it('unpublishes and releases schedule blocks when a manager resets a published draw', async () => {
+    const startsAt = manilaDateTime(manilaDayKey(new Date(Date.now() + 86400000)), '10:00');
+    const data = await fixture({ startsAt });
+    await createSchedulingService(models, connection).publish(data.manager, data.tournament._id, 0);
+    await createDrawsService(models, connection).reset(data.manager, data.tournament._id, data.category._id, {
+      drawRevision: 0, confirm: true,
+    });
+    const tournament = await models.tournaments.findById(data.tournament._id).lean();
+    assert.equal(tournament.schedulePublishedAt, null);
+    assert.equal(await models.court_blocks.countDocuments({ tournamentId: data.tournament._id, status: 'active' }), 0);
+    assert.equal(await models.notifications.countDocuments({ title: 'Tournament schedule unpublished' }), 2);
+  });
+
+  it('serializes simultaneous booking and tournament block creation for the same slot', async () => {
+    const startsAt = manilaDateTime(manilaDayKey(new Date(Date.now() + 86400000)), '10:00');
+    const data = await fixture({ startsAt });
+    const service = createSchedulingService(models, connection);
+    const booking = reserveCourt(models, connection, data.booker, {
+      courtId: data.bookingCourt._id, startAt: startsAt, endAt: data.endAt,
+    });
+    const block = service.publish(data.manager, data.tournament._id, 0);
+    const outcomes = await Promise.allSettled([booking, block]);
+    assert.equal(outcomes.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(outcomes.filter(result => result.status === 'rejected').length, 1);
+    const [createdBookings, activeBlocks] = await Promise.all([
+      models.bookings.countDocuments({ courtId: data.bookingCourt._id, status: { $in: ['pending', 'confirmed', 'checked_in'] } }),
+      models.court_blocks.countDocuments({ courtId: data.bookingCourt._id, status: 'active' }),
+    ]);
+    assert.equal(createdBookings + activeBlocks, 1);
+  });
+});
