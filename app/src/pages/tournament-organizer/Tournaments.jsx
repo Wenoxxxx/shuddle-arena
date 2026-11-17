@@ -13,6 +13,8 @@ import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
+import SchedulingSettings from './SchedulingSettings';
+import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso, manilaDateToIso } from '../../lib/manila-time';
 import {
   CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
   categoryLabel, entryName, statusLabel,
@@ -31,7 +33,7 @@ const LIST_PAGE_SIZE = 10;
 
 function fmt(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 }
 
 function canPublish(t) {
@@ -40,11 +42,9 @@ function canPublish(t) {
 
 // ── empty form state ──────────────────────────────────────────────────────────
 
-/** ISO timestamp to the value a datetime-local input expects, in the browser's time zone. */
+/** ISO timestamp to the value a datetime-local input expects in Asia/Manila. */
 function toLocalInput(iso) {
-  const date = new Date(iso);
-  const pad = value => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return manilaDateTimeInput(iso);
 }
 
 function emptyForm() {
@@ -62,8 +62,8 @@ function emptyForm() {
 }
 
 function tournamentToForm(t) {
-  const toDate = iso => iso ? iso.slice(0, 10) : '';
-  const toTime = iso => iso ? iso.slice(11, 16) : '';
+  const toDate = manilaDateInput;
+  const toTime = iso => iso ? manilaDateTimeInput(iso).slice(11, 16) : '';
   return {
     name: t.name ?? '',
     venue: t.venue ?? '',
@@ -92,7 +92,7 @@ function tournamentToForm(t) {
 }
 
 function formToBody(f) {
-  const toIso = (d, t) => d ? new Date(`${d}T${t || '00:00'}`).toISOString() : undefined;
+  const toIso = (d, t) => d ? manilaDateTimeToIso(`${d}T${t || '00:00'}`) : undefined;
   const contactPerson = {
     name: f.contactPersonName || undefined,
     phone: f.contactPersonPhone || undefined,
@@ -102,7 +102,7 @@ function formToBody(f) {
     gcashQrUrl: f.paymentGcashQrUrl || undefined,
     bankDetails: f.paymentBankDetails || undefined,
     refundPolicyText: f.paymentRefundPolicyText || undefined,
-    paymentDeadline: f.paymentPaymentDeadlineDate ? new Date(f.paymentPaymentDeadlineDate).toISOString() : undefined,
+    paymentDeadline: manilaDateToIso(f.paymentPaymentDeadlineDate),
     reminderLeadHours: f.paymentReminderLeadHours ? Number(f.paymentReminderLeadHours) : undefined,
   };
   return {
@@ -770,7 +770,7 @@ function OfficialPlayersSetting({ tournament, onMutate }) {
           <label className="text-xs font-medium text-muted-foreground" htmlFor="official-from">Visible from</label>
           <Input id="official-from" type="datetime-local" value={value} onChange={e => setValue(e.target.value)} className="w-64" />
         </div>
-        <Button size="sm" disabled={saving || !value} onClick={() => save(new Date(value).toISOString())}>
+        <Button size="sm" disabled={saving || !value} onClick={() => save(manilaDateTimeToIso(value))}>
           {saving ? 'Saving…' : 'Save'}
         </Button>
         {tournament.officialPlayersFrom && (
@@ -795,6 +795,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     { value: 'entries', label: 'Entries' },
     { value: 'co-managers', label: 'Co-managers' },
     ...(isDraft ? [] : [{ value: 'payment', label: 'Payment settings' }]),
+    { value: 'scheduling', label: 'Courts & scoring' },
   ];
   const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
 
@@ -921,6 +922,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
               onMutate={onMutate}
             />
           )}
+          {activeTab === 'scheduling' && <SchedulingSettings tournament={t} />}
         </div>
       )}
     </div>

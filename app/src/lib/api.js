@@ -23,12 +23,13 @@ export async function apiRequest(path, { method = 'GET', body, signal, contentTy
     throw error;
   }
   if (!response.ok) {
-    const details = payload.error?.details
-      ?.map(({ path, message }) => `${(path ?? []).join('.') || 'request'}: ${message}`)
-      .join('; ');
-    const error = new Error(details ? `${payload.error?.message || 'Request failed'} — ${details}` : payload.error?.message || 'Request failed');
+    const validationDetails = Array.isArray(payload.error?.details)
+      ? payload.error.details.map(({ path, message }) => `${(path ?? []).join('.') || 'request'}: ${message}`).join('; ')
+      : null;
+    const error = new Error(validationDetails ? `${payload.error?.message || 'Request failed'} — ${validationDetails}` : payload.error?.message || 'Request failed');
     error.status = response.status;
     error.code = payload.error?.code;
+    error.details = payload.error?.details;
     throw error;
   }
   return payload;
@@ -145,6 +146,23 @@ export const drawApi = {
   move: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/move`, { method: 'POST', body }),
   seed: (tournamentId, categoryId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/draw/seed`, { method: 'POST', body }),
   player: (tournamentId, categoryId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/draw?${new URLSearchParams({ categoryId })}`),
+};
+
+export const schedulingApi = {
+  manager: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule?${new URLSearchParams(params)}`),
+  saveSettings: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/scoring-settings`, { method: 'PATCH', body }),
+  addCourt: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/courts`, { method: 'POST', body }),
+  generate: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/generate`, { method: 'POST', body }),
+  edit: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/${encodeURIComponent(matchId)}`, { method: 'PATCH', body }),
+  swap: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/swap`, { method: 'POST', body }),
+  publish: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/publish`, { method: 'POST', body }),
+  cancelCourt: (tournamentId, courtId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/courts/${encodeURIComponent(courtId)}/cancel`, { method: 'POST', body }),
+  player: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/player?${new URLSearchParams(params)}`),
+  mine: (params = {}) => apiRequest(`/my/matches?${new URLSearchParams(params)}`),
+};
+
+export const organizerPlayersApi = {
+  list: params => apiRequest(`/organizer/players?${new URLSearchParams(params)}`),
 };
 
 export const registrationApi = {
