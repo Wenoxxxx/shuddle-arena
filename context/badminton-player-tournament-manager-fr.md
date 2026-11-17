@@ -76,7 +76,7 @@ Functional requirements and domain guide for AI coding agents and developers.
 | Role | What it is | How it is obtained |
 |---|---|---|
 | Player | Every user starts here. Has a profile, ID, history. | Self-registration |
-| Tournament Manager | Creates and runs tournaments. | A user must be a signed-in **player first**. The **Super Admin** assigns the role to that existing player account. (This replaces "verify new Tournament Manager registrations" in the old requirements.) |
+| Tournament Manager | Creates and runs tournaments. | A user must be a signed-in **player first**. The player **requests the organizer role** from the Organizer page, **staff approves the request**, and the player redeems the **invite code** that approval issues. **[OPEN] team to decide: Super Admin vs Staff approval** (the old requirements had the Super Admin assign the role directly). |
 | Umpire | A player who records scores for one court on one day. | Not a separate account. A Tournament Manager invites a registered player and issues a court code for a given day (section 9). |
 
 Rules:
@@ -103,7 +103,7 @@ Rules:
 | Birth certificate (PSA/NSO) | Required only to enter **age-group categories**. |
 
 ### 3.2 Verification and storage
-- **The Tournament Manager verifies IDs.** Verification is stored **once per account** (`idStatus: unverified | verified | rejected`, with who verified and when), so the player is not asked to re-upload for every entry. **[DEFAULT]** Birth certificate and guardian ID follow the same once-per-account approach.
+- **The Tournament Manager verifies IDs.** Verification is stored **once per account** (`idStatus: unverified | verified | rejected`, with who verified and when), so the player is not asked to re-upload for every entry. As built, approving an entry through registration review sets the player's `idStatus` to `verified`, and rejecting a document sets it to `rejected`. **[DEFAULT]** Birth certificate and guardian ID follow the same once-per-account approach.
 - If a document is rejected, the player re-uploads, and verification starts again.
 - Rules: the name on the account must match the ID. One person = one verified identity, so detect duplicate accounts (same name + birthdate, same ID).
 - **Privacy**: ID photos, guardian IDs and birth certificates are sensitive personal data (Philippine Data Privacy Act). Store them in private storage (no public URLs; use short-lived signed URLs). Only **Tournament Managers (of tournaments the player entered)** and the **Super Admin** can view them. Never show them on any list, profile, or page visible to other players. Log every view. **[OPEN]** Retention period for these files.
@@ -311,7 +311,7 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 
 All of the following require sign-in.
 - Tournament details, poster, rules, categories.
-- **Official players page**: a list of **all entries** (approved), and a **separate list of paid entries**. Each row: player/pair names, category, team name, with search by player, team, or category.
+- **Official players page**: a list of **all entries** (approved), and a **separate list of paid entries**. Each row: player/pair names, category, team name, with search by player, team, or category. As built, the page stays hidden until the organizer sets the tournament's `officialPlayersFrom` time; organizers of that tournament always see it.
 - Schedule, standings, group/bracket view (win/loss, point difference), and **live scores**.
 - **Tournament history**: previous tournaments with scores and winners.
 - Player profile and **match history** (win/loss, scores, tournaments joined).
@@ -388,7 +388,45 @@ Log: entry decisions and rejection reasons, payment confirmations, ID verificati
 
 ---
 
-## 18. Open items (do not invent answers)
+## 18. UI and layout rules
+
+These rules apply to every page in this module, existing and future.
+
+**No overflow.**
+- No text may overflow its container or overlap another element. Long names, emails, team names, entry codes and file names wrap, or truncate with an ellipsis plus a full-text tooltip (`title` attribute).
+- Tables: the page must never scroll sideways. Wide tables scroll inside their own container, with a sticky header where useful. Cells never overflow.
+- A horizontal scrollbar on the page itself is a bug.
+
+**Pagination.**
+- Any list or table that would make the user scroll a long way is paginated: default 10 rows for cards, 20 for tables, with page controls, a total count (for example "Page 2 of 5 · 63 entries"), and filters and search that work across pages.
+- Never render hundreds of rows at once.
+
+**Spacing.**
+- Use the project's existing spacing scale for padding, margins and gaps. Cards and buttons keep even padding. Buttons never wrap awkwardly or collide; they stack on narrow screens.
+
+**Responsive.**
+- Usable on mobile (about 360px wide) and on desktop. Multi-column layouts stack on small screens.
+
+**States.**
+- Every list handles empty, loading (with a message, never a blank page) and error (with a retry) states without breaking the layout.
+
+**Sub-tabs.**
+- When one page or tab holds too many functions, sections or lists, split it into sub-tabs inside that tab instead of stacking one long page.
+- One clear purpose per sub-tab, with short labels that never wrap or overflow. On small screens the tab bar scrolls horizontally inside its own container, or collapses into a dropdown.
+- The active sub-tab is kept in the URL (for example `?tab=paid`), so refreshing or sharing the link keeps the same view.
+- Counts may show on a tab label (for example "To verify (12)"), but they must not break the layout.
+- Each sub-tab handles its own pagination, filters, search, and empty, loading and error states.
+- Keep at most 2 levels of tabs (a page tab, then sub-tabs). Never put tabs inside sub-tabs.
+- Only add sub-tabs where they help. Do not split a small page just to have tabs.
+
+**Sub-tabs in the built pages.**
+- Registrations: Pending review · Approved · Waitlisted · Rejected · Cancelled, with counts. Every entry status appears in exactly one tab.
+- Payments: All · To verify · Unpaid · Paid · Expired.
+- Organizer tournament detail: Details · Categories · Entries · Co-managers · Payment settings.
+
+---
+
+## 19. Open items (do not invent answers)
 
 1. Court Owner approval for blocking tournament courts, and handling of existing bookings (section 8).
 2. Whether a Tournament Manager can enter their own tournament (section 2).
@@ -397,10 +435,11 @@ Log: entry decisions and rejection reasons, payment confirmations, ID verificati
 5. Waitlist behavior when a category is full (section 4.1).
 6. Whether max players counts entries (default) or individual players (section 4.1).
 7. Spectator/public access (team to decide).
+8. Withdrawals and refunds after the draw is locked (TODO, later batch). Do not delete locked matches automatically.
 
 ---
 
-## 19. Glossary
+## 20. Glossary
 
 - **Entry**: a registration for one category (1 player in singles, a pair in doubles).
 - **Category**: event type plus optional age group and level label, defined by the manager.
