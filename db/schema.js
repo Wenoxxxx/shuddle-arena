@@ -506,6 +506,11 @@ const collections = {
       submittedAt: { bsonType: ['date', 'null'] },
       cancelledAt: { bsonType: ['date', 'null'] },
       organizerHiddenAt: { bsonType: ['date', 'null'], description: 'Organizer-list archive marker; entry and history are retained' },
+      playerHiddenBy: {
+        bsonType: 'array',
+        items: { bsonType: 'objectId' },
+        description: 'Players who removed this ended entry from My entries; each partner hides it separately and the record is retained'
+      },
       cancelReason: { bsonType: 'string' },
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'PHP entry-fee snapshot at registration' },
       currency: { bsonType: 'string', description: 'Currency snapshot, currently PHP' },
@@ -539,6 +544,7 @@ const collections = {
           note: { bsonType: 'string' },
           beforeCutoff: { bsonType: 'bool' },
           drawLocked: { bsonType: 'bool', description: 'True when the category draw was locked at withdrawal time' },
+          byOrganizer: { bsonType: 'bool', description: 'True when a manager cancelled the entry; no refund once the draw is locked' },
           walkoversConfirmedAt: { bsonType: ['date', 'null'], description: 'Manager confirmed that unplayed matches become walkovers' },
           walkoversConfirmedBy: { bsonType: ['objectId', 'null'] }
         }
@@ -573,7 +579,7 @@ const collections = {
       entryCode: { bsonType: 'string' },
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'Entry fee snapshot (PHP) eligible for refund under the policy' },
       currency: { bsonType: 'string' },
-      source: { enum: ['withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled'] },
+      source: { enum: ['withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled', 'organizer_cancelled'] },
       reasonText: { bsonType: 'string' },
       requestedBy: { bsonType: ['objectId', 'null'] },
       status: { enum: ['pending', 'refunded', 'denied'] },
