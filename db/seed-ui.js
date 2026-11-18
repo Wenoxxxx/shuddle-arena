@@ -88,15 +88,11 @@ db.courts.insertMany([
   { _id: C04, name: 'Court 04', courtNumber: '04', type: 'vip', description: 'VIP court, priority booking only', hourlyRate: 1200, status: 'maintenance', statusNote: 'Net replacement until Sep 18', createdAt: NOW, updatedAt: NOW }
 ]);
 
-// ---------------------------------------------------------------- facility staff (owner-created, never self-registered)
-db.facility_staff.deleteMany({});
-db.facility_staff.insertMany([
-  { userId: U_RAMON, inviteEmail: 'ramon@northside.test', permissions: ['bookings', 'check_ins'], status: 'active', createdAt: ISODate('2026-08-12T08:00:00Z'), updatedAt: null },
-  { userId: U_LIZA, inviteEmail: 'liza@shuddle.test', permissions: ['bookings', 'reports', 'issues'], status: 'active', createdAt: ISODate('2026-08-20T08:00:00Z'), updatedAt: null },
-  { userId: U_PAOLO, inviteEmail: 'paolo@player.test', permissions: ['check_ins'], status: 'invited', createdAt: ISODate('2026-09-02T08:00:00Z'), updatedAt: null },
-  { userId: U_GRACE, inviteEmail: 'grace@player.test', permissions: ['refunds', 'reports'], status: 'inactive', createdAt: ISODate('2026-07-30T08:00:00Z'), updatedAt: null },
-  { userId: null, inviteEmail: 'newcoach@northside.test', permissions: ['check_ins'], status: 'invited', createdAt: NOW, updatedAt: null }
-]);
+// ---------------------------------------------------------------- staff (users.staff; roles holds 'staff' only while active)
+db.users.updateOne({ _id: U_RAMON }, { $set: { staff: { status: 'active', joinedAt: ISODate('2026-08-12T08:00:00Z') } } });
+db.users.updateOne({ _id: U_LIZA }, { $set: { staff: { status: 'active', joinedAt: ISODate('2026-08-20T08:00:00Z') } } });
+db.users.updateOne({ _id: U_PAOLO }, { $set: { staff: { status: 'invited', invitedBy: U_OWNER, invitedAt: NOW, inviteExpiresAt: ISODate('2026-09-21T08:00:00Z'), respondedAt: null } }, $pull: { roles: 'staff' } });
+db.users.updateOne({ _id: U_GRACE }, { $set: { staff: { status: 'inactive', joinedAt: ISODate('2026-07-30T08:00:00Z') } }, $pull: { roles: 'staff' } });
 
 // ---------------------------------------------------------------- bookings (amounts in PHP)
 db.bookings.deleteMany({});
@@ -126,10 +122,10 @@ db.payments.insertMany([
 ]);
 
 // ---------------------------------------------------------------- refund requests (pending + processed)
-db.refund_requests.deleteMany({});
-db.refund_requests.insertMany([
-  { bookingId: B5, paymentId: null, requestedBy: U_DANA, reviewedBy: null, amount: 450, reason: 'Schedule conflict', status: 'pending', createdAt: NOW, resolvedAt: null },
-  { bookingId: B6, paymentId: P5, requestedBy: U_GRACE, reviewedBy: U_OWNER, amount: 450, reason: 'Duplicate booking', adminNote: 'Verified duplicate, refund processed via Maya.', status: 'processed', createdAt: ISODate('2026-08-28T12:00:00Z'), resolvedAt: ISODate('2026-08-29T08:00:00Z') }
+db.refunds.deleteMany({});
+db.refunds.insertMany([
+  { type: 'booking', bookingId: B5, registrationId: null, paymentId: null, requestedBy: U_DANA, decidedBy: null, amount: 450, refundedAmount: null, currency: 'PHP', source: 'booking_cancelled', reason: 'Schedule conflict', status: 'pending', reference: '', note: '', createdAt: NOW, updatedAt: NOW, decidedAt: null },
+  { type: 'booking', bookingId: B6, registrationId: null, paymentId: P5, requestedBy: U_GRACE, decidedBy: U_OWNER, amount: 450, refundedAmount: 450, currency: 'PHP', source: 'booking_cancelled', reason: 'Duplicate booking', status: 'processed', reference: '', note: 'Verified duplicate, refund processed via Maya.', createdAt: ISODate('2026-08-28T12:00:00Z'), updatedAt: ISODate('2026-08-29T08:00:00Z'), decidedAt: ISODate('2026-08-29T08:00:00Z') }
 ]);
 
 // ---------------------------------------------------------------- tournaments
@@ -205,17 +201,6 @@ db.court_reviews.insertMany([
   { courtId: C03, playerId: U_MARCO, bookingId: B7, rating: NumberInt(4), categoryRatings: { court: NumberInt(4), lighting: NumberInt(4), facilities: NumberInt(4) }, comment: 'Great tournament setup, parking gets tight on weekends.', helpfulVotes: NumberInt(9), createdAt: ISODate('2026-08-27T12:00:00Z'), updatedAt: null }
 ]);
 
-// ---------------------------------------------------------------- rankings (Open Singles leaderboard)
-db.player_rankings.deleteMany({});
-db.player_rankings.insertMany([
-  { playerId: U_ALYSSA, category: 'Open Singles', season: '2026', rating: NumberInt(1840), rank: NumberInt(1), matchesPlayed: NumberInt(20), wins: NumberInt(18), losses: NumberInt(2), updatedAt: NOW },
-  { playerId: U_PAOLO, category: 'Open Singles', season: '2026', rating: NumberInt(1795), rank: NumberInt(2), matchesPlayed: NumberInt(19), wins: NumberInt(15), losses: NumberInt(4), updatedAt: NOW },
-  { playerId: U_MARCO, category: 'Open Singles', season: '2026', rating: NumberInt(1762), rank: NumberInt(3), matchesPlayed: NumberInt(19), wins: NumberInt(14), losses: NumberInt(5), updatedAt: NOW },
-  { playerId: U_ALEX, category: 'Open Singles', season: '2026', rating: NumberInt(1620), rank: NumberInt(4), matchesPlayed: NumberInt(15), wins: NumberInt(12), losses: NumberInt(3), updatedAt: NOW },
-  { playerId: U_RAMON, category: 'Open Singles', season: '2026', rating: NumberInt(1588), rank: NumberInt(5), matchesPlayed: NumberInt(14), wins: NumberInt(10), losses: NumberInt(4), updatedAt: NOW },
-  { playerId: U_GRACE, category: 'Open Singles', season: '2026', rating: NumberInt(1490), rank: NumberInt(6), matchesPlayed: NumberInt(10), wins: NumberInt(8), losses: NumberInt(2), updatedAt: NOW }
-]);
-
 // ---------------------------------------------------------------- ops: issues, reports, notifications, one reset token
 db.issue_reports.deleteMany({});
 db.issue_reports.insertOne({
@@ -252,26 +237,17 @@ db.password_resets.insertOne({
 });
 
 // ---------------------------------------------------------------- admin audit: SKIPPED, leave recent history as-is
-// ---------------------------------------------------------------- integration settings + audit: SKIPPED, leave as-is
-
-// ---------------------------------------------------------------- staff invitations (Staff page pending invite)
-db.staff_invitations.deleteMany({});
-db.staff_invitations.insertOne({
-  inviteeId: U_PAOLO, invitedBy: U_OWNER,
-  permissions: ['check_ins'], status: 'pending',
-  expiresAt: ISODate('2026-09-21T08:00:00Z'),
-  respondedAt: null, revokedAt: null, createdAt: NOW, updatedAt: NOW
-});
+// ---------------------------------------------------------------- integration settings: SKIPPED, leave as-is
 
 // ---------------------------------------------------------------- drive connections: SKIPPED, leave as-is
 
 print('Shuddle Arena UI mock seed inserted (users untouched).');
 print('Counts (users untouched): ' + db.users.countDocuments({}) + ' users, '
   + db.courts.countDocuments({}) + ' courts, '
-  + db.facility_staff.countDocuments({}) + ' staff links, '
+  + db.users.countDocuments({ staff: { $exists: true } }) + ' staff, '
   + db.bookings.countDocuments({}) + ' bookings, '
   + db.payments.countDocuments({}) + ' payments, '
-  + db.refund_requests.countDocuments({}) + ' refunds, '
+  + db.refunds.countDocuments({}) + ' refunds, '
   + db.tournaments.countDocuments({}) + ' tournaments, '
   + db.tournament_registrations.countDocuments({}) + ' registrations, '
   + db.organizer_requests.countDocuments({}) + ' organizer requests, '
@@ -279,8 +255,6 @@ print('Counts (users untouched): ' + db.users.countDocuments({}) + ' users, '
   + db.tournament_organizers.countDocuments({}) + ' organizer links, '
   + db.matches.countDocuments({}) + ' matches, '
   + db.court_reviews.countDocuments({}) + ' reviews, '
-  + db.player_rankings.countDocuments({}) + ' rankings, '
   + db.issue_reports.countDocuments({}) + ' issues, '
   + db.reports.countDocuments({}) + ' reports, '
-  + db.notifications.countDocuments({}) + ' notifications, '
-  + db.staff_invitations.countDocuments({}) + ' staff_invitations.');
+  + db.notifications.countDocuments({}) + ' notifications.');

@@ -7,6 +7,7 @@ import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import BookingDialog from '../../components/shared/BookingDialog';
+import BookingPaymentConfirmDialog from '../../components/shared/BookingPaymentConfirmDialog';
 import DataTable from '../../components/shared/DataTable';
 import Pager from '../../components/shared/Pager';
 import Page from '../../components/shared/Page';
@@ -31,6 +32,7 @@ export function CheckInsBoard({ onChanged }) {
   const [queuePage, setQueuePage] = useState(0);
   const [closedPage, setClosedPage] = useState(0);
   const [colorFor, setColorFor] = useState(null);
+  const [paymentConfirmation, setPaymentConfirmation] = useState(null);
   const day = dateKey(new Date());
   const courts = useApiQuery('/courts/all');
   const bookings = useApiQuery(`/bookings?date=${day}&limit=100`);
@@ -52,6 +54,19 @@ export function CheckInsBoard({ onChanged }) {
     setError('');
     try {
       await apiRequest(`/bookings/${booking._id}/${action}`, { method: 'PATCH', body: {} });
+      bookings.reload();
+      onChanged?.();
+    } catch (failure) { setError(failure.message); }
+    finally { setBusyId(''); }
+  };
+  const confirmPayment = async () => {
+    const booking = paymentConfirmation;
+    if (!booking) return;
+    setBusyId(booking._id);
+    setError('');
+    try {
+      await bookingApi.confirmPayment(booking._id);
+      setPaymentConfirmation(null);
       bookings.reload();
       onChanged?.();
     } catch (failure) { setError(failure.message); }
@@ -108,13 +123,14 @@ export function CheckInsBoard({ onChanged }) {
           <DataTable headers={['Time', 'Player', 'Court', 'Status', 'Payment', { label: 'Actions', align: 'right' }]}>
             {queueShown.map((row, rowIndex) => {
               const action = nextAction(row.status);
+              const canConfirmPayment = ['unpaid', 'pending'].includes(row.paymentStatus) && row.amount != null;
               return <tr key={row._id} className="transition-colors hover:bg-brand-accent/5">
                 <td className="px-3 py-3"><p className="font-display text-base font-bold tabular-nums text-foreground">{timeOf(row.startAt)}</p><p className="text-xs text-muted-foreground">{row.durationMinutes ?? ''}{row.durationMinutes ? ' min' : ''}</p></td>
                 <td className="px-3 py-3 text-sm font-medium text-foreground"><span className="flex items-center gap-2">{BOOKING_SWATCHES.find(swatch => swatch.value === row.color) ? <span className={`size-2.5 shrink-0 rounded-full ${BOOKING_SWATCHES.find(swatch => swatch.value === row.color).dot}`} aria-hidden="true" /> : null}<span className="min-w-0 truncate">{row.playerName}</span></span></td>
                 <td className="px-3 py-3 text-sm text-muted-foreground">{row.courtName}</td>
                 <td className="px-3 py-3"><StatusPill tone={statusTones[row.status] ?? 'neutral'}>{String(row.status).replaceAll('_', ' ')}</StatusPill></td>
                 <td className="px-3 py-3"><StatusPill tone={row.paymentStatus === 'paid' ? 'success' : row.paymentStatus === 'unpaid' ? 'danger' : 'warning'}>{String(row.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</StatusPill></td>
-                <td className="px-3 py-3 text-right"><span className="relative inline-flex gap-1.5">{action ? <span className="inline-flex gap-1.5"><Button variant="outline" size="sm" className="rounded-full hover:border-brand-accent/60 hover:text-brand-accent" disabled={busyId === row._id} onClick={() => transition(row, action.action)}>{busyId === row._id ? 'Saving…' : action.label}</Button><Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" aria-label={`Pick color for ${row.playerName}`} aria-expanded={colorFor === row._id} disabled={busyId === row._id} onClick={() => setColorFor(current => current === row._id ? null : row._id)}><Palette size={15} /></Button></span> : <span className="text-xs text-muted-foreground">—</span>}{colorFor === row._id && <><span className="fixed inset-0 z-20 cursor-default" onClick={() => setColorFor(null)} aria-hidden="true" /><span role="menu" aria-label={`Pick color for ${row.playerName}`} className={`absolute right-0 z-30 flex gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xl ${rowIndex >= queueShown.length - 2 ? 'bottom-full mb-2' : 'top-full mt-2'}`}>{BOOKING_SWATCHES.map(swatch => <button key={swatch.value} type="button" role="menuitemradio" aria-checked={row.color === swatch.value} title={swatch.value} aria-label={`Mark ${row.playerName} ${swatch.value}`} disabled={busyId === row._id} onClick={() => setColor(row, swatch.value)} className={`size-7 rounded-full ${swatch.dot} outline-2 outline-offset-2 transition-transform hover:scale-110 ${row.color === swatch.value ? 'outline-brand-accent' : 'outline-transparent'}`} />)}</span></>}</span></td>
+                <td className="px-3 py-3 text-right"><span className="relative inline-flex gap-1.5">{action && <span className="inline-flex gap-1.5"><Button variant="outline" size="sm" className="rounded-full hover:border-brand-accent/60 hover:text-brand-accent" disabled={busyId === row._id} onClick={() => transition(row, action.action)}>{busyId === row._id ? 'Saving…' : action.label}</Button><Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" aria-label={`Pick color for ${row.playerName}`} aria-expanded={colorFor === row._id} disabled={busyId === row._id} onClick={() => setColorFor(current => current === row._id ? null : row._id)}><Palette size={15} /></Button></span>}{canConfirmPayment && <Button variant="outline" size="sm" className="rounded-full border-brand-accent/30 text-brand-accent hover:bg-brand-accent/5" disabled={busyId === row._id} onClick={() => setPaymentConfirmation(row)}>{row.paymentStatus === 'pending' ? 'Confirm paid' : 'Record cash'}</Button>}{!action && !canConfirmPayment && <span className="text-xs text-muted-foreground">—</span>}{colorFor === row._id && <><span className="fixed inset-0 z-20 cursor-default" onClick={() => setColorFor(null)} aria-hidden="true" /><span role="menu" aria-label={`Pick color for ${row.playerName}`} className={`absolute right-0 z-30 flex gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xl ${rowIndex >= queueShown.length - 2 ? 'bottom-full mb-2' : 'top-full mt-2'}`}>{BOOKING_SWATCHES.map(swatch => <button key={swatch.value} type="button" role="menuitemradio" aria-checked={row.color === swatch.value} title={swatch.value} aria-label={`Mark ${row.playerName} ${swatch.value}`} disabled={busyId === row._id} onClick={() => setColor(row, swatch.value)} className={`size-7 rounded-full ${swatch.dot} outline-2 outline-offset-2 transition-transform hover:scale-110 ${row.color === swatch.value ? 'outline-brand-accent' : 'outline-transparent'}`} />)}</span></>}</span></td>
               </tr>;
             })}
           </DataTable>
@@ -156,6 +172,14 @@ export function CheckInsBoard({ onChanged }) {
         initial={dialog}
         onClose={() => setDialog(null)}
         onSaved={() => { setDialog(null); bookings.reload(); onChanged?.(); }}
+      />}
+      {paymentConfirmation && <BookingPaymentConfirmDialog
+        booking={paymentConfirmation}
+        open
+        busy={busyId === paymentConfirmation._id}
+        error={error}
+        onClose={() => setPaymentConfirmation(null)}
+        onConfirm={confirmPayment}
       />}
     </Page>
   );
