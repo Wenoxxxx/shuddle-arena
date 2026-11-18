@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { Button } from '../ui/Button';
 
 /** Player or team search bar for match card lists; calls onSearch with the trimmed term ('' clears). */
 export default function MatchSearch({ value, onSearch }) {
   const [draft, setDraft] = useState(value);
-  return <form className="flex items-center gap-1 rounded-xl border border-slate-600 bg-slate-950 p-1.5 text-white"
+  return <form className="flex items-center gap-1 rounded-full border border-border bg-muted/30 p-1 pl-4 text-brand-text focus-within:ring-2 focus-within:ring-ring"
     onSubmit={event => { event.preventDefault(); onSearch(draft.trim()); }}>
+    <Search size={16} aria-hidden="true" className="shrink-0 text-brand-text-mute" />
     <input type="text" aria-label="Search player or team" placeholder="Search by player or team" maxLength={100}
-      className="min-w-0 flex-1 rounded bg-transparent px-3 py-2 placeholder:text-slate-400"
+      className="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm placeholder:text-brand-text-mute focus-visible:outline-none"
       value={draft} onChange={event => setDraft(event.target.value)} />
-    {(draft || value) && <button type="button" aria-label="Clear search" className="rounded p-2"
-      onClick={() => { setDraft(''); onSearch(''); }}><X size={18} /></button>}
-    <button type="submit" aria-label="Search" className="rounded-lg bg-indigo-600 px-4 py-2.5 hover:bg-indigo-500"><Search size={18} /></button>
+    {(draft || value) && <button type="button" aria-label="Clear search" className="rounded-full p-1.5 text-brand-text-mute hover:bg-muted"
+      onClick={() => { setDraft(''); onSearch(''); }}><X size={16} /></button>}
+    <Button type="submit" size="sm">Search</Button>
   </form>;
 }
