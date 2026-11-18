@@ -51,6 +51,12 @@ mismatched or incomplete sets return `422` (`INVALID_CREDENTIALS` or
 integration to the `.env` defaults without a check. `GET /api/auth/integrations`
 reports `defaultsConfigured`, which says whether those defaults exist.
 
+`GET /api/auth/integrations/history` (superadmin) returns the newest 50 integration
+changes as `{_id,key,action,enabled,previousEnabled,changedFields,changedAt,changedBy,changedByName,changedByEmail}`,
+where `action` is `enabled_changed` or `credentials_updated` and `changedFields` names fields, never values.
+They are stored in `admin_audit` (`targetType: "integration"`, written in the same transaction as the change);
+names come from the current user profile.
+
 `POST /api/auth/integrations/reset-defaults` (superadmin, body `{}`) removes every
 custom Google sign-in, reCAPTCHA and Brevo credential, so each one falls back to
 `.env`. Library-only integrations such as the Leaflet location are kept. It
@@ -241,16 +247,18 @@ Managed players are normal `users` rows with `managed: true` and `managedBy` set
 | `PATCH /courts/:id/status` | Owner/staff | `{status, statusNote?}`; offline statuses require a reason |
 | `PATCH /courts/:id/rate` | Owner/staff | `{hourlyRate}`; 0–1,000,000 |
 | `GET /courts/:id/availability` | Public | Required `startAt,endAt`; returns `{courtId,startAt,endAt,available}` without player details |
-| `GET /staff` | Owner/admin | Newest 100 assignments, each with `user: {_id, email, status, profile: {firstName,lastName}}` (null for unaccepted invites); no paging meta |
-| `POST /staff` | Owner/admin | `{userId}`; assigns an already-provisioned staff account; 201 |
+| `GET /staff` | Owner/admin | Newest 100 staff (`invited`, `active` or `inactive`) as `{_id,userId,status,createdAt,user:{_id,email,status,profile:{firstName,lastName}}}`; `_id` is the user id, `createdAt` the join or invite date; no paging meta |
+| `POST /staff` | Owner/admin | `{userId}`; activates an already-provisioned staff account; 201; 409 when not provisioned or already active |
+| `PATCH /facility-staff/:id` | Owner/admin | `{status:"active"\|"inactive"}`; `:id` is the **user id**; 404 for an account without a staff record, 409 while an invite is pending or closed |
 
-Staff invitation option (existing active account, no email delivery): `POST /staff-invitations` accepts `{inviteeId}` from owner/admin and creates a seven-day pending invitation. `GET /staff-invitations` lists all invitations for owner/admin, or invitations addressed to the current account. `PATCH /staff-invitations/:id` accepts `{status:"accepted"|"declined"}` from invitee or `{status:"revoked"}` from owner/admin. Accepting transactionally creates/activates the staff assignment and adds staff role. Revoking a pending invitation does not remove an accepted assignment; use `PATCH /facility-staff/:id` for that. Existing direct staff assignment endpoint remains available; invitations do not send email. Expired pending invitations return 409 on response and are marked expired when the same target is re-invited.
+Staff live on `users.staff` (`status: invited|active|inactive|declined|revoked|expired`). An account has the `staff` role **if and only if** `staff.status` is `active`: activating adds the role, any other status removes it, and an account left with no role becomes `player`.
+
+Staff invitation option (existing active account, no email delivery): `POST /staff-invitations` accepts `{inviteeId}` from owner/admin and opens a seven-day pending invitation. The invitation id is the invitee's user id. `GET /staff-invitations` (`page,limit`) lists invitations for owner/admin, or the current account's own, as `{_id,inviteeId,invitedBy,status,expiresAt,respondedAt,createdAt}` with `status` `pending|accepted|declined|revoked|expired`. `PATCH /staff-invitations/:id` accepts `{status:"accepted"|"declined"}` from the invitee or `{status:"revoked"}` from owner/admin; 404 when the user has no staff record, 409 when no invitation is pending or it expired. Accepting activates the staff record and adds the staff role in one transaction. Revoking a pending invitation does not remove accepted staff; use `PATCH /facility-staff/:id` for that. Invitations do not send email. A pending invite that ran out is marked expired when the same account is re-invited.
 
 Court types: `standard,tournament,vip`. Hourly rates: 0–1,000,000 PHP.
 Court PATCH status: `available,maintenance,inactive`. Taking a court offline
 requires `statusNote`. Existing bookings are retained, not silently cancelled.
-Staff have no per-permission scopes; an assignment only has a status (`active,invited,inactive`). Staff need the
-staff role for operational access.
+Staff have no per-permission scopes; a staff record only has a status. Operational access follows the staff role.
 Direct assignment still requires an administrator-provisioned staff role. New invitation acceptance can grant staff role to an existing active account; email invitation delivery and staff-shell signup remain planned.
 
 ### Bookings
@@ -258,6 +266,8 @@ Direct assignment still requires an administrator-provisioned staff role. New in
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /bookings` | Signed in | Own bookings by default; owner/staff/admin get the full list (`page,limit` max 100, `meta.total`), start order with `date`, newest first without it |
+| `GET /bookings/summary?month=YYYY-MM` | Staff/court owner | Active bookings per Manila day: `[{date,bookings,bookedMinutes}]`; 400 on a bad month |
+| `GET /bookings/revenue?month=YYYY-MM` | Court owner | `{month,collected,outstanding,refunded,days:[{date,revenue,bookings}],payments:[{status,count,amount}]}`; `days` counts paid bookings only, unpaid/pending cancellations and no-shows are excluded; 400 on a bad month, 403 for other roles |
 | `POST /bookings` | Player/organizer/admin | `{courtId,startAt,endAt}`; 201 |
 | `PATCH /bookings/:id/confirm` | Staff/admin | `{}`; pending → confirmed |
 | `PATCH /bookings/:id/check-in` | Staff/admin | `{}`; confirmed → checked_in |
@@ -509,23 +519,21 @@ Standings are recomputed from stored matches on every read; there is no standing
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
-| `GET /rankings` | Public | Optional `category`; results ordered by ascending rank |
 | `GET /reviews` | Public | Optional `courtId` |
 | `POST /reviews` | Player/organizer/admin | `{bookingId,rating,comment?}`; own completed booking, integer rating 1–5; one per booking; 201 |
 | `GET /notifications` | Signed in | Own notifications |
 | `PATCH /notifications/:id` | Notification owner | `{read:true}` |
 | `GET /payments` | Signed in | Own payment records; all booking payments for owner/staff/admin |
 | `POST /payments` | Owner/staff/admin | `{type,bookingId|registrationId,method,provider,providerReference?}`; server derives payer, amount, and currency; creates pending payment |
-| `PATCH /payments/:id` | Authorized owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition synchronizes the booking/registration |
-| `GET /refunds` | Signed in | Own booking refunds; full refund queue for owner/staff/admin |
-| `PATCH /refunds/:id` | Owner/staff/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance |
+| `PATCH /payments/:id` | Authorized owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition; the booking/registration `paymentStatus` is then recomputed from its payments and refunds |
+| `GET /refunds` | Signed in | Own booking refunds; full booking refund queue for owner/staff/admin. Rows come from `refunds` with `type:"booking"` and use `decidedBy`, `decidedAt`, `note` (formerly `reviewedBy`, `resolvedAt`, `adminNote`) |
+| `PATCH /refunds/:id` | Owner/staff/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance; processing recomputes the booking `paymentStatus`. 404 for a tournament refund id |
 | `GET /reports` | Signed in | Own report records |
 | `GET /drive/status` | Signed in | `{configured,connected,folderUrl}` for the caller's Google Drive link; `folderUrl` is the "shuddle-arena reports" folder (stored on connect and on each saved report), or `null` |
 | `GET /drive/connect` | Signed in | Redirects to Google consent (`drive.file` scope); callback stores the refresh token encrypted per user |
 | `GET /drive/callback` | Google redirect | Stores the connection, then redirects to the caller's `/{workspace}/profile?drive=connected|failed` |
 | `DELETE /drive` | Signed in | Removes the caller's stored Drive connection; 204 |
 | `POST /drive/reports?filename=&type=` | Signed in; body `application/pdf` (max 10 MB, `%PDF-` checked) | Saves the PDF to `shuddle-arena reports/M-D-YY/` in the caller's Drive and creates a `reports` record; `409 DRIVE_NOT_CONNECTED` when not connected |
-| `PATCH /facility-staff/:id` | Owner/admin | `{status}` (`active,invited,inactive`); activating an invite without an account returns 409; staff get 403 |
 | `GET /issues` | Owner/staff (`issues`)/admin | All arena issues |
 | `POST /issues` | Owner/staff (`issues`)/admin | `{title,description,priority}`; priority low/medium/high/critical; 201 open issue |
 | `GET /users` | Admin | Paginated users without password hashes |
@@ -548,7 +556,8 @@ A lock counts only while `locking === 1` and `lockExpiresAt` is in the future, s
 | `DELETE /locks/:resource/:id` | Signed in | Releases the caller's own lock → 204. Does nothing when someone else holds it |
 
 `:resource` is one of `court, booking, tournament, category, match, registration, payment, refund,
-tournament_refund, user, issue, staff, organizer_request`. The holder's display name is the only profile
+tournament_refund, user, issue, staff, organizer_request`. `refund` and `tournament_refund` both lock rows in
+`refunds`; each accepts only its own `type` (booking / tournament) and answers 404 for the other. The holder's display name is the only profile
 data returned, never an email.
 
 Edit routes on those records answer 409 `RECORD_LOCKED` (same details) while another user holds a live lock,

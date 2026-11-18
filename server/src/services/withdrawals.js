@@ -117,15 +117,14 @@ export function createWithdrawalsService(models, connection, config, { now = () 
   });
 
   async function queueRefund(session, entry, { source, reasonText: text, requestedBy }) {
-    const existing = await models.tournament_refunds.exists({ registrationId: entry._id }).session(session);
+    const existing = await models.refunds.exists({ type: 'tournament', registrationId: entry._id }).session(session);
     if (existing) return null;
     const payment = await models.payments.findOne({ registrationId: entry._id, type: 'tournament' })
       .sort({ createdAt: -1 }).select('_id').session(session).lean();
     const at = now();
-    const [refund] = await models.tournament_refunds.create([{
-      tournamentId: entry.tournamentId, categoryId: entry.categoryId ?? null, registrationId: entry._id,
-      paymentId: payment?._id ?? null, playerIds: entry.playerIds, entryCode: entry.entryCode ?? '',
-      amount: entry.amount ?? 0, currency: entry.currency ?? 'PHP', source, reasonText: text,
+    const [refund] = await models.refunds.create([{
+      type: 'tournament', bookingId: null, registrationId: entry._id, paymentId: payment?._id ?? null,
+      amount: entry.amount ?? 0, currency: entry.currency ?? 'PHP', source, reason: text,
       requestedBy: requestedBy ?? null, status: 'pending', refundedAmount: null, reference: '', note: '',
       decidedBy: null, decidedAt: null, proofFileId: null, createdAt: at, updatedAt: at,
     }], { session });

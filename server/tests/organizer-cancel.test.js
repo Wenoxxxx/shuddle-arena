@@ -107,7 +107,7 @@ describe('organizer cancels an approved entry', () => {
     assert.equal(stored.refundStatus, 'refund_pending');
     assert.equal(stored.withdrawal.byOrganizer, true);
     assert.equal(await slotCount(models, ctx.category._id), 2);
-    const refund = await models.tournament_refunds.findOne({ registrationId: entry._id }).lean();
+    const refund = await models.refunds.findOne({ registrationId: entry._id }).lean();
     assert.equal(refund.source, 'organizer_cancelled');
     assert.equal(refund.amount, 800);
     assert.ok(await models.notifications.exists({ userId: entry.playerIds[0], title: 'Entry cancelled by the organizer' }));
@@ -137,7 +137,7 @@ describe('organizer cancels an approved entry', () => {
     assert.equal(stored.status, 'cancelled');
     assert.equal(stored.refundStatus, null);
     assert.ok(stored.withdrawal.walkoversConfirmedAt);
-    assert.equal(await models.tournament_refunds.countDocuments({ registrationId: entry._id }), 0);
+    assert.equal(await models.refunds.countDocuments({ registrationId: entry._id }), 0);
     const after = await models.matches.find({ registrationIds: entry._id }).lean();
     assert.ok(after.every(match => match.status === 'completed' && match.outcomeType === 'WALKOVER'));
     assert.ok(after.every(match => String(match.winnerRegistrationId) !== String(entry._id)));

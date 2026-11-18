@@ -2,6 +2,44 @@ import { fail } from '../utils/http.js';
 import { queueBookingRefund } from './payments.js';
 export const activeStatuses = ['pending', 'confirmed', 'checked_in'];
 
+/** Asia/Manila bounds of a `YYYY-MM` month as `{ $gte, $lt }`. */
+export function monthRange(month) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const next = `${monthNumber === 12 ? year + 1 : year}-${String(monthNumber % 12 + 1).padStart(2, '0')}`;
+  return { $gte: new Date(`${month}-01T00:00:00+08:00`), $lt: new Date(`${next}-01T00:00:00+08:00`) };
+}
+
+const manilaDay = date => new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 10);
+
+/** Booking revenue for a month: paid amount per day and totals per payment status. */
+export async function revenueSummary(models, month) {
+  const bookings = await models.bookings.find({ startAt: monthRange(month) }).select('startAt amount status paymentStatus').lean();
+  const days = {};
+  const payments = {};
+  for (const booking of bookings) {
+    // A cancelled or no-show booking that was never paid owes nothing, so it is not outstanding.
+    if (['cancelled', 'no_show'].includes(booking.status) && ['unpaid', 'pending'].includes(booking.paymentStatus)) continue;
+    const amount = Number(booking.amount ?? 0);
+    payments[booking.paymentStatus] ??= { status: booking.paymentStatus, count: 0, amount: 0 };
+    payments[booking.paymentStatus].count += 1;
+    payments[booking.paymentStatus].amount += amount;
+    if (booking.paymentStatus !== 'paid') continue;
+    const day = manilaDay(booking.startAt);
+    days[day] ??= { date: day, revenue: 0, bookings: 0 };
+    days[day].revenue += amount;
+    days[day].bookings += 1;
+  }
+  const total = status => payments[status]?.amount ?? 0;
+  return {
+    month,
+    collected: total('paid'),
+    outstanding: total('unpaid') + total('pending'),
+    refunded: total('refunded') + total('partially_refunded'),
+    days: Object.values(days).sort((left, right) => left.date.localeCompare(right.date)),
+    payments: Object.values(payments),
+  };
+}
+
 const clockMinutes = clock => {
   const [hour, minute] = clock.split(':').map(Number);
   return hour * 60 + minute;

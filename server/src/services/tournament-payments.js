@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { fail, sameId } from '../utils/http.js';
 import { notifyPlayer, notifyManagers, notificationRecipients, contactEmail } from './entries.js';
 import { recordActivity } from './activity.js';
+import { syncPaymentStatus } from './payments.js';
 import { storePaymentProof, removePaymentProof } from './payment-proofs.js';
 import { buildPaymentEmail, deliverTournamentEmail } from './tournament-mail.js';
 
@@ -188,7 +189,7 @@ export async function submitPayment({ models, connection, entry, user, input, fi
     payment = await connection.transaction(async session => {
       const moved = await models.tournament_registrations.findOneAndUpdate(
         { _id: entry._id, status: 'approved', paymentDeadline: { $gte: now } },
-        { $set: { status: 'payment_submitted', paymentStatus: 'pending' } },
+        { $set: { status: 'payment_submitted' } },
         { new: true, session },
       );
       if (!moved) fail(409, 'CONFLICT', 'This entry changed or its deadline passed; reload and try again');
@@ -211,6 +212,7 @@ export async function submitPayment({ models, connection, entry, user, input, fi
         proofOriginalName: stored.originalName,
         jerseySizes: sizes.map(item => ({ playerId: item.playerId, size: item.size })),
       }], { session });
+      await syncPaymentStatus(models, { registrationId: entry._id }, session);
       return created;
     });
   } catch (error) {
@@ -263,10 +265,11 @@ export async function decidePayment({ models, connection, config, payment, entry
       if (!paid) fail(409, 'ALREADY_DECIDED', 'This payment proof was already decided');
       const active = await models.tournament_registrations.findOneAndUpdate(
         { _id: entry._id, status: 'payment_submitted' },
-        { $set: { status: 'active', paymentStatus: 'paid' } },
+        { $set: { status: 'active' } },
         { new: true, session },
       );
       if (!active) fail(409, 'ALREADY_DECIDED', 'This entry was already decided');
+      await syncPaymentStatus(models, { registrationId: entry._id }, session);
     });
     await informPlayers(models, config, { ...entry, status: 'active' }, { kind: 'confirmed', tournament, category, users });
     recordActivity(models, {
@@ -294,12 +297,13 @@ export async function decidePayment({ models, connection, config, payment, entry
     const back = await models.tournament_registrations.findOneAndUpdate(
       { _id: entry._id, status: 'payment_submitted' },
       { $set: {
-        status: nextEntryStatus, paymentStatus: 'unpaid',
+        status: nextEntryStatus,
         ...(resubmitAllowed ? {} : { expiredAt: now }),
       } },
       { new: true, session },
     );
     if (!back) fail(409, 'ALREADY_DECIDED', 'This entry was already decided');
+    await syncPaymentStatus(models, { registrationId: entry._id }, session);
   });
   await informPlayers(models, config, { ...entry, status: nextEntryStatus }, {
     kind: 'rejected', tournament, category, users,
@@ -327,7 +331,7 @@ export async function recordManualCashPayment({ models, connection, config, entr
     recorded = await connection.transaction(async session => {
       const active = await models.tournament_registrations.findOneAndUpdate(
         { _id: entry._id, status: 'approved', paymentStatus: 'unpaid', paymentDeadline: { $gte: now } },
-        { $set: { status: 'active', paymentStatus: 'paid' } },
+        { $set: { status: 'active' } },
         { new: true, session },
       );
       if (!active) fail(409, 'CONFLICT', 'This entry changed or its payment deadline passed');
@@ -347,6 +351,7 @@ export async function recordManualCashPayment({ models, connection, config, entr
         confirmedBy: actor._id,
         confirmedAt: now,
       }], { session });
+      active.paymentStatus = await syncPaymentStatus(models, { registrationId: entry._id }, session);
       await models.admin_audit.create([{
         actorId: actor._id, targetId: entry._id, targetType: 'registration',
         action: 'manual_payment_recorded', reason: 'Cash payment received in person',

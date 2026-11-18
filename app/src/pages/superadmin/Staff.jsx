@@ -43,7 +43,7 @@ export default function StaffPage() {
 
   const visibleStaff = staff.filter(item => {
     const name = `${item.user?.profile?.firstName ?? ''} ${item.user?.profile?.lastName ?? ''}`;
-    return `${name} ${item.user?.email ?? item.inviteEmail ?? ''} ${item.facility?.name ?? ''}`.toLowerCase().includes(query.trim().toLowerCase());
+    return `${name} ${item.user?.email ?? ''} ${item.facility?.name ?? ''}`.toLowerCase().includes(query.trim().toLowerCase());
   });
 
   const openOversight = item => {
@@ -86,7 +86,7 @@ export default function StaffPage() {
       <CardContent>
         <div className="grid gap-4 md:grid-cols-2">{loading ? <div role="status" aria-label="Loading staff assignments" className="contents">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-3 w-full" /><Skeleton className="h-9 w-32" /></CardContent></Card>)}</div> : visibleStaff.map(item => {
           const name = `${item.user?.profile?.firstName ?? ''} ${item.user?.profile?.lastName ?? ''}`.trim() || 'Unassigned staff';
-          const email = item.user?.email ?? item.inviteEmail;
+          const email = item.user?.email;
           return <Card key={item._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
             <CardHeader>
               <CardTitle>{name}</CardTitle>
@@ -109,7 +109,7 @@ export default function StaffPage() {
         {selected && <form onSubmit={record}>
           <DialogHeader>
             <DialogTitle>Record staff oversight</DialogTitle>
-            <DialogDescription className="break-all">{selected.user?.email ?? selected.inviteEmail ?? 'Unassigned staff'}</DialogDescription>
+            <DialogDescription className="break-all">{selected.user?.email ?? 'Unassigned staff'}</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
