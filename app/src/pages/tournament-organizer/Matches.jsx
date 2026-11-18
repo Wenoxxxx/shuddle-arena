@@ -7,7 +7,8 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
-import { tournamentApi, schedulingApi, umpireManagerApi } from '../../lib/api';
+import { schedulingApi, umpireManagerApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
@@ -80,9 +81,9 @@ function ResultEditor({ match, onSave, onCancel, saving, correction = false }) {
 }
 
 export default function MatchesPage() {
+  const current = useCurrentTournament();
+  const tournamentId = current?.tournament?.id ?? '';
   const [tab, setTab] = useTabParam('matchesTab', 'live');
-  const [tournaments, setTournaments] = useState([]);
-  const [tournamentId, setTournamentId] = useState('');
   const [matches, setMatches] = useState([]);
   const [matchMeta, setMatchMeta] = useState(null);
   const [assignments, setAssignments] = useState([]);
@@ -137,16 +138,6 @@ export default function MatchesPage() {
     finally { setLoading(false); }
   }, [loadMatches, loadAssignments, loadCourts]);
 
-  useEffect(() => {
-    let active = true;
-    tournamentApi.mine().then(result => {
-      if (!active) return;
-      const items = (result?.data ?? []).filter(item => ['open', 'closed', 'ongoing', 'completed'].includes(item.status));
-      setTournaments(items);
-      setTournamentId(items[0]?._id ?? '');
-    }).catch(error => toast.error(error.message)).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
   useEffect(() => {
     const timer = window.setTimeout(reload, 0);
     return () => window.clearTimeout(timer);
@@ -267,19 +258,8 @@ ${lines || '• no other unplayed matches'}`)) {
     <PageHeader eyebrow="Competition" title="Matches" description="Monitor live play and manage court umpires." />
     <SubTabs tabs={[{ value: 'live', label: 'Live monitoring' }, { value: 'umpires', label: 'Umpires' }]}
       value={tab} onChange={value => { setTab(value); setPage(1); setPlayers([]); }} label="Match sections" />
-    {tournaments.length === 0 ? <p className="text-sm text-muted-foreground">No manageable tournaments.</p> : (
+    {!current?.tournament && !current?.loading ? <p className="text-sm text-muted-foreground">Choose a current tournament in Settings to monitor its matches.</p> : (
       <div className="space-y-4">
-        <label className="grid max-w-xl gap-1.5 text-sm font-medium">
-          Tournament
-          <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3"
-                value={tournamentId} onChange={event => {
-                  setTournamentId(event.target.value); setPage(1); setAssignmentPage(1);
-                  setSelectedPlayer(null); setEligibility(null); setPlayers([]);
-                }}>
-            {tournaments.map(tournament => <option key={tournament._id} value={tournament._id}>{tournament.name}</option>)}
-          </select>
-        </label>
-
         {tab === 'live' ? <>
           <div className="flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-sm">Status

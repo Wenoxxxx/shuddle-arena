@@ -15,6 +15,10 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   router.get('/tournaments', auth, c.getTournaments);
   // Organizer's own tournaments (includes drafts)
   router.get('/tournaments/mine', auth, roles('tournament_organizer'), c.getTournamentsMine);
+  // One current tournament per organizer; ?tournament=<id> accepts a managed deep link.
+  router.get('/organizer/current-tournament', auth, roles('tournament_organizer'), c.getCurrentTournament);
+  router.patch('/organizer/current-tournament', auth, roles('tournament_organizer'),
+    validate(z.object({ tournamentId: text }).strict()), c.patchCurrentTournament);
   // Tournament detail (organizer sees own drafts; others see only public statuses)
   router.get('/tournaments/:id', auth, c.getTournamentsById);
 

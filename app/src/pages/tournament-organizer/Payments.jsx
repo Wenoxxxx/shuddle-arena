@@ -14,6 +14,7 @@ import SearchInput from '../../components/shared/SearchInput';
 import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { paymentApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 import { PAYMENT_BUCKETS, paymentTone } from '../../lib/payments';
 import RefundsPanel from './RefundsPanel';
 
@@ -24,6 +25,8 @@ const BUCKET_LABELS = { unpaid: 'Unpaid', to_verify: 'To verify', paid: 'Paid', 
 
 export default function PaymentsPage() {
   const navigate = useNavigate();
+  const current = useCurrentTournament();
+  const tournamentId = current?.tournament?.id ?? '';
   const [rows, setRows] = useState(null);
   const [meta, setMeta] = useState(null);
   const [error, setError] = useState('');
@@ -42,9 +45,10 @@ export default function PaymentsPage() {
   }, [query]);
 
   useEffect(() => {
+    if (!tournamentId) return undefined;
     let active = true;
     const params = {
-      page: page + 1, limit: PAGE_SIZE,
+      page: page + 1, limit: PAGE_SIZE, tournamentId,
       ...(bucket.value ? { status: bucket.value } : {}),
       ...(categoryId ? { categoryId } : {}),
       ...(search ? { q: search } : {}),
@@ -62,7 +66,7 @@ export default function PaymentsPage() {
         setError(failure.message);
       });
     return () => { active = false; };
-  }, [bucket.value, categoryId, search, page, reloadKey]);
+  }, [bucket.value, categoryId, search, page, reloadKey, tournamentId]);
 
   const totals = meta?.totals;
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
@@ -112,12 +116,21 @@ export default function PaymentsPage() {
     );
   }
 
+  if (!current?.tournament && !current?.loading) {
+    return (
+      <Page>
+        <PageHeader eyebrow="Entries" title="Payments" description="Verify entry payments for your current tournament." />
+        <p className="text-sm text-muted-foreground">Choose a current tournament in Settings to review its payments.</p>
+      </Page>
+    );
+  }
+
   return (
     <Page>
       <PageHeader
         eyebrow="Entries"
         title="Payments"
-        description="Verify entry payments for the tournaments you manage. Only confirmed payments count toward collected totals."
+        description="Verify entry payments for your current tournament. Only confirmed payments count toward collected totals."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

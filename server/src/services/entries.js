@@ -99,10 +99,20 @@ export async function documentBlock(models, category, players) {
   }
   for (const player of players) {
     const kinds = kindsByUser.get(String(player._id)) ?? new Set();
-    if (!kinds.has('valid_id')) {
-      return `${displayName(player)} needs a valid ID uploaded on their profile before entering`;
+    const managed = player.managed === true;
+    const under18 = isUnder18(player.profile?.birthdate);
+    // A managed minor may show a school ID or birth certificate instead of a valid ID.
+    // The representative's own ID stands in for the guardian ID for parent/guardian/coach.
+    const identityOk = managed && under18
+      ? kinds.has('school_id') || kinds.has('birth_certificate')
+      : kinds.has('valid_id');
+    if (!identityOk) {
+      return managed && under18
+        ? `${displayName(player)} is under 18 and needs a school ID or birth certificate on their profile before entering`
+        : `${displayName(player)} needs a valid ID uploaded on their profile before entering`;
     }
-    if (isUnder18(player.profile?.birthdate) && !kinds.has('guardian_id')) {
+    const guardianCovered = managed && ['parent', 'guardian', 'coach'].includes(player.managedRelationship);
+    if (under18 && !guardianCovered && !kinds.has('guardian_id')) {
       return `${displayName(player)} is under 18 and needs a guardian ID before submitting`;
     }
     if ((category.requiresBirthCert || category.ageGroup) && !kinds.has('birth_certificate')) {
@@ -134,12 +144,38 @@ export function assertNoBlock(message, code = 'ENTRY_BLOCKED') {
   if (message) fail(409, code, message);
 }
 
-export function notifyPlayer(models, { userId, title, message, registrationId, tournamentId }) {
+/** Managed players have no login; their representative receives every notice instead. */
+export async function notificationRecipients(models, userIds, session) {
+  const ids = [...new Set(userIds.filter(Boolean).map(String))];
+  if (ids.length === 0) return [];
+  const users = await models.users.find({ _id: { $in: ids } })
+    .select('managed managedBy').session(session ?? null).lean();
+  const byId = new Map(users.map(user => [String(user._id), user]));
+  return [...new Set(ids.map(id => {
+    const user = byId.get(id);
+    return user?.managed && user.managedBy ? String(user.managedBy) : id;
+  }))];
+}
+
+export async function notifyPlayer(models, { userId, title, message, registrationId, tournamentId }) {
+  const [recipient] = await notificationRecipients(models, [userId]);
+  if (!recipient) return null;
   return models.notifications.create({
-    userId, type: 'tournament', channel: 'in_app', title, message,
+    userId: recipient, type: 'tournament', channel: 'in_app', title, message,
     related: { registrationId, tournamentId }, actionUrl: '/player/entries',
     createdAt: new Date(),
   });
+}
+
+/** Email goes to the representative for a managed player; real players keep their own address. */
+export async function contactEmail(models, userId) {
+  const user = await models.users.findOne({ _id: userId }).select('email managed managedBy').lean();
+  if (!user) return null;
+  if (user.managed && user.managedBy) {
+    const owner = await models.users.findById(user.managedBy).select('email').lean();
+    return owner?.email ?? null;
+  }
+  return user.email ?? null;
 }
 
 /** In-app notice to every active manager of a tournament (main organizer included). */

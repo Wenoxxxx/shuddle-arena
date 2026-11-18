@@ -10,7 +10,7 @@
 import { fail, isAdmin, sameId } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { CANCEL_REASONS } from '../validators/entries.js';
-import { LIVE_ENTRY_STATUSES } from './entries.js';
+import { LIVE_ENTRY_STATUSES, notificationRecipients } from './entries.js';
 import { releaseTournamentCourtBlocks } from './scheduling.js';
 import { manilaDayKey } from './manila-time.js';
 import { afterRecalculation, categoryLabel, matchHasProgress, recalculateCategory } from './results.js';
@@ -58,7 +58,7 @@ async function managerIds(models, tournamentId, session) {
 }
 
 async function notifyAll(models, session, userIds, { title, message, tournamentId, registrationId, actionUrl = '/player/entries', type = 'tournament' }) {
-  const unique = [...new Set(userIds.filter(Boolean).map(String))];
+  const unique = await notificationRecipients(models, userIds, session);
   if (!unique.length) return;
   await models.notifications.create(unique.map(userId => ({
     userId, type, channel: 'in_app', title, message,
@@ -193,7 +193,8 @@ export function createWithdrawalsService(models, connection, config, { now = () 
       message: `${entry.entryCode} (${facts.names}) withdrew from ${categoryLabel(facts.category ?? {})}.${needsWalkovers ? ' Confirm its unplayed matches as walkovers.' : ''}${paid ? ' A refund is pending.' : ''}`,
     });
     mail?.add({
-      userIds: entry.playerIds,
+      // Refund and payment mail goes to the submitter; a partner only gets the in-app status.
+      userIds: [entry.submittedBy],
       ...letter(facts, entry, `Entry withdrawn (${entry.entryCode})`, 'This entry has been withdrawn. In doubles the whole entry has ended.', [
         `Reason: ${text}`, refundLine, paid ? 'Refund status: pending' : null,
       ]),
@@ -202,7 +203,8 @@ export function createWithdrawalsService(models, connection, config, { now = () 
   }
 
   async function playerEntry(user, entryId, session) {
-    const entry = await models.tournament_registrations.findOne({ _id: entryId, playerIds: user._id }).session(session ?? null).lean();
+    // Only the entry submitter may cancel or withdraw; a doubles partner keeps a read-only view.
+    const entry = await models.tournament_registrations.findOne({ _id: entryId, submittedBy: user._id }).session(session ?? null).lean();
     if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
     return entry;
   }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { fail, isAdmin } from '../utils/http.js';
+import { fail, isAdmin, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from '../services/activity.js';
@@ -37,8 +37,11 @@ function parseJerseySizes(raw) {
 
 /** Request handlers for entry payments, the manager Payments page, and the official players list. */
 export function createTournamentPaymentsController(models, connection, config) {
-  async function playerEntry(entryId, userId) {
-    const entry = await models.tournament_registrations.findOne({ _id: id.parse(entryId), playerIds: userId }).lean();
+  async function playerEntry(entryId, userId, { submitterOnly = false } = {}) {
+    const entry = await models.tournament_registrations.findOne({
+      _id: id.parse(entryId),
+      ...(submitterOnly ? { submittedBy: userId } : { $or: [{ submittedBy: userId }, { playerIds: userId }] }),
+    }).lean();
     if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
     return entry;
   }
@@ -80,6 +83,9 @@ export function createTournamentPaymentsController(models, connection, config) {
       const payments = await models.payments.find({ registrationId: entry._id, type: 'tournament' })
         .sort({ createdAt: -1 }).lean();
       const block = paymentWindowBlock(entry);
+      const isSubmitter = String(entry.submittedBy) === String(req.user._id);
+      const submitter = usersById.get(String(entry.submittedBy))
+        ?? await models.users.findById(entry.submittedBy).select('profile email').lean();
       res.json({ data: {
         entry: {
           id: String(entry._id), entryCode: entry.entryCode ?? '', status: entry.status,
@@ -87,6 +93,7 @@ export function createTournamentPaymentsController(models, connection, config) {
           amount: entry.amount, currency: entry.currency ?? 'PHP', teamName: entry.teamName ?? '',
           tournamentName: tournament.name, category: categoryLabel(category),
           players: users.map(displayName),
+          handledBy: displayName(submitter),
         },
         payment: {
           gcashQrUrl: tournament.payment?.gcashQrUrl ?? '',
@@ -100,7 +107,8 @@ export function createTournamentPaymentsController(models, connection, config) {
             playerId: String(playerId), name: displayName(usersById.get(String(playerId))),
           }))
           : [],
-        canSubmit: !block,
+        canSubmit: isSubmitter && !block,
+        readOnly: !isSubmitter,
         blockReason: block,
         submissions: payments.map(payment => presentSubmission(payment, usersById)),
       } });
@@ -109,6 +117,9 @@ export function createTournamentPaymentsController(models, connection, config) {
     postEntryPayment: async (req, res) => {
       await runDuePaymentJobs({ models, config });
       const entry = await playerEntry(req.params.id, req.user._id);
+      if (!sameId(entry.submittedBy, req.user._id)) {
+        fail(403, 'FORBIDDEN', 'Only the entry submitter can send the payment proof');
+      }
       const fields = paymentSubmitFields.parse(req.body ?? {});
       const jerseySizes = parseJerseySizes(req.body?.jerseySizes);
       const { payment } = await submitPayment({
