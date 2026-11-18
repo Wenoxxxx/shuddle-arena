@@ -272,7 +272,7 @@ check-in/out merely by holding the owner role.
 | `POST /tournaments/:id/cancel` | Linked organizer/admin | `{reason,confirm?}`; dedicated action queues eligible refunds; may require confirmation |
 | `GET /tournaments/:id/categories` | Signed in | Categories for visible tournaments; draft categories require linked organizer/admin |
 | `POST /tournaments/:id/categories` | Linked organizer/admin | Create category on a draft tournament |
-| `PATCH /tournaments/:id/categories/:catId` | Linked organizer/admin | Edit draft category before draw lock |
+| `PATCH /tournaments/:id/categories/:catId` | Linked organizer/admin | Any category field (partial). Allowed while the tournament is `draft`, `open`, `closed` or `postponed` and the category draw is not locked (409 otherwise). On a published tournament: `type`, `gender`, `ageGroup` and `requiresBirthCert` cannot change once the category has a live entry (409 `CATEGORY_HAS_ENTRIES`); `slotLimit` cannot drop below the entries holding a slot (409); a new `entryFee` applies to new entries only. Returns `meta {changed, regenerateDraw}`; `regenerateDraw` is true when format/bracket fields changed and a draft draw exists. Published edits are audited as `category_settings_changed` |
 | `DELETE /tournaments/:id/categories/:catId` | Linked organizer/admin | Delete draft category before draw lock |
 | `GET /tournaments/:id/organizers` | Linked main organizer/admin | Active main/co-organizer assignments |
 | `POST /tournaments/:id/co-managers` | Linked main organizer/admin | `{userId}`; add a co-manager |

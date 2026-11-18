@@ -9,7 +9,7 @@ import { ageOn, isUnder18 } from '../services/age.js';
 import { publicStatuses, transitions, publishRequiredFields } from '../validators/tournaments.js';
 import {
   SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
-  registrationWindow, expirePartnerInvites, notifyPlayer, generateEntryCode,
+  registrationWindow, expirePartnerInvites, notifyPlayer, generateEntryCode, slotCount,
 } from '../services/entries.js';
 import { buildDecisionEmail, deliverTournamentEmail } from '../services/tournament-mail.js';
 import {
@@ -47,6 +47,11 @@ const registrationSelect = [
 
 /** Tournament fields the organizer may still change after publishing. */
 const LIVE_TOURNAMENT_FIELDS = ['officialPlayersFrom'];
+
+// Category edits after publishing: statuses that still allow them, and the fields with extra rules.
+const CATEGORY_EDITABLE_STATUSES = ['draft', 'open', 'closed', 'postponed'];
+const CATEGORY_ELIGIBILITY_FIELDS = ['type', 'gender', 'ageGroup', 'requiresBirthCert'];
+const CATEGORY_DRAW_FIELDS = ['format', 'numGroups', 'groupSize', 'qualifyPerGroup', 'knockoutStartAt', 'citySeparation'];
 
 const DOCUMENT_LABELS = {
   valid_id: 'Valid ID',
@@ -455,20 +460,57 @@ export function createTournamentsController(models, connection, config) {
       res.status(201).json({ data: category });
     },
 
+    /**
+     * Draft tournaments edit freely. After publishing, edits must not invalidate existing
+     * entries: eligibility rules freeze once anyone has entered, the slot limit cannot drop
+     * below the slots already held, and a draft draw must be regenerated after format changes.
+     */
     updateCategory: async (req, res) => {
       const tournamentId = id.parse(req.params.id);
       const tournament = await tournamentAccess(models, req.user, tournamentId);
-      if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournament categories can be edited');
+      if (!CATEGORY_EDITABLE_STATUSES.includes(tournament.status)) {
+        fail(409, 'CONFLICT', 'Categories can only be edited before the tournament starts');
+      }
       const categoryId = id.parse(req.params.catId);
-      const existing = await models.tournament_categories.findOne({ _id: categoryId, tournamentId }).select('drawStatus').lean();
-      if (existing?.drawStatus === 'locked') fail(409, 'CONFLICT', 'Locked draw categories cannot be edited');
+      const existing = await models.tournament_categories.findOne({ _id: categoryId, tournamentId }).lean();
+      if (!existing) fail(404, 'NOT_FOUND', 'Category not found');
+      if (existing.drawStatus === 'locked') fail(409, 'CONFLICT', 'Locked draw categories cannot be edited');
+      // An unset flag and `false` mean the same thing, so the form resending defaults is not a change.
+      const plain = value => (value === undefined || value === false || value === '' ? null : value);
+      const changed = Object.keys(req.input)
+        .filter(field => JSON.stringify(plain(req.input[field])) !== JSON.stringify(plain(existing[field])));
+      const published = tournament.status !== 'draft';
+      let regenerateDraw = false;
+      if (published) {
+        const eligibility = changed.filter(field => CATEGORY_ELIGIBILITY_FIELDS.includes(field));
+        if (eligibility.length) {
+          const entered = await models.tournament_registrations.countDocuments({ categoryId, status: { $in: LIVE_ENTRY_STATUSES } });
+          if (entered) {
+            fail(409, 'CATEGORY_HAS_ENTRIES', `Type, gender, age group and the birth-certificate rule cannot change after players have entered (${entered} ${entered === 1 ? 'entry' : 'entries'}).`);
+          }
+        }
+        if (changed.includes('slotLimit')) {
+          const held = await slotCount(models, categoryId);
+          if (req.input.slotLimit < held) fail(409, 'CONFLICT', `The slot limit cannot be below the ${held} entries already holding a slot.`);
+        }
+        regenerateDraw = changed.some(field => CATEGORY_DRAW_FIELDS.includes(field))
+          && Boolean(await models.matches.exists({ categoryId }));
+      }
       const category = await models.tournament_categories.findOneAndUpdate(
         { _id: categoryId, tournamentId, drawStatus: { $ne: 'locked' } },
         { $set: req.input },
         { new: true, runValidators: true },
       );
-      if (!category) fail(404, 'NOT_FOUND', 'Category not found');
-      res.json({ data: category });
+      if (!category) fail(409, 'CONFLICT', 'The category changed; reload and try again');
+      if (published && changed.length) {
+        recordActivity(models, {
+          actorId: req.user._id, targetId: categoryId, targetType: 'tournament_category',
+          action: 'category_settings_changed', reason: `Changed ${changed.join(', ')}`,
+          before: JSON.stringify(Object.fromEntries(changed.map(field => [field, existing[field] ?? null]))),
+          after: JSON.stringify(Object.fromEntries(changed.map(field => [field, req.input[field] ?? null]))),
+        });
+      }
+      res.json({ data: category, meta: { changed, regenerateDraw } });
     },
 
     deleteCategory: async (req, res) => {

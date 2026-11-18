@@ -1351,6 +1351,40 @@ describe('tournament module — slice 1', () => {
     await agent.post(`/api/tournaments/${created._id}/categories`).send(catBody).expect(409);
   });
 
+  it('published category settings stay editable without invalidating existing entries', async () => {
+    const { agent, user } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    const catBody = { type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 4, format: 'round_robin' };
+    const cat = (await agent.post(`/api/tournaments/${created._id}/categories`).send(catBody).expect(201)).body.data;
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    const path = `/api/tournaments/${created._id}/categories/${cat._id}`;
+
+    // No entries yet: eligibility rules can still change.
+    await agent.patch(path).send({ gender: 'mixed' }).expect(200);
+    await agent.patch(path).send({ gender: 'mens' }).expect(200);
+
+    await models.tournament_registrations.create([0, 1, 2].map(() => ({
+      tournamentId: created._id, categoryId: cat._id, playerIds: [user._id], registeredBy: user._id,
+      status: 'active', paymentStatus: 'paid', amount: 500, createdAt: new Date(),
+    })));
+
+    const fee = await agent.patch(path).send({ entryFee: 650, levelLabel: 'Open' }).expect(200);
+    assert.equal(fee.body.data.entryFee, 650);
+    assert.deepEqual(fee.body.meta.changed.sort(), ['entryFee', 'levelLabel']);
+    assert.ok(await models.admin_audit.exists({ targetId: cat._id, action: 'category_settings_changed' }));
+
+    // The edit form resends every field; unchanged values and unset-vs-false flags are not changes.
+    await agent.patch(path).send({ ...catBody, entryFee: 650, requiresBirthCert: false, citySeparation: false }).expect(200);
+
+    const gender = await agent.patch(path).send({ gender: 'womens' }).expect(409);
+    assert.equal(gender.body.error.code, 'CATEGORY_HAS_ENTRIES');
+    await agent.patch(path).send({ slotLimit: 2 }).expect(409);
+    assert.equal((await agent.patch(path).send({ slotLimit: 8 }).expect(200)).body.data.slotLimit, 8);
+
+    await models.tournament_categories.updateOne({ _id: cat._id }, { $set: { drawStatus: 'locked' } });
+    await agent.patch(path).send({ entryFee: 700 }).expect(409);
+  });
+
   it('main organizer can add a player as co-manager', async () => {
     const { agent } = await organizer();
     const player = await models.users.create({
