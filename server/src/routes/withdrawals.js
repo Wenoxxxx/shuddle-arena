@@ -30,7 +30,7 @@ export function withdrawalRouter(models, connection, config, auth) {
     },
   });
 
-  // Players: withdraw an entry (either partner) or request withdrawal after the cutoff.
+  // Players: withdraw an entry (submitter only) or request withdrawal after the cutoff.
   router.get('/entries/:id/withdrawal', ...player, controller.info);
   router.post('/entries/:id/withdraw', ...player, validate(withdrawInput), controller.withdraw);
 

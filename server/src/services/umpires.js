@@ -347,7 +347,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!tournament || ['cancelled', 'postponed', 'completed'].includes(tournament.status)) {
         fail(409, 'CONFLICT', 'Tournament is no longer accepting umpire assignments');
       }
-      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player' }).lean();
+      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       return getEligibility(models, tournament, court, playerId, day);
     },
@@ -356,7 +356,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       await tournamentAccess(models, user, tournamentId);
       const regex = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       const filter = {
-        status: 'active', roles: 'player',
+        status: 'active', roles: 'player', managed: { $ne: true },
         $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.team': regex }],
       };
       const users = await models.users.find({
@@ -407,7 +407,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const court = await models.tournament_courts.findOne({ _id: tournamentCourtId, tournamentId, status: 'active' }).lean();
       if (!court) fail(404, 'NOT_FOUND', 'Active tournament court not found');
       if (!court.windows.some(window => manilaDayKey(window.startAt) === day)) fail(422, 'VALIDATION_ERROR', 'Court is not available on this Manila day');
-      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player' }).select('profile.firstName profile.lastName profile.team').lean();
+      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).select('profile.firstName profile.lastName profile.team').lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       const eligibility = await getEligibility(models, tournament, court, playerId, day);
       if (eligibility.hardConflicts.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player has a match in progress or an overlapping match', eligibility);
@@ -481,7 +481,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const court = await models.tournament_courts.findById(previous.tournamentCourtId).lean();
       if (!court) fail(404, 'NOT_FOUND', 'Tournament court not found');
       const nextPlayerId = playerId ?? previous.playerId;
-      const player = await models.users.findOne({ _id: nextPlayerId, status: 'active', roles: 'player' })
+      const player = await models.users.findOne({ _id: nextPlayerId, status: 'active', roles: 'player', managed: { $ne: true } })
         .select('profile.firstName profile.lastName profile.team').lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       const samePlayer = sameId(nextPlayerId, previous.playerId);

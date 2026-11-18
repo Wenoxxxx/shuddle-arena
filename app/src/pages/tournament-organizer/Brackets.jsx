@@ -7,15 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
-import { drawApi, resultsApi, tournamentApi, withdrawalApi } from '../../lib/api';
+import { drawApi, tournamentApi, withdrawalApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 import { BracketSection, ResultsState, StandingsTables, useCategoryResults } from '../../components/tournament/CategoryResults';
 
 const activeStatuses = new Set(['open', 'closed', 'ongoing']);
-const TIE_BREAK_STEPS = [
-  { value: 'game_difference', label: 'Game difference' },
-  { value: 'point_difference', label: 'Point difference' },
-  { value: 'points_scored', label: 'Total points scored' },
-];
 const emptySelect = <option value="">Choose…</option>;
 
 function SelectField({ label, value, onChange, children, disabled = false }) {
@@ -49,12 +45,11 @@ function Match({ match }) {
 
 export default function BracketsPage() {
   const [tab, setTab] = useTabParam('drawTab', 'standings');
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTournament = searchParams.get('tournament');
+  const [searchParams] = useSearchParams();
+  const current = useCurrentTournament();
   const requestedCategory = searchParams.get('category');
-  const [tournaments, setTournaments] = useState([]);
+  const tournamentId = current?.tournament?.id ?? '';
   const [categories, setCategories] = useState([]);
-  const [tournamentId, setTournamentId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [draw, setDraw] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -62,8 +57,6 @@ export default function BracketsPage() {
   const [entryA, setEntryA] = useState('');
   const [entryB, setEntryB] = useState('');
   const [seedValues, setSeedValues] = useState({});
-  const [showTournamentPicker, setShowTournamentPicker] = useState(false);
-  const [pendingTournamentId, setPendingTournamentId] = useState('');
 
   const loadDraw = useCallback(async () => {
     if (!tournamentId || !categoryId) return;
@@ -83,38 +76,26 @@ export default function BracketsPage() {
   }, [tournamentId, categoryId]);
 
   useEffect(() => {
-    let active = true;
-    tournamentApi.mine()
-      .then(result => {
-        if (!active) return;
-        const available = (result?.data ?? []).filter(item => activeStatuses.has(item.status));
-        setTournaments(available);
-        setTournamentId(current => available.some(item => String(item._id) === current)
-          ? current
-          : available.find(item => String(item._id) === requestedTournament)?._id ?? available[0]?._id ?? '');
-      })
-      .catch(error => toast.error(error.message))
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [requestedTournament]);
-
-  useEffect(() => {
     if (!tournamentId) return undefined;
     let active = true;
-    tournamentApi.categories(tournamentId)
-      .then(result => {
+    async function load() {
+      setLoading(true);
+      try {
+        const result = await tournamentApi.categories(tournamentId);
         if (!active) return;
         const next = result?.data ?? [];
         setCategories(next);
-        setCategoryId(current => next.some(item => String(item._id) === current)
-          ? current
+        setCategoryId(currentId => next.some(item => String(item._id) === currentId)
+          ? currentId
           : next.find(item => String(item._id) === requestedCategory)?._id ?? next[0]?._id ?? '');
         if (next.length === 0) setLoading(false);
-      })
-      .catch(error => {
+      } catch (error) {
+        if (!active) return;
         toast.error(error.message);
         setLoading(false);
-      });
+      }
+    }
+    void load();
     return () => { active = false; };
   }, [tournamentId, requestedCategory]);
 
@@ -132,9 +113,8 @@ export default function BracketsPage() {
     return () => { active = false; };
   }, [tournamentId, categoryId]);
 
-  const selectedTournament = tournaments.find(item => String(item._id) === tournamentId);
+  const selectedTournament = current?.tournament ?? null;
   const selectedCategory = categories.find(item => String(item._id) === categoryId);
-  const pendingTournament = tournaments.find(item => String(item._id) === pendingTournamentId);
   const matches = useMemo(() => draw?.matches ?? [], [draw]);
   const groups = useMemo(() => {
     const map = new Map();
@@ -231,40 +211,6 @@ export default function BracketsPage() {
     }
   }
 
-  async function saveTieBreak(change) {
-    const current = results.data?.tieBreak ?? { gameDifference: true, order: TIE_BREAK_STEPS.map(step => step.value) };
-    setBusy(true);
-    try {
-      await resultsApi.tieBreak(tournamentId, { ...current, ...change });
-      toast.success('Tie-break settings saved');
-      await results.reload();
-    } catch (error) {
-      toast.error(error.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function changeTournament() {
-    if (!pendingTournament || String(pendingTournament._id) === tournamentId) {
-      setShowTournamentPicker(false);
-      return;
-    }
-    const nextId = String(pendingTournament._id);
-    setDraw(null);
-    setLoading(true);
-    setTournamentId(nextId);
-    setCategoryId('');
-    setCategories([]);
-    setShowTournamentPicker(false);
-    setSearchParams(previous => {
-      const next = new URLSearchParams(previous);
-      next.set('tournament', nextId);
-      next.delete('category');
-      return next;
-    }, { replace: true });
-  }
-
   const tabs = [
     { value: 'groups', label: 'Brackets' },
     { value: 'standings', label: 'Standings' },
@@ -277,17 +223,11 @@ export default function BracketsPage() {
       <PageHeader eyebrow="Competition" title="Tournament draws" description="Generate, review, and lock badminton draws." />
       <Card className="border-0 bg-card shadow-sm">
         <CardContent className="grid gap-3 pt-5 sm:grid-cols-2">
-          <div className="flex min-w-0 items-end gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-foreground">Tournament</p>
-              <p className="mt-2 break-words text-sm text-muted-foreground">
-                {selectedTournament ? `${selectedTournament.name} · ${selectedTournament.status}` : 'No eligible tournament'}
-              </p>
-            </div>
-            <Button type="button" variant="outline" disabled={loading || busy || tournaments.length < 2} onClick={() => {
-              setPendingTournamentId(tournamentId);
-              setShowTournamentPicker(value => !value);
-            }}>Change tournament</Button>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground">Tournament</p>
+            <p className="mt-2 break-words text-sm text-muted-foreground">
+              {selectedTournament ? `${selectedTournament.name} · ${selectedTournament.status}` : 'No current tournament'}
+            </p>
           </div>
           <SelectField label={`Category (${categories.length} available)`} value={categoryId} disabled={loading || busy || categories.length === 0}
             onChange={event => { setDraw(null); setLoading(true); setCategoryId(event.target.value); }}>
@@ -296,39 +236,11 @@ export default function BracketsPage() {
           </SelectField>
         </CardContent>
       </Card>
-      {showTournamentPicker && (
-        <Card className="border-brand-accent/30 bg-card shadow-sm">
-          <CardHeader>
-            <CardTitle className="font-display text-lg">Choose tournament</CardTitle>
-            <CardDescription>Select target first, then confirm switch.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="grid gap-2 sm:grid-cols-2">
-              {tournaments.map(item => (
-                <label key={item._id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${
-                  String(item._id) === pendingTournamentId ? 'border-brand-accent bg-brand-accent/5' : 'border-border'
-                }`}>
-                  <input type="radio" name="draw-tournament" value={item._id} checked={String(item._id) === pendingTournamentId}
-                    onChange={() => setPendingTournamentId(String(item._id))} />
-                  <span className="min-w-0">
-                    <span className="block break-words text-sm font-medium text-foreground">{item.name}</span>
-                    <span className="text-xs capitalize text-muted-foreground">{item.status}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={!pendingTournament || pendingTournamentId === tournamentId || loading || busy} onClick={changeTournament}>
-                Switch to {pendingTournament?.name ?? 'selected tournament'}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => setShowTournamentPicker(false)}>Cancel</Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
-      {!selectedTournament || !selectedCategory
-        ? <p className="text-sm text-muted-foreground">Choose an open tournament and category to manage its draw.</p>
+      {!selectedTournament || !activeStatuses.has(selectedTournament.status)
+        ? <p className="text-sm text-muted-foreground">{selectedTournament ? 'Draws are available while the current tournament is open, closed or ongoing.' : 'Choose a current tournament in Settings to manage its draw.'}</p>
+        : !selectedCategory
+        ? <p className="text-sm text-muted-foreground">Choose a category to manage its draw.</p>
         : <>
           {draw?.lateEntries > 0 && (
             <div role="status" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-foreground">
@@ -389,9 +301,14 @@ export default function BracketsPage() {
               ))}</div>
               : <p className="text-sm text-muted-foreground">This format has no round-robin brackets.</p>
             : tab === 'standings'
-              ? <ResultsState loading={results.loading && !results.data} error={!results.data ? results.error : ''} onRetry={results.reload}>
-                <StandingsTables brackets={results.data?.brackets} qualifyPerGroup={results.data?.category.qualifyPerGroup} showQualify={selectedCategory.format === 'group_then_knockout'} />
-              </ResultsState>
+              ? <>
+                <p className="rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">
+                  How ranking works: most match wins first. Head-to-head decides when exactly two entries are tied. For three or more, game difference, then point difference, then total points. The defending champion, then earlier registration, are the final fallbacks, shown as “ranked by registration order”.
+                </p>
+                <ResultsState loading={results.loading && !results.data} error={!results.data ? results.error : ''} onRetry={results.reload}>
+                  <StandingsTables brackets={results.data?.brackets} qualifyPerGroup={results.data?.category.qualifyPerGroup} showQualify={selectedCategory.format === 'group_then_knockout'} />
+                </ResultsState>
+              </>
               : tab === 'knockout'
               ? knockoutRounds.length
                 ? <ResultsState loading={results.loading && !results.data} error={!results.data ? results.error : ''} onRetry={results.reload}>
@@ -433,44 +350,6 @@ export default function BracketsPage() {
                     <p>Registration window open: {draw?.registrationOpen ? 'Yes' : 'No'}</p>
                     <p>City separation: {selectedCategory.citySeparation ? 'On' : 'Off'}</p>
                     {selectedCategory.format === 'single_elimination' && <p>Team separation: best-effort seed placement.</p>}
-                  </CardContent>
-                </Card>
-                <Card className="border-0 bg-card shadow-sm xl:col-span-2">
-                  <CardHeader>
-                    <CardTitle className="font-display text-lg">Tie-breaks</CardTitle>
-                    <CardDescription>Automatic ranking from match results.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-2 text-sm text-muted-foreground">
-                    <p>Wins first. When exactly two entries are level, their head-to-head result decides. Three or more go to game difference, then point difference, then total points. The defending champion and earlier registration are the final fallbacks, shown as “ranked by registration order”.</p>
-                    <label className="flex items-center gap-2 text-foreground">
-                      <input
-                        type="checkbox"
-                        checked={results.data?.tieBreak?.gameDifference ?? true}
-                        disabled={busy || !results.data || Boolean(results.data?.tournament?.resultsLockedAt)}
-                        onChange={event => saveTieBreak({ gameDifference: event.target.checked })}
-                      />
-                      Use game difference (when three or more are tied)
-                    </label>
-                    <ol className="space-y-1" aria-label="Tie-break order after wins and head-to-head">
-                      {(results.data?.tieBreak?.order ?? TIE_BREAK_STEPS.map(step => step.value)).map((step, index, order) => (
-                        <li key={step} className="flex min-w-0 items-center gap-2 text-foreground">
-                          <span className="w-5 tabular-nums text-muted-foreground">{index + 1}.</span>
-                          <span className="min-w-0 flex-1 truncate">{TIE_BREAK_STEPS.find(item => item.value === step)?.label ?? step}</span>
-                          {[-1, 1].map(direction => (
-                            <Button key={direction} type="button" size="xs" variant="outline"
-                              aria-label={`Move ${step.replace('_', ' ')} ${direction < 0 ? 'up' : 'down'}`}
-                              disabled={busy || !results.data || Boolean(results.data?.tournament?.resultsLockedAt) || !order[index + direction]}
-                              onClick={() => {
-                                const next = [...order];
-                                [next[index], next[index + direction]] = [next[index + direction], next[index]];
-                                saveTieBreak({ order: next });
-                              }}>{direction < 0 ? 'Up' : 'Down'}</Button>
-                          ))}
-                        </li>
-                      ))}
-                    </ol>
-                    {results.data?.tournament?.resultsLockedAt && <p>Results are locked because the tournament is complete.</p>}
-                    <p>Changing this is blocked once a bracket match has started.</p>
                   </CardContent>
                 </Card>
               </div>}

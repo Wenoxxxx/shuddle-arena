@@ -214,6 +214,27 @@ Signup does not automatically log in. Login errors are generic. Every
 authenticated request reloads account status and roles, so suspension or role
 revocation takes effect immediately. Identity never includes password hashes.
 
+### Profile and managed players
+
+| Method/path | Access | Body/result |
+| --- | --- | --- |
+| `GET /profile` | Signed in | Own profile, documents and completeness flags |
+| `PATCH /profile` | Signed in | Partial `firstName,lastName,middleInitial,birthdate,sex,address,phone,team` |
+| `GET /profile/documents` | Signed in | Own document metadata (no file IDs) |
+| `POST /profile/documents/:kind` | Signed in, multipart | `kind` is `valid_id`, `guardian_id`, `birth_certificate` or `school_id`; file under `file` |
+| `GET /profile/documents/:kind/url` | Signed in | Short-lived signed content URL |
+| `GET /profile/documents/:id/content?token=` | Signed link holder | Streams the private file; every view is audited |
+| `GET /profile/players` | Signed in | Managed players owned by the account |
+| `POST /profile/players` | Signed in, 18+ | `{firstName,lastName,middleInitial?,birthdate,sex,address,team?,phone?,contactEmail?,relationship,consent:true}`; `relationship` is `parent`, `guardian`, `coach`, `relative` or `other`. 409 `DUPLICATE_PLAYER` on matching name and birthdate across accounts, 409 `MANAGED_LIMIT` at the configured maximum (default 10) |
+| `PATCH /profile/players/:playerId` | Owner | Partial managed-player fields |
+| `DELETE /profile/players/:playerId` | Owner | 204; 409 `PLAYER_HAS_ENTRIES` while an active entry exists |
+| `GET /profile/players/:playerId/documents` | Owner | Document metadata |
+| `POST /profile/players/:playerId/documents/:kind` | Owner, multipart | Upload a managed player's document |
+| `GET /profile/players/:playerId/documents/:kind/url` | Owner | Short-lived signed content URL |
+| `GET /profile/players/:playerId/documents/:id/content?token=` | Owner with signed link | Streams the private file; every view is audited |
+
+Managed players are normal `users` rows with `managed: true` and `managedBy` set to the representative. They have no password and cannot sign in or umpire. Their contact falls back to the representative when `contactEmail` and `phone` are blank. A representative must be 18 or older with a birthdate on their own profile.
+
 ### Courts and staff (single arena, no facilities collection)
 
 | Method/path | Access | Body/filter |
@@ -276,6 +297,8 @@ check-in/out merely by holding the owner role.
 | --- | --- | --- |
 | `GET /tournaments` | Signed in | Non-draft tournaments; filters `status,venue,type,page,limit` |
 | `GET /tournaments/mine` | Organizer/admin | Linked tournaments (including drafts); admin sees all |
+| `GET /organizer/current-tournament` | Organizer/admin | The one tournament the organizer works in, plus every managed tournament. Optional `?tournament=<id>` accepts a managed deep link (403 otherwise) and makes it current. With no stored choice, auto-selects the only tournament or the most recently updated one, and persists the choice |
+| `PATCH /organizer/current-tournament` | Organizer/admin | `{tournamentId}`; switches the current tournament and records `current_tournament_changed`. 403 when the account does not manage it |
 | `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts |
 | `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link |
 | `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable |
@@ -290,7 +313,7 @@ check-in/out merely by holding the owner role.
 | `PATCH /tournaments/:id/organizers/:userId/revoke` | Linked main organizer/admin | `{}`; revoke co-manager access |
 | `GET /users/search` | Organizer/admin | Player name, team and email search for co-manager selection |
 | `GET /entries/mine` | Player | Own entries; paginated |
-| `POST /tournaments/:id/entries` | Player | `{categoryId,teamName?,partnerId?}`; creates an entry for review; doubles waits for partner acceptance |
+| `POST /tournaments/:id/entries` | Player | `{categoryId,teamName?,playerId?,partnerId?}`; `playerId` registers a managed player owned by the signed-in representative. Creates an entry for review; a doubles partner from another account waits for acceptance, while the same representative's managed partner is confirmed immediately. The representative is the submitter and the only payer |
 | `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline"}` |
 | `PATCH /entries/:id/cancel` | Submitting player | `{reason,note?}`; only eligible pending/unpaid entries |
 | `PATCH /entries/:id/archive` | Either player on the entry | `{}`; remove a `cancelled` or `withdrawn` entry from this player's `GET /entries/mine` only (the partner and organizers still see it; the record is kept). `canArchive` on each entry says when it is allowed. Errors: 404 not your entry, 409 `CONFLICT` other statuses, 409 `REFUND_PENDING` while a refund is pending |
@@ -302,8 +325,8 @@ check-in/out merely by holding the owner role.
 | `PATCH /organizer/registrations/:id/archive` | Linked organizer/admin | `{}`; hide a cancelled entry from organizer lists while retaining its record, history and audit |
 | `GET /organizer/registrations/:id/documents/:documentId/url` | Linked organizer/admin | Short-lived manager-scoped signed content URL (`DOCUMENT_URL_TTL_SECONDS`, default 300) for a document belonging to a player on this entry |
 | `GET /organizer/registrations/:id/documents/:documentId/content?token=` | Signed link holder who is still a linked organizer | Streams the private document inline with `Cache-Control: private, no-store`; every view is audited as `document_viewed` |
-| `GET /entries/:id/payment` | Either partner of the entry (`player`) | Payment details (GCash QR, bank details, refund policy), amount, deadline, `canSubmit`/`blockReason`, jersey players (only when the tournament offers jerseys), and submitted proofs. Runs the deadline sweep first |
-| `POST /entries/:id/payment` | Either partner of the entry (`player`), multipart | Fields: `reference` (3–50 chars), `method` (`gcash` or `bank`), `amountPaid` (must equal the entry amount exactly), `confirmed=true`, `jerseySizes` (JSON; one `{playerId,size}` per player, only when `jerseyOption` is on; sizes XS–XXXL), file `proof` (image or PDF, `DOCUMENT_MAX_BYTES`). Moves the entry to `payment_submitted`. Errors: `PAYMENT_CLOSED` after the deadline, `PAYMENT_PENDING` if a proof is waiting, `AMOUNT_MISMATCH`, `JERSEY_NOT_OFFERED`, `DUPLICATE_REFERENCE` |
+| `GET /entries/:id/payment` | Entry submitter or a player on the entry (`player`) | Payment details (GCash QR, bank details, refund policy), amount, deadline, `canSubmit`/`blockReason`, `readOnly` and `handledBy`, jersey players (only when the tournament offers jerseys), and submitted proofs. A partner who is not the submitter gets a read-only payload. Runs the deadline sweep first |
+| `POST /entries/:id/payment` | Entry submitter only (`player`), multipart | Fields: `reference` (3-50 chars), `method` (`gcash` or `bank`), `amountPaid` (must equal the entry amount exactly), `confirmed=true`, `jerseySizes` (JSON; one `{playerId,size}` per player, only when `jerseyOption` is on; sizes XS-XXXL), file `proof` (image or PDF, `DOCUMENT_MAX_BYTES`). Moves the entry to `payment_submitted`. Non-submitters get 403. Errors: `PAYMENT_CLOSED` after the deadline, `PAYMENT_PENDING` if a proof is waiting, `AMOUNT_MISMATCH`, `JERSEY_NOT_OFFERED`, `DUPLICATE_REFERENCE` |
 | `GET /organizer/payments` | Organizer/admin | Entries with payment state for managed tournaments. Filters: `tournamentId`, `categoryId`, `status` (`unpaid`, `to_verify`, `paid`, `expired`), `q`, `page`, `limit`. `meta` has totals (collected, to verify, unpaid, counts), per-category totals, and category options |
 | `POST /organizer/payments/manual` | Linked organizer/admin | `{registrationId,reference?}`; record exact entry fee as cash received in person for an approved, unpaid entry before its deadline; activates entry, notifies players and audits manager |
 | `GET /organizer/payments/:paymentId` | Linked organizer/admin | Review payload: amount vs expected (`amountMismatch`), reference, submitter, jersey sizes, proof metadata (no file IDs), `canDecide`, and the read-only `decision` once decided |
@@ -482,12 +505,13 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | `POST /tournaments/:id/categories/:catId/draw/move` | Linked organizer/admin | `{drawRevision,entryA,entryB}`; swap two draft entries |
 | `POST /tournaments/:id/categories/:catId/draw/seed` | Linked organizer/admin | `{drawRevision,entryId,seed}`; null clears |
 | `GET /tournaments/:id/draw?categoryId=` | Signed in | Locked draw labels for players; no IDs or contact data |
-| `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, tie-break settings, manager flag and `resultsRevision`. Manager payloads add entry IDs |
+| `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, fixed ranking steps, manager flag and `resultsRevision`. Manager payloads add entry IDs |
 | `GET /tournaments/:id/results` | Signed in | Per-category completion, champion, runner-up and joint third |
 | `GET /tournaments/:id/champions` | Linked organizer/admin | Champion player IDs and names, readable by the next edition for defending-champion seeding |
 | `POST /tournaments/:id/complete` | Linked organizer/admin | `{confirm}`; 409 `CONFIRMATION_REQUIRED` lists unfinished categories. Sets completed, publishes and locks results |
 | `POST /tournaments/:id/categories/:catId/entries/:entryId/disqualify` | Linked organizer/admin | `{confirm,reason?}`; played results stand, unplayed matches become walkovers after confirmation |
-| `PATCH /tournaments/:id/tie-break` | Linked organizer/admin | `{gameDifference,order?}`; blocked once a bracket match has started or results are locked |
+
+Standings are recomputed from stored matches on every read; there is no standings collection. Ranking is fixed: match wins, then head-to-head when exactly two entries are tied, then game difference, point difference and total points for three or more, then defending champion and earlier registration. There is no organizer setting and no random source.
 
 Standings are recomputed from stored matches on every read; there is no standings collection. Bracket qualifier slots show `Bracket A - Top 1` until the bracket is complete. Knockout matches carry `gameNumber` (G1, G2, …); byes keep their slot and receive no number. Winner advancement follows `nextMatchId`/`nextSlot`. Score corrections recalculate automatically; a correction that changes a started downstream match returns 409 `DOWNSTREAM_STARTED` with the affected matches unless `resetDownstream` is confirmed, which clears and audits them. All result changes bump the category `resultsRevision` inside the match transaction.
 

@@ -85,6 +85,7 @@ Rules:
 - A user can hold Player plus Tournament Manager. A manager who also wants to compete: **[OPEN]** whether a manager may enter their own tournament. Suggested: block it.
 - **There is no Referee.** Remove any Referee dashboard/role from the feature set. Score disputes are resolved by the Tournament Manager (correct or override scores). Super Admin handles escalations only.
 - **Everything in this module requires sign-in.** There is no public or guest view for now.
+- An organizer works in **one current tournament at a time**. The only selector is Dashboard → Settings; every other organizer page reads the stored current tournament. A `?tournament=<id>` deep link switches it when the organizer manages that tournament.
 
 ---
 
@@ -110,6 +111,18 @@ Rules:
 - **Privacy**: ID photos, guardian IDs and birth certificates are sensitive personal data (Philippine Data Privacy Act). Store them in private storage (no public URLs; use short-lived signed URLs). Only **Tournament Managers (of tournaments the player entered)** and the **Super Admin** can view them. Never show them on any list, profile, or page visible to other players. Log every view. **[OPEN]** Retention period for these files.
 - Team/club and place are used for bracket separation, so they are stored as separate, filterable fields.
 
+### 3.3 Managed player profiles
+- A signed-in player aged 18 or older may act as a **representative** and manage other people, for example a child, a ward, or a player without their own account.
+- Managed players have **no login** and cannot umpire. They are stored as player records with `managed: true` and `managedBy` set to the representative.
+- Fields: name, birthdate (date picker), sex, PSGC address, team, optional contact (falls back to the representative), and relationship (`parent`, `guardian`, `coach`, `relative`, `other`).
+- Documents: a valid ID normally; under 18 accepts a school ID or birth certificate instead. The representative's own ID covers the guardian-ID requirement for parent, guardian and coach. A birth certificate is still required for age-group categories.
+- The representative ticks a consent statement before creating the profile; the acceptance and timestamp are stored.
+- Profiles are created and maintained in Profile → My players. The representative is the submitter for every entry and the only person who pays.
+- Duplicate detection uses name plus birthdate across accounts and managed profiles and returns a clear message. The number of managed players per representative is configurable; the default is 10.
+- A managed player with an active entry cannot be removed. Only the submitter can cancel or withdraw an entry.
+- Managed players appear in draws, results, history and exports like any other player (names and team only). Linking a managed player to a real account later is **[OPEN]**.
+- Notifications, letters and reminders go to the representative and name the player. Manager review shows "Registered by <name> (relationship)" and the representative contact.
+
 ---
 
 ## 4. Tournament setup (Tournament Manager)
@@ -126,7 +139,7 @@ Rules:
 - **Jersey option**: yes/no. If yes, the payment form asks for jersey sizes (a size per player). If no, the field is not shown at all (most tournaments give a free jersey and the form should not ask).
 - **Scoring rules**: default points per game, win-by margin, cap, games per match, with per-round overrides (section 1.2).
 - **Schedule settings**: estimate match duration by scoring format; set coin toss/briefing, warm-up, interval and change-of-ends gaps; configure minimum player rest and the "you're next" reminder lead.
-- **Tie-break order** (round robin). **[DEFAULT]** see section 10, configurable.
+- **Ranking** is fixed and not configurable (section 10). There is no tie-break settings card.
 - Contact person (name, number, email) shown in letters.
 - Co-managers: add or remove other Tournament Managers.
 
@@ -163,8 +176,11 @@ Per tournament, the manager defines the categories players can choose from:
 
 ### 5.3 Entry form
 - The form is **pre-filled from the player profile** (name, address, team, contact). The player only chooses the category, confirms details, and provides what the category needs.
+- **Register as**: "me" or one of the representative's managed players. The representative is always the submitter and pays.
 - **Singles**: the player's profile, ID (already verified once), plus birth certificate if the category is age-based.
 - **Doubles**: the person submitting the entry first **invites a partner** by searching **verified players** (selection only, a typed-only name is rejected; names must be linked to real accounts). **The partner must accept the invite before the entry goes to the manager.** If the partner declines or does not reply before a set time, the entry is cancelled. Optional: submit with "needs partner" and let the system hold the entry as `PENDING_PARTNER` until someone accepts.
+  - The same representative's managed player can be the partner: no invite, just confirm and continue.
+  - Another account's managed player can be the partner: the invite goes to the owner. Search shows first name, last initial and age group only.
 - **One team/club per entry.** For a pair, default to the submitter's team and allow changing it. Separation uses this one value.
 - Automatic checks (block with an error message, do not wait for the manager): registration closed (after deadline or status not `open`), category full, ineligible sex or age group for the category, duplicate entry, same partner paired twice in a category, partner is the same account as the submitter.
 
@@ -225,9 +241,9 @@ Rules:
 - **Exceeds-limit flow**: when a player goes over the per-player limit, the system warns the manager and the manager sends a notice to the player before confirming the entry.
 
 ### 6.3 Payment (manual, no payment gateway)
-- After approval, the player sees the entry in a **Payments** page with: amount (the total for the pair in doubles), GCash QR and/or bank details, the payment deadline, and the refund policy.
-- Either partner can pay for a pair.
-- The player fills a **payment form**: entry code (auto-linked), a **screenshot/receipt** that shows the exact amount, reference number, jersey sizes **only if the tournament offers jerseys**, and a final "confirm details" step.
+- After approval, the submitter sees the entry in a **Payments** page with: amount (the total for the pair in doubles), GCash QR and/or bank details, the payment deadline, and the refund policy.
+- **Only the entry submitter can pay.** A doubles partner who did not submit the entry sees a read-only notice with the amount, deadline and entry code, and "Payment is handled by <name>". Server-side checks enforce this.
+- The submitter fills a **payment form**: entry code (auto-linked), a **screenshot/receipt** that shows the exact amount, reference number, jersey sizes **only if the tournament offers jerseys**, and a final "confirm details" step.
 - The manager sees a **payment confirmation page**: who has paid, who has not, proofs, and **total amount collected**. The manager confirms or rejects each proof (with a reason). Confirmation can send an automated "ready to compete" email.
 - For cash received over the counter, the manager can record the full entry fee manually without a proof upload. This activates the entry, notifies players, and records the actor in the audit log.
 - Keep payment records (who confirmed, when) for the revenue reports.
@@ -330,20 +346,20 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 
 ---
 
-## 10. Standings and tie-breaks (round robin stages)
+## 10. Standings and ranking (round robin stages)
 
 - Standings exist only for round robin or group stages. A pure knockout bracket just shows who advanced. The UI calls every group "Bracket A", "Bracket B", and so on; stored field names stay the same.
-- Columns: Rank, entry/team, **Matches Played, Won, Lost, Points Earned (Points For), Points Lost (Points Against), Point Difference**. Player standings use compact MP/W/L/PE/PL/PD headers with full labels available on narrow screens. Games Won / Lost and Game Difference remain optional tie-break data.
+- Columns: Rank, entry/team, **Matches Played, Won, Lost, Points Earned (Points For), Points Lost (Points Against), Point Difference**. Player standings use compact MP/W/L/PE/PL/PD headers with full labels available on narrow screens. Games Won / Lost and Game Difference are ranking data.
 - Standings are always recomputed from the stored matches, never incremented. They stay **provisional** until every match in the bracket has a result (or is cancelled).
 - **Ranking order** (automatic; no manual tie resolution and no randomness):
   1. Match wins.
   2. Head-to-head, **only when exactly two entries are tied on wins**.
-  3. Game difference, when enabled (default on, configurable per tournament).
+  3. Game difference.
   4. Point difference (points for minus points against over all bracket matches).
   5. Total points scored.
   6. Defending-champion seed, then earlier registration. When this final fallback decides a place, the table shows the note **"ranked by registration order"**.
-- After any tie-break step, a group of exactly two still level goes to head-to-head; three or more continue with the next step. If head-to-head has no winner (for example a double default between them), the next step applies.
-- The game-difference switch and the order of steps 3-5 are set per tournament (Draw page → Settings → Tie-breaks). They lock once a bracket match has started. The defending-champion fallback treats a seeded entry as the defending champion (seeds are only for defending champions).
+- After any step, a group of exactly two still level goes to head-to-head; three or more continue with the next step. If head-to-head has no winner (for example a double default between them), the next step applies.
+- The ranking steps are fixed. There is no per-tournament switch, no configurable order, and no organizer decision. The standings page shows a read-only "How ranking works" note. The defending-champion fallback treats a seeded entry as the defending champion (seeds are only for defending champions).
 - Standings and the next round **recalculate automatically** whenever a score is entered or corrected. Every result write and the recalculation share one transaction; concurrent results in the same category are serialized through `tournament_categories.resultsRevision`.
 - The top 1 or top 2 per bracket (as configured) proceed to the knockout stage automatically. Knockout slots show "Bracket A - Top 1" (and "Top 2" only when two qualify) until that bracket is complete; provisional names appear only in the standings table, never in the bracket diagram.
 
@@ -352,7 +368,7 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 - When slots resolve: players of both entries get a "Your next match" notification (with court and Manila time when the schedule is published), the "you're next" reminder waits until both sides are known, and schedule conflicts are re-checked. Managers are notified of new conflicts.
 - A correction that changes a later knockout match that has started or has scores returns `DOWNSTREAM_STARTED` with the list of affected matches. Confirming "reset downstream matches" clears those results (score events and audit rows record each cleared match) and recalculates.
 - When a category final completes, placements are stored on the category: champion, runner-up, and joint third place for both beaten semifinalists. A pure round robin uses the standing order. The champion's player IDs, name and team are stored in `tournament_categories.results` and listed by `GET /api/tournaments/:id/champions` for the next edition. A third-place match is not built.
-- **Complete tournament** (Results tab) requires no live match; when categories are unfinished the manager confirms a list first. It sets status `completed`, locks results (no more results, corrections, disqualifications or tie-break changes), and notifies entered players.
+- **Complete tournament** (Results tab) requires no live match; when categories are unfinished the manager confirms a list first. It sets status `completed`, locks results (no more results, corrections or disqualifications), and notifies entered players.
 - Views: Draw page Standings and Knockout sub-tabs, tournament Results tab (manager), player Standings · Bracket · Results tabs per category. Views refresh every 3 seconds; the bracket is an SVG that scrolls in its own container, zooms, highlights the signed-in player's entry, and downloads as PNG.
 
 ---
@@ -413,15 +429,15 @@ Log: entry decisions and rejection reasons, payment confirmations, ID verificati
 
 ## 16. Suggested data model (adjust to the existing schema)
 
-- `User` (existing) + `PlayerProfile`: name, birthdate, sex, address fields (region, province, city, barangay), contact, email, team, `idStatus`, ID/guardian/birth-certificate file refs.
+- `User` (existing) + `PlayerProfile`: name, birthdate, sex, address fields (region, province, city, barangay), contact, email, team, `idStatus`, ID/guardian/birth-certificate file refs. Managed players add `managed`, `managedBy`, `managedRelationship` and the consent record. The account also stores `currentTournamentId` for organizers.
 - `Team` (name).
-- `Tournament`: details, status, dates, registration window, payment details, jersey option, per-player limit, scoring defaults, tie-break config.
+- `Tournament`: details, status, dates, registration window, payment details, jersey option, per-player limit, scoring defaults. Ranking is fixed, not stored.
 - `TournamentManager` (tournamentId, userId).
 - `TournamentCourt` (tournamentId, courtRef, date, start, end, status).
 - `Category`: type (singles/doubles), gender, age group, level label, fee, slots, format config.
-- `Entry`: category, submitter, team, status, entryCode, approvedAt, paymentDeadline.
+- `Entry`: category, submitter (`submittedBy`), team, status, entryCode, approvedAt, paymentDeadline.
 - `EntryPlayer` (entry, player, role, partner invite status).
-- `Payment`: entry, amount, proofFile, reference, jerseySizes, status, confirmedBy.
+- `Payment`: entry, submitter, amount, proofFile, reference, jerseySizes, status, confirmedBy.
 - `Group`, `GroupMember`, `Bracket`, `Match` (round, slot, entryA, entryB, court, startTime, status, outcome type), `GameScore` (match, gameNo, scoreA, scoreB), `ScoreEvent` (audit).
 - `OfficialAssignment`: tournament, court, date, player, code hash, status, failed attempts.
 - `AuditLog`, `Notification` (existing).
@@ -437,7 +453,7 @@ Log: entry decisions and rejection reasons, payment confirmations, ID verificati
 5. Group draw and knockout generation with separation rules.
 6. Scheduling, conflict detection, court blocking in the booking calendar.
 7. Officiating codes, umpire dashboard, live scoring.
-8. Standings, tie-breaks, automatic advancement.
+8. Standings, fixed ranking, automatic advancement.
 9. History, profile match records, reports, audit log polish.
 
 ---
@@ -491,7 +507,7 @@ Player rankings and the platform-wide player masterlist are admin features. **[O
 1. Court Owner approval for blocking tournament courts, and handling of existing bookings (section 8).
 2. Whether a Tournament Manager can enter their own tournament (section 2).
 3. Retention period for ID, guardian ID and birth certificate files (section 3.2).
-4. Disqualification (section 9.5): the implemented default (played results stand, unplayed matches become walkovers after confirmation) still needs team sign-off, including whether a disqualified entry that would qualify from its bracket should give its knockout place to the next-ranked entry (today it keeps the place and its knockout match becomes a walkover). Walkover credit defaults to 21-0 per game needed and is configurable. Tie-breaks are fully automatic (section 10); no tie decision remains open.
+4. Disqualification (section 9.5): the implemented default (played results stand, unplayed matches become walkovers after confirmation) still needs team sign-off, including whether a disqualified entry that would qualify from its bracket should give its knockout place to the next-ranked entry (today it keeps the place and its knockout match becomes a walkover). Walkover credit defaults to 21-0 per game needed and is configurable. Ranking is fully automatic (section 10); no tie decision remains open.
 5. Waitlist behavior when a category is full (section 4.1).
 6. Whether max players counts entries (default) or individual players (section 4.1).
 7. Spectator/public access (team to decide).
@@ -500,6 +516,7 @@ Player rankings and the platform-wide player masterlist are admin features. **[O
 10. Seed scope: the standings rule says defending champions only, but manager seed-edit controls still allow manual seeds.
 11. Which role approves organizer applications: Staff or Super Admin.
 12. Which admin role owns player rankings and the platform-wide masterlist, and when those features should be built.
+13. How a managed player is linked to a real account later (section 3.3).
 
 ---
 
