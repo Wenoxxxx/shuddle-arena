@@ -131,19 +131,19 @@ Rules:
 - Name, **poster** (image), description, rules and regulations (text), venue.
 - Start and end **date**; start and end **time** (the end time is approximate, because tournaments run late).
 - Registration period (opens, closes). Optional waitlist behavior **[OPEN]**.
-- **Courts**: the number of courts, each with its available dates and times. A court can be cancelled later, which triggers rescheduling (section 8).
+- **Courts:** plan the court count, opening and closing times and optional break for each Manila day. Active courts form a shared pool. Linked booking courts follow the published windows. Cancellation remains available.
 - **Max players/entries** for the whole tournament and per category. A slot is one **entry**.
 - **Per-player category limit** (max entries one player may hold in this tournament). Shown on the poster/details page.
 - **Entry fee** per category. For doubles it is **per pair**.
 - **Payment details**: GCash QR image and/or bank details, **payment deadline**, **refund policy text** (shown before payment), and withdrawal cutoff.
 - **Jersey option**: yes/no. If yes, the payment form asks for jersey sizes (a size per player). If no, the field is not shown at all (most tournaments give a free jersey and the form should not ask).
-- **Scoring rules**: default points per game, win-by margin, cap, games per match, with per-round overrides (section 1.2).
-- **Schedule settings**: estimate match duration by scoring format; set coin toss/briefing, warm-up, interval and change-of-ends gaps; configure minimum player rest and the "you're next" reminder lead.
+- **Schedule settings:** one full preceding match slot of player rest by default. Keep reminder lead, umpire code and early-start controls. Preview court-minutes and confirm configuration changes when matches do not fit.
 - **Ranking** is fixed and not configurable (section 10). There is no tie-break settings card.
 - Contact person (name, number, email) shown in letters.
 - Co-managers: add or remove other Tournament Managers.
 
 ### 4.2 Categories
+- Set bracket and knockout scoring separately. One game to 31 uses a 20-minute total slot. Best of three to 21, cap 30, uses 30 minutes. Custom sets points, win-by (default 2), cap, games and total slot minutes. Each slot includes all pre-match time and intervals. A started category match or a published schedule locks scoring and slot lengths.
 Per tournament, the manager defines the categories players can choose from:
 - Singles or doubles; men's, women's or mixed.
 - Optional age group and optional level label.
@@ -374,6 +374,8 @@ Inputs: all `ACTIVE` entries of a category, the chosen format, seeds (optional),
 ---
 
 ## 11. What players can view
+
+A published schedule shows unplaced matches as **Time to be announced**. Scheduling remaining matches preserves existing times and courts.
 
 All of the following require sign-in.
 - Tournament details, poster, rules, categories.

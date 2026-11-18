@@ -160,6 +160,22 @@ function groupCountFor(category, count) {
   return groupCount;
 }
 
+/** Estimate the draw from current paid entries without saving or randomizing a draw. */
+export function previewMatches(category, registrations) {
+  const entries = registrations.map(e => ({ ...e, id:String(e._id), name:String(e._id), team:e.teamName ?? 'None' }));
+  if (entries.length < 2) return [];
+  const args = { tournamentId:category.tournamentId,categoryId:category._id,drawRevision:0 };
+  if (category.format === 'single_elimination') return knockoutDocs({...args,slots:buildSeededSlots(entries, () => 0.5)});
+  const count = category.format === 'round_robin' ? 1 : Math.min(entries.length,category.numGroups ?? Math.ceil(entries.length/(category.groupSize || entries.length)));
+  const groups = distributeGroups(entries,count);
+  const matches = groupMatchDocs({...args,groups});
+  if (category.format === 'group_then_knockout') {
+    const slots = qualifierSlots(groups,category.qualifyPerGroup ?? 1).map(e => e && ({...e,_id:null}));
+    matches.push(...knockoutDocs({...args,slots}));
+  }
+  return matches;
+}
+
 async function loadEntries(models, categoryId, session) {
   const query = models.tournament_registrations.find({ categoryId, status: ACTIVE })
     .sort({ seed: 1, createdAt: 1, _id: 1 });

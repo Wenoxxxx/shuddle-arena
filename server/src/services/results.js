@@ -1,3 +1,4 @@
+import { stageRules } from './category-formats.js';
 // Standings, knockout advancement, placements and tournament completion.
 //
 // Everything here is recomputed from the stored matches of a category; nothing is
@@ -295,7 +296,7 @@ async function loadCategoryState(models, categoryId, session) {
     models.matches.find({ categoryId }).session(session ?? null).lean(),
   ]);
   const entries = await loadEntries(models, matches.flatMap(match => [match.entryA, match.entryB]), session);
-  return { category, tournament, matches, entries, settings: resultSettings(tournament) };
+  return { category, tournament, matches, entries, settings: { ...resultSettings(tournament), roundOverrides: matches.map(match => ({ round: match.round, ...stageRules(category, tournament, match) })) } };
 }
 
 function describeMatch(match, numbers) {

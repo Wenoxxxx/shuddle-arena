@@ -5,11 +5,8 @@ import PageHeader from '../../components/shared/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import MatchCard from '../../components/tournament/MatchCard';
 import { umpirePlayerApi } from '../../lib/api';
-
-const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', {
-  timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short',
-}).format(new Date(value)) : '—';
 
 function CoinToss({ match, assignmentId, onSave, busy }) {
   const [serverSide, setServerSide] = useState('A');
@@ -54,6 +51,64 @@ function CoinToss({ match, assignmentId, onSave, busy }) {
   </form>;
 }
 
+const sideLabel = (match, index) => match.sides?.[index]?.names?.join(' / ') || `Side ${index ? 'B' : 'A'}`;
+
+/** Final-score entry for a paper-scored match, or a correction of a completed one. */
+function ResultEditor({ match, correction, busy, onSave, onCancel }) {
+  const [outcomeType, setOutcomeType] = useState(correction ? match.outcomeType ?? 'NORMAL' : 'NORMAL');
+  const [winnerSide, setWinnerSide] = useState(match.winnerSide === 1 ? 'B' : 'A');
+  const [reason, setReason] = useState('');
+  const [games, setGames] = useState(match.scores?.length ? match.scores.map(({ a, b }) => ({ a, b })) : [{ a: 21, b: 0 }, { a: 21, b: 0 }]);
+  const setGame = (index, side, value) => setGames(current => current.map((game, i) => i === index ? { ...game, [side]: Number(value) } : game));
+  const selectClass = 'h-10 rounded-lg border border-border bg-background px-3';
+  return <form className="grid gap-3 rounded-xl border border-border p-3" onSubmit={event => {
+    event.preventDefault();
+    onSave({
+      outcomeType, reason,
+      winnerSide: outcomeType === 'DOUBLE_DEFAULT' ? undefined : winnerSide,
+      games: outcomeType === 'NORMAL' ? games : undefined,
+    });
+  }}>
+    <p className="font-semibold">{correction ? 'Correct result' : 'Enter final score'}</p>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label className="grid gap-1 text-sm">Outcome
+        <select className={selectClass} value={outcomeType} onChange={event => setOutcomeType(event.target.value)}>
+          {[['NORMAL', 'Played to completion'], ['WALKOVER', 'Walkover'], ['RETIRED', 'Retired'], ['DISQUALIFIED', 'Disqualified'], ['DOUBLE_DEFAULT', 'Double default']]
+            .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      {outcomeType !== 'DOUBLE_DEFAULT' && <label className="grid gap-1 text-sm">Winner
+        <select className={selectClass} value={winnerSide} onChange={event => setWinnerSide(event.target.value)}>
+          <option value="A">{sideLabel(match, 0)}</option>
+          <option value="B">{sideLabel(match, 1)}</option>
+        </select>
+      </label>}
+    </div>
+    {outcomeType === 'NORMAL' && <div className="space-y-2">
+      <p className="text-xs font-medium text-muted-foreground">Per-game scores (side A – side B)</p>
+      {games.map((game, index) => <div key={index} className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <Input type="number" min="0" max="200" aria-label={`Game ${index + 1} side A`} value={game.a}
+          onChange={event => setGame(index, 'a', event.target.value)} />
+        <span className="text-muted-foreground">–</span>
+        <Input type="number" min="0" max="200" aria-label={`Game ${index + 1} side B`} value={game.b}
+          onChange={event => setGame(index, 'b', event.target.value)} />
+      </div>)}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" type="button" variant="outline" disabled={games.length >= 3}
+          onClick={() => setGames(current => [...current, { a: 0, b: 0 }])}>Add game</Button>
+        <Button size="sm" type="button" variant="ghost" disabled={games.length <= 1}
+          onClick={() => setGames(current => current.slice(0, -1))}>Remove last game</Button>
+      </div>
+    </div>}
+    <Input aria-label="Result note" placeholder="Optional note" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
+    {correction && <p className="text-sm text-amber-700">Standings and later knockout matches are recalculated. If a later match already started, you will be asked to confirm a reset.</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button size="sm" disabled={busy}>{busy ? 'Saving…' : correction ? 'Save correction' : 'Record result'}</Button>
+      <Button size="sm" type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+    </div>
+  </form>;
+}
+
 export default function UmpirePage() {
   const [assignments, setAssignments] = useState([]);
   const [assignmentId, setAssignmentId] = useState('');
@@ -69,6 +124,7 @@ export default function UmpirePage() {
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState('');
   const [tick, setTick] = useState(0);
+  const [editing, setEditing] = useState(false);
   const busyRef = useRef(false);
 
   const selectedMatch = useMemo(
@@ -159,6 +215,43 @@ export default function UmpirePage() {
     } finally { busyRef.current = false; setBusy(false); }
   }
 
+  async function saveResult(body) {
+    if (!selectedMatch || busyRef.current) return;
+    const correction = selectedMatch.status === 'completed';
+    const send = correction ? umpirePlayerApi.correct : umpirePlayerApi.result;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    setSaved('');
+    try {
+      let payload = { ...body, assignmentId, expectedSequence: selectedMatch.scoreSequence };
+      let response;
+      for (;;) {
+        try {
+          response = await send(selectedMatch.id, payload);
+          break;
+        } catch (failure) {
+          const lines = (failure.details?.matches ?? []).map(item => `• ${item.round}: ${item.labelA} vs ${item.labelB}${item.score ? ` (${item.score})` : ''} · ${item.status}`).join('\n');
+          if (failure.code === 'DOWNSTREAM_STARTED' && !payload.resetDownstream
+            && window.confirm(`${failure.message}\n\nReset these later matches?\n${lines}`)) {
+            payload = { ...payload, resetDownstream: true };
+          } else if (failure.code === 'CONFIRMATION_REQUIRED' && !payload.confirm
+            && window.confirm(`${failure.message}\n\n${lines || '• no other unplayed matches'}`)) {
+            payload = { ...payload, confirm: true };
+          } else throw failure;
+        }
+      }
+      const resetCount = response?.data?.resetMatches?.length ?? 0;
+      toast.success(correction ? 'Correction saved. Standings and bracket recalculated.' : 'Result recorded');
+      if (resetCount) toast.warning(`${resetCount} later match${resetCount === 1 ? ' was' : 'es were'} reset.`);
+      setEditing(false);
+      await reloadDashboard();
+    } catch (failure) {
+      setError(failure.message);
+      if (failure.code === 'OUT_OF_ORDER') await reloadDashboard();
+    } finally { busyRef.current = false; setBusy(false); }
+  }
+
   const sideNames = selectedMatch?.sides ?? [];
   const scoreState = selectedMatch?.scoreState;
   const serverSideIndex = scoreState?.serverSide === 'B' ? 1 : 0;
@@ -222,20 +315,33 @@ export default function UmpirePage() {
         <Button size="sm" variant="outline" onClick={async () => { setDashboard(null); await loadAssignments(); }}>Lock screen</Button>
       </div>
       {dashboard.matches.length === 0 ? <p className="text-sm text-muted-foreground">No matches scheduled on this court today.</p>
-        : <div className="space-y-2">
-          {dashboard.matches.map(match => <button type="button" key={match.id}
-            className={`w-full min-w-0 rounded-xl border p-3 text-left ${String(match.id) === String(matchId) ? 'border-brand-accent bg-brand-accent/5' : 'border-border'}`}
-            onClick={() => setMatchId(String(match.id))}>
-            <p className="break-words font-semibold">{match.round} · {match.matchNumber}</p>
-            <p className="break-words text-sm text-muted-foreground">{match.sides.map(side => side.names.join(' / ') || 'TBD').join(' vs ')}</p>
-            <p className="text-xs text-muted-foreground">{manilaTime(match.scheduledAt)} · {match.status}</p>
-          </button>)}
+        : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+          {dashboard.matches.map(match => {
+            const selected = String(match.id) === String(matchId);
+            return <MatchCard key={match.id} match={match} category={match.category} selected={selected}>
+              <Button size="sm" className="w-full" variant={selected ? 'default' : 'outline'} aria-pressed={selected}
+                onClick={() => { setMatchId(String(match.id)); setEditing(false); }}>
+                {selected ? 'Selected' : match.status === 'completed' ? 'Review result' : 'Score this match'}
+              </Button>
+            </MatchCard>;
+          })}
         </div>}
 
       {selectedMatch && <Card className="border-brand-accent/40">
         <CardHeader><CardTitle className="text-base">{selectedMatch.round} · {selectedMatch.matchNumber}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <p className="break-words text-sm text-muted-foreground">{selectedMatch.sides.map(side => `${side.names.join(' / ')} · ${side.team}`).join(' vs ')}</p>
+          {['scheduled', 'live'].includes(selectedMatch.status) && <div className="flex flex-wrap gap-2">
+            {['A', 'B'].map((side, index) => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => {
+              if (window.confirm(`Record ${sideLabel(selectedMatch, index)} as withdrawn from this match and award the opponent the win?`)) {
+                request('withdraw', { losingSide: side });
+              }
+            }}>Withdraw side {side}</Button>)}
+          </div>}
+          {editing ? <ResultEditor key={selectedMatch.id} match={selectedMatch} correction={selectedMatch.status === 'completed'}
+            busy={busy} onSave={saveResult} onCancel={() => setEditing(false)} />
+            : selectedMatch.sides.every(side => side.players.length) && <Button size="sm" variant="outline" disabled={busy}
+              onClick={() => setEditing(true)}>{selectedMatch.status === 'completed' ? 'Correct result' : 'Enter final score manually'}</Button>}
           {selectedMatch.status === 'scheduled' && !selectedMatch.scoreState && !selectedMatch.defaultDueAt && (
             <div className="space-y-2">
               <Button className="min-h-14 w-full text-lg" disabled={busy} onClick={() => request('start', {})}>Start match</Button>

@@ -1,10 +1,11 @@
+import { stageRules } from './category-formats.js';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { fail, sameId } from '../utils/http.js';
 import { redactSecrets } from '../utils/redact.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { manilaDateTime, manilaDayKey, nextManilaMidnight } from './manila-time.js';
 import { awardPoint, acknowledgePrompt, buildMatchResult, createInitialScoreState, undoPointState, validateNormalResult } from './scoring.js';
-import { afterRecalculation, entriesOut, recalculateCategory } from './results.js';
+import { categoryLabel, afterRecalculation, entriesOut, recalculateCategory } from './results.js';
 
 const ACTIVE_ENTRIES = ['active', 'approved', 'payment_submitted'];
 const OPEN_ASSIGNMENT_STATUSES = ['invited', 'accepted', 'active'];
@@ -89,6 +90,7 @@ async function getPlayerNames(models, entries, session) {
   const users = await query;
   const names = new Map(users.map(user => [String(user._id), {
     id: user._id,
+    rosterName: [user.profile?.lastName, user.profile?.firstName].filter(Boolean).join(', '),
     name: [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || 'Player',
     team: user.profile?.team || 'None',
   }]));
@@ -183,6 +185,7 @@ function buildSideSummaries(entries, names) {
   return entries.map(entry => ({
     entryId: entry?._id ?? null,
     names: (entry?.playerIds ?? []).map(playerId => names.get(String(playerId))?.name).filter(Boolean),
+    rosterNames: (entry?.playerIds ?? []).map(id => names.get(String(id))?.rosterName).filter(Boolean),
     players: (entry?.playerIds ?? []).map(playerId => names.get(String(playerId))).filter(Boolean),
     team: entry?.teamName || 'None',
   }));
@@ -242,6 +245,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       || manilaDayKey(match.scheduledAt) !== assignment.day) {
       fail(404, 'NOT_FOUND', 'Match is not on your court for this Manila day');
     }
+    const category = await models.tournament_categories.findById(match.categoryId).session(session ?? null).lean();
+    tournament.scoringSettings = { ...tournament.scoringSettings, ...stageRules(category, tournament, match), roundOverrides: [] };
     await assertNoPlayerMatchOverlap(user, match, session);
     return { assignment, tournament, court, match, settings: tournamentSettings(tournament) };
   }
@@ -259,18 +264,25 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     }).select('_id playerIds teamName').lean();
     const names = await getPlayerNames(models, entries);
     const entryMap = new Map(entries.map(entry => [String(entry._id), entry]));
+    const categories = await models.tournament_categories.find({ _id: { $in: matches.map(match => match.categoryId) } })
+      .select('type gender ageGroup levelLabel').lean();
+    const categoryNames = new Map(categories.map(category => [String(category._id), categoryLabel(category)]));
     return {
       assignment: serializeAssignment(assignment, court),
       tournament: tournament.name,
       matches: matches.map(match => ({
         id: match._id, round: match.round, matchNumber: match.matchNumber,
-        scheduledAt: match.scheduledAt, status: match.status,
+        scheduledAt: match.scheduledAt, status: match.status, court: court.name,
+        category: categoryNames.get(String(match.categoryId)), group: match.groupKey,
+        scores: match.score?.sets ?? [], outcomeType: match.outcomeType ?? null,
+        winnerSide: match.winnerRegistrationId
+          ? [match.entryA, match.entryB].findIndex(entryId => sameId(entryId, match.winnerRegistrationId)) : null,
         // Umpires are players: no registration IDs. Player account ids are needed for the coin toss.
         sides: [match.entryA, match.entryB].map((entryId, index) => {
           const entry = entryMap.get(String(entryId));
           if (!entry) return { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], players: [], team: 'None' };
-          const { names: sideNames, players, team } = buildSideSummaries([entry], names)[0];
-          return { names: sideNames, players: players.map(player => ({ id: player.id, name: player.name })), team };
+          const { names: sideNames, rosterNames, players, team } = buildSideSummaries([entry], names)[0];
+          return { names: sideNames, rosterNames, players: players.map(player => ({ id: player.id, name: player.name })), team };
         }),
         score: match.score ?? { sets: [] }, scoreState: match.scoreState ?? null,
         scoreSequence: match.scoreSequence ?? 0,
@@ -652,6 +664,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         const { assignment, tournament, match, settings } = await currentAssignmentForMatch(user, matchId, assignmentId, session);
         if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
         if (!match.entryA || !match.entryB) fail(409, 'CONFLICT', 'Both match entries must be resolved before starting');
+        await models.tournament_categories.updateOne({_id:match.categoryId},{ $inc:{resultsRevision:1} },{session});
         const earliestStart = new Date(+match.scheduledAt - settings.umpireSettings.startEarlyMinutes * 60000);
         if (now() < earliestStart) fail(409, 'MATCH_START_TOO_EARLY', `Match can start at ${earliestStart.toISOString()}`);
         if (match.defaultDueAt) fail(409, 'CONFLICT', 'Default timer is already running');
@@ -753,6 +766,19 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           loserRegistrationId: result.loserRegistrationId, resultStats: result.resultStats,
         } };
       }, { side: losingSide },
+    ),
+
+    withdraw: async (user, matchId, assignmentId, expectedSequence, losingSide, reason = '') => runScoreMutation(
+      user, matchId, assignmentId, expectedSequence, 'withdrawn',
+      ({ before, match, tournament }) => {
+        if (!['scheduled','live'].includes(match.status) || !match.entryA || !match.entryB) fail(409,'CONFLICT','Choose a pending or live match with both sides known');
+        const winnerSide = losingSide === 'A' ? 'B' : 'A';
+        const result = buildMatchResult({ match, outcomeType:'WITHDRAWN', winnerSide, scoreState:before,
+          settings:tournamentSettings(tournament), round:match.round, reason });
+        return { scoreState:before ? {...before,matchWinnerSide:winnerSide,prompt:null} : null, score:result.score,
+          result:{status:'completed',outcomeType:'WITHDRAWN',winnerRegistrationId:result.winnerRegistrationId,
+            loserRegistrationId:result.loserRegistrationId,resultStats:result.resultStats,defaultDueAt:null,defaultAbsentSide:null} };
+      }, { side:losingSide, allowScheduled:true },
     ),
 
     startDefaultTimer: async (user, matchId, assignmentId, expectedSequence, absentSide) => runScoreMutation(
@@ -866,18 +892,30 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     managerMatches: async (user, tournamentId, query) => {
       await tournamentAccess(models, user, tournamentId);
       const filter = { tournamentId };
+      if (query.q) {
+        const regex = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const words = query.q.split(/[\s,]+/).filter(Boolean);
+        const people = words.length ? await models.users.find({$and:words.map(word=>{
+          const term = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+          return {$or:[{'profile.firstName':term},{'profile.lastName':term}]};
+        })}).distinct('_id') : [];
+        const entries = await models.tournament_registrations.find({tournamentId,$or:[{playerIds:{$in:people}},{teamName:regex}]}).distinct('_id');
+        filter.$or = [{entryA:{$in:entries}},{entryB:{$in:entries}}];
+      }
       if (query.status) filter.status = query.status;
       const [matches, total] = await Promise.all([
         models.matches.find(filter).sort({ scheduledAt: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
         models.matches.countDocuments(filter),
       ]);
-      const [assignments, courts] = await Promise.all([
+      const [assignments, courts, categories] = await Promise.all([
         models.umpire_assignments.find({
           tournamentId, status: { $in: OPEN_ASSIGNMENT_STATUSES },
           day: { $in: [...new Set(matches.filter(match => match.scheduledAt).map(match => manilaDayKey(match.scheduledAt)))] },
         }).select('playerId status day tournamentCourtId unlockedAt').lean(),
         models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean(),
+        models.tournament_categories.find({tournamentId}).select('type gender ageGroup levelLabel').lean(),
       ]);
+      const categoryNames = new Map(categories.map(c => [String(c._id), categoryLabel(c)]));
       const userIds = [...new Set(assignments.map(item => String(item.playerId)))];
       const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName').lean();
       const entries = await models.tournament_registrations.find({
@@ -898,6 +936,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           return {
             id: match._id, round: match.round, matchNumber: match.matchNumber, status: match.status,
             scheduledAt: match.scheduledAt, court: courtsById.get(String(match.courtId)) ?? 'Court',
+            category: categoryNames.get(String(match.categoryId)), group: match.groupKey, scores: match.score?.sets ?? [],
+            winnerSide: match.winnerRegistrationId ? [match.entryA,match.entryB].findIndex(e=>sameId(e,match.winnerRegistrationId)) : null,
             score: match.score?.sets ?? [], scoreSequence: match.scoreSequence ?? 0,
             defaultDueAt: match.defaultDueAt ?? null, outcomeType: match.outcomeType ?? null,
             corrected: Boolean(match.corrected),
@@ -916,15 +956,24 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       };
     },
 
-    managerResult: async (user, matchId, input, { correction = false } = {}) => {
+    umpireResult: async (user, matchId, input, { correction = false } = {}) => {
       const match = await models.matches.findById(matchId).lean();
       if (!match) fail(404, 'NOT_FOUND', 'Match not found');
-      await tournamentAccess(models, user, match.tournamentId);
+      const verifyAssignment = async session => {
+        const context = await currentAssignmentForMatch(user, matchId, input.assignmentId, session);
+        if (context.match.activeUmpireAssignmentId && !sameId(context.match.activeUmpireAssignmentId, input.assignmentId)) {
+          fail(403, 'FORBIDDEN', 'Another umpire owns this match');
+        }
+        return context;
+      };
+      await verifyAssignment(null);
       if (!match.entryA || !match.entryB) fail(409, 'CONFLICT', 'Both entries must be known before recording a result');
       if (correction && match.status !== 'completed') fail(409, 'CONFLICT', 'Only completed matches can be corrected');
       if (!correction && match.status === 'completed') fail(409, 'CONFLICT', 'Use result correction for a completed match');
       const tournament = await models.tournaments.findById(match.tournamentId).lean();
       if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
+      const category = await models.tournament_categories.findById(match.categoryId).lean();
+      tournament.scoringSettings = { ...tournament.scoringSettings, ...stageRules(category, tournament, match), roundOverrides: [] };
       let winnerSide = input.winnerSide ?? null;
       let scoreState = match.scoreState ?? null;
       let scoreGames = input.games ?? match.score?.sets ?? [];
@@ -968,6 +1017,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       }
       let recalculation = null;
       const updated = await connection.transaction(async session => {
+        const { assignment, tournament: current } = await verifyAssignment(session);
+        if (current.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
+        await models.umpire_assignments.updateOne({_id:assignment._id},{ $inc:{scoreRevision:1} },{session});
         if (disqualifiedEntryId) {
           await models.tournament_registrations.updateOne(
             { _id: disqualifiedEntryId, status: { $nin: ['disqualified', 'withdrawn'] } },
@@ -977,7 +1029,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         const changed = await models.matches.findOneAndUpdate(
           { _id: match._id, ...sequenceFilter(expectedSequence) },
           { $set: {
-            ...after, status: 'completed', corrected: correction || Boolean(match.corrected),
+            ...after, activeUmpireAssignmentId:input.assignmentId, status: 'completed', corrected: correction || Boolean(match.corrected),
             ...(scoreState ? { scoreState } : {}),
             liveUpdatedAt: now(), defaultDueAt: null, defaultAbsentSide: null,
           }, $inc: { scoreSequence: 1 } },
@@ -986,7 +1038,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         if (!changed) fail(409, 'OUT_OF_ORDER', 'Match changed. Reload before correcting the result.');
         await addScoreEvent(models, session, {
           match: changed, sequence: expectedSequence + 1, actorId: user._id,
-          assignmentId: match.activeUmpireAssignmentId, action: eventAction,
+          assignmentId: input.assignmentId, action: eventAction,
           before: match, after,
         });
         recalculation = await recalculateCategory(models, session, match.categoryId, {

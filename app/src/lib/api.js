@@ -159,6 +159,9 @@ export const drawApi = {
 };
 
 export const schedulingApi = {
+  preview: (id,day) => apiRequest(`/tournaments/${id}/schedule/fit`,{method:"POST",body:day}),
+  fit: (id,locked=false) => apiRequest(`/tournaments/${id}/schedule/fit?locked=${locked}`),
+  configure: (id,body) => apiRequest(`/tournaments/${id}/schedule/configuration`,{method:'POST',body}),
   manager: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule?${new URLSearchParams(params)}`),
   saveSettings: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/scoring-settings`, { method: 'PATCH', body }),
   addCourt: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/courts`, { method: 'POST', body }),
@@ -180,8 +183,6 @@ export const umpireManagerApi = {
   revoke: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: 'POST', body: {} }),
   markCodeSent: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/code-sent`, { method: 'POST', body: {} }),
   matches: params => apiRequest(`/organizer/matches?${new URLSearchParams(params)}`),
-  result: (matchId, body) => apiRequest(`/organizer/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),
-  correct: (matchId, body) => apiRequest(`/organizer/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
 };
 
 export const umpirePlayerApi = {
@@ -195,6 +196,9 @@ export const umpirePlayerApi = {
   point: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/point`, { method: 'POST', body }),
   undo: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/undo`, { method: 'POST', body }),
   resolvePrompt: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/prompt`, { method: 'POST', body }),
+  withdraw: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/withdraw`, { method: 'POST', body }),
+  result: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),
+  correct: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
   retire: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/retire`, { method: 'POST', body }),
   startDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-timer`, { method: 'POST', body }),
   finalizeDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-finalize`, { method: 'POST', body }),
