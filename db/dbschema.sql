@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
 
 CREATE TABLE IF NOT EXISTS `payments` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `user_id` CHAR(24) NOT NULL,
+  `user_id` CHAR(24) NULL,
   `type` ENUM('booking','tournament') NOT NULL,
   `booking_id` CHAR(24) NULL,
   `registration_id` CHAR(24) NULL,
@@ -169,21 +169,31 @@ CREATE TABLE IF NOT EXISTS `payments` (
   CHECK (`amount` >= 0)
 );
 
-CREATE TABLE IF NOT EXISTS `refund_requests` (
+CREATE TABLE IF NOT EXISTS `refunds` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `booking_id` CHAR(24) NOT NULL,
+  `type` ENUM('booking','tournament') NOT NULL,
+  `booking_id` CHAR(24) NULL,
+  `registration_id` CHAR(24) NULL,
   `payment_id` CHAR(24) NULL,
-  `requested_by` CHAR(24) NOT NULL,
-  `reviewed_by` CHAR(24) NULL,
+  `requested_by` CHAR(24) NULL,
   `amount` DECIMAL(18,2) NOT NULL,
-  `reason` TEXT NOT NULL,
-  `admin_note` TEXT NULL,
-  `status` ENUM('pending','approved','rejected','processed') NOT NULL,
+  `refunded_amount` DECIMAL(18,2) NULL,
+  `currency` VARCHAR(255) NULL,
+  `source` ENUM('booking_cancelled','withdrawal','withdrawal_request','late_entry','tournament_cancelled','organizer_cancelled') NULL,
+  `reason` TEXT NULL,
+  `status` ENUM('pending','approved','rejected','processed','refunded','denied') NOT NULL,
+  `reference` VARCHAR(255) NULL,
+  `note` TEXT NULL,
+  `decided_by` CHAR(24) NULL,
+  `decided_at` DATETIME(3) NULL,
   `created_at` DATETIME(3) NOT NULL,
-  `resolved_at` DATETIME(3) NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  KEY `idx_refunds_type_status_created` (`type`, `status`, `created_at` DESC),
   KEY `idx_refunds_booking_status` (`booking_id`, `status`),
+  UNIQUE KEY `uq_refunds_registration` (`registration_id`),
+  KEY `idx_refunds_payment_status` (`payment_id`, `status`),
   KEY `idx_refunds_requester_created` (`requested_by`, `created_at` DESC),
-  CHECK (`amount` > 0)
+  CHECK (`amount` >= 0)
 );
 
 CREATE TABLE IF NOT EXISTS `tournaments` (
@@ -349,10 +359,11 @@ ALTER TABLE `bookings` ADD CONSTRAINT `fk_bookings_player` FOREIGN KEY (`player_
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_registration` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `refund_requests` ADD CONSTRAINT `fk_refunds_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `refund_requests` ADD CONSTRAINT `fk_refunds_payment` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `refund_requests` ADD CONSTRAINT `fk_refunds_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `refund_requests` ADD CONSTRAINT `fk_refunds_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_payment` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_registration` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournaments` ADD CONSTRAINT `fk_tournaments_organizer` FOREIGN KEY (`organizer_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_registrations_tournament` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_registrations_registered_by` FOREIGN KEY (`registered_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

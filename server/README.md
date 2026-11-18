@@ -81,6 +81,25 @@ mongodump --uri "$env:MONGODB_URI" --out backup-2026-11-18
 npm.cmd run db:normalize -- --apply
 ```
 
+It also applies phase 2 (`context/DB_NORMALIZATION_PHASE2_PLAN.md`, items 1 to 3):
+
+1. **Orphans.** Deletes `notifications` and `tournament_organizers` rows whose user
+   no longer exists. Orphaned `bookings` and `payments` are money history: they stay
+   and are only counted under `orphans`.
+2. **Cash ledger backfill.** A booking or entry marked `paid` with no `payments` row
+   (counter and walk-in cash from before every payment had a row) gets a `cash`
+   payment row. Walk-ins have no account, so that row's `userId` is `null`. Targets
+   with no `amount` are listed under `paymentAmountMissing` and left alone.
+3. **Refunds merge.** `refund_requests` and `tournament_refunds` are copied into
+   `refunds` with their original `_id`s, so `admin_audit` rows still resolve. Each
+   old collection is dropped only after all of its ids are present in `refunds`.
+4. **paymentStatus recompute.** `bookings.paymentStatus` and
+   `tournament_registrations.paymentStatus` are rebuilt from payments and refunds.
+   The dry run lists every change under `paymentStatusChanges`, because each one
+   moves revenue numbers. Review that list before `--apply`. A `refunded` record
+   that the ledger cannot explain is never downgraded. It is listed under
+   `paymentStatusUnresolved` for a person to fix.
+
 It stops without writing if two emails differ only by case or spaces, and it
 reports staff invited by email with no account (not migrated: re-invite them
 after they sign up). Running it again changes nothing. It refuses
@@ -90,5 +109,37 @@ To roll back, restore the backup with
 previous app version; the code and data change together.
 The local MongoDB process must run as a replica set because the API uses
 transactions.
+
+### Data rules: wire every reader and writer
+
+These rules keep the normalized schema correct. A change that breaks one is not done.
+
+- **`paymentStatus` has one writer.** `syncPaymentStatus(models, { bookingId | registrationId }, session)`
+  in `services/payments.js` is the only code that sets it. Any code that creates or
+  changes a payment or a refund calls it in the same transaction, after the ledger
+  write. Code can still *filter* on `paymentStatus`, for example as a guard that a
+  target is unpaid. Never `$set` it directly. `db/verify.js` reports any drift.
+- **Refunds live in `refunds` only.** Booking refunds have `type: 'booking'` and
+  tournament refunds have `type: 'tournament'`. Every query filters on `type`.
+  Tournament, category, players and entry code are read through `registrationId`
+  with `withEntries` / `tournamentRefundFilter` (`services/refunds.js`), never copied
+  onto the refund.
+- **Users are never hard-deleted.** Set `users.status: 'deleted'`, so bookings,
+  payments and audit rows keep a valid reference.
+- **When you move, merge, rename or drop a stored field or collection**, wire the
+  change through before calling it done:
+  1. Grep `server/src`, `server/scripts`, `server/tests`, `app/src` and `db/` for
+     the old name, and update every reader and writer: services, controllers,
+     routes, edit locks (`services/edit-locks.js`), reports and exports.
+  2. Keep API response shapes stable, or update `api.md` and the frontend in the
+     same change.
+  3. Add a `db:normalize` step for existing data, with a dry run, one transaction
+     per step, and a second run that changes nothing. Cover it in
+     `tests/normalize-db.test.js`.
+  4. Mirror the change in `db/seed*.js`, `db/verify.js` and `db/dbschema.sql`, and
+     regenerate `db/compass-paste.js` from `db/schema.js`. Don't hand-edit it.
+  5. Run `npm.cmd run lint` and the **full** `npm.cmd test`. A missed caller shows
+     up as a failing test, so leftover old names must grep to zero outside
+     `scripts/normalize-db.js` and its test.
 
 Tests: `npm.cmd test`. Lint: `npm.cmd run lint`.
