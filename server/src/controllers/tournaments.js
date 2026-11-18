@@ -319,7 +319,7 @@ export function createTournamentsController(models, connection, config) {
       if (requested && !ids.some(value => sameId(value, requested))) {
         fail(403, 'FORBIDDEN', 'You do not manage that tournament');
       }
-      let current = null;
+      let current;
       if (requested) {
         current = tournaments.find(tournament => sameId(tournament._id, requested)) ?? null;
         if (!current) fail(404, 'NOT_FOUND', 'Tournament not found');
