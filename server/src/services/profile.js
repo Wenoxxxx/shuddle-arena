@@ -1,5 +1,32 @@
 const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const squash = value => String(value ?? '').trim().replace(/\s+/g, ' ');
+
+/**
+ * Clean the free-text profile fields present in `fields`; profile edits and the db:normalize
+ * migration share these rules so stored data stays clean. Returns { set, unset } by field name.
+ */
+export function cleanProfileFields(fields) {
+  const set = {};
+  const unset = [];
+  // Names keep the user's capitalization: auto title-case would break names like "de la Cruz".
+  for (const key of ['firstName', 'lastName']) if (key in fields) set[key] = squash(fields[key]);
+  if ('middleInitial' in fields) {
+    const letter = String(fields.middleInitial ?? '').match(/[A-Za-z]/)?.[0];
+    if (letter) set.middleInitial = letter.toUpperCase(); else unset.push('middleInitial');
+  }
+  if ('team' in fields) {
+    const team = String(fields.team ?? '').trim();
+    if (team) set.team = team; else unset.push('team');
+  }
+  if ('phone' in fields) {
+    const digits = String(fields.phone ?? '').replace(/\D/g, '');
+    // E.164 allows at most 15 digits; anything under 7 is not a reachable number.
+    if (digits.length >= 7 && digits.length <= 15) set.phone = digits; else unset.push('phone');
+  }
+  return { set, unset };
+}
+
 export function normalizeProfile(profile = {}) {
   return {
     firstName: profile.firstName,

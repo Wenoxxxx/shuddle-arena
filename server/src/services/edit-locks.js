@@ -27,7 +27,14 @@ export const LOCKABLE = {
   tournament_refund: { model: 'tournament_refunds', authorize: ofTournament('tournamentId') },
   user: { model: 'users', authorize: adminOnly },
   issue: { model: 'issue_reports', authorize: adminOnly },
-  staff: { model: 'facility_staff', authorize: facility },
+  staff: {
+    model: 'users',
+    // Only accounts with a staff record are staff locks; otherwise an owner could lock any account.
+    authorize: (models, user, doc) => {
+      if (!doc.staff) fail(404, 'NOT_FOUND', 'Resource not found');
+      return facilityAccess(models, user);
+    },
+  },
   organizer_request: {
     model: 'organizer_requests',
     authorize: (_models, user) => {

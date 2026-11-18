@@ -17,7 +17,8 @@ function check(label, actual, expected) {
 print('--- counts ---');
 check('users', db.users.countDocuments({}), 12);
 check('courts', db.courts.countDocuments({}), 4);
-check('facility_staff', db.facility_staff.countDocuments({}), 5);
+check('staff accounts', db.users.countDocuments({ staff: { $exists: true } }), 4);
+check('staff role only while active', db.users.countDocuments({ $or: [{ roles: 'staff', 'staff.status': { $ne: 'active' } }, { roles: { $ne: 'staff' }, 'staff.status': 'active' }] }), 0);
 check('bookings', db.bookings.countDocuments({}), 7);
 check('payments', db.payments.countDocuments({}), 10);
 check('refund_requests', db.refund_requests.countDocuments({}), 2);
@@ -28,7 +29,6 @@ check('organizer_invites', db.organizer_invites.countDocuments({}), 2);
 check('tournament_organizers', db.tournament_organizers.countDocuments({}), 4);
 check('matches', db.matches.countDocuments({}), 5);
 check('court_reviews', db.court_reviews.countDocuments({}), 2);
-check('player_rankings', db.player_rankings.countDocuments({}), 6);
 check('issue_reports', db.issue_reports.countDocuments({}), 1);
 check('reports', db.reports.countDocuments({}), 2);
 check('notifications', db.notifications.countDocuments({}), 3);
@@ -62,13 +62,6 @@ const demoInvite = db.organizer_invites.findOne({ code: '482916' });
 check('demo invite 482916 active', demoInvite && demoInvite.status, 'active');
 check('demo invite 482916 unexpired', demoInvite && demoInvite.expiresAt > new Date('2026-09-14T08:00:00Z'), true);
 check('redeemed invite 731054', db.organizer_invites.findOne({ code: '731054' }).status, 'redeemed');
-
-// ---------------------------------------------------------------- 5. leaderboard top 5
-print('--- Open Singles leaderboard ---');
-db.player_rankings.find({ category: 'Open Singles' }).sort({ rank: 1 }).limit(5).forEach((r) => {
-  const u = db.users.findOne({ _id: r.playerId });
-  print('#' + r.rank + ' ' + u.profile.firstName + ' ' + u.profile.lastName + ' | rating ' + r.rating + ' | ' + r.wins + 'W-' + r.losses + 'L');
-});
 
 // ---------------------------------------------------------------- 6. Metro Open bracket view
 print('--- Metro Open 2026 bracket (scheduledAt order: QF -> SF -> F) ---');

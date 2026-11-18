@@ -184,10 +184,10 @@ export default function UsersPage() {
             <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
             <Button type="submit" disabled={busy || !lock.canEdit || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </DialogFooter>
-          {verifying && (selectedRoles.includes('superadmin')
-            ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
-            : <SecondFactorDialog title={`Grant staff access to ${selected.email}?`} pinOnly confirmPin={adminApi.confirmRolePin} onClose={() => setVerifying(false)} onVerified={submit} />)}
         </form>}
+        {selected && verifying && (selectedRoles.includes('superadmin')
+          ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
+          : <SecondFactorDialog title={`Grant staff access to ${selected.email}?`} pinOnly confirmPin={adminApi.confirmRolePin} onClose={() => setVerifying(false)} onVerified={submit} />)}
       </DialogContent>
     </Dialog>
   </Page>;

@@ -24,7 +24,7 @@ const PAGE_SIZE = 10;
 const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'invited', label: 'Invited' }, { value: 'inactive', label: 'Inactive' }];
 const statusTone = { active: 'success', invited: 'warning', inactive: 'neutral' };
 const nameOf = member => `${member.user?.profile?.firstName ?? ''} ${member.user?.profile?.lastName ?? ''}`.trim();
-const emailOf = member => member.user?.email ?? member.inviteEmail ?? '';
+const emailOf = member => member.user?.email ?? '';
 
 export default function StaffPage() {
   const [staff, setStaff] = useState([]);
@@ -109,7 +109,7 @@ export default function StaffPage() {
               </div></TableCell>
               <TableCell className="px-3"><StatusPill tone={statusTone[member.status] ?? 'neutral'}>{member.status}</StatusPill></TableCell>
               <TableCell className="px-3 text-sm tabular-nums text-muted-foreground">{new Date(member.createdAt).toLocaleDateString()}</TableCell>
-              <TableCell className="px-3 text-right"><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => edit(member)}>Manage<span className="sr-only"> {email || fullName}</span></Button></TableCell>
+              <TableCell className="px-3 text-right"><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" disabled={member.status === 'invited'} title={member.status === 'invited' ? 'Waiting for the invitee to answer' : undefined} onClick={() => edit(member)}>Manage<span className="sr-only"> {email || fullName}</span></Button></TableCell>
             </TableRow>;
           })}
         </DataTable>
@@ -126,8 +126,8 @@ export default function StaffPage() {
           <DialogBody>
             <EditLockNotice lock={lock} />
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            {/* An invite without an account cannot be activated (server returns 409), so only offer statuses that can succeed. */}
-            <div className="grid gap-2"><Label>Status</Label><FormSelect label="Staff status" value={status} onValueChange={setStatus} options={selected.userId ? statusOptions : statusOptions.filter(option => option.value !== 'active')} /></div>
+            {/* A pending invite changes only when the invitee answers (server returns 409), so only active and inactive are offered. */}
+            <div className="grid gap-2"><Label>Status</Label><FormSelect label="Staff status" value={status} onValueChange={setStatus} options={statusOptions.filter(option => option.value !== 'invited')} /></div>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>

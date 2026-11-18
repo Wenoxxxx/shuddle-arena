@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { fail, sameId } from '../utils/http.js';
 import { text } from '../validators/common.js';
-import { normalizeProfile, findDuplicateProfiles } from '../services/profile.js';
+import { cleanProfileFields, normalizeProfile, findDuplicateProfiles } from '../services/profile.js';
 import { listRegionOptions, listProvinceOptions, listCityOptions, listBarangayOptions, normalizeAddress } from '../services/psgc.js';
 import {
   storePlayerDocument, listPlayerDocuments, getPlayerDocument,
@@ -30,7 +30,9 @@ export function createProfileController(models, connection, config) {
     } }),
 
     patchProfile: async (req, res) => {
-      const input = { ...req.input };
+      const { set: cleaned, unset } = cleanProfileFields(req.input);
+      const input = { ...req.input, ...cleaned };
+      for (const key of unset) delete input[key];
       const $set = {};
       for (const [key, value] of Object.entries(input)) {
         if (key === 'address') $set['profile.address'] = normalizeAddress(value);
@@ -47,7 +49,9 @@ export function createProfileController(models, connection, config) {
       $set['profile.idStatus'] = req.user.profile.idStatus ?? 'unverified';
 
       const updated = await models.users.findOneAndUpdate(
-        { _id: req.user._id }, { $set }, { new: true, runValidators: true },
+        { _id: req.user._id },
+        { $set, ...(unset.length ? { $unset: Object.fromEntries(unset.map(key => [`profile.${key}`, 1])) } : {}) },
+        { new: true, runValidators: true },
       );
       recordActivity(models, {
         actorId: req.user._id, targetId: req.user._id, targetType: 'user', action: 'profile_updated',

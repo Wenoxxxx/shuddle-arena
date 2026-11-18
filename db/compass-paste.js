@@ -44,6 +44,18 @@ const collections = {
       status: { enum: ['pending', 'active', 'suspended', 'deleted'] },
       emailVerifiedAt: { bsonType: ['date', 'null'] },
       lastLoginAt: { bsonType: ['date', 'null'] },
+      staff: {
+        bsonType: 'object',
+        description: "Staff assignment; roles holds 'staff' if and only if status is active",
+        properties: {
+          status: { enum: ['invited', 'active', 'inactive', 'declined', 'revoked', 'expired'] },
+          invitedBy: { bsonType: ['objectId', 'null'] },
+          invitedAt: { bsonType: ['date', 'null'] },
+          inviteExpiresAt: { bsonType: ['date', 'null'] },
+          respondedAt: { bsonType: ['date', 'null'] },
+          joinedAt: { bsonType: ['date', 'null'] }
+        }
+      },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }
@@ -97,22 +109,6 @@ const collections = {
       statusNote: { bsonType: 'string', description: 'Open for walk-ins / Booked until 6PM / Net replacement...' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
-    }
-  },
-
-  facility_staff: {
-    required: ['status', 'createdAt'],
-    properties: {
-      userId: { bsonType: ['objectId', 'null'], description: 'Null while invite unaccepted; created by Court Owner, never self-registered' },
-      inviteEmail: { bsonType: 'string', description: 'ramon@northside.test shape' },
-      permissions: {
-        bsonType: 'array',
-        items: { enum: ['bookings', 'check_ins', 'reports', 'issues', 'refunds'] },
-        description: 'UI pills: Bookings / Check-ins / Reports / Issues / Refunds'
-      },
-      status: { enum: ['invited', 'active', 'inactive'] },
-      createdAt: { bsonType: 'date', description: 'UI Joined column' },
-      updatedAt: { bsonType: ['date', 'null'] }
     }
   },
 
@@ -491,21 +487,6 @@ const collections = {
     }
   },
 
-  player_rankings: {
-    required: ['playerId', 'category', 'rating', 'rank', 'updatedAt'],
-    properties: {
-      playerId: { bsonType: 'objectId' },
-      category: { bsonType: 'string', description: 'Open Singles / Intermediate Doubles...' },
-      season: { bsonType: 'string', description: 'e.g. 2026 season' },
-      rating: { bsonType: 'int', description: '1840 / 1620 shape' },
-      rank: { bsonType: 'int' },
-      matchesPlayed: { bsonType: 'int' },
-      wins: { bsonType: 'int', description: 'Record 12W part' },
-      losses: { bsonType: 'int', description: 'Record 3L part' },
-      updatedAt: { bsonType: 'date' }
-    }
-  },
-
   issue_reports: {
     required: ['reportedBy', 'title', 'description', 'priority', 'status', 'createdAt'],
     properties: {
@@ -572,6 +553,7 @@ Object.entries(collections).forEach(([name, definition]) => ensureCollection(nam
 
 // Auth lookups.
 db.users.createIndex({ email: 1 }, { unique: true });
+db.users.createIndex({ 'staff.status': 1 });
 db.password_resets.createIndex({ tokenHash: 1 }, { unique: true });
 db.password_resets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 db.notifications.createIndex({ userId: 1, createdAt: -1 });
@@ -580,8 +562,6 @@ db.notifications.createIndex({ userId: 1, readAt: 1 });
 // Availability and booking lookups.
 db.courts.createIndex({ status: 1 });
 db.courts.createIndex({ name: 1 }, { unique: true });
-db.facility_staff.createIndex({ userId: 1 }, { unique: true, sparse: true });
-db.facility_staff.createIndex({ inviteEmail: 1 });
 db.bookings.createIndex({ courtId: 1, startAt: 1, endAt: 1 });
 db.bookings.createIndex({ playerId: 1, startAt: -1 });
 db.bookings.createIndex({ startAt: 1, status: 1 });
@@ -626,8 +606,6 @@ db.matches.createIndex({ activeUmpireAssignmentId: 1, status: 1 });
 db.court_reviews.createIndex({ courtId: 1, createdAt: -1 });
 db.court_reviews.createIndex({ rating: -1 });
 db.court_reviews.createIndex({ playerId: 1, bookingId: 1 }, { unique: true });
-db.player_rankings.createIndex({ category: 1, rank: 1 });
-db.player_rankings.createIndex({ playerId: 1, category: 1 }, { unique: true });
 db.issue_reports.createIndex({ status: 1, priority: -1 });
 db.reports.createIndex({ requestedBy: 1, createdAt: -1 });
 

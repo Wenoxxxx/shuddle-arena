@@ -53,7 +53,7 @@ npm.cmd run dev
 
 `db:seed` only accepts a localhost MongoDB URI and refuses to run in
 production. It upserts one superadmin, court owner, staff member, player,
-facility, court, facility-staff assignment, and future booking. It does not
+facility, court, active staff record (`users.staff`), and future booking. It does not
 delete unrelated data. Seed accounts are:
 
 ```text
@@ -64,6 +64,30 @@ player@shuddle.local
 ```
 
 All seeded accounts use the `SEED_PASSWORD` value. Do not commit that value.
+
+### Normalizing an existing database
+
+`db:normalize` applies `context/DB_NORMALIZATION_PLAN.md` to a database created
+before staff moved onto `users.staff`. It cleans user emails and profiles, folds
+`facility_staff` and `staff_invitations` into `users.staff`, points staff audit rows
+at user ids, moves `integration_audit` into `admin_audit`, applies the validators,
+and drops `facility_staff`, `staff_invitations`, `integration_audit` and
+`player_rankings`. It never grants access: an account keeps exactly the staff
+role it had.
+
+```powershell
+npm.cmd run db:normalize            # dry run: prints the scan and planned changes
+mongodump --uri "$env:MONGODB_URI" --out backup-2026-11-18
+npm.cmd run db:normalize -- --apply
+```
+
+It stops without writing if two emails differ only by case or spaces, and it
+reports staff invited by email with no account (not migrated: re-invite them
+after they sign up). Running it again changes nothing. It refuses
+`NODE_ENV=production`, and a non-localhost URI also needs `--i-have-a-backup`.
+To roll back, restore the backup with
+`mongorestore --drop --uri "$env:MONGODB_URI" backup-2026-11-18` and deploy the
+previous app version; the code and data change together.
 The local MongoDB process must run as a replica set because the API uses
 transactions.
 
