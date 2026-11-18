@@ -37,6 +37,7 @@ const scoring = z.object({
     winnerPoints: z.number().int().min(0).max(200),
     loserPoints: z.number().int().min(0).max(200),
   }).strict().nullable(),
+  courtsUsed: z.number().int().min(1).max(50).nullable().optional(),
 }).strict();
 
 export const scoringSettingsInput = scoring;

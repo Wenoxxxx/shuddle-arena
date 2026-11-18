@@ -402,7 +402,8 @@ const collections = {
               winnerPoints: { bsonType: 'int' },
               loserPoints: { bsonType: 'int' }
             }
-          }
+          },
+          courtsUsed: { bsonType: ['int', 'null'], description: 'Courts used for schedule generation (null = all active courts)' }
         }
       },
       completedAt: { bsonType: ['date', 'null'] },

@@ -339,7 +339,7 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `POST /invites/redeem` | Player/admin | `{code}`; atomic single-use redemption, co-organizer link, role grant, session rotation |
 | `GET /matches` | Signed-in player/organizer/admin | Optional `tournamentId,page,limit`; organizers see only managed tournaments; players see published schedule rows only |
 | `GET /tournaments/:id/schedule` | Linked tournament organizer | Paginated manager schedule, courts, categories and conflicts |
-| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament defaults, round overrides, duration/gaps and rest/reminder settings |
+| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament defaults, round overrides, duration/gaps, rest/reminder settings and `courtsUsed` (1–50 or null for all active courts; generation uses the first N active courts) |
 | `POST /tournaments/:id/schedule/courts` | Linked tournament organizer | Court name, Manila availability windows, optional booking-court link and schedule revision |
 | `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
 | `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |

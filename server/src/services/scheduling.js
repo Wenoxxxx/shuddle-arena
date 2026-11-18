@@ -15,6 +15,7 @@ export const DEFAULT_SCORING_SETTINGS = Object.freeze({
   youreNextMinutes: 30,
   umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
   walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
+  courtsUsed: null,
 });
 const ACTIVE_BOOKINGS = ['pending', 'confirmed', 'checked_in'];
 const revisionQuery = (tournamentId, revision) => ({
@@ -322,10 +323,11 @@ export function createSchedulingService(models, connection) {
         const locked = await models.tournament_categories.find({ tournamentId, drawStatus: 'locked' }).session(session).lean();
         if (!locked.length) fail(409, 'CONFLICT', 'Lock at least one category draw before generating a schedule');
         const categoryIds = locked.map(category => category._id);
-        const [matches, courts] = await Promise.all([
+        const [matches, activeCourts] = await Promise.all([
           models.matches.find({ categoryId: { $in: categoryIds }, status: { $ne: 'bye' } }).session(session).lean(),
           models.tournament_courts.find({ tournamentId, status: 'active' }).sort({ _id: 1 }).session(session).lean(),
         ]);
+        const courts = activeCourts.slice(0, settingsFor(nextTournament).courtsUsed ?? activeCourts.length);
         if (!courts.length || courts.every(court => !court.windows.length)) fail(409, 'CONFLICT', 'Add active courts and availability windows first');
         const slots = [];
         const occupiedByCourt = new Map();
