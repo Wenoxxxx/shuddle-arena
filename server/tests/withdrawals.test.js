@@ -123,7 +123,7 @@ describe('withdrawals and refunds', () => {
     assert.equal(stored.refundStatus, 'refund_pending');
     assert.equal(stored.withdrawal.beforeCutoff, true);
     assert.equal(await slotCount(models, ctx.category._id), 1);
-    const refund = await models.tournament_refunds.findOne({ registrationId: entry._id }).lean();
+    const refund = await models.refunds.findOne({ registrationId: entry._id }).lean();
     assert.equal(refund.status, 'pending');
     assert.equal(refund.amount, 800);
     assert.ok(await models.notifications.exists({ userId: entry.playerIds[0], title: 'Your doubles entry was withdrawn' }));
@@ -159,7 +159,7 @@ describe('withdrawals and refunds', () => {
     stored = await models.tournament_registrations.findById(entry._id).lean();
     assert.equal(stored.withdrawal.beforeCutoff, false);
     assert.equal(stored.withdrawalRequest.status, 'approved');
-    assert.equal((await models.tournament_refunds.findOne({ registrationId: entry._id }).lean()).source, 'withdrawal_request');
+    assert.equal((await models.refunds.findOne({ registrationId: entry._id }).lean()).source, 'withdrawal_request');
     await assert.rejects(ctx.withdrawals.decideRequest(ctx.manager, entry._id, { action: 'approve' }), error => error.status === 409);
   });
 
@@ -204,7 +204,7 @@ describe('withdrawals and refunds', () => {
     const ctx = await setup({ count: 2 });
     const entry = ctx.entries[0];
     await ctx.withdrawals.withdraw(await ctx.playerOf(entry), entry._id, { reason: 'schedule_conflict' });
-    const refund = await models.tournament_refunds.findOne({ registrationId: entry._id }).lean();
+    const refund = await models.refunds.findOne({ registrationId: entry._id }).lean();
     await assert.rejects(ctx.refunds.decide(ctx.manager, refund._id, { decision: 'refunded', amount: 900, reference: 'X' }), error => error.status === 422);
     await assert.rejects(ctx.refunds.decide(ctx.outsider, refund._id, { decision: 'denied', note: 'no' }), error => error.status === 403);
     const proof = { originalname: 'refund.png', mimetype: 'image/png', size: 4, buffer: Buffer.from('test') };
@@ -214,11 +214,12 @@ describe('withdrawals and refunds', () => {
     ]);
     assert.equal(outcomes.filter(item => item.status === 'fulfilled').length, 1);
     assert.equal(outcomes.filter(item => item.status === 'rejected' && item.reason.status === 409).length, 1);
-    const stored = await models.tournament_refunds.findById(refund._id).lean();
+    const stored = await models.refunds.findById(refund._id).lean();
     const registration = await models.tournament_registrations.findById(entry._id).lean();
     assert.equal(registration.refundStatus, stored.status === 'refunded' ? 'refunded' : 'refund_denied');
     if (stored.status === 'refunded') {
       assert.equal((await models.payments.findOne({ registrationId: entry._id }).lean()).status, 'refunded');
+      assert.equal(registration.paymentStatus, 'refunded', 'paymentStatus follows the ledger');
       const url = await ctx.refunds.proofUrl(ctx.manager, refund._id);
       assert.match(url.url, /proof\/content\?token=/);
       await assert.rejects(ctx.refunds.proofStream(ctx.manager, refund._id, 'bad.token'), error => error.status === 403);
@@ -252,7 +253,7 @@ describe('withdrawals and refunds', () => {
     const stored = await models.tournament_registrations.findById(late._id).lean();
     assert.equal(stored.status, 'cancelled');
     assert.equal(stored.refundStatus, 'refund_pending');
-    assert.equal((await models.tournament_refunds.findOne({ registrationId: late._id }).lean()).source, 'late_entry');
+    assert.equal((await models.refunds.findOne({ registrationId: late._id }).lean()).source, 'late_entry');
 
     const second = await makeLate('ENT-LATE02');
     const first = await models.matches.findOne({ categoryId: ctx.category._id, roundNo: 1, status: 'scheduled' }).lean();
@@ -309,7 +310,7 @@ describe('withdrawals and refunds', () => {
     assert.equal(result.refunds, 2);
     assert.equal(result.releasedBlocks, 1);
     assert.equal((await models.tournaments.findById(ctx.tournament._id).lean()).status, 'cancelled');
-    const refunds = await models.tournament_refunds.find({ tournamentId: ctx.tournament._id }).lean();
+    const refunds = await models.refunds.find({ type: 'tournament', registrationId: { $in: await models.tournament_registrations.find({ tournamentId: ctx.tournament._id }).distinct('_id') } }).lean();
     assert.equal(refunds.length, 2);
     assert.ok(refunds.every(item => item.source === 'tournament_cancelled' && item.status === 'pending'));
     assert.equal((await models.tournament_registrations.findById(unpaid._id).lean()).status, 'cancelled');

@@ -132,10 +132,10 @@ db.payments.insertMany([
 ]);
 
 // ---------------------------------------------------------------- refund requests (pending + processed)
-db.refund_requests.deleteMany({});
-db.refund_requests.insertMany([
-  { bookingId: B5, paymentId: null, requestedBy: U_DANA, reviewedBy: null, amount: 450, reason: 'Schedule conflict', status: 'pending', createdAt: NOW, resolvedAt: null },
-  { bookingId: B6, paymentId: P5, requestedBy: U_GRACE, reviewedBy: U_OWNER, amount: 450, reason: 'Duplicate booking', adminNote: 'Verified duplicate, refund processed via Maya.', status: 'processed', createdAt: ISODate('2026-08-28T12:00:00Z'), resolvedAt: ISODate('2026-08-29T08:00:00Z') }
+db.refunds.deleteMany({});
+db.refunds.insertMany([
+  { type: 'booking', bookingId: B5, registrationId: null, paymentId: null, requestedBy: U_DANA, decidedBy: null, amount: 450, refundedAmount: null, currency: 'PHP', source: 'booking_cancelled', reason: 'Schedule conflict', status: 'pending', reference: '', note: '', createdAt: NOW, updatedAt: NOW, decidedAt: null },
+  { type: 'booking', bookingId: B6, registrationId: null, paymentId: P5, requestedBy: U_GRACE, decidedBy: U_OWNER, amount: 450, refundedAmount: 450, currency: 'PHP', source: 'booking_cancelled', reason: 'Duplicate booking', status: 'processed', reference: '', note: 'Verified duplicate, refund processed via Maya.', createdAt: ISODate('2026-08-28T12:00:00Z'), updatedAt: ISODate('2026-08-29T08:00:00Z'), decidedAt: ISODate('2026-08-29T08:00:00Z') }
 ]);
 
 // ---------------------------------------------------------------- tournaments
@@ -252,7 +252,7 @@ print('Counts: ' + db.users.countDocuments({}) + ' users, '
   + db.users.countDocuments({ staff: { $exists: true } }) + ' staff, '
   + db.bookings.countDocuments({}) + ' bookings, '
   + db.payments.countDocuments({}) + ' payments, '
-  + db.refund_requests.countDocuments({}) + ' refunds, '
+  + db.refunds.countDocuments({}) + ' refunds, '
   + db.tournaments.countDocuments({}) + ' tournaments, '
   + db.tournament_registrations.countDocuments({}) + ' registrations, '
   + db.organizer_requests.countDocuments({}) + ' organizer requests, '

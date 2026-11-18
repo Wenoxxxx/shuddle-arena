@@ -21,7 +21,7 @@ check('staff accounts', db.users.countDocuments({ staff: { $exists: true } }), 4
 check('staff role only while active', db.users.countDocuments({ $or: [{ roles: 'staff', 'staff.status': { $ne: 'active' } }, { roles: { $ne: 'staff' }, 'staff.status': 'active' }] }), 0);
 check('bookings', db.bookings.countDocuments({}), 7);
 check('payments', db.payments.countDocuments({}), 10);
-check('refund_requests', db.refund_requests.countDocuments({}), 2);
+check('refunds', db.refunds.countDocuments({}), 2);
 check('tournaments', db.tournaments.countDocuments({}), 2);
 check('tournament_registrations', db.tournament_registrations.countDocuments({}), 7);
 check('organizer_requests', db.organizer_requests.countDocuments({}), 2);
@@ -56,7 +56,7 @@ db.courts.find({}).forEach((c) => {
 
 // ---------------------------------------------------------------- 4. queues: refunds, organizer requests, active invites
 print('--- ops queues ---');
-check('pending refunds', db.refund_requests.countDocuments({ status: 'pending' }), 1);
+check('pending refunds', db.refunds.countDocuments({ status: 'pending' }), 1);
 check('pending organizer requests', db.organizer_requests.countDocuments({ status: 'pending' }), 1);
 const demoInvite = db.organizer_invites.findOne({ code: '482916' });
 check('demo invite 482916 active', demoInvite && demoInvite.status, 'active');
@@ -92,5 +92,20 @@ db.tournament_registrations.find({ paymentStatus: 'paid' }).forEach((r) => {
   if (db.payments.countDocuments({ type: 'tournament', registrationId: r._id, status: 'paid' }) === 0) unpaidRegs += 1;
 });
 check('paid registrations all have paid payment docs', unpaidRegs, 0);
+
+// paymentStatus is a read shortcut; this mirrors derivePaymentStatus in server/src/services/payments.js.
+function derivedPaymentStatus(field, id, entry) {
+  const payments = db.payments.find({ [field]: id }).toArray();
+  const received = payments.filter((p) => ['paid', 'refunded', 'partially_refunded'].includes(p.status)).reduce((sum, p) => sum + Math.round(p.amount * 100), 0);
+  const refunded = db.refunds.find({ [field]: id, status: { $in: ['processed', 'refunded'] } }).toArray()
+    .reduce((sum, r) => sum + Math.round((r.status === 'processed' ? r.amount : r.refundedAmount || 0) * 100), 0);
+  if (received > 0 && refunded > 0) return refunded >= received || entry ? 'refunded' : 'partially_refunded';
+  if (received > 0) return 'paid';
+  return payments.some((p) => p.status === 'pending') ? 'pending' : 'unpaid';
+}
+let drift = 0;
+db.bookings.find().forEach((b) => { if (b.paymentStatus !== derivedPaymentStatus('bookingId', b._id, false)) drift += 1; });
+db.tournament_registrations.find().forEach((r) => { if (r.paymentStatus !== derivedPaymentStatus('registrationId', r._id, true)) drift += 1; });
+check('paymentStatus matches the payments ledger', drift, 0);
 
 print(failures === 0 ? 'VERIFY COMPLETE — all green.' : 'VERIFY COMPLETE — ' + failures + ' failure(s).');
