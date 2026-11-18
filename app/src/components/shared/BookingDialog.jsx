@@ -4,21 +4,30 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { FormSelect } from '../ui/FormSelect';
-import { bookingApi } from '../../lib/api';
+import StatusPill from './StatusPill';
+import { apiRequest, bookingApi } from '../../lib/api';
+import { BOOKING_SWATCHES } from '../../lib/booking-colors';
 import { clockMinutes, isBookableCourt } from '../../lib/court-status';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from './EditLockNotice';
-import BookingPaymentConfirmDialog from './BookingPaymentConfirmDialog';
 
 const pad = value => String(value).padStart(2, '0');
 const timeOf = value => `${pad(value.getHours())}:${pad(value.getMinutes())}`;
 const times = Array.from({ length: 36 }, (_, index) => timeOf(new Date(2000, 0, 1, 6, index * 30)));
 const durations = Array.from({ length: 16 }, (_, index) => (index + 1) * 30)
   .map(minutes => ({ value: String(minutes), label: minutes % 60 ? `${minutes} min` : `${minutes / 60} hr` }));
+const statusActions = {
+  pending: ['confirm', 'Confirm booking'],
+  confirmed: ['check-in', 'Check in'],
+  checked_in: ['check-out', 'Check out'],
+  completed: ['reopen', 'Reopen booking'],
+};
+const statusTones = { pending: 'warning', confirmed: 'info', checked_in: 'success', completed: 'neutral', no_show: 'danger', cancelled: 'neutral' };
 
 /** Create a walk-in or edit a booking's court and time, or cancel it with a reason. */
 export default function BookingDialog({ day, courts, booking, initial, onClose, onSaved }) {
   const editing = Boolean(booking);
+  const paymentStatus = booking?.paymentStatus ?? 'unpaid';
   const [form, setForm] = useState(() => ({
     courtId: booking?.courtId ?? initial?.courtId ?? courts.find(isBookableCourt)?._id ?? '',
     startTime: booking ? timeOf(new Date(booking.startAt)) : `${pad(initial?.hour ?? 8)}:00`,
@@ -31,7 +40,8 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [confirmPayment, setConfirmPayment] = useState(false);
+  const [paymentConfirming, setPaymentConfirming] = useState(false);
+  const [color, setColor] = useState(booking?.color ?? '');
   // New walk-ins have no record yet, so only edits take a lock.
   const lock = useEditLock(editing ? 'booking' : null, booking?._id);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
@@ -84,7 +94,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/60" />
       <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl">
-        <Dialog.Title className="font-display text-lg font-bold text-foreground">{editing ? 'Edit booking' : 'New walk-in booking'}</Dialog.Title>
+        <Dialog.Title className="font-display text-lg font-bold text-foreground">{editing ? 'Manage booking' : 'New walk-in booking'}</Dialog.Title>
         <Dialog.Description className="mt-0.5 text-xs text-muted-foreground">
           {editing ? `${booking.playerName} · ${booking.courtName}` : day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         </Dialog.Description>
@@ -147,6 +157,29 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
         </form>
 
         {editing && <div className="mt-5 space-y-3 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2"><span className="text-sm font-semibold text-foreground">Booking status</span><StatusPill tone={statusTones[booking.status] ?? 'neutral'}>{String(booking.status).replaceAll('_', ' ')}</StatusPill></div>
+            {statusActions[booking.status] && <Button type="button" variant="outline" size="sm" disabled={busy || !lock.canEdit} onClick={() => {
+              const [action] = statusActions[booking.status];
+              run(() => apiRequest(`/bookings/${booking._id}/${action}`, { method: 'PATCH', body: {} }));
+            }}>{statusActions[booking.status][1]}</Button>}
+          </div>
+        </div>}
+
+        {editing && <div className="mt-5 space-y-3 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Player color</p>
+              <p className="text-xs text-muted-foreground">Choose a color tag for the check-in queue.</p>
+            </div>
+            <Button type="button" variant="outline" size="sm" disabled={busy || !lock.canEdit || color === (booking.color ?? '')} onClick={() => run(() => bookingApi.setColor(booking._id, color))}>Save color</Button>
+          </div>
+          <div className="flex flex-wrap gap-3" role="group" aria-label="Booking color">
+            {BOOKING_SWATCHES.map(swatch => <button key={swatch.value} type="button" aria-label={`Set booking color ${swatch.value}`} aria-pressed={color === swatch.value} title={swatch.value} disabled={busy || !lock.canEdit} onClick={() => setColor(swatch.value)} className={`size-8 rounded-full ${swatch.dot} outline-2 outline-offset-2 transition-transform hover:scale-110 ${color === swatch.value ? 'outline-brand-accent' : 'outline-transparent'}`} />)}
+          </div>
+        </div>}
+
+        {editing && <div className="mt-5 space-y-3 border-t border-border pt-4">
           <div className="space-y-1.5">
             <Label htmlFor="cancel-reason">Cancel booking</Label>
             <Input id="cancel-reason" placeholder="Reason" value={form.reason} onChange={event => update('reason')(event.target.value)} maxLength={2000} />
@@ -158,20 +191,17 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
 
         {editing && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <div>
-            <p className="text-sm font-semibold text-foreground">Payment · {String(booking.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</p>
+            <p className="text-sm font-semibold text-foreground">Payment · {paymentStatus.replaceAll('_', ' ')}</p>
             <p className="text-xs text-muted-foreground">Amount: ₱{Number(booking.amount ?? 0).toLocaleString()}</p>
           </div>
-          {['unpaid', 'pending'].includes(booking.paymentStatus) && booking.amount != null && <Button type="button" variant="outline" className="rounded-full border-brand-accent/30 text-brand-accent hover:bg-brand-accent/5" disabled={busy} onClick={() => setConfirmPayment(true)}>{booking.paymentStatus === 'pending' ? 'Confirm payment' : 'Record cash'}</Button>}
+          {['unpaid', 'pending'].includes(paymentStatus) && booking.amount != null && <div className="flex flex-wrap gap-2">
+            {!paymentConfirming ? <Button type="button" variant="outline" className="rounded-full border-brand-accent/30 text-brand-accent hover:bg-brand-accent/5" disabled={busy || !lock.canEdit} onClick={() => setPaymentConfirming(true)}>{paymentStatus === 'pending' ? 'Confirm payment' : 'Record cash'}</Button> : <>
+              <Button type="button" variant="outline" size="sm" onClick={() => setPaymentConfirming(false)} disabled={busy}>Cancel</Button>
+              <Button type="button" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => run(() => bookingApi.confirmPayment(booking._id))} disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : paymentStatus === 'pending' ? 'Confirm as paid' : 'Confirm cash received'}</Button>
+            </>}
+          </div>}
         </div>}
       </Dialog.Popup>
     </Dialog.Portal>
-    {editing && <BookingPaymentConfirmDialog
-      booking={booking}
-      open={confirmPayment}
-      busy={busy}
-      error={error}
-      onClose={() => setConfirmPayment(false)}
-      onConfirm={() => run(() => bookingApi.confirmPayment(booking._id))}
-    />}
   </Dialog.Root>;
 }

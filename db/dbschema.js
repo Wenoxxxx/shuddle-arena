@@ -1,8 +1,16 @@
 // Shuddle Arena — finalized MongoDB schema (normalized from frontend).
 // Paste-ready for mongosh (local) and MongoDB Atlas Shell / Data Explorer.
-// Usage local:  mongosh "mongodb://localhost:27017" db/schema.js
-// Usage Atlas:  mongosh "<atlas-uri>/shuddle_arena" db/schema.js
-//        or paste this whole file into Atlas > Database > ... > Shell.
+// Usage local:  mongosh "mongodb://localhost:27017" db/dbschema.js
+// Usage Atlas:  mongosh "<atlas-uri>/shuddle_arena" db/dbschema.js
+//        or paste this whole file into Atlas > Database > ... > Shell (Compass: the >_MONGOSH panel).
+// db/dbschema.sql is generated from this file as a MySQL reference mirror.
+//
+// Live database (shuddle_arena, scanned 2026-11-18) vs this file. These differences are deliberate:
+// - refund_requests and tournament_refunds still exist there; `npm run db:normalize -- --apply` merges them into refunds.
+// - payments' live validator still requires userId until db:setup or db:normalize re-applies these validators.
+// - Legacy fields no code reads, kept out of the schema: tournaments.format/category/bracketType/prizePool/registration,
+//   users.currentTournamentId, and idempotencyKey indexes on bookings, payments and tournament_registrations.
+// - Not defined here: sessions (express-session store), locks, GridFS buckets (player_documents.*, payment/refund proofs).
 //
 // Scope: full court + tournament system per context/court-tournament-system-spec (1).md.
 // - Currency is PHP peso (court rates, tournament fees).
