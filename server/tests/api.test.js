@@ -999,6 +999,35 @@ describe('arena scope and bookings', () => {
     const second = await owner.agent.get('/api/bookings?page=2&limit=10').expect(200);
     assert.deepEqual(second.body.data.map(item => item.playerName), ['Guest 1', 'Guest 0']);
   });
+  it('sums owner revenue by day and payment status, skipping unpaid cancellations', async () => {
+    const { owner, court } = await venue();
+    const player = await account();
+    const at = (day, hour) => new Date(`2030-03-${day}T${hour}:00:00+08:00`);
+    const row = (day, hour, amount, status, paymentStatus) => ({
+      courtId: court._id, guestName: 'Guest', startAt: at(day, hour), endAt: new Date(at(day, hour).getTime() + 3600000), durationMinutes: 60,
+      amount, status, paymentStatus, createdAt: new Date(), updatedAt: new Date(),
+    });
+    await models.bookings.insertMany([
+      row('01', 10, 500, 'completed', 'paid'),
+      row('01', 12, 300, 'confirmed', 'paid'),
+      row('02', 10, 450, 'confirmed', 'unpaid'),
+      row('02', 12, 200, 'cancelled', 'refunded'),
+      row('03', 10, 999, 'cancelled', 'unpaid'),
+      row('31', 23, 700, 'confirmed', 'paid'), // 2030-04-01 in UTC, still March in Manila
+      { ...row('01', 10, 800, 'confirmed', 'paid'), startAt: new Date('2030-04-01T00:00:00+08:00'), endAt: new Date('2030-04-01T01:00:00+08:00') },
+    ]);
+    const { body } = await owner.agent.get('/api/bookings/revenue?month=2030-03').expect(200);
+    assert.equal(body.data.collected, 1500);
+    assert.equal(body.data.outstanding, 450);
+    assert.equal(body.data.refunded, 200);
+    assert.deepEqual(body.data.days, [
+      { date: '2030-03-01', revenue: 800, bookings: 2 },
+      { date: '2030-03-31', revenue: 700, bookings: 1 },
+    ]);
+    assert.deepEqual(body.data.payments.find(item => item.status === 'unpaid'), { status: 'unpaid', count: 1, amount: 450 });
+    await owner.agent.get('/api/bookings/revenue?month=2030-13').expect(400);
+    await player.agent.get('/api/bookings/revenue?month=2030-03').expect(403);
+  });
   it('keeps court owners read-only on bookings; staff own every change', async () => {
     const { owner, court } = await venue();
     const staff = await account(['staff']);
