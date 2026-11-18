@@ -129,19 +129,6 @@ async function createTournament(manager, name, now, overrides = {}) {
   return created.body.data._id;
 }
 
-/** NORMAL one-game result recorded by the manager with the given winner entry. */
-async function managerResult(manager, matchId, winnerId, loserPoints, path = 'result', extra = {}, status = 200) {
-  const match = await models.matches.findById(matchId).lean();
-  const winnerA = String(match.entryA) === String(winnerId);
-  const game = winnerA ? { a: 21, b: loserPoints } : { a: loserPoints, b: 21 };
-  const call = path === 'result'
-    ? manager.agent.post(`/api/organizer/matches/${matchId}/result`)
-    : manager.agent.patch(`/api/organizer/matches/${matchId}/correction`);
-  const response = await call.send({ expectedSequence: match.scoreSequence ?? 0, outcomeType: 'NORMAL', games: [game], ...extra });
-  assert.equal(response.status, status, JSON.stringify(response.body));
-  return response;
-}
-
 describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
   it('runs sign-up to history, reports and exports', async () => {
     const now = Date.now();
@@ -273,6 +260,22 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     await umpires.accept(umpire.user, invite.assignment.id);
     await umpires.unlock(umpire.user, { assignmentId: invite.assignment.id, name: 'Umpire TEST DATA', code: invite.code });
     const assignmentId = invite.assignment.id;
+    async function recordResult(matchId,winnerId,loserPoints,path='result',extra={},expectedStatus=200) {
+      const match=await models.matches.findById(matchId).lean();
+      clock=match.scheduledAt ?? clock;
+      const game=String(match.entryA)===String(winnerId) ? {a:21,b:loserPoints} : {a:loserPoints,b:21};
+      try {
+        const data=await umpires.umpireResult(umpire.user,matchId,{assignmentId,expectedSequence:match.scoreSequence ?? 0,
+          outcomeType:'NORMAL',games:[game],...extra},{correction:path==='correction'});
+        assert.equal(expectedStatus,200);
+        return {status:200,body:{data}};
+      } catch(error) {
+        assert.equal(error.status,expectedStatus,error.stack);
+        return {status:error.status,body:{error}};
+      }
+    }
+    await manager.agent.post(`/api/organizer/matches/${mens._id}/result`).send({}).expect(404);
+    await manager.agent.patch(`/api/organizer/matches/${mens._id}/correction`).send({}).expect(404);
     const scoreByUmpire = async (matchId, winnerId, loserPoints) => {
       let match = await models.matches.findById(matchId).lean();
       clock = match.scheduledAt;
@@ -306,7 +309,7 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
         const match = groupMatches.find(item => item.groupKey === key
           && [String(item.entryA), String(item.entryB)].sort().join() === [winner, loser].sort().join());
         if (key === 'A' && winner === e0 && loser === e1) await scoreByUmpire(match._id, winner, loserPoints);
-        else await managerResult(manager, match._id, winner, loserPoints);
+        else await recordResult(match._id, winner, loserPoints);
       }
     }
     const standings = (await manager.agent.get(`/api/tournaments/${tournamentId}/categories/${mens._id}/results`).expect(200)).body.data;
@@ -325,25 +328,25 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
       assert.notEqual(groupsOf[0], groupsOf[1], 'same-bracket qualifiers never meet in round one');
     }
     await scoreByUmpire(semis[0]._id, semis[0].entryA, 15);
-    await managerResult(manager, semis[1]._id, semis[1].entryA, 12);
+    await recordResult(semis[1]._id, semis[1].entryA, 12);
     let final = await models.matches.findOne({ categoryId: mens._id, stage: 'knockout', roundNo: 2 }).lean();
     assert.equal(String(final.entryA), String(semis[0].entryA));
-    await managerResult(manager, final._id, final.entryA, 17);
+    await recordResult(final._id, final.entryA, 17);
 
     // ── Score correction with downstream effect: blocked, then reset confirmed ──
-    const blocked = await managerResult(manager, semis[0]._id, semis[0].entryB, 18, 'correction', {}, 409);
+    const blocked = await recordResult(semis[0]._id, semis[0].entryB, 18, 'correction', {}, 409);
     assert.equal(blocked.status, 409);
     assert.equal(blocked.body.error.code, 'DOWNSTREAM_STARTED');
-    const corrected = await managerResult(manager, semis[0]._id, semis[0].entryB, 18, 'correction', { resetDownstream: true });
+    const corrected = await recordResult(semis[0]._id, semis[0].entryB, 18, 'correction', { resetDownstream: true });
     assert.equal(corrected.body.data.resetMatches.length, 1);
     final = await models.matches.findById(final._id).lean();
     assert.equal(final.status, 'scheduled');
     assert.equal(String(final.entryA), String(semis[0].entryB));
-    await managerResult(manager, final._id, final.entryB, 16);
+    await recordResult(final._id, final.entryB, 16);
 
     // ── Women's round robin completes with the walkovers ──
     const womensOpen = await models.matches.findOne({ categoryId: womens._id, status: 'scheduled' }).lean();
-    await managerResult(manager, womensOpen._id, womensOpen.entryA, 11);
+    await recordResult(womensOpen._id, womensOpen.entryA, 11);
 
     // ── Final placements and completion ──
     const mensResults = await models.tournament_categories.findById(mens._id).lean();
@@ -352,7 +355,7 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     assert.equal(mensResults.results.thirdRegistrationIds.length, 2);
     assert.ok((await models.tournament_categories.findById(womens._id).lean()).results.completedAt);
     await manager.agent.post(`/api/tournaments/${tournamentId}/complete`).send({}).expect(200);
-    await managerResult(manager, final._id, final.entryA, 10, 'correction', {}, 409);
+    await recordResult(final._id, final.entryA, 10, 'correction', {}, 410);
 
     // ── History, player record, report, exports, audit ──
     const champion = registrations.find(entry => String(entry._id) === String(final.entryB));

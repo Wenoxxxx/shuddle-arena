@@ -1,3 +1,4 @@
+import MatchCard from '../../components/tournament/MatchCard';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import Page from '../../components/shared/Page';
@@ -26,7 +27,11 @@ export default function MyMatchesPage() {
 
   useEffect(() => {
     let active = true;
-    schedulingApi.mine({ page, limit: PAGE_SIZE, section }).then(result => {
+    let pending=false;
+    const refresh=()=>{
+      if(pending) return;
+      pending=true;
+      schedulingApi.mine({ page, limit: PAGE_SIZE, section }).then(result => {
       if (!active) return;
       setData(result?.data ?? null);
       setNextMatch(result?.data?.nextMatch ?? null);
@@ -36,8 +41,11 @@ export default function MyMatchesPage() {
       setError(failure.message);
       setData(null);
       toast.error(failure.message);
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    }).finally(() => { pending=false; if (active) setLoading(false); });
+    };
+    refresh();
+    const timer=window.setInterval(()=>{if(!document.hidden) refresh();},5000);
+    return () => { active = false; window.clearInterval(timer); };
   }, [section, page, retry]);
 
   const matches = data?.data ?? [];
@@ -65,15 +73,7 @@ export default function MyMatchesPage() {
           </Card>}
           {matches.length === 0 ? <p className="text-sm text-muted-foreground">No {section} matches.</p> : (
             <div className="space-y-2">
-              {matches.map(match => <Card key={match.id}>
-                <CardContent className="flex min-w-0 flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-                  <div className="min-w-0">
-                    <p className="break-words font-semibold text-foreground">{match.tournament} · vs {match.opponent.join(' / ') || 'TBD'}</p>
-                    <p className="break-words text-sm text-muted-foreground">Your team: {match.team} · Opponent team: {match.opponentTeam}</p>
-                  </div>
-                  <p className="break-words text-sm text-muted-foreground">{match.scheduledAt ? `${match.court} · ${manilaDateTime(match.scheduledAt)} (Manila)` : 'Time to be announced'}</p>
-                </CardContent>
-              </Card>)}
+              {matches.map(match => <MatchCard key={match.id} match={match} category={[match.tournament,match.category].filter(Boolean).join(" · ")} />)}
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">

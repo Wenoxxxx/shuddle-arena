@@ -57,6 +57,10 @@ export function createUmpiresController(models, connection) {
     resolvePrompt: async (req, res) => {
       res.json({ data: await service.resolvePrompt(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence) });
     },
+    withdraw: async (req,res) => {
+      const {assignmentId,expectedSequence,losingSide,reason} = req.input;
+      res.json({data:await service.withdraw(req.user,id.parse(req.params.matchId),assignmentId,expectedSequence,losingSide,reason)});
+    },
     retirement: async (req, res) => {
       res.json({ data: await service.retire(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.losingSide, req.input.reason) });
     },
@@ -78,11 +82,11 @@ export function createUmpiresController(models, connection) {
     managerMatches: async (req, res) => {
       res.json(await service.managerMatches(req.user, req.queryInput.tournamentId, req.queryInput));
     },
-    managerResult: async (req, res) => {
-      res.json({ data: await service.managerResult(req.user, id.parse(req.params.matchId), req.input) });
+    umpireResult: async (req, res) => {
+      res.json({ data: await service.umpireResult(req.user, id.parse(req.params.matchId), req.input) });
     },
-    managerCorrect: async (req, res) => {
-      res.json({ data: await service.managerResult(req.user, id.parse(req.params.matchId), req.input, { correction: true }) });
+    umpireCorrect: async (req, res) => {
+      res.json({ data: await service.umpireResult(req.user, id.parse(req.params.matchId), req.input, { correction: true }) });
     },
   };
 }

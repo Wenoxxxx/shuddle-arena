@@ -1,10 +1,11 @@
+import { createUmpiresService } from '../src/services/umpires.js';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { createDrawsService } from '../src/services/draws.js';
-import { createUmpiresService } from '../src/services/umpires.js';
+import { assignedResultFixture } from './assigned-result-fixture.js';
 import { createResultsService, entriesOut, planCategory } from '../src/services/results.js';
 import { buildStandings, RANKED_BY_REGISTRATION_NOTE } from '../src/services/standings.js';
 import { manilaDateTime, manilaDayKey } from '../src/services/manila-time.js';
@@ -213,11 +214,12 @@ async function setup({ format = 'group_then_knockout', count = 7, numGroups = 3,
   return {
     day, manager, outsider, tournament, category, players, entries,
     umpires: createUmpiresService(models, connection),
+    umpireResult: await assignedResultFixture(models, connection, tournament),
     results: createResultsService(models, connection),
   };
 }
 
-const record = (ctx, match, winnerSide = 'A', extra = {}) => ctx.umpires.managerResult(ctx.manager, match._id, {
+const record = (ctx, match, winnerSide = 'A', extra = {}) => ctx.umpireResult(match._id, {
   expectedSequence: match.scoreSequence ?? 0, outcomeType: 'NORMAL',
   games: [winnerSide === 'A' ? { a: 21, b: 10 } : { a: 10, b: 21 }], ...extra,
 });
@@ -296,7 +298,7 @@ describe('results flow (database)', () => {
     assert.ok(await models.notifications.exists({ title: 'Your next match' }));
 
     // Correction that keeps the same winner: no downstream impact, allowed.
-    const scoreOnly = await ctx.umpires.managerResult(ctx.manager, semi1._id, {
+    const scoreOnly = await ctx.umpireResult(semi1._id, {
       expectedSequence: (await reload(semi1._id)).scoreSequence, outcomeType: 'NORMAL', games: [{ a: 21, b: 19 }],
     }, { correction: true });
     assert.deepEqual(scoreOnly.resetMatches, []);
@@ -312,13 +314,13 @@ describe('results flow (database)', () => {
 
     // Flip semifinal 1: the completed final would change, so it is blocked with a list.
     const latest = await reload(semi1._id);
-    await assert.rejects(ctx.umpires.managerResult(ctx.manager, semi1._id, {
+    await assert.rejects(ctx.umpireResult(semi1._id, {
       expectedSequence: latest.scoreSequence, outcomeType: 'NORMAL', games: [{ a: 10, b: 21 }],
     }, { correction: true }), error => error.code === 'DOWNSTREAM_STARTED'
       && error.details.matches.length === 1 && String(error.details.matches[0].matchId) === String(final._id));
     assert.equal(String((await reload(semi1._id)).winnerRegistrationId), String(semi1.entryA), 'blocked correction rolled back');
 
-    const confirmed = await ctx.umpires.managerResult(ctx.manager, semi1._id, {
+    const confirmed = await ctx.umpireResult(semi1._id, {
       expectedSequence: latest.scoreSequence, outcomeType: 'NORMAL', games: [{ a: 10, b: 21 }], resetDownstream: true,
     }, { correction: true });
     assert.equal(confirmed.resetMatches.length, 1);
@@ -340,9 +342,9 @@ describe('results flow (database)', () => {
     // Complete the tournament: results become read-only.
     const done = await ctx.results.complete(ctx.manager, ctx.tournament._id, {});
     assert.equal(done.status, 'completed');
-    await assert.rejects(ctx.umpires.managerResult(ctx.manager, final._id, {
+    await assert.rejects(ctx.umpireResult(final._id, {
       expectedSequence: (await reload(final._id)).scoreSequence, outcomeType: 'NORMAL', games: [{ a: 21, b: 10 }],
-    }, { correction: true }), error => error.code === 'RESULTS_LOCKED');
+    }, { correction: true }), error => error.code === 'UMPIRE_CODE_EXPIRED');
   });
 
   it('advances single elimination byes at draw time and numbers only real games', async () => {

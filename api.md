@@ -384,19 +384,20 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/regenerate` | Linked organizer/admin | `{playerId?,confirmEliminated?}`; new code returned once |
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/revoke` | Linked organizer/admin | `{}` |
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/code-sent` | Linked organizer/admin | `{}`; records manual code delivery |
-| `GET /organizer/matches` | Linked organizer/admin | Required `tournamentId`; optional status and pagination |
-| `POST /organizer/matches/:matchId/result` | Linked organizer/admin | Result type, per-game scores or declared outcome |
-| `PATCH /organizer/matches/:matchId/correction` | Linked organizer/admin | Correct a result; `resetDownstream` required if played downstream matches change |
+| `GET /organizer/matches` | Linked organizer/admin | Read-only monitor. Required `tournamentId`; optional `status`, `q` (player or team) and pagination. Organizers cannot enter or change scores |
+| `POST /umpire/matches/:matchId/result` | Assigned, unlocked umpire | `{assignmentId,expectedSequence,outcomeType,winnerSide?,games?,reason?}`; `403` if another umpire owns the match |
+| `PATCH /umpire/matches/:matchId/correction` | Assigned, unlocked umpire | Correct a result; `resetDownstream` required if played downstream matches change |
 | `GET /umpire/assignments` | Player | Own invitations and active assignments |
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
 | `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP |
-| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only |
+| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`) |
 | `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/coin-toss` | Assigned player after unlock | Serving/receiving players and court ends |
 | `POST /umpire/matches/:matchId/point` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}` |
 | `POST /umpire/matches/:matchId/undo` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/prompt` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
 | `POST /umpire/matches/:matchId/retire` | Assigned player after unlock | Losing side and optional reason |
 | `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both"}` |
 | `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
@@ -555,8 +556,7 @@ and release the caller's own lock after a successful write. A record nobody has 
 one-click actions keep working. Guarded routes: `PATCH|DELETE /courts/:id`, `PATCH /courts/:id/{status,rate,hours}`,
 `PATCH /admin/courts/:id/{rate,status}`, `PATCH /bookings/:id`, `/color`, `/confirm`, `/check-in`, `/check-out`, `/reopen`,
 `PATCH|DELETE /tournaments/:id`, `PATCH|DELETE /tournaments/:id/categories/:catId`,
-`PATCH /tournaments/:id/schedule/:matchId`, `POST /organizer/matches/:matchId/result`,
-`PATCH /organizer/matches/:matchId/correction`, `PATCH /organizer/registrations/:id` and `/archive`,
+`PATCH /tournaments/:id/schedule/:matchId`, `PATCH /organizer/registrations/:id` and `/archive`,
 `PATCH /organizer/withdrawals/:id/request`, `POST /organizer/registrations/:id/late-entry`,
 `PATCH /organizer/payments/:paymentId`, `PATCH /organizer/refunds/:refundId`, `PATCH /payments/:id`,
 `PATCH /refunds/:id`, `PATCH /facility-staff/:id`, `PATCH /organizer-requests/:id`, `PATCH /admin/users/:id`,
