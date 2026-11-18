@@ -201,7 +201,7 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     const withdrawn = await men[8].agent.post(`/api/entries/${menEntries[8]}/withdraw`).send({ reason: 'injury_illness' }).expect(200);
     assert.equal(withdrawn.body.data.mode, 'withdrawn');
     assert.equal(withdrawn.body.data.slotReleased, true);
-    const earlyRefund = await models.tournament_refunds.findOne({ registrationId: menEntries[8] }).lean();
+    const earlyRefund = await models.refunds.findOne({ registrationId: menEntries[8] }).lean();
     await manager.agent.patch(`/api/organizer/refunds/${earlyRefund._id}`)
       .field('decision', 'refunded').field('amount', '500').field('reference', 'TEST-REFUND-1').expect(200);
     await manager.agent.patch(`/api/organizer/refunds/${earlyRefund._id}`).field('decision', 'denied').field('note', 'again').expect(409);
@@ -416,7 +416,7 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     const confirmCancel = await manager.agent.post(`/api/tournaments/${cancelledId}/cancel`).send({ reason: 'TEST DATA venue closed' }).expect(409);
     assert.equal(confirmCancel.body.error.details.paidEntries, 1);
     await manager.agent.post(`/api/tournaments/${cancelledId}/cancel`).send({ reason: 'TEST DATA venue closed', confirm: true }).expect(200);
-    const cancelRefund = await models.tournament_refunds.findOne({ registrationId: cancelledEntry }).lean();
+    const cancelRefund = await models.refunds.findOne({ registrationId: cancelledEntry }).lean();
     assert.equal(cancelRefund.source, 'tournament_cancelled');
     await manager.agent.patch(`/api/organizer/refunds/${cancelRefund._id}`)
       .field('decision', 'refunded').field('amount', '250').field('reference', 'TEST-REFUND-2').expect(200);

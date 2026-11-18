@@ -10,6 +10,7 @@ import { categoryLabel } from './results.js';
 import { detectScheduleConflicts } from './scheduling.js';
 import { manilaDateTime, manilaDayKey } from './manila-time.js';
 import { redactJsonText } from '../utils/redact.js';
+import { tournamentRefundFilter, withEntries } from './refunds.js';
 
 const AWAITING = ['submitted', 'under_review'];
 const CONFIRMED_PAYMENT = ['paid', 'refunded', 'partially_refunded'];
@@ -58,7 +59,7 @@ export function createReportsService(models) {
           .select('name status startsAt endsAt schedulePublishedAt').lean(),
         models.tournament_registrations.countDocuments({ ...scope, status: { $in: AWAITING } }),
         models.tournament_registrations.countDocuments({ ...scope, status: 'payment_submitted' }),
-        models.tournament_refunds.aggregate([{ $match: { tournamentId: { $in: ids }, status: 'pending' } }, { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } }]),
+        tournamentRefundFilter(models, scope).then(filter => models.refunds.aggregate([{ $match: { ...filter, status: 'pending' } }, { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$amount' } } }])),
         models.tournament_registrations.countDocuments({ ...scope, 'withdrawalRequest.status': 'pending' }),
         models.matches.countDocuments({ ...scope, status: 'live' }),
         models.matches.find({ ...scope, status: { $in: ['scheduled', 'live'] }, scheduledAt: { $gte: dayStart, $lt: dayEnd } })
@@ -114,7 +115,7 @@ export function createReportsService(models) {
           { $match: { tournamentId: tid } },
           { $group: { _id: { categoryId: '$categoryId', status: '$status' }, count: { $sum: 1 } } },
         ]),
-        models.tournament_refunds.find({ tournamentId: tid }).lean(),
+        tournamentRefundFilter(models, { tournamentId: tid }).then(filter => models.refunds.find(filter).lean()).then(rows => withEntries(models, rows)),
         models.matches.find({ tournamentId: tid, status: { $ne: 'bye' } }).select('categoryId status scheduledAt outcomeType').lean(),
         models.tournament_registrations.find({ tournamentId: tid }).select('_id categoryId status amount').lean(),
       ]);
@@ -191,7 +192,7 @@ export function createReportsService(models) {
         const entries = await models.tournament_registrations.find({ tournamentId: tid, status: { $nin: ['pending_partner', 'submitted', 'under_review', 'rejected'] } }).lean();
         const [payments, refunds, playersOf] = await Promise.all([
           models.payments.find({ type: 'tournament', registrationId: { $in: entries.map(entry => entry._id) } }).sort({ createdAt: -1 }).lean(),
-          models.tournament_refunds.find({ tournamentId: tid }).lean(),
+          tournamentRefundFilter(models, { tournamentId: tid }).then(filter => models.refunds.find(filter).lean()),
           entryNames(entries),
         ]);
         header = ['Entry code', 'Players', 'Category', 'Entry status', 'Amount', 'Payment status', 'Method', 'Reference', 'Submitted (Manila)', 'Confirmed (Manila)', 'Refund status', 'Refunded amount', 'Refund reference'];
@@ -238,7 +239,7 @@ export function createReportsService(models) {
         models.tournament_categories.find({ tournamentId: tid }).select('_id').lean(),
         models.tournament_registrations.find({ tournamentId: tid }).select('_id').lean(),
         models.matches.find({ tournamentId: tid }).select('_id').lean(),
-        models.tournament_refunds.find({ tournamentId: tid }).select('_id').lean(),
+        tournamentRefundFilter(models, { tournamentId: tid }).then(filter => models.refunds.find(filter).select('_id').lean()),
         models.tournament_courts.find({ tournamentId: tid }).select('_id').lean(),
         models.umpire_assignments.find({ tournamentId: tid }).select('_id').lean(),
       ]);

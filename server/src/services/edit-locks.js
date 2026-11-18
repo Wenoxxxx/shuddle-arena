@@ -23,11 +23,32 @@ export const LOCKABLE = {
       return tournamentAccess(models, user, entry.tournamentId);
     },
   },
-  refund: { model: 'refund_requests', authorize: facility },
-  tournament_refund: { model: 'tournament_refunds', authorize: ofTournament('tournamentId') },
+  // Both refund kinds live in `refunds`; each lock name only accepts its own kind.
+  refund: {
+    model: 'refunds',
+    authorize: (models, user, doc) => {
+      if (doc.type !== 'booking') fail(404, 'NOT_FOUND', 'Resource not found');
+      return facilityAccess(models, user);
+    },
+  },
+  tournament_refund: {
+    model: 'refunds',
+    authorize: async (models, user, doc) => {
+      if (doc.type !== 'tournament') fail(404, 'NOT_FOUND', 'Resource not found');
+      const entry = await get(models.tournament_registrations, String(doc.registrationId));
+      return tournamentAccess(models, user, entry.tournamentId);
+    },
+  },
   user: { model: 'users', authorize: adminOnly },
   issue: { model: 'issue_reports', authorize: adminOnly },
-  staff: { model: 'facility_staff', authorize: facility },
+  staff: {
+    model: 'users',
+    // Only accounts with a staff record are staff locks; otherwise an owner could lock any account.
+    authorize: (models, user, doc) => {
+      if (!doc.staff) fail(404, 'NOT_FOUND', 'Resource not found');
+      return facilityAccess(models, user);
+    },
+  },
   organizer_request: {
     model: 'organizer_requests',
     authorize: (_models, user) => {

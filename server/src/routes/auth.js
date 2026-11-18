@@ -49,9 +49,29 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     const states = await Promise.all(integrationNames.map(name => integrationState(models, config, name)));
     res.json({ data: Object.fromEntries(states.map(state => [state.name, state.enabled])) });
   });
-  router.get('/integrations/history', requireAuth, roles('superadmin'), async (_req, res) => res.json({ data:
-    await models.integration_audit.find().sort({ changedAt: -1, _id: -1 }).limit(50).lean(),
-  }));
+  router.get('/integrations/history', requireAuth, roles('superadmin'), async (_req, res) => {
+    const rows = await models.admin_audit.find({ targetType: 'integration' }).sort({ createdAt: -1, _id: -1 }).limit(50).lean();
+    const [settings, admins] = await Promise.all([
+      models.integration_settings.find({ _id: { $in: rows.map(row => row.targetId) } }).select('key').lean(),
+      models.users.find({ _id: { $in: rows.map(row => row.actorId).filter(Boolean) } }).select('email profile.firstName profile.lastName').lean(),
+    ]);
+    const keys = new Map(settings.map(item => [String(item._id), item.key]));
+    const people = new Map(admins.map(item => [String(item._id), item]));
+    // Same shape the old integration_audit rows had, so the settings history UI is unchanged.
+    res.json({ data: rows.map(row => {
+      const person = people.get(String(row.actorId));
+      const credentials = row.action.endsWith('_credentials_updated');
+      return {
+        _id: row._id, key: keys.get(String(row.targetId)), changedAt: row.createdAt, changedBy: row.actorId,
+        action: credentials ? 'credentials_updated' : 'enabled_changed',
+        // Credential rows keep the changed field names (never values) in reason.
+        changedFields: credentials ? row.reason.split(', ').filter(Boolean) : [],
+        previousEnabled: row.before === 'true', enabled: row.after === 'true',
+        changedByName: [person?.profile?.firstName, person?.profile?.lastName].filter(Boolean).join(' ') || person?.email || 'Unknown admin',
+        changedByEmail: person?.email ?? '',
+      };
+    }) });
+  });
   router.get('/integrations', requireAuth, roles('superadmin'), async (_req, res) => {
     const states = Object.fromEntries((await Promise.all(integrationNames.map(name => integrationState(models, config, name))))
       .map(state => [state.name, state]));

@@ -2,8 +2,10 @@ import { z } from 'zod';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
 import { slotInput } from '../validators/bookings.js';
-import { activeStatuses, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
+import { activeStatuses, monthRange, revenueSummary, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
 import { recordActivity } from '../services/activity.js';
+
+const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 
 /** Request handlers for bookings; dependencies are injected for testing. */
 export function createBookingsController(models, connection, _config) {
@@ -64,12 +66,10 @@ export function createBookingsController(models, connection, _config) {
       });
     },
     getBookingsSummary: async (req, res) => {
-      const query = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(req.query);
-      const [year, monthNumber] = query.month.split('-').map(Number);
-      const nextMonth = `${monthNumber === 12 ? year + 1 : year}-${String(monthNumber % 12 + 1).padStart(2, '0')}`;
+      const query = monthQuery.parse(req.query);
       const bookings = await models.bookings.find({
         status: { $in: activeStatuses },
-        startAt: { $gte: new Date(`${query.month}-01T00:00:00+08:00`), $lt: new Date(`${nextMonth}-01T00:00:00+08:00`) },
+        startAt: monthRange(query.month),
       }).select('startAt durationMinutes').lean();
       const days = {};
       for (const booking of bookings) {
@@ -79,6 +79,9 @@ export function createBookingsController(models, connection, _config) {
         days[day].bookedMinutes += booking.durationMinutes ?? 0;
       }
       res.json({ data: Object.values(days).sort((left, right) => left.date.localeCompare(right.date)) });
+    },
+    getBookingsRevenue: async (req, res) => {
+      res.json({ data: await revenueSummary(models, monthQuery.parse(req.query).month) });
     },
     postWalkIns: async (req, res) => {
       await get(models.courts, req.input.courtId);
