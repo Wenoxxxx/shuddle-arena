@@ -26,11 +26,24 @@ const editLockFields = {
 
 const collections = {
   users: {
-    required: ['email', 'passwordHash', 'roles', 'profile', 'status', 'createdAt', 'updatedAt'],
+    required: ['email', 'roles', 'profile', 'status', 'createdAt', 'updatedAt'],
     properties: {
       ...editLockFields,
-      email: { bsonType: 'string', description: 'Unique login email' },
-      passwordHash: { bsonType: 'string' },
+      email: { bsonType: 'string', description: 'Unique login email; managed players use a placeholder that cannot sign in' },
+      passwordHash: { bsonType: 'string', description: 'Absent for managed player profiles' },
+      managed: { bsonType: 'bool', description: 'True for a player profile run by a representative; cannot log in or umpire' },
+      managedBy: { bsonType: 'objectId', description: 'Representative account that owns this managed player' },
+      managedRelationship: { enum: ['parent', 'guardian', 'coach', 'relative', 'other'] },
+      managedConsent: {
+        bsonType: 'object',
+        description: 'Representative consent for a managed player, kept with its timestamp',
+        properties: {
+          accepted: { bsonType: 'bool' },
+          acceptedAt: { bsonType: 'date' },
+          acceptedBy: { bsonType: 'objectId' }
+        }
+      },
+      currentTournamentId: { bsonType: ['objectId', 'null'], description: 'Organizer current tournament; client never decides access' },
       googleId: { bsonType: 'string' },
       passwordSetAt: { bsonType: 'date', description: 'Google account has a usable password after verified reset' },
       roles: {
@@ -68,6 +81,7 @@ const collections = {
           idStatusReason: { bsonType: 'string', description: 'Why the latest ID/document decision was made' },
           duplicateFlag: { bsonType: 'bool', description: 'Same normalized name + birthdate as another account' },
           phone: { bsonType: 'string' },
+          contactEmail: { bsonType: 'string', description: 'Optional managed-player contact; falls back to the representative' },
           avatarUrl: { bsonType: 'string' }
         }
       },
@@ -96,7 +110,7 @@ const collections = {
     required: ['userId', 'kind', 'fileId', 'contentType', 'size', 'uploadedAt', 'createdAt', 'updatedAt'],
     properties: {
       userId: { bsonType: 'objectId', description: 'Owner account; only the owner may view the file' },
-      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate'] },
+      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate', 'school_id'] },
       fileId: { bsonType: 'objectId', description: 'GridFS file id; never exposed as a public URL' },
       contentType: { bsonType: 'string' },
       size: { bsonType: 'int' },
@@ -376,14 +390,6 @@ const collections = {
               loserPoints: { bsonType: 'int' }
             }
           }
-        }
-      },
-      tieBreak: {
-        bsonType: 'object',
-        description: 'Round-robin tie-break: game difference switch plus configurable step order. Head-to-head is applied only when exactly two entries remain tied.',
-        properties: {
-          gameDifference: { bsonType: 'bool' },
-          order: { bsonType: 'array', items: { enum: ['game_difference', 'point_difference', 'points_scored'] } }
         }
       },
       completedAt: { bsonType: ['date', 'null'] },
@@ -884,6 +890,7 @@ const indexes = [
   { collection: 'integration_settings', keys: { key: 1 }, options: { unique: true } },
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'users', keys: { managedBy: 1, status: 1 }, options: {} },
   { collection: 'users', keys: { 'staff.status': 1 }, options: {} },
   { collection: 'player_documents', keys: { userId: 1, kind: 1 }, options: { unique: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },

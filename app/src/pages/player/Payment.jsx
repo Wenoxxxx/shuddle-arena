@@ -63,7 +63,7 @@ export default function PaymentPage() {
   }
   if (!data || !form) return <Page><p className="text-sm text-muted-foreground">Loading payment…</p></Page>;
 
-  const { entry, payment, jerseyOption, jerseyPlayers, canSubmit, blockReason, submissions } = data;
+  const { entry, payment, jerseyOption, jerseyPlayers, canSubmit, readOnly, blockReason, submissions } = data;
   const amountOk = form.amountPaid !== '' && Math.round(Number(form.amountPaid) * 100) === Math.round(Number(entry.amount) * 100);
   const jerseysOk = !jerseyOption || jerseyPlayers.every(player => form.jerseySizes[player.playerId]);
   const proofOk = Boolean(form.proof) && form.proof.size <= MAX_PROOF_BYTES;
@@ -180,11 +180,20 @@ export default function PaymentPage() {
 
       <Card className="border-0 bg-card shadow-sm">
         <CardHeader>
-          <CardTitle className="font-display text-lg text-foreground">Send payment proof</CardTitle>
-          <CardDescription>Either partner of a pair can send the proof. The amount must match exactly.</CardDescription>
+          <CardTitle className="font-display text-lg text-foreground">{readOnly ? 'Payment handled by another player' : 'Send payment proof'}</CardTitle>
+          <CardDescription>
+            {readOnly
+              ? `Payment is handled by ${entry.handledBy}. Only the entry submitter can send or resend the proof.`
+              : 'Only the entry submitter can send the proof. The amount must match exactly.'}
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {!canSubmit ? (
+          {readOnly ? (
+            <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3 text-sm">
+              <p className="text-foreground">Payment is handled by <span className="font-semibold">{entry.handledBy}</span>.</p>
+              <p className="text-muted-foreground">Amount due: ₱{Number(entry.amount).toLocaleString()} · Pay by {fmt(entry.paymentDeadline)} · Entry code <span className="font-mono">{entry.entryCode}</span></p>
+            </div>
+          ) : !canSubmit ? (
             <p className="rounded-lg border border-border bg-muted/20 p-3 text-sm text-muted-foreground">{blockReason}</p>
           ) : step === 'edit' ? (
             <div className="grid gap-4 sm:grid-cols-2">

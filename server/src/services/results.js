@@ -9,8 +9,9 @@ import { fail, isAdmin, sameId } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
 import { buildMatchResult } from './scoring.js';
-import { buildStandings, hasResult, normalizeTieBreak } from './standings.js';
+import { buildStandings, hasResult } from './standings.js';
 import { DEFAULT_SCORING_SETTINGS, detectScheduleConflicts } from './scheduling.js';
+import { notificationRecipients } from './entries.js';
 
 const idString = value => value == null ? null : String(value);
 const SIDES = ['A', 'B'];
@@ -79,7 +80,7 @@ function sideLabel(entry) {
  * `frozen` holds match ids that must keep their current participants and result
  * (used when the caller chose not to reset started downstream matches).
  */
-export function planCategory({ category, matches, entries, settings, tieBreak, frozen = new Set() }) {
+export function planCategory({ category, matches, entries, settings, frozen = new Set() }) {
   const virtual = matches.map(match => ({ ...match }));
   const entryById = new Map(entries.map(entry => [String(entry._id), entry]));
   const disqualified = new Set(entries.filter(entry => entry.status === 'disqualified').map(entry => String(entry._id)));
@@ -129,7 +130,7 @@ export function planCategory({ category, matches, entries, settings, tieBreak, f
   // 1. Group stage: disqualification walkovers, then standings from stored results.
   for (const match of virtual.filter(item => item.stage === 'group')) disqualificationResult(match);
   const brackets = category.format === 'single_elimination' ? [] : buildStandings({
-    entries, matches: virtual, tieBreak, settings,
+    entries, matches: virtual, settings,
   });
   const qualifyPer = category.format === 'group_then_knockout' ? (category.qualifyPerGroup ?? 1) : 0;
   const qualifiers = new Map();
@@ -294,7 +295,7 @@ async function loadCategoryState(models, categoryId, session) {
     models.matches.find({ categoryId }).session(session ?? null).lean(),
   ]);
   const entries = await loadEntries(models, matches.flatMap(match => [match.entryA, match.entryB]), session);
-  return { category, tournament, matches, entries, settings: resultSettings(tournament), tieBreak: normalizeTieBreak(tournament?.tieBreak) };
+  return { category, tournament, matches, entries, settings: resultSettings(tournament) };
 }
 
 function describeMatch(match, numbers) {
@@ -339,7 +340,7 @@ const placementsKey = results => results ? JSON.stringify({
 }) : 'none';
 
 async function notify(models, userIds, { title, message, related, actionUrl, type = 'match' }, session) {
-  const unique = [...new Set(userIds.map(String))];
+  const unique = await notificationRecipients(models, userIds, session);
   if (!unique.length) return;
   await models.notifications.create(unique.map(userId => ({
     userId, type, channel: 'in_app', title, message, related, actionUrl,
@@ -612,7 +613,6 @@ export function createResultsService(models, connection, { now = () => new Date(
         qualifyPerGroup: category.qualifyPerGroup ?? 1, drawStatus: category.drawStatus ?? null,
         completedAt: results?.completedAt ?? null,
       },
-      tieBreak: state.tieBreak,
       brackets: plan.brackets.map(bracket => ({
         key: bracket.key, label: bracket.label, complete: bracket.complete, provisional: bracket.provisional,
         note: bracket.note, standings: bracket.standings.map(row => publicStanding(row, viewerId, manager)),
@@ -742,19 +742,5 @@ export function createResultsService(models, connection, { now = () => new Date(
       return { status: 'disqualified', walkovers: unplayed.length, conflicts };
     },
 
-    updateTieBreak: async (user, tournamentId, input) => {
-      const tournament = await tournamentAccess(models, user, tournamentId);
-      if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Results are locked because the tournament is completed');
-      const started = await models.matches.exists({ tournamentId, stage: 'group', status: { $in: ['live', 'completed', 'walkover'] } });
-      if (started) fail(409, 'CONFLICT', 'Tie-break settings are locked once a bracket match has started');
-      const tieBreak = normalizeTieBreak(input);
-      const before = normalizeTieBreak(tournament.tieBreak);
-      await models.tournaments.updateOne({ _id: tournamentId }, { $set: { tieBreak } });
-      recordActivity(models, {
-        actorId: user._id, targetId: tournament._id, targetType: 'tournament', action: 'tie_break_updated',
-        before: JSON.stringify(before), after: JSON.stringify(tieBreak),
-      });
-      return tieBreak;
-    },
   };
 }

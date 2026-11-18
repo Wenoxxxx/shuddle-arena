@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { fail, sameId } from '../utils/http.js';
-import { notifyPlayer, notifyManagers } from './entries.js';
+import { notifyPlayer, notifyManagers, notificationRecipients, contactEmail } from './entries.js';
 import { recordActivity } from './activity.js';
 import { syncPaymentStatus } from './payments.js';
 import { storePaymentProof, removePaymentProof } from './payment-proofs.js';
@@ -85,10 +85,11 @@ async function informPlayers(models, config, entry, { kind, tournament, category
     contactPerson: tournament.contactPerson ?? {},
     resubmitAllowed: extra.resubmitAllowed,
   });
-  const recipients = [...new Set(users.map(user => user.email).filter(Boolean))];
-  await Promise.all(recipients.map(to => deliverTournamentEmail(models, config, {
-    to, subject: letter.subject, textContent: letter.textContent,
-  })));
+  // Payment mail goes to the entry submitter; a doubles partner only sees the status in-app.
+  const email = await contactEmail(models, entry.submittedBy) ?? users.map(user => user.email).find(Boolean);
+  if (email) await deliverTournamentEmail(models, config, {
+    to: email, subject: letter.subject, textContent: letter.textContent,
+  });
 }
 
 /**
@@ -193,7 +194,7 @@ export async function submitPayment({ models, connection, entry, user, input, fi
       );
       if (!moved) fail(409, 'CONFLICT', 'This entry changed or its deadline passed; reload and try again');
       const [created] = await models.payments.create([{
-        userId: user._id,
+        userId: entry.submittedBy ?? user._id,
         type: 'tournament',
         registrationId: entry._id,
         amount: entry.amount,
@@ -227,8 +228,11 @@ export async function submitPayment({ models, connection, entry, user, input, fi
     message: `${submitterName} sent a payment proof for ${entry.entryCode}. Review it on the Payments page.`,
     registrationId: entry._id,
   });
-  await Promise.all(users.filter(player => !sameId(player._id, user._id)).map(player => notifyPlayer(models, {
-    userId: player._id, title: 'Payment proof submitted',
+  const recipients = await notificationRecipients(models, [
+    ...users.map(player => player._id), entry.submittedBy,
+  ]);
+  await Promise.all(recipients.filter(recipient => !sameId(recipient, user._id)).map(recipient => notifyPlayer(models, {
+    userId: recipient, title: 'Payment proof submitted',
     message: `${submitterName} submitted the payment proof for ${entry.entryCode}.`,
     registrationId: entry._id, tournamentId: entry.tournamentId,
   })));

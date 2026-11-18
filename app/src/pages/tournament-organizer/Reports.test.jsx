@@ -3,18 +3,19 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({
-  dashboard: vi.fn(),
   tournament: vi.fn(),
   exportUrl: vi.fn(),
 }));
+const current = vi.hoisted(() => ({ value: { tournament: null, tournaments: [], loading: false, error: '' } }));
 
 vi.mock('../../lib/api', () => ({ reportsApi: api }));
+vi.mock('../../app/current-tournament', () => ({ useCurrentTournament: () => current.value }));
 
 import ReportsPage from './Reports';
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/organizer/reports?tournament=t1']}>
+    <MemoryRouter initialEntries={['/organizer/reports']}>
       <Routes><Route path="/organizer/reports" element={<ReportsPage />} /></Routes>
     </MemoryRouter>,
   );
@@ -36,7 +37,7 @@ const report = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.dashboard.mockResolvedValue({ data: { tournaments: [{ id: 't1', name: 'TEST DATA - Cup' }] } });
+  current.value = { tournament: { id: 't1', name: 'TEST DATA - Cup' }, tournaments: [], loading: false, error: '' };
   api.tournament.mockResolvedValue({ data: report });
   api.exportUrl.mockReturnValue('/api/test.csv');
 });
@@ -51,10 +52,17 @@ describe('organizer reports', () => {
     expect(screen.getByRole('button', { name: 'Results CSV' })).toBeTruthy();
   });
 
-  it('shows retry after dashboard failure', async () => {
-    api.dashboard.mockRejectedValueOnce(new Error('API unavailable'));
+  it('shows retry after report failure', async () => {
+    api.tournament.mockRejectedValueOnce(new Error('API unavailable'));
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     expect((await screen.findAllByText('₱900')).length).toBe(2);
+  });
+
+  it('asks for a current tournament when none is selected', async () => {
+    current.value = { tournament: null, tournaments: [], loading: false, error: '' };
+    renderPage();
+    expect(await screen.findByText(/Choose a current tournament/)).toBeTruthy();
+    expect(api.tournament).not.toHaveBeenCalled();
   });
 });
