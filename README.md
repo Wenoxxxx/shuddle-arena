@@ -20,6 +20,7 @@ Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Role-specific dashboards
 - Notifications for bookings, matches, payments, and schedule changes
 - Shared profile management
+- Managed player profiles for representatives (no separate sign-in)
 
 ### Superadmin
 
@@ -49,8 +50,10 @@ Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 ### Tournament Organizer
 
 - Organizer dashboard and event overview
+- One current tournament per organizer, chosen in Settings and kept on the server
 - Tournament, registration, payment and refund management
 - Draws, scheduling, umpire scoring, results and tournament history
+- Fixed automatic standings ranking with a read-only "How ranking works" note
 - Live dashboard, reports, CSV exports, audit history and edition linking
 
 ### Player
@@ -59,6 +62,8 @@ Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Court browsing and booking creation/history/cancellation
 - Tournament browsing and organizer application
 - Entries, payments, live scores, umpiring and match schedule
+- Managed player profiles under Profile > My players, with an entry form that selects "me" or a managed player
+- Submitter-only payment proof; a doubles partner sees a read-only payment notice
 - Tournament history and signed-in public completed-player records
 - Court reviews and settings
 
@@ -212,14 +217,15 @@ The current frontend routes are:
 | Superadmin | `/superadmin/dashboard`, `users`, `staff`, `courts`, `disputes`, `tournaments`, `reports`, `audit`, `settings`, `profile` |
 | Court Owner | `/court-owner/dashboard`, `courts`, `bookings`, `schedule`, `earnings`, `staff`, `settings`, `profile` |
 | Staff | `/staff/dashboard`, `check-ins`, `schedule`, `members`, `reports`, `settings`, `profile` |
-| Organizer | `/organizer/dashboard`, `tournaments`, `registrations`, `payments`, `brackets`, `matches`, `schedule`, `players`, `reports`, `profile` |
+| Organizer | `/organizer/dashboard`, `tournaments`, `settings`, `registrations`, `payments`, `brackets`, `matches`, `schedule`, `players`, `reports`, `profile` |
 | Player | `/player/dashboard`, `book`, `bookings`, `tournaments`, `entries`, `matches`, `organizer`, `live`, `umpire`, `history`, `players/:id`, `reviews`, `settings`, `profile` |
 
 All tournament routes require sign-in. Organizer routes require the organizer
-role and scope manager data to linked tournaments. The player
+role and scope manager data to linked tournaments. The organizer works in one
+current tournament, chosen only on `/organizer/settings`; a `?tournament=<id>`
+deep link selects it when the account manages it. The player
 `/player/organizer` page is where a player applies.
-The old `/organizer/earnings` route redirects to Reports; `/organizer/settings`
-redirects to Profile.
+The old `/organizer/earnings` route redirects to Reports.
 
 ## Database Schema
 
@@ -256,6 +262,10 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - Frontend tests run with Vitest; backend tests use the Node.js test runner, Supertest, and `mongodb-memory-server`.
 - GitHub Actions runs backend/frontend tests, lint, build, and the PR title/description check on pull requests.
 - Tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit views are API-backed.
+- Organizers keep one current tournament, switch it in Settings, and see its name in the header. Deep links are accepted only for managed tournaments.
+- Only the entry submitter submits payment proof; partners and other players see a read-only notice. Reminders and refunds go to the submitter.
+- Representatives can register their own account or a managed player, who has no login and stays under Profile > My players. Managed players can be doubles partners, appear in draws and results, and cannot be removed while an active entry exists.
+- Standings use a fixed ranking chain: match wins, head-to-head when exactly two are tied, game difference, point difference, total points, then defending champion and earlier registration. Ranking is not configurable.
 - Cancelled entries can be hidden from organizer lists without deleting records or history.
 - Admin rankings and the platform-wide player masterlist are not implemented.
 - Other demo-data screens and backend limits are listed in [api.md](api.md#implementation-boundaries).
@@ -266,6 +276,7 @@ These are deliberately not decided in code:
 
 - Court Owner approval for blocking tournament courts, and handling of existing bookings (spec section 8).
 - Whether a Tournament Manager can enter their own tournament.
+- Linking a managed player to a real account later.
 - Retention period for ID, guardian ID and birth certificate files.
 - Waitlist behavior when a category is full.
 - Whether the maximum player count means entries (current default) or individual players.

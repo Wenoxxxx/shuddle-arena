@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -8,7 +7,8 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
-import { schedulingApi, tournamentApi, apiRequest } from '../../lib/api';
+import { schedulingApi, apiRequest } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
@@ -74,11 +74,9 @@ function CourtForm({ bookingsCourts, revision, onSave, saving }) {
 }
 
 export default function SchedulePage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTournamentId = searchParams.get('tournament');
+  const current = useCurrentTournament();
+  const tournamentId = current?.tournament?.id ?? '';
   const [tab, setTab] = useTabParam('scheduleTab', 'generate');
-  const [tournaments, setTournaments] = useState([]);
-  const [tournamentId, setTournamentId] = useState('');
   const [schedule, setSchedule] = useState(null);
   const [conflicts, setConflicts] = useState(null);
   const [bookingCourts, setBookingCourts] = useState([]);
@@ -104,22 +102,20 @@ export default function SchedulePage() {
   }, [tournamentId, page]);
 
   useEffect(() => {
+    if (!tournamentId) return undefined;
     let active = true;
-    let hasTournaments = false;
-    tournamentApi.mine().then(result => {
-      if (!active) return;
-      const items = (result?.data ?? []).filter(item => ['open', 'closed', 'ongoing'].includes(item.status));
-      setTournaments(items);
-      hasTournaments = items.length > 0;
-      if (items.length) setLoading(true);
-      setTournamentId(items.find(item => String(item._id) === requestedTournamentId)?._id ?? items[0]?._id ?? '');
-    }).catch(error => {
-      toast.error(error.message);
-      if (active) setLoadError(error.message);
-    }).finally(() => { if (active && !hasTournaments) setLoading(false); });
-    apiRequest('/courts').then(result => { if (active) setBookingCourts(result?.data ?? []); }).catch(() => {});
+    async function loadCourts() {
+      setLoading(true);
+      try {
+        const result = await apiRequest('/courts');
+        if (active) setBookingCourts(result?.data ?? []);
+      } catch {
+        // Courts are optional on this tab.
+      }
+    }
+    void loadCourts();
     return () => { active = false; };
-  }, [requestedTournamentId]);
+  }, [tournamentId]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 0);
@@ -135,7 +131,7 @@ export default function SchedulePage() {
     return () => { active = false; };
   }, [tab, tournamentId, page]);
 
-  const currentTournament = tournaments.find(item => String(item._id) === String(tournamentId));
+  const currentTournament = current?.tournament ?? null;
   const courtMap = useMemo(() => new Map((schedule?.courts ?? []).map(court => [
     String(court.courtListingId ?? court._id), court,
   ])), [schedule]);
@@ -188,23 +184,10 @@ export default function SchedulePage() {
 
   return <Page>
     <PageHeader eyebrow="Competition" title="Schedule" description="Generate, review and publish tournament match times." />
-    {tournaments.length === 0 && !loading ? <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      {loadError || 'No manageable tournaments available.'}
-      {loadError && <Button size="sm" variant="outline" onClick={() => window.location.reload()}>Retry</Button>}
+    {!current?.tournament && !current?.loading ? <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      Choose a current tournament in Settings to manage its schedule.
     </p> : (
       <div className="space-y-4">
-        <label className="grid max-w-xl gap-1.5 text-sm font-medium text-foreground">
-          Tournament
-          <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm" value={tournamentId}
-            onChange={event => {
-              setLoading(true); setTournamentId(event.target.value); setPage(1);
-              const params = new URLSearchParams(searchParams);
-              params.set('tournament', event.target.value);
-              setSearchParams(params, { replace: true });
-            }}>
-            {tournaments.map(tournament => <option key={tournament._id} value={tournament._id}>{tournament.name}</option>)}
-          </select>
-        </label>
         {currentTournament && <SubTabs tabs={TABS.map(item => item.value === 'conflicts'
           ? { ...item, count: conflictsCount } : item)}
         value={TABS.some(item => item.value === tab) ? tab : 'generate'} onChange={next => { setTab(next); setPage(1); }}

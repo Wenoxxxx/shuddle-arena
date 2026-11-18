@@ -21,7 +21,7 @@ export function tournamentPaymentRouter(models, connection, config, auth) {
     },
   });
 
-  // Players: payment details and submission (either partner of the entry)
+  // Players: payment details and submission (submitter only; partners are read-only)
   router.get('/entries/:id/payment', auth, roles('player'), controller.getEntryPayment);
   router.post('/entries/:id/payment', auth, roles('player'), upload.single('proof'), controller.postEntryPayment);
 

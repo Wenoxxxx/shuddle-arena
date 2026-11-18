@@ -158,7 +158,7 @@ describe('tournament payments — proof, amount, jerseys', () => {
     assert.equal(stored.jerseySizes.length, 2);
   });
 
-  it('lets either partner of a pair pay, and hides the entry from anyone else', async () => {
+  it('lets only the entry submitter pay, and shows the partner a read-only notice', async () => {
     const { tournament, category } = await openTournament();
     const first = await readyPlayer({ firstName: 'Ana' });
     const partner = await readyPlayer({ firstName: 'Ben' });
@@ -166,14 +166,20 @@ describe('tournament payments — proof, amount, jerseys', () => {
     const entry = await entryWith({ tournament, category, players: [first, partner], type: 'doubles', amount: 500 });
 
     const details = await partner.agent.get(`/api/entries/${entry._id}/payment`).expect(200);
-    assert.equal(details.body.data.canSubmit, true);
+    assert.equal(details.body.data.canSubmit, false);
+    assert.equal(details.body.data.readOnly, true);
+    assert.equal(details.body.data.entry.handledBy, 'Ana Player');
     assert.equal(details.body.data.payment.gcashQrUrl, 'https://example.com/qr.png');
     assert.equal(details.body.data.payment.refundPolicyText, 'Refunds only before the withdrawal cutoff.');
     assert.equal(details.body.data.jerseyOption, false);
 
-    await submitProof(partner.agent, entry, { reference: 'GC-PARTNER-1' }).expect(201);
+    await submitProof(partner.agent, entry, { reference: 'GC-PARTNER-1' }).expect(403);
+
+    const own = await first.agent.get(`/api/entries/${entry._id}/payment`).expect(200);
+    assert.equal(own.body.data.canSubmit, true);
+    await submitProof(first.agent, entry, { reference: 'GC-SUBMITTER-1' }).expect(201);
     const view = await first.agent.get(`/api/entries/${entry._id}/payment`).expect(200);
-    assert.equal(view.body.data.submissions[0].submittedBy, 'Ben Player');
+    assert.equal(view.body.data.submissions[0].submittedBy, 'Ana Player');
 
     await stranger.agent.get(`/api/entries/${entry._id}/payment`).expect(404);
     await submitProof(stranger.agent, entry, { reference: 'GC-STRANGER' }).expect(404);

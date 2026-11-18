@@ -13,6 +13,7 @@ import DataTable from '../../components/shared/DataTable';
 import Pager from '../../components/shared/Pager';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { registrationApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 import WithdrawalsPanel from './WithdrawalsPanel';
 import {
   AWAITING_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
@@ -37,6 +38,8 @@ function fmtDate(iso) {
 
 export default function RegistrationsPage() {
   const navigate = useNavigate();
+  const current = useCurrentTournament();
+  const tournamentId = current?.tournament?.id ?? '';
   const [registrations, setRegistrations] = useState(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState('');
@@ -48,8 +51,9 @@ export default function RegistrationsPage() {
   const [hidingId, setHidingId] = useState('');
 
   useEffect(() => {
+    if (!tournamentId) return undefined;
     let active = true;
-    registrationApi.organizer({ limit: 100 })
+    registrationApi.organizer({ tournamentId, limit: 100 })
       .then((res) => {
         if (!active) return;
         setRegistrations(res?.data ?? []);
@@ -63,7 +67,7 @@ export default function RegistrationsPage() {
         setError(e.message);
       });
     return () => { active = false; };
-  }, [reloadKey]);
+  }, [reloadKey, tournamentId]);
 
   function retry() {
     setRegistrations(null);
@@ -122,12 +126,21 @@ export default function RegistrationsPage() {
   const awaiting = counts.pending ?? 0;
   const confirmed = counts.approved ?? 0;
 
+  if (!current?.tournament && !current?.loading) {
+    return (
+      <Page>
+        <PageHeader eyebrow="Entries" title="Registrations" description="Players who registered for your current tournament." />
+        <p className="text-sm text-muted-foreground">Choose a current tournament in Settings to review its registrations.</p>
+      </Page>
+    );
+  }
+
   return (
     <Page>
       <PageHeader
         eyebrow="Entries"
         title="Registrations"
-        description="Players who registered across the tournaments you manage."
+        description="Players who registered for your current tournament."
       />
 
       <div className="grid gap-4 sm:grid-cols-3">

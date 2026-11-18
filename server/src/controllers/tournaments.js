@@ -9,7 +9,7 @@ import { ageOn, isUnder18 } from '../services/age.js';
 import { publicStatuses, transitions, publishRequiredFields } from '../validators/tournaments.js';
 import {
   SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
-  registrationWindow, expirePartnerInvites, notifyPlayer, generateEntryCode, slotCount,
+  registrationWindow, expirePartnerInvites, notifyPlayer, notificationRecipients, contactEmail, generateEntryCode, slotCount,
 } from '../services/entries.js';
 import { buildDecisionEmail, deliverTournamentEmail } from '../services/tournament-mail.js';
 import {
@@ -34,7 +34,7 @@ function playerSummary(user) {
   const name = `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim();
   return {
     id: String(user._id), name: name || user.email || 'Player', email: user.email ?? '',
-    idStatus: user.profile?.idStatus ?? 'unverified',
+    idStatus: user.profile?.idStatus ?? 'unverified', managed: user.managed === true,
   };
 }
 
@@ -88,6 +88,9 @@ function playerReviewSummary(user) {
     team: profile.team ?? '',
     idStatus: profile.idStatus ?? 'unverified',
     duplicateFlag: Boolean(profile.duplicateFlag),
+    managed: user.managed === true,
+    relationship: user.managedRelationship ?? null,
+    contactEmail: profile.contactEmail ?? '',
   };
 }
 
@@ -207,6 +210,14 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     .filter(player => player.missingDocuments.length > 0)
     .map(player => `${player.name}: ${player.missingDocuments.map(document => document.label).join(', ')}`);
 
+  const managedRecords = playerIds.map(playerId => byId.get(String(playerId))).filter(user => user?.managed);
+  const representativeIds = [...new Set(managedRecords.map(record => String(record.managedBy)))];
+  const representatives = representativeIds.length ? await models.users.find({ _id: { $in: representativeIds } })
+    .select('email profile').lean() : [];
+  const representativeById = new Map(representatives.map(record => [String(record._id), record]));
+  const submitterRecord = entry.submittedBy ? byId.get(String(entry.submittedBy)) : null;
+  const relationship = managedRecords[0]?.managedRelationship ?? null;
+
   return {
     ...entry,
     tournament: tournament ? {
@@ -221,6 +232,14 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     players,
     partner: entry.partnerId ? playerReviewSummary(byId.get(String(entry.partnerId))) : null,
     submitter: entry.submittedBy ? playerReviewSummary(byId.get(String(entry.submittedBy))) : null,
+    registeredBy: submitterRecord ? {
+      ...playerReviewSummary(submitterRecord),
+      relationship,
+    } : null,
+    managedPlayers: managedRecords.map(record => ({
+      ...playerReviewSummary(record),
+      representative: playerReviewSummary(representativeById.get(String(record.managedBy))),
+    })),
     decision: entry.decision ? {
       status: entry.decision,
       by: playerReviewSummary(decider),
@@ -284,6 +303,56 @@ export function createTournamentsController(models, connection, config) {
         .find({ userId: req.user._id, status: { $ne: 'revoked' } })
         .distinct('tournamentId');
       await list(models.tournaments, isAdmin(req.user) ? {} : { _id: { $in: ids } }, req, res);
+    },
+
+    /** The one tournament this organizer works in; switching happens only on Dashboard > Settings. */
+    getCurrentTournament: async (req, res) => {
+      const ids = isAdmin(req.user)
+        ? await models.tournaments.distinct('_id')
+        : await models.tournament_organizers
+          .find({ userId: req.user._id, status: { $ne: 'revoked' } })
+          .distinct('tournamentId');
+      const tournaments = await models.tournaments.find({ _id: { $in: ids } })
+        .select('name status startsAt endsAt updatedAt').sort({ updatedAt: -1, _id: -1 }).lean();
+
+      const requested = req.query.tournament ? id.parse(req.query.tournament) : null;
+      if (requested && !ids.some(value => sameId(value, requested))) {
+        fail(403, 'FORBIDDEN', 'You do not manage that tournament');
+      }
+      let current = null;
+      if (requested) {
+        current = tournaments.find(tournament => sameId(tournament._id, requested)) ?? null;
+        if (!current) fail(404, 'NOT_FOUND', 'Tournament not found');
+      } else {
+        current = tournaments.find(tournament => sameId(tournament._id, req.user.currentTournamentId))
+          ?? (tournaments.length === 1 ? tournaments[0] : tournaments[0] ?? null);
+      }
+      if (current && !sameId(req.user.currentTournamentId, current._id)) {
+        await models.users.updateOne({ _id: req.user._id }, { $set: { currentTournamentId: current._id } });
+      }
+      res.json({ data: {
+        tournament: current ? { ...current, id: String(current._id) } : null,
+        tournaments,
+      } });
+    },
+
+    patchCurrentTournament: async (req, res) => {
+      const tournamentId = id.parse(req.input.tournamentId);
+      const managed = isAdmin(req.user)
+        ? await models.tournaments.exists({ _id: tournamentId })
+        : await models.tournament_organizers.exists({
+          tournamentId, userId: req.user._id, status: { $ne: 'revoked' },
+        });
+      if (!managed) fail(403, 'FORBIDDEN', 'You do not manage that tournament');
+      const tournament = await models.tournaments.findById(tournamentId)
+        .select('name status startsAt endsAt updatedAt').lean();
+      if (!tournament) fail(404, 'NOT_FOUND', 'Tournament not found');
+      await models.users.updateOne({ _id: req.user._id }, { $set: { currentTournamentId: tournament._id } });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: tournament._id,
+        targetType: 'tournament', action: 'current_tournament_changed', reason: tournament.name,
+      });
+      res.json({ data: { tournament: { ...tournament, id: String(tournament._id) } } });
     },
 
     getTournamentsById: async (req, res) => {
@@ -392,8 +461,12 @@ export function createTournamentsController(models, connection, config) {
           );
           if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
           releasedBlocks = await releaseTournamentCourtBlocks(models, updated._id, session);
-          const entries = await models.tournament_registrations.find({ tournamentId: updated._id }).select('playerIds').session(session).lean();
-          const userIds = [...new Set(entries.flatMap(entry => entry.playerIds).map(String))];
+          const entries = await models.tournament_registrations.find({ tournamentId: updated._id }).select('playerIds submittedBy').session(session).lean();
+          const userIds = await notificationRecipients(
+            models,
+            entries.flatMap(entry => [...(entry.playerIds ?? []), entry.submittedBy]).filter(Boolean),
+            session,
+          );
           if (userIds.length) await models.notifications.create(userIds.map(userId => ({
             userId, type: 'schedule_change', channel: 'in_app',
             title: nextStatus === 'cancelled' ? 'Tournament cancelled' : 'Tournament postponed',
@@ -632,7 +705,7 @@ export function createTournamentsController(models, connection, config) {
           : null,
         models.users.find({
           _id: { $in: [...(entry.playerIds ?? []), entry.partnerId, entry.submittedBy, entry.decidedBy].filter(Boolean) },
-        }).select('email profile').lean(),
+        }).select('email profile managed managedBy managedRelationship').lean(),
       ]);
       const userById = new Map(users.map(user => [String(user._id), user]));
       res.json({
@@ -814,7 +887,9 @@ export function createTournamentsController(models, connection, config) {
         rejectionReason: rejectionLabel,
         rejectionNote: req.input.note ?? '',
       });
-      const recipients = [...new Set(orderedUsers.map(user => user.email).filter(Boolean))];
+      const recipients = [...new Set((await Promise.all(
+        orderedUsers.map(user => contactEmail(models, user._id)),
+      )).filter(Boolean))];
       await Promise.all(recipients.map(to => deliverTournamentEmail(models, config, {
         to, subject: letter.subject, textContent: letter.textContent,
       })));

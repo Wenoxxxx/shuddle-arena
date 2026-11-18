@@ -4,11 +4,6 @@ import { validate } from '../middleware/validate.js';
 import { roles } from '../middleware/require-role.js';
 import { createResultsController } from '../controllers/results.js';
 
-const tieBreak = z.object({
-  gameDifference: z.boolean().default(true),
-  order: z.array(z.enum(['game_difference', 'point_difference', 'points_scored'])).min(1).max(3).optional(),
-}).strict();
-
 export function resultsRouter(models, connection, auth) {
   const router = Router();
   const controller = createResultsController(models, connection);
@@ -24,6 +19,5 @@ export function resultsRouter(models, connection, auth) {
       confirm: z.boolean().default(false),
       reason: z.string().trim().max(500).optional(),
     }).strict()), controller.disqualify);
-  router.patch('/tournaments/:id/tie-break', ...manager, validate(tieBreak), controller.tieBreak);
   return router;
 }

@@ -129,6 +129,8 @@ export const notificationApi = {
 export const tournamentApi = {
   list: (params = {}) => apiRequest(`/tournaments?${new URLSearchParams(params)}`),
   mine: (params = {}) => apiRequest(`/tournaments/mine?${new URLSearchParams(params)}`),
+  current: (params = {}) => apiRequest(`/organizer/current-tournament?${new URLSearchParams(params)}`),
+  setCurrent: tournamentId => apiRequest('/organizer/current-tournament', { method: 'PATCH', body: { tournamentId } }),
   get: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`),
   create: body => apiRequest('/tournaments', { method: 'POST', body }),
   update: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
@@ -241,7 +243,6 @@ export const resultsApi = {
     `/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/entries/${encodeURIComponent(entryId)}/disqualify`,
     { method: 'POST', body },
   ),
-  tieBreak: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/tie-break`, { method: 'PATCH', body }),
 };
 
 export const liveScoreApi = {
@@ -277,6 +278,17 @@ export const profileApi = {
     return apiRequest(`/profile/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
   },
   documentUrl: kind => apiRequest(`/profile/documents/${encodeURIComponent(kind)}/url`),
+  managedPlayers: () => apiRequest('/profile/players'),
+  createManagedPlayer: body => apiRequest('/profile/players', { method: 'POST', body }),
+  updateManagedPlayer: (id, body) => apiRequest(`/profile/players/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  removeManagedPlayer: id => apiRequest(`/profile/players/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  managedPlayerDocuments: id => apiRequest(`/profile/players/${encodeURIComponent(id)}/documents`),
+  uploadManagedPlayerDocument: (id, kind, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest(`/profile/players/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
+  },
+  managedPlayerDocumentUrl: (id, kind) => apiRequest(`/profile/players/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
 };
 
 export const paymentApi = {

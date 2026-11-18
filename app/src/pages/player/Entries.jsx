@@ -159,6 +159,9 @@ export default function MyEntriesPage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                  {(entry.players ?? []).length > 0 && (
+                    <span className="min-w-0 break-words">Player{(entry.players ?? []).length > 1 ? 's' : ''}: {(entry.players ?? []).map(player => player.name).filter(Boolean).join(' & ')}</span>
+                  )}
                   {entry.submittedAt && <span className="flex items-center gap-1.5"><CalendarDays size={14} /> Submitted {fmt(entry.submittedAt)}</span>}
                   {entry.teamName && <span className="min-w-0 break-words">Team: {entry.teamName}</span>}
                   {entry.amount != null && <span>Entry fee: ₱{Number(entry.amount).toLocaleString()}</span>}
@@ -188,6 +191,9 @@ export default function MyEntriesPage() {
                     {entry.paymentDeadline && <span>Pay by: {fmt(entry.paymentDeadline)}</span>}
                     {entry.status === 'approved' && entry.paymentStatus === 'unpaid' && (
                       <span className="text-muted-foreground">Your slot is held until the payment deadline.</span>
+                    )}
+                    {entry.paymentHandledBy && entry.paymentStatus === 'unpaid' && (
+                      <span className="text-muted-foreground">Payment is handled by {entry.paymentHandledBy}.</span>
                     )}
                   </div>
                 )}

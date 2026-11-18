@@ -23,8 +23,5 @@ export function createResultsController(models, connection) {
         ),
       });
     },
-    tieBreak: async (req, res) => {
-      res.json({ data: await service.updateTieBreak(req.user, id.parse(req.params.id), req.input) });
-    },
   };
 }
