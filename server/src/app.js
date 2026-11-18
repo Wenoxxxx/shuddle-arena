@@ -32,7 +32,14 @@ export async function createApp({ connection, models, config }) {
   app.set('trust proxy', config.TRUST_PROXY);
   app.use(helmet());
   app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
-  app.use('/api', limit(15 * 60000, 300));
+  const reads = limit(60000, 120);
+  const writes = limit(15 * 60000, 300);
+  const authTraffic = limit(15 * 60000, 300);
+  app.use('/api', (req, res, next) => {
+    if (/^\/auth(?:\/|$)/i.test(req.path)) return authTraffic(req, res, next);
+    const limiter = ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? reads : writes;
+    return limiter(req, res, next);
+  });
   app.use(requestSecurity(config));
   app.use(express.json({ limit: '100kb' }));
   app.use(createSessionMiddleware(connection, config));
