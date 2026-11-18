@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:test-tournament": "vite --mode test-tournament",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",

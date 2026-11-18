@@ -67,3 +67,17 @@ The local MongoDB process must run as a replica set because the API uses
 transactions.
 
 Tests: `npm.cmd test`. Lint: `npm.cmd run lint`.
+
+## Isolated tournament test app
+
+For clicking through the tournament flow without touching your local
+database, run these in two terminals from the repo root:
+
+```powershell
+npm.cmd --prefix server run test:tournament-app   # in-memory API on :4010
+npm.cmd --prefix app run dev:test-tournament      # frontend on http://localhost:5174
+```
+
+The API seeds one open tournament with 24 Under Review entries. Sign in as
+`organizer@shuddle.local`, `player@shuddle.local` or `player2@shuddle.local`
+with the test-only password printed at startup. All data disappears on Ctrl+C.
