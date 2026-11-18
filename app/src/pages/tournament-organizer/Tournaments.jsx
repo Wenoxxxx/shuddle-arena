@@ -199,12 +199,13 @@ function SectionTitle({ children }) {
 
 // ── category form ─────────────────────────────────────────────────────────────
 
-function CategoryForm({ initial, onSave, onCancel, saving }) {
+function CategoryForm({ initial, onSave, onCancel, saving, note }) {
   const [f, setF] = useState(initial ?? emptyCatForm());
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-muted/20 p-4">
+      {note && <p className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">{note}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Type">
           <FormSelect value={f.type} onValueChange={v => set('type', v)}
@@ -279,7 +280,10 @@ function CategoryForm({ initial, onSave, onCancel, saving }) {
 
 // ── categories panel ──────────────────────────────────────────────────────────
 
-function CategoriesPanel({ tournamentId, isDraft }) {
+// Mirrors the server: published tournaments can still edit categories until play starts.
+const CATEGORY_EDITABLE_STATUSES = ['draft', 'open', 'closed', 'postponed'];
+
+function CategoriesPanel({ tournamentId, isDraft, canEdit }) {
   const [cats, setCats] = useState(null);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -317,8 +321,9 @@ function CategoriesPanel({ tournamentId, isDraft }) {
   async function handleEdit(catId, body) {
     setSaving(true);
     try {
-      await tournamentApi.updateCategory(tournamentId, catId, body);
-      toast.success('Category updated');
+      const res = await tournamentApi.updateCategory(tournamentId, catId, body);
+      if (res?.meta?.regenerateDraw) toast.warning('Category updated. Regenerate its draft draw so the bracket uses the new settings.');
+      else toast.success('Category updated');
       setEditingId(null);
       load();
     } catch (e) {
@@ -358,7 +363,8 @@ function CategoriesPanel({ tournamentId, isDraft }) {
             editingId === c._id ? (
               <CategoryForm key={c._id} initial={catToForm(c)}
                 onSave={body => handleEdit(c._id, body)}
-                onCancel={() => setEditingId(null)} saving={saving} />
+                onCancel={() => setEditingId(null)} saving={saving}
+                note={isDraft ? null : 'This tournament is published. Type, gender, age group and the birth-certificate rule cannot change once players have entered. The slot limit cannot go below the slots already taken. A new entry fee applies only to new entries.'} />
             ) : (
               <div key={c._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
                 <div className="min-w-0">
@@ -369,12 +375,16 @@ function CategoriesPanel({ tournamentId, isDraft }) {
                     {c.levelLabel && ` · ${c.levelLabel}`}
                   </p>
                 </div>
-                {isDraft && (
+                {c.drawStatus === 'locked' ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">Draw locked</span>
+                ) : canEdit && (
                   <div className="flex gap-2 shrink-0">
                     <Button size="sm" variant="link" className="h-auto p-0 text-brand-accent"
                       onClick={() => setEditingId(c._id)}>Edit</Button>
-                    <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
-                      onClick={() => handleDelete(c._id)}>Remove</Button>
+                    {isDraft && (
+                      <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
+                        onClick={() => handleDelete(c._id)}>Remove</Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -950,7 +960,9 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             </div>
           )}
 
-          {activeTab === 'categories' && <CategoriesPanel tournamentId={t._id} isDraft={isDraft} />}
+          {activeTab === 'categories' && (
+            <CategoriesPanel tournamentId={t._id} isDraft={isDraft} canEdit={CATEGORY_EDITABLE_STATUSES.includes(t.status)} />
+          )}
           {activeTab === 'entries' && <EntriesPanel tournamentId={t._id} />}
           {activeTab === 'co-managers' && <CoManagersPanel tournamentId={t._id} />}
           {activeTab === 'payment' && !isDraft && (
