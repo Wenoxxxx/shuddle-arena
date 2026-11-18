@@ -282,6 +282,7 @@ check-in/out merely by holding the owner role.
 | `POST /tournaments/:id/entries` | Player | `{categoryId,teamName?,partnerId?}`; creates an entry for review; doubles waits for partner acceptance |
 | `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline"}` |
 | `PATCH /entries/:id/cancel` | Submitting player | `{reason,note?}`; only eligible pending/unpaid entries |
+| `PATCH /entries/:id/archive` | Either player on the entry | `{}`; remove a `cancelled` or `withdrawn` entry from this player's `GET /entries/mine` only (the partner and organizers still see it; the record is kept). `canArchive` on each entry says when it is allowed. Errors: 404 not your entry, 409 `CONFLICT` other statuses, 409 `REFUND_PENDING` while a refund is pending |
 | `GET /players/partner-search` | Player | Search active players for doubles partner; hides current player |
 | `GET /registrations` | Signed-in player | Legacy own-registration listing |
 | `GET /organizer/registrations` | Organizer/admin | Every entry across managed tournaments (admin sees all); hides `pending_partner` entries and returns `meta.pendingPartnerCount`; supports `page`, `limit`, `status`, `tournamentId` |
@@ -342,6 +343,7 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `PATCH /organizer/withdrawals/:id/request` | Linked organizer/admin | `{action:"approve"|"deny",note?}` |
 | `POST /organizer/withdrawals/:id/walkovers` | Linked organizer/admin | `{confirm?}`; review and confirm unplayed match walkovers after draw lock |
 | `POST /organizer/registrations/:id/late-entry` | Linked organizer/admin | `{action:"refund"|"reset_draw",confirm?,reason?,note?}`; reset only when existing matches have no scores |
+| `POST /organizer/registrations/:id/cancel` | Linked organizer/admin | `{reason (3–500 chars), confirm?}`; cancel an `approved`, `payment_submitted` or `active` entry before the tournament day (Manila midnight). Without `confirm` → 409 `CONFIRMATION_REQUIRED` with `details {refund, paid, drawLocked, walkovers, amount}`. Paid entries go to the refund queue (source `organizer_cancelled`) only while the category draw is unlocked; once the draw is locked there is no refund, and the entry's unplayed matches become walkovers immediately. A draft draw that lists the entry must be regenerated (`regenerateDraw: true`). Players are notified in-app and by email. Errors: 403 not your tournament, 409 `CONFLICT` wrong status, live match or closed tournament, 409 `CANCELLATION_CLOSED` on or after the tournament day |
 | `GET /organizer/refunds` | Linked organizer/admin | Optional `tournamentId,status,q,page,limit`; queue totals |
 | `GET /organizer/refunds/:refundId` | Linked organizer/admin | Private refund detail; includes proof metadata, never file ID |
 | `PATCH /organizer/refunds/:refundId` | Linked organizer/admin | Multipart `{decision:"refunded"|"denied",amount?,reference?,note?,proof?}`; one final decision |

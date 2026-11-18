@@ -17,6 +17,7 @@ import {
 } from '../services/documents.js';
 import { runDuePaymentJobs } from '../services/tournament-payments.js';
 import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
+import { organizerCanCancel } from '../services/withdrawals.js';
 
 /** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
 function assertPublishReady(tournament) {
@@ -228,7 +229,10 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     cancellation: entry.status === 'cancelled' ? {
       reason: entry.cancelReason ?? '',
       at: entry.cancelledAt ?? null,
+      byOrganizer: Boolean(entry.withdrawal?.byOrganizer),
+      refundStatus: entry.refundStatus ?? null,
     } : null,
+    canOrganizerCancel: organizerCanCancel(entry, tournament),
     flags: {
       categoryLimit,
       duplicateEntry,

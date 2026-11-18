@@ -95,6 +95,7 @@ export default function RegistrationReviewPage() {
   const [documentPlayer, setDocumentPlayer] = useState('');
   const [busy, setBusy] = useState('');
   const [viewing, setViewing] = useState('');
+  const [cancelReason, setCancelReason] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -164,6 +165,29 @@ export default function RegistrationReviewPage() {
     }
   }
 
+  // The server answers CONFIRMATION_REQUIRED with the refund and bracket outcome first.
+  async function cancelEntry() {
+    const reason = cancelReason.trim();
+    if (reason.length < 3) { toast.error('Explain why the entry is cancelled'); return; }
+    setBusy('cancel');
+    try {
+      try {
+        await registrationApi.cancel(entry._id, { reason });
+      } catch (failure) {
+        if (failure.code !== 'CONFIRMATION_REQUIRED') throw failure;
+        if (!window.confirm(failure.message)) return;
+        await registrationApi.cancel(entry._id, { reason, confirm: true });
+      }
+      toast.success('Entry cancelled');
+      setCancelReason('');
+      await load();
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
   if (error) {
     return (
       <Page>
@@ -189,6 +213,7 @@ export default function RegistrationReviewPage() {
     entry.flags?.paymentDeadlineSet === false ? 'The tournament has no payment deadline set; approval will not set one.' : null,
   ].filter(Boolean);
   const needsPlayerChoice = DOCUMENT_REJECTION_REASONS.includes(rejectionReason);
+  const canCancel = Boolean(entry.canOrganizerCancel);
 
   return (
     <Page>
@@ -316,11 +341,38 @@ export default function RegistrationReviewPage() {
         </Card>
       ) : null}
 
+      {canCancel && (
+        <Card className="border-0 bg-card shadow-sm">
+          <CardHeader>
+            <CardTitle className="font-display text-lg text-foreground">Cancel entry</CardTitle>
+            <CardDescription>
+              Allowed until the day before the tournament. Paid entries are refunded while the draw is open. Once the draw is locked there is no refund, and the entry's unplayed matches become walkovers.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <textarea
+              value={cancelReason}
+              onChange={event => setCancelReason(event.target.value)}
+              placeholder="Reason sent to the players…"
+              maxLength={500}
+              className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+            <Button variant="destructive" disabled={Boolean(busy)} onClick={cancelEntry}>
+              <X size={15} /> {busy === 'cancel' ? 'Cancelling…' : 'Cancel entry'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {entry.cancellation && (
         <Card className="border-0 bg-card shadow-sm">
           <CardHeader>
-            <CardTitle className="font-display text-lg text-foreground">Cancelled by player</CardTitle>
-            <CardDescription>The slot was released. Review the player's reason below.</CardDescription>
+            <CardTitle className="font-display text-lg text-foreground">{entry.cancellation.byOrganizer ? 'Cancelled by organizer' : 'Cancelled by player'}</CardTitle>
+            <CardDescription>
+              {entry.cancellation.byOrganizer
+                ? `The slot was released. ${entry.cancellation.refundStatus === 'refund_pending' ? 'A refund is pending in the refunds queue.' : 'No refund was queued.'}`
+                : "The slot was released. Review the player's reason below."}
+            </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
             <div className="sm:col-span-2"><p className="text-xs uppercase text-muted-foreground">Reason</p><p className="text-foreground">{entry.cancellation.reason || '—'}</p></div>

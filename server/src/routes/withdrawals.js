@@ -6,7 +6,7 @@ import { ApiError } from '../utils/http.js';
 import { ALLOWED_DOCUMENT_MIMES } from '../services/documents.js';
 import { createWithdrawalsController } from '../controllers/withdrawals.js';
 import {
-  cancelTournamentInput, confirmInput, lateEntryInput, postponeInput, refundListQuery,
+  cancelTournamentInput, confirmInput, lateEntryInput, organizerCancelInput, postponeInput, refundListQuery,
   requestDecisionInput, withdrawInput, withdrawalListQuery,
 } from '../validators/withdrawals.js';
 
@@ -38,6 +38,7 @@ export function withdrawalRouter(models, connection, config, auth) {
   router.patch('/organizer/withdrawals/:id/request', ...manager, validate(requestDecisionInput), controller.decideRequest);
   router.post('/organizer/withdrawals/:id/walkovers', ...manager, validate(confirmInput), controller.confirmWalkovers);
   router.post('/organizer/registrations/:id/late-entry', ...manager, validate(lateEntryInput), controller.lateEntry);
+  router.post('/organizer/registrations/:id/cancel', ...manager, validate(organizerCancelInput), controller.organizerCancel);
   router.post('/tournaments/:id/postpone', ...manager, validate(postponeInput), controller.postpone);
   router.post('/tournaments/:id/cancel', ...manager, validate(cancelTournamentInput), controller.cancel);
 
