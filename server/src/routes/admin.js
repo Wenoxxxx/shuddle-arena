@@ -6,9 +6,8 @@ import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { courtInput } from '../validators/facilities.js';
-import { adminPinMatches, consumeApproval, consumeRoleApproval } from '../services/integration-confirmation.js';
+import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
-import { sessionCall } from '../services/auth.js';
 import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
 
 const reason = z.string().trim().min(5).max(1000);
@@ -19,16 +18,9 @@ const accountUpdate = z.object({
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined);
 
-export function adminRouter(models, connection, auth, config) {
+export function adminRouter(models, connection, auth) {
   const router = Router();
   router.use(auth, roles('superadmin'));
-
-  router.post('/users/confirm-pin', validate(z.object({ pin: z.string().regex(/^\d{6}$/, 'Enter the 6-digit admin PIN') }).strict()), async (req, res) => {
-    if (!adminPinMatches(config, req.input.pin)) fail(403, 'INVALID_PIN', 'The admin PIN is incorrect.');
-    req.session.roleApproval = { userId: String(req.user._id), expiresAt: Date.now() + 5 * 60000 };
-    await sessionCall(req.session, 'save');
-    res.json({ data: { confirmed: true } });
-  });
 
   router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
   router.get('/users/stats', async (_req, res) => {
@@ -47,9 +39,7 @@ export function adminRouter(models, connection, auth, config) {
     const current = await models.users.findById(targetId).select('roles').lean();
     const grantsSuperadmin = req.input.roles?.includes('superadmin');
     const grantsStaff = req.input.roles?.includes('staff') && !current?.roles.includes('staff');
-    // The OTP+PIN approval also covers a staff grant in the same request.
-    if (grantsSuperadmin) consumeApproval(req);
-    else if (grantsStaff) consumeRoleApproval(req);
+    if (grantsSuperadmin || grantsStaff) consumeApproval(req);
     const session = await connection.startSession();
     try {
       let updated;
@@ -122,7 +112,7 @@ export function adminRouter(models, connection, auth, config) {
   });
   router.get('/disputes', async (_req, res) => {
     const [refunds, issues] = await Promise.all([
-      models.refund_requests.find().sort({ createdAt: -1 }).limit(100).lean(),
+      models.refunds.find({ type: 'booking' }).sort({ createdAt: -1 }).limit(100).lean(),
       models.issue_reports.find().sort({ createdAt: -1 }).limit(100).lean(),
     ]);
     res.json({ data: [
@@ -133,16 +123,17 @@ export function adminRouter(models, connection, auth, config) {
   router.patch('/disputes/:kind/:id', validate(z.object({ status: z.string(), reason }).strict()), respectLock(models, req => ({ refund: 'refund', issue: 'issue' })[req.params.kind]), async (req, res) => {
     const kind = z.enum(['refund', 'issue']).parse(req.params.kind);
     const status = (kind === 'refund' ? z.enum(['approved', 'rejected']) : z.enum(['in_progress', 'resolved', 'closed'])).parse(req.input.status);
-    const model = kind === 'refund' ? models.refund_requests : models.issue_reports;
+    const model = kind === 'refund' ? models.refunds : models.issue_reports;
     const session = await connection.startSession();
     try {
       let result;
       await session.withTransaction(async () => {
         const record = await get(model, req.params.id, session);
+        if (kind === 'refund' && record.type !== 'booking') fail(404, 'NOT_FOUND', 'Resource not found');
         if (!['pending', 'open', 'in_progress'].includes(record.status)) fail(409, 'CONFLICT', 'Dispute cannot be changed from its current status');
         const before = record.status;
         record.status = status;
-        if (kind === 'refund') { record.reviewedBy = req.user._id; record.adminNote = req.input.reason; record.resolvedAt = new Date(); }
+        if (kind === 'refund') { record.decidedBy = req.user._id; record.note = req.input.reason; record.decidedAt = new Date(); }
         if (kind === 'issue' && ['resolved', 'closed'].includes(status)) record.resolvedAt = new Date();
         await record.save({ session });
         await models.admin_audit.create([{ actorId: req.user._id, targetId: record._id, targetType: kind, action: 'dispute_' + status, reason: req.input.reason, before, after: status }], { session });

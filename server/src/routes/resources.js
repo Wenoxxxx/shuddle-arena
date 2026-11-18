@@ -17,6 +17,7 @@ export function resourceRouter(models, connection, auth) {
   router.get('/payments', auth, controller.getPayments);
   router.post('/payments', auth, validate(paymentInput), controller.postPayments);
   router.patch('/payments/:id', auth, validate(paymentTransition), respectLock(models, 'payment'), controller.patchPaymentsById);
+  router.post('/bookings/:id/payment/confirm', auth, roles('staff'), validate(z.object({}).strict()), controller.postBookingPaymentConfirmation);
   router.get('/refunds', auth, controller.getRefunds);
   router.patch('/refunds/:id', auth, validate(refundTransition), respectLock(models, 'refund'), controller.patchRefundsById);
   router.get('/reports', auth, controller.listOwnedRecords('reports', 'reports', 'requestedBy'));

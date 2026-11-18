@@ -236,7 +236,7 @@ describe('superadmin management', () => {
     }
     assert.ok(integrationEntries.some(entry => entry.action === 'leaflet_disabled' && String(entry.actorId) === String(admin.user._id)));
   });
-  it('grants staff directly after the admin PIN, one approval per grant', async () => {
+  it('grants staff after email-code and PIN confirmation, one approval per grant', async () => {
     const admin = await account(['superadmin']);
     await venue();
     const newStaff = await account();
@@ -244,8 +244,7 @@ describe('superadmin management', () => {
     const body = { roles: ['staff'], reason: 'Hire front desk' };
     await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(403)
       .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
-    await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: '000000' }).expect(403);
-    await admin.agent.post('/api/admin/users/confirm-pin').send({ pin: config.SU_PIN }).expect(200);
+    await confirmIntegration(admin.agent);
     await admin.agent.patch(`/api/admin/users/${newStaff.user.id}`).send(body).expect(200);
     const granted = await models.users.findById(newStaff.user._id).lean();
     assert.equal(granted.staff.status, 'active');
@@ -299,7 +298,7 @@ describe('superadmin management', () => {
 
 describe('HTTP and authentication', () => {
   it('uses every source collection with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 26);
+    assert.equal(Object.keys(models).length, 25);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -1137,6 +1136,33 @@ describe('authorization hardening and manual money', () => {
     await staff.agent.patch(`/api/bookings/${bookingId}/confirm`).send({}).expect(200);
     await staff.agent.patch(`/api/bookings/${bookingId}/check-in`).send({}).expect(200);
     await staff.agent.patch(`/api/bookings/${bookingId}/check-out`).send({}).expect(200);
+  });
+
+  it('records cash as paid and confirms pending booking payments at check-in', async () => {
+    const { court } = await venue();
+    const staff = await account(['staff']);
+    const player = await account();
+    const booking = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    const path = `/api/bookings/${booking.body.data._id}/payment/confirm`;
+
+    await player.agent.post(path).send({}).expect(403);
+    const cash = await staff.agent.post(path).send({}).expect(201);
+    assert.equal(cash.body.data.status, 'paid');
+    assert.equal(cash.body.data.method, 'cash');
+    assert.equal((await models.bookings.findById(booking.body.data._id).lean()).paymentStatus, 'paid');
+    await staff.agent.post(path).send({}).expect(409);
+
+    const anotherStart = new Date(new Date(booking.body.data.startAt).getTime() + 2 * 86400000);
+    const another = await player.agent.post('/api/bookings').send({
+      courtId: String(court._id), startAt: anotherStart.toISOString(), endAt: new Date(anotherStart.getTime() + 3600000).toISOString(),
+    }).expect(201);
+    await staff.agent.post('/api/payments').send({
+      type: 'booking', bookingId: another.body.data._id, method: 'gcash', provider: 'GCash',
+    }).expect(201);
+    const confirmed = await staff.agent.post(`/api/bookings/${another.body.data._id}/payment/confirm`).send({}).expect(201);
+    assert.equal(confirmed.body.data.method, 'gcash');
+    assert.equal(confirmed.body.data.status, 'paid');
+    assert.equal((await models.bookings.findById(another.body.data._id).lean()).paymentStatus, 'paid');
   });
 
   it('records, confirms, exposes, and processes a linked booking refund', async () => {

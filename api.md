@@ -500,9 +500,9 @@ Standings are recomputed from stored matches on every read; there is no standing
 | `PATCH /notifications/:id` | Notification owner | `{read:true}` |
 | `GET /payments` | Signed in | Own payment records; all booking payments for owner/staff/admin |
 | `POST /payments` | Owner/staff/admin | `{type,bookingId|registrationId,method,provider,providerReference?}`; server derives payer, amount, and currency; creates pending payment |
-| `PATCH /payments/:id` | Authorized owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition synchronizes the booking/registration |
-| `GET /refunds` | Signed in | Own booking refunds; full refund queue for owner/staff/admin |
-| `PATCH /refunds/:id` | Owner/staff/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance |
+| `PATCH /payments/:id` | Authorized owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition; the booking/registration `paymentStatus` is then recomputed from its payments and refunds |
+| `GET /refunds` | Signed in | Own booking refunds; full booking refund queue for owner/staff/admin. Rows come from `refunds` with `type:"booking"` and use `decidedBy`, `decidedAt`, `note` (formerly `reviewedBy`, `resolvedAt`, `adminNote`) |
+| `PATCH /refunds/:id` | Owner/staff/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance; processing recomputes the booking `paymentStatus`. 404 for a tournament refund id |
 | `GET /reports` | Signed in | Own report records |
 | `GET /drive/status` | Signed in | `{configured,connected,folderUrl}` for the caller's Google Drive link; `folderUrl` is the "shuddle-arena reports" folder (stored on connect and on each saved report), or `null` |
 | `GET /drive/connect` | Signed in | Redirects to Google consent (`drive.file` scope); callback stores the refresh token encrypted per user |
@@ -531,7 +531,8 @@ A lock counts only while `locking === 1` and `lockExpiresAt` is in the future, s
 | `DELETE /locks/:resource/:id` | Signed in | Releases the caller's own lock → 204. Does nothing when someone else holds it |
 
 `:resource` is one of `court, booking, tournament, category, match, registration, payment, refund,
-tournament_refund, user, issue, staff, organizer_request`. The holder's display name is the only profile
+tournament_refund, user, issue, staff, organizer_request`. `refund` and `tournament_refund` both lock rows in
+`refunds`; each accepts only its own `type` (booking / tournament) and answers 404 for the other. The holder's display name is the only profile
 data returned, never an email.
 
 Edit routes on those records answer 409 `RECORD_LOCKED` (same details) while another user holds a live lock,

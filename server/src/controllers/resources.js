@@ -1,7 +1,7 @@
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { facilityAccess, tournamentAccess } from '../middleware/authorization.js';
-import { createManualPayment, transitionPayment, transitionRefund } from '../services/payments.js';
+import { confirmBookingPayment, createManualPayment, transitionPayment, transitionRefund } from '../services/payments.js';
 import { recordActivity } from '../services/activity.js';
 import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
 
@@ -51,6 +51,13 @@ export function createResourcesController(models, connection) {
       recordActivity(models, { actorId: req.user._id, targetId: payment._id, targetType: 'payment', action: 'payment_recorded' });
       res.status(201).json({ data: payment });
     },
+    postBookingPaymentConfirmation: async (req, res) => {
+      const booking = await get(models.bookings, req.params.id);
+      await facilityAccess(models, req.user);
+      const payment = await confirmBookingPayment(models, connection, booking._id, req.user);
+      recordActivity(models, { actorId: req.user._id, targetId: payment._id, targetType: 'payment', action: 'payment_paid', reason: payment.method === 'cash' ? 'Cash payment received in person' : 'Booking payment confirmed by staff' });
+      res.status(201).json({ data: payment });
+    },
     patchPaymentsById: async (req, res) => {
       const payment = await get(models.payments, req.params.id);
       await authorizePaymentFacility(models, req.user, payment);
@@ -60,13 +67,14 @@ export function createResourcesController(models, connection) {
     },
     getRefunds: async (req, res) => {
       if (isAdmin(req.user) || req.user.roles.includes('court_owner') || req.user.roles.includes('staff')) {
-        return list(models.refund_requests, {}, req, res);
+        return list(models.refunds, { type: 'booking' }, req, res);
       }
       const bookingIds = await models.bookings.find({ playerId: req.user._id }).distinct('_id');
-      return list(models.refund_requests, { bookingId: { $in: bookingIds } }, req, res);
+      return list(models.refunds, { type: 'booking', bookingId: { $in: bookingIds } }, req, res);
     },
     patchRefundsById: async (req, res) => {
-      const refund = await get(models.refund_requests, req.params.id);
+      const refund = await get(models.refunds, req.params.id);
+      if (refund.type !== 'booking') fail(404, 'NOT_FOUND', 'Resource not found');
       await get(models.bookings, String(refund.bookingId));
       await facilityAccess(models, req.user);
       const updated = await transitionRefund(models, connection, refund._id, req.input.status, req.user._id);
