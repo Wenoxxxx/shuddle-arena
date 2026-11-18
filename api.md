@@ -510,6 +510,34 @@ User statuses accepted by PATCH: `active,suspended,deleted`. Roles:
 `player,staff,court_owner,tournament_organizer,superadmin`; at least one required.
 An organizer role alone does not grant access to another organizer's tournament.
 
+### Edit locks (concurrency control)
+
+An open edit form holds a short lock on its record so two users cannot overwrite each other's changes.
+Lockable records carry `locking` (`1` locked, `0` open), `lockedBy`, `lockedAt` and `lockExpiresAt`.
+A lock counts only while `locking === 1` and `lockExpiresAt` is in the future, so a closed tab frees it after
+`EDIT_LOCK_TTL_SECONDS` (default 300). Taking a lock never changes `updatedAt`.
+
+| Endpoint | Access | Contract |
+|---|---|---|
+| `POST /locks/:resource/:id` | Same scope as the record's edit routes | Body `{}`. Takes or renews the caller's lock → 200 `{expiresAt,serverNow,ttlSeconds,updatedAt}`. Held by someone else → 409 `RECORD_LOCKED` with `details:{lockedBy:{id,name},expiresAt,serverNow,remainingSeconds}`. Unknown resource → 400, missing record → 404, out of scope → 403 |
+| `DELETE /locks/:resource/:id` | Signed in | Releases the caller's own lock → 204. Does nothing when someone else holds it |
+
+`:resource` is one of `court, booking, tournament, category, match, registration, payment, refund,
+tournament_refund, user, issue, staff, organizer_request`. The holder's display name is the only profile
+data returned, never an email.
+
+Edit routes on those records answer 409 `RECORD_LOCKED` (same details) while another user holds a live lock,
+and release the caller's own lock after a successful write. A record nobody has locked stays editable, so
+one-click actions keep working. Guarded routes: `PATCH|DELETE /courts/:id`, `PATCH /courts/:id/{status,rate,hours}`,
+`PATCH /admin/courts/:id/{rate,status}`, `PATCH /bookings/:id`, `/color`, `/confirm`, `/check-in`, `/check-out`, `/reopen`,
+`PATCH|DELETE /tournaments/:id`, `PATCH|DELETE /tournaments/:id/categories/:catId`,
+`PATCH /tournaments/:id/schedule/:matchId`, `POST /organizer/matches/:matchId/result`,
+`PATCH /organizer/matches/:matchId/correction`, `PATCH /organizer/registrations/:id` and `/archive`,
+`PATCH /organizer/withdrawals/:id/request`, `POST /organizer/registrations/:id/late-entry`,
+`PATCH /organizer/payments/:paymentId`, `PATCH /organizer/refunds/:refundId`, `PATCH /payments/:id`,
+`PATCH /refunds/:id`, `PATCH /facility-staff/:id`, `PATCH /organizer-requests/:id`, `PATCH /admin/users/:id`,
+`PATCH /admin/disputes/:kind/:id`. A player's own `PATCH /bookings/:id/cancel` is not blocked by a staff lock.
+
 ## Errors and controls
 
 ```json

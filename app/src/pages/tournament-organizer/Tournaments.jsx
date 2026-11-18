@@ -13,6 +13,8 @@ import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 import SchedulingSettings from './SchedulingSettings';
 import ResultsPanel from './ResultsPanel';
 import TournamentStatusActions from './TournamentStatusActions';
@@ -199,12 +201,13 @@ function SectionTitle({ children }) {
 
 // ── category form ─────────────────────────────────────────────────────────────
 
-function CategoryForm({ initial, onSave, onCancel, saving, note }) {
+function CategoryForm({ initial, onSave, onCancel, saving, lock, note }) {
   const [f, setF] = useState(initial ?? emptyCatForm());
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-muted/20 p-4">
+      <EditLockNotice lock={lock} />
       {note && <p className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">{note}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Type">
@@ -268,7 +271,7 @@ function CategoryForm({ initial, onSave, onCancel, saving, note }) {
         Requires birth certificate
       </label>
       <div className="flex gap-2">
-        <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={saving}
+        <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={saving || lock?.canEdit === false}
           onClick={() => onSave(catFormToBody(f))}>
           {saving ? 'Saving…' : 'Save category'}
         </Button>
@@ -287,6 +290,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit }) {
   const [cats, setCats] = useState(null);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const categoryLock = useEditLock('category', editingId);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -363,7 +367,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit }) {
             editingId === c._id ? (
               <CategoryForm key={c._id} initial={catToForm(c)}
                 onSave={body => handleEdit(c._id, body)}
-                onCancel={() => setEditingId(null)} saving={saving}
+                onCancel={() => setEditingId(null)} saving={saving} lock={categoryLock}
                 note={isDraft ? null : 'This tournament is published. Type, gender, age group and the birth-certificate rule cannot change once players have entered. The slot limit cannot go below the slots already taken. A new entry fee applies only to new entries.'} />
             ) : (
               <div key={c._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
@@ -650,12 +654,13 @@ function CoManagersPanel({ tournamentId }) {
 
 // ── tournament form ───────────────────────────────────────────────────────────
 
-function TournamentForm({ initial, onSave, onCancel, saving }) {
+function TournamentForm({ initial, onSave, onCancel, saving, lock }) {
   const [f, setF] = useState(initial ?? emptyForm());
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   return (
     <form className="space-y-6" onSubmit={e => { e.preventDefault(); onSave(formToBody(f)); }}>
+      <EditLockNotice lock={lock} />
 
       <div className="space-y-3">
         <SectionTitle>Basic info</SectionTitle>
@@ -763,7 +768,7 @@ function TournamentForm({ initial, onSave, onCancel, saving }) {
       </div>
 
       <div className="flex gap-3">
-        <Button type="submit" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={saving}>
+        <Button type="submit" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={saving || lock?.canEdit === false}>
           {saving ? 'Saving…' : 'Save tournament'}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
@@ -819,6 +824,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const isDraft = t.status === 'draft';
   const isOpen = t.status === 'open';
   const [editing, setEditing] = useState(false);
+  const tournamentLock = useEditLock('tournament', editing ? tournament._id : null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
   const [tab, setTab] = useTabParam('tab', 'details');
@@ -894,7 +900,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
       </div>
 
       {editing ? (
-        <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={() => setEditing(false)} saving={saving} />
+        <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={() => setEditing(false)} saving={saving} lock={tournamentLock} />
       ) : (
         <div className="space-y-5">
           {t.posterUrl && (
