@@ -13,6 +13,8 @@ import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { courtApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const statusTones = { available: 'success', booked: 'info', maintenance: 'warning', inactive: 'danger' };
 const statusOptions = ['available', 'maintenance', 'inactive'].map(value => ({ value, label: value }));
@@ -99,6 +101,7 @@ function ManageDialog({ court, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialogNode, setDialogNode] = useState(null);
+  const lock = useEditLock('court', court._id);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
 
   const submit = async event => {
@@ -134,6 +137,7 @@ function ManageDialog({ court, onClose, onSaved }) {
       <h2 id="court-manage-title" className="font-display text-lg font-bold text-foreground">Manage {court.name}</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">Details, pricing, hours, and availability.</p>
       <form onSubmit={submit} className="mt-4 space-y-4">
+        <EditLockNotice lock={lock} />
         <fieldset className="space-y-2">
           <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Details</legend>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -159,7 +163,7 @@ function ManageDialog({ court, onClose, onSaved }) {
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" className="rounded-full" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button>
+          <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : 'Save changes'}</Button>
         </div>
       </form>
     </div>

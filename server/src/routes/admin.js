@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { respectLock } from '../middleware/edit-lock.js';
 import { z } from 'zod';
 import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
@@ -39,7 +40,7 @@ export function adminRouter(models, connection, auth, config) {
     ]);
     res.json({ data: { total, owners, players, staff, organizers } });
   });
-  router.patch('/users/:id', validate(accountUpdate), async (req, res) => {
+  router.patch('/users/:id', validate(accountUpdate), respectLock(models, 'user'), async (req, res) => {
     const targetId = id.parse(req.params.id);
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot change your own account');
     const current = await models.users.findById(targetId).select('roles').lean();
@@ -134,7 +135,7 @@ export function adminRouter(models, connection, auth, config) {
       ...issues.map(item => ({ ...item, kind: 'issue' })),
     ].sort((a, b) => b.createdAt - a.createdAt) });
   });
-  router.patch('/disputes/:kind/:id', validate(z.object({ status: z.string(), reason }).strict()), async (req, res) => {
+  router.patch('/disputes/:kind/:id', validate(z.object({ status: z.string(), reason }).strict()), respectLock(models, req => ({ refund: 'refund', issue: 'issue' })[req.params.kind]), async (req, res) => {
     const kind = z.enum(['refund', 'issue']).parse(req.params.kind);
     const status = (kind === 'refund' ? z.enum(['approved', 'rejected']) : z.enum(['in_progress', 'resolved', 'closed'])).parse(req.input.status);
     const model = kind === 'refund' ? models.refund_requests : models.issue_reports;
@@ -168,13 +169,13 @@ export function adminRouter(models, connection, auth, config) {
     const result = await models.courts.updateMany({}, { $set: { hourlyRate: req.input.hourlyRate } });
     res.json({ data: { updated: result.matchedCount } });
   });
-  router.patch('/courts/:id/rate', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
+  router.patch('/courts/:id/rate', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), respectLock(models, 'court'), async (req, res) => {
     const court = await get(models.courts, id.parse(req.params.id));
     court.hourlyRate = req.input.hourlyRate;
     await court.save();
     res.json({ data: court });
   });
-  router.patch('/courts/:id/status', validate(z.object({ status: z.enum(['available', 'maintenance', 'inactive']), statusNote: z.string().trim().max(1000).optional() }).strict()), async (req, res) => {
+  router.patch('/courts/:id/status', validate(z.object({ status: z.enum(['available', 'maintenance', 'inactive']), statusNote: z.string().trim().max(1000).optional() }).strict()), respectLock(models, 'court'), async (req, res) => {
     const court = await get(models.courts, id.parse(req.params.id));
     if (req.input.status !== 'available' && !req.input.statusNote?.trim()) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a reason');
     court.status = req.input.status;

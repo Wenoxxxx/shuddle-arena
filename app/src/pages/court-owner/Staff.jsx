@@ -17,6 +17,8 @@ import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
 import { staffApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const PAGE_SIZE = 10;
 const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'invited', label: 'Invited' }, { value: 'inactive', label: 'Inactive' }];
@@ -29,6 +31,7 @@ export default function StaffPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
+  const lock = useEditLock('staff', selected?._id);
   const [status, setStatus] = useState('active');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -121,13 +124,14 @@ export default function StaffPage() {
             <DialogDescription>Set this member's account status. Changes apply right away and are recorded.</DialogDescription>
           </DialogHeader>
           <DialogBody>
+            <EditLockNotice lock={lock} />
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {/* An invite without an account cannot be activated (server returns 409), so only offer statuses that can succeed. */}
             <div className="grid gap-2"><Label>Status</Label><FormSelect label="Staff status" value={status} onValueChange={setStatus} options={selected.userId ? statusOptions : statusOptions.filter(option => option.value !== 'active')} /></div>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
-            <Button type="submit" disabled={busy || status === selected.status}>{busy ? 'Saving…' : 'Save changes'}</Button>
+            <Button type="submit" disabled={busy || !lock.canEdit || status === selected.status}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </DialogFooter>
         </form>}
       </DialogContent>

@@ -23,6 +23,7 @@ import { umpireRouter } from './routes/umpires.js';
 import { resultsRouter } from './routes/results.js';
 import { withdrawalRouter } from './routes/withdrawals.js';
 import { historyRouter } from './routes/history.js';
+import { editLockRouter } from './routes/edit-locks.js';
 
 /** Assemble an injectable Express app using an already-connected database. */
 export async function createApp({ connection, models, config }) {
@@ -50,6 +51,7 @@ export async function createApp({ connection, models, config }) {
   app.use('/api', resultsRouter(models, connection, auth));
   app.use('/api', withdrawalRouter(models, connection, config, auth));
   app.use('/api', historyRouter(models, auth));
+  app.use('/api', editLockRouter(models, config, auth));
   app.use('/api', tournamentPaymentRouter(models, connection, config, auth));
   app.use('/api', resourceRouter(models, connection, auth));
   app.use('/api', staffInvitationRouter(models, connection, auth));

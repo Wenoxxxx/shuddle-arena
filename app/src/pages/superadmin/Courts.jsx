@@ -15,6 +15,8 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { adminApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const types = [{ value: 'standard', label: 'Standard' }, { value: 'tournament', label: 'Tournament' }, { value: 'vip', label: 'VIP' }];
 
@@ -25,6 +27,8 @@ export default function CourtsPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
+  // Adding a court or setting all rates edits no single record, so only single-court edits take a lock.
+  const lock = useEditLock(editing?.court ? 'court' : null, editing?.court?._id);
   const [name, setName] = useState('');
   const [courtNumber, setCourtNumber] = useState('');
   const [type, setType] = useState('standard');
@@ -126,6 +130,7 @@ export default function CourtsPage() {
             <DialogDescription>{editing.kind === 'add' ? 'Add a playable court to the arena.' : editing.kind === 'rate' ? editing.court ? 'Change the hourly rate for this court only.' : `Apply the same hourly rate to all ${courts.length} courts.` : 'Update court availability for bookings.'}</DialogDescription>
           </DialogHeader>
           <DialogBody>
+            <EditLockNotice lock={lock} />
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             {editing.kind === 'add' && <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2"><Label htmlFor="court-name">Court name</Label><Input id="court-name" required maxLength={255} value={name} onChange={event => setName(event.target.value)} placeholder="Court 1" /></div>
@@ -139,7 +144,7 @@ export default function CourtsPage() {
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
-            <Button type="submit" variant={editing.kind === 'status' && editing.status === 'inactive' ? 'destructive' : 'default'} disabled={busy}>{busy ? 'Saving…' : editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? 'Save rate' : 'Confirm'}</Button>
+            <Button type="submit" variant={editing.kind === 'status' && editing.status === 'inactive' ? 'destructive' : 'default'} disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? 'Save rate' : 'Confirm'}</Button>
           </DialogFooter>
         </form>}
       </DialogContent>
