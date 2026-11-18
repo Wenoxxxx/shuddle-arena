@@ -72,6 +72,9 @@ export async function setupDatabase(connection) {
     if (existing.has(name)) await connection.db.command({ collMod: name, ...options });
     else await connection.db.createCollection(name, options);
   }
+  const blockCollection = connection.db.collection('court_blocks');
+  const previousIndex = (await blockCollection.indexes()).find(i => i.name === 'matchId_1' && !i.sparse);
+  if (previousIndex) await blockCollection.dropIndex(previousIndex.name);
   for (const { collection, keys, options } of indexes) {
     await connection.db.collection(collection).createIndex(keys, options);
   }

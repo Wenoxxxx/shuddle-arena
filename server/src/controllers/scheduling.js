@@ -7,6 +7,8 @@ const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function createSchedulingController(models, connection) {
   const service = createSchedulingService(models, connection);
   return {
+    fit: async (req,res) => res.json({ data:await service.fit(req.user,id.parse(req.params.id),req.input,req.query.locked === "true") }),
+    configure: async (req,res) => res.json({ data:await service.configure(req.user,id.parse(req.params.id),req.input) }),
     getManager: async (req, res) => {
       res.json({ data: await service.getManager(req.user, id.parse(req.params.id), req.queryInput) });
     },
@@ -18,7 +20,7 @@ export function createSchedulingController(models, connection) {
       res.status(201).json({ data: await service.createCourt(req.user, id.parse(req.params.id), input, scheduleRevision) });
     },
     generate: async (req, res) => {
-      res.json({ data: await service.generate(req.user, id.parse(req.params.id), req.input.scheduleRevision) });
+      res.json({ data: await service.generate(req.user, id.parse(req.params.id), req.input.scheduleRevision, req.input.remaining) });
     },
     edit: async (req, res) => {
       res.json({ data: await service.edit(req.user, id.parse(req.params.id), id.parse(req.params.matchId), req.input) });

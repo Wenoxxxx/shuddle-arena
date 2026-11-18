@@ -11,6 +11,20 @@ demo data. See
 boundaries, and [backend structure](server/README.md) for the code organization.
 Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### 4.1 Tournament courts and scheduling
+
+Use the tournament’s Courts tab to plan each Manila day, including its court count, hours, break and optional booking links. Review the fit and confirm a suggested change, or schedule what fits. The generator shares courts across brackets, reserves a full preceding slot of rest by default, and places feeder matches first. Schedule remaining preserves existing placements.
+
+### 4.2 Category scoring
+
+Choose a bracket format and a knockout format when adding or editing a category. One game to 31 takes 20 minutes. Best of three to 21, cap 30, takes 30 minutes. Custom slots include briefing, warm-up, games and intervals. Scoring and slots lock when a category match starts or the schedule is published.
+
+### 11. Player schedule
+
+After publication, players see **Time to be announced** for matches awaiting a slot. Standings and live scoring use the category’s stage rules.
+
+For an existing installation, stop the API and run `npm.cmd --prefix server run db:setup` before starting the updated server. This backfills category formats, preserves historical round rules, and updates the booking block index for daily windows.
+
 ## System Features
 
 ### Shared User Features

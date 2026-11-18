@@ -29,11 +29,9 @@ const PASSWORD = 'TEST-DATA-password-123';
 const ADDRESS = { regionCode: '13', provinceCode: '803', cityCode: '80300', barangayCode: '80300001' };
 const PDF = { filename: 'TEST-DATA-document.pdf', contentType: 'application/pdf' };
 const DOC = Buffer.from('%PDF-1.4 TEST DATA');
+const stageFormat = { pointsPerGame:21,winBy:2,cap:30,gamesPerMatch:1,slotMinutes:20 };
 const SCORING = {
-  pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [],
-  matchDurationMinutes: { oneGame: 20, bestOfThree: 45 },
-  gaps: { coinTossBriefing: 0, warmUp: 0, interval: 0, changeOfEnds: 0 },
-  minimumRestMinutes: 0, youreNextMinutes: 30,
+  restRequired:false,youreNextMinutes:30,
   umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
   walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
 };
@@ -182,10 +180,12 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     const tournamentId = await createTournament(manager, 'City Open 2026', now);
     await manager.agent.patch(`/api/tournaments/${tournamentId}/edition`).send({ previousEditionId: String(previous._id) }).expect(200);
     const mens = (await manager.agent.post(`/api/tournaments/${tournamentId}/categories`).send({
+      stageFormats:{bracket:stageFormat,knockout:stageFormat},
       type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 16, format: 'group_then_knockout',
       numGroups: 2, qualifyPerGroup: 2, knockoutStartAt: 'semis', citySeparation: true,
     }).expect(201)).body.data;
     const womens = (await manager.agent.post(`/api/tournaments/${tournamentId}/categories`).send({
+      stageFormats:{bracket:stageFormat,knockout:stageFormat},
       type: 'singles', gender: 'womens', entryFee: 400, slotLimit: 8, format: 'round_robin',
     }).expect(201)).body.data;
     await manager.agent.patch(`/api/tournaments/${tournamentId}/scoring-settings`).send(SCORING).expect(200);

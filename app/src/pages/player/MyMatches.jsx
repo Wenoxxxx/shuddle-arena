@@ -65,13 +65,13 @@ export default function MyMatchesPage() {
           </Card>}
           {matches.length === 0 ? <p className="text-sm text-muted-foreground">No {section} matches.</p> : (
             <div className="space-y-2">
-              {matches.map(match => <Card key={`${match.tournament}-${match.scheduledAt}`}>
+              {matches.map(match => <Card key={match.id}>
                 <CardContent className="flex min-w-0 flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
                   <div className="min-w-0">
                     <p className="break-words font-semibold text-foreground">{match.tournament} · vs {match.opponent.join(' / ') || 'TBD'}</p>
                     <p className="break-words text-sm text-muted-foreground">Your team: {match.team} · Opponent team: {match.opponentTeam}</p>
                   </div>
-                  <p className="break-words text-sm text-muted-foreground">{match.court} · {manilaDateTime(match.scheduledAt)} (Manila)</p>
+                  <p className="break-words text-sm text-muted-foreground">{match.scheduledAt ? `${match.court} · ${manilaDateTime(match.scheduledAt)} (Manila)` : 'Time to be announced'}</p>
                 </CardContent>
               </Card>)}
             </div>

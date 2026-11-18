@@ -62,7 +62,7 @@ export default function TournamentSchedulePage() {
         {error}<Button size="sm" variant="outline" onClick={() => { setLoading(true); load(); }}>Retry</Button>
       </p> : matches.length === 0 ? <p className="text-sm text-muted-foreground">No matches for these filters.</p>
         : <div className="space-y-2">
-          {matches.map((match, index) => <Card key={`${match.scheduledAt}-${match.court}-${index}`}>
+          {matches.map(match => <Card key={match.id}>
             <CardContent className="grid min-w-0 gap-2 p-3 sm:grid-cols-2 sm:p-4">
               {match.sides.map((side, index) => (
                 <div key={index} className="min-w-0">
@@ -71,7 +71,7 @@ export default function TournamentSchedulePage() {
                 </div>
               ))}
               <p className="break-words text-sm text-muted-foreground sm:col-span-2">
-                {match.court} · {formatTime(match.scheduledAt)} (Manila)
+                {match.scheduledAt ? `${match.court} · ${formatTime(match.scheduledAt)} (Manila)` : 'Time to be announced'}
               </p>
             </CardContent>
           </Card>)}

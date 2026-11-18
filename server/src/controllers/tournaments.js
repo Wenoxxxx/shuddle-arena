@@ -1,3 +1,4 @@
+import { bestOfThree, scoringLockReason, stageRules } from '../services/category-formats.js';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { fail, isAdmin, list, sameId } from '../utils/http.js';
@@ -319,7 +320,7 @@ export function createTournamentsController(models, connection, config) {
       if (requested && !ids.some(value => sameId(value, requested))) {
         fail(403, 'FORBIDDEN', 'You do not manage that tournament');
       }
-      let current = null;
+      let current;
       if (requested) {
         current = tournaments.find(tournament => sameId(tournament._id, requested)) ?? null;
         if (!current) fail(404, 'NOT_FOUND', 'Tournament not found');
@@ -520,7 +521,12 @@ export function createTournamentsController(models, connection, config) {
         await tournamentAccess(models, req.user, tournamentId);
       }
       const categories = await models.tournament_categories.find({ tournamentId }).lean();
-      res.json({ data: categories });
+      const tournament = await models.tournaments.findById(tournamentId).select('schedulePublishedAt scoringSettings').lean();
+      const started = await models.matches.distinct('categoryId', { tournamentId, $or:[{status:{$in:['live','completed','walkover']}},{scoreState:{$ne:null}}] });
+      const startedIds = new Set(started.map(String));
+      res.json({ data: categories.map(c => ({ ...c, stageFormats:c.stageFormats ?? {
+        bracket: stageRules(c,tournament,{stage:'group'}), knockout:stageRules(c,tournament,{stage:'knockout'}) },
+      scoringLockReason:tournament.schedulePublishedAt ? 'The schedule is published.' : startedIds.has(String(c._id)) ? 'A match in this category has started.' : null })) });
     },
 
     createCategory: async (req, res) => {
@@ -529,7 +535,7 @@ export function createTournamentsController(models, connection, config) {
       if (tournament.status !== 'draft') {
         fail(409, 'CONFLICT', 'Categories can only be added to draft tournaments');
       }
-      const category = await models.tournament_categories.create({ ...req.input, tournamentId });
+      const category = await models.tournament_categories.create({ stageFormats: { bracket: bestOfThree, knockout: bestOfThree }, ...req.input, tournamentId });
       res.status(201).json({ data: category });
     },
 
@@ -541,17 +547,23 @@ export function createTournamentsController(models, connection, config) {
     updateCategory: async (req, res) => {
       const tournamentId = id.parse(req.params.id);
       const tournament = await tournamentAccess(models, req.user, tournamentId);
-      if (!CATEGORY_EDITABLE_STATUSES.includes(tournament.status)) {
+      if (!CATEGORY_EDITABLE_STATUSES.includes(tournament.status) && !(tournament.status === 'ongoing' && Object.keys(req.input).every(k=>k==='stageFormats'))) {
         fail(409, 'CONFLICT', 'Categories can only be edited before the tournament starts');
       }
       const categoryId = id.parse(req.params.catId);
       const existing = await models.tournament_categories.findOne({ _id: categoryId, tournamentId }).lean();
       if (!existing) fail(404, 'NOT_FOUND', 'Category not found');
-      if (existing.drawStatus === 'locked') fail(409, 'CONFLICT', 'Locked draw categories cannot be edited');
+
       // An unset flag and `false` mean the same thing, so the form resending defaults is not a change.
       const plain = value => (value === undefined || value === false || value === '' ? null : value);
       const changed = Object.keys(req.input)
         .filter(field => JSON.stringify(plain(req.input[field])) !== JSON.stringify(plain(existing[field])));
+      const scoringOnly = changed.length > 0 && changed.every(field => field === 'stageFormats');
+      if (changed.includes('stageFormats')) {
+        const reason = await scoringLockReason(models, tournament, categoryId);
+        if (reason) fail(409, 'SCORING_LOCKED', reason);
+      }
+      if (existing.drawStatus === 'locked' && !scoringOnly) fail(409, 'CONFLICT', 'Locked draw categories cannot be edited');
       const published = tournament.status !== 'draft';
       let regenerateDraw = false;
       if (published) {
@@ -569,11 +581,19 @@ export function createTournamentsController(models, connection, config) {
         regenerateDraw = changed.some(field => CATEGORY_DRAW_FIELDS.includes(field))
           && Boolean(await models.matches.exists({ categoryId }));
       }
-      const category = await models.tournament_categories.findOneAndUpdate(
-        { _id: categoryId, tournamentId, drawStatus: { $ne: 'locked' } },
-        { $set: req.input },
-        { new: true, runValidators: true },
+      const updateCategory = session => models.tournament_categories.findOneAndUpdate(
+        { _id: categoryId, tournamentId, ...(scoringOnly ? {} : { drawStatus: { $ne: 'locked' } }) },
+        { $set:req.input, ...(changed.includes('stageFormats') ? { $unset:{legacyRoundFormats:''} } : {}) },
+        { new:true, runValidators:true, session },
       );
+      const category = changed.includes('stageFormats') ? await connection.transaction(async session => {
+        const current = await models.tournaments.findOneAndUpdate({_id:tournamentId,schedulePublishedAt:null},
+          {$inc:{scheduleRevision:1}},{new:true,session}).lean();
+        if (!current) fail(409,'SCORING_LOCKED','The schedule is published.');
+        const reason = await scoringLockReason(models,current,categoryId,session);
+        if (reason) fail(409,'SCORING_LOCKED',reason);
+        return updateCategory(session);
+      }) : await updateCategory(null);
       if (!category) fail(409, 'CONFLICT', 'The category changed; reload and try again');
       if (published && changed.length) {
         recordActivity(models, {

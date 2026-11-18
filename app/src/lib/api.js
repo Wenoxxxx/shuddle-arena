@@ -159,6 +159,9 @@ export const drawApi = {
 };
 
 export const schedulingApi = {
+  preview: (id,day) => apiRequest(`/tournaments/${id}/schedule/fit`,{method:"POST",body:day}),
+  fit: (id,locked=false) => apiRequest(`/tournaments/${id}/schedule/fit?locked=${locked}`),
+  configure: (id,body) => apiRequest(`/tournaments/${id}/schedule/configuration`,{method:'POST',body}),
   manager: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule?${new URLSearchParams(params)}`),
   saveSettings: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/scoring-settings`, { method: 'PATCH', body }),
   addCourt: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/courts`, { method: 'POST', body }),
