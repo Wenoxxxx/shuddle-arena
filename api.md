@@ -237,6 +237,8 @@ Direct assignment still requires an administrator-provisioned staff role. New in
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /bookings` | Signed in | Own bookings by default; owner/staff/admin get the full list (`page,limit` max 100, `meta.total`), start order with `date`, newest first without it |
+| `GET /bookings/summary?month=YYYY-MM` | Staff/court owner | Active bookings per Manila day: `[{date,bookings,bookedMinutes}]`; 400 on a bad month |
+| `GET /bookings/revenue?month=YYYY-MM` | Court owner | `{month,collected,outstanding,refunded,days:[{date,revenue,bookings}],payments:[{status,count,amount}]}`; `days` counts paid bookings only, unpaid/pending cancellations and no-shows are excluded; 400 on a bad month, 403 for other roles |
 | `POST /bookings` | Player/organizer/admin | `{courtId,startAt,endAt}`; 201 |
 | `PATCH /bookings/:id/confirm` | Staff/admin | `{}`; pending → confirmed |
 | `PATCH /bookings/:id/check-in` | Staff/admin | `{}`; confirmed → checked_in |
