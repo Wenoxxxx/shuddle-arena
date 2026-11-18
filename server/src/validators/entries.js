@@ -3,6 +3,7 @@ import { id, text } from './common.js';
 
 export const entryInput = z.object({
   categoryId: id,
+  playerId: id.optional(),
   teamName: z.string().trim().max(120).optional(),
   partnerId: id.optional(),
 }).strict();

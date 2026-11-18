@@ -2185,3 +2185,103 @@ describe('tournament draws', () => {
     assert.ok(knockout.some(match => match.roundNo === 2 && (match.labelA.startsWith('Bracket') || match.labelB.startsWith('Bracket'))));
   });
 });
+
+describe('managed player profiles', () => {
+  const managedBody = (overrides = {}) => ({
+    firstName: 'Mia', lastName: 'Cruz', birthdate: '2012-04-09', sex: 'female',
+    address: COMPLETE_ADDRESS, team: 'Smash Club', relationship: 'parent', consent: true,
+    ...overrides,
+  });
+
+  async function representative() {
+    const rep = await account(['player']);
+    await rep.agent.patch('/api/profile').send({
+      firstName: 'Rita', lastName: 'Cruz', birthdate: '1990-02-02', sex: 'female', address: COMPLETE_ADDRESS,
+    }).expect(200);
+    return rep;
+  }
+
+  it('creates, lists and removes a managed player owned by the representative', async () => {
+    const rep = await representative();
+    const created = await rep.agent.post('/api/profile/players').send(managedBody()).expect(201);
+    assert.equal(created.body.data.managed, true);
+    assert.equal(created.body.data.relationship, 'parent');
+    assert.ok(created.body.data.consent.acceptedAt);
+    assert.equal(created.body.data.profile.firstName, 'Mia');
+
+    const listed = await rep.agent.get('/api/profile/players').expect(200);
+    assert.deepEqual(listed.body.data.map(player => player.id), [created.body.data.id]);
+    const stored = await models.users.findById(created.body.data.id).lean();
+    assert.equal(stored.managed, true);
+    assert.equal(String(stored.managedBy), String(rep.user._id));
+    assert.equal(stored.passwordHash, undefined);
+    assert.match(stored.email, /@players\.invalid$/);
+
+    await rep.agent.delete(`/api/profile/players/${created.body.data.id}`).send({}).expect(204);
+    assert.deepEqual((await rep.agent.get('/api/profile/players').expect(200)).body.data, []);
+  });
+
+  it('rejects duplicates across accounts and requires consent', async () => {
+    const first = await representative();
+    const second = await representative();
+    await first.agent.post('/api/profile/players').send(managedBody()).expect(201);
+
+    const duplicate = await second.agent.post('/api/profile/players').send(managedBody()).expect(409);
+    assert.equal(duplicate.body.error.code, 'DUPLICATE_PLAYER');
+
+    const noConsent = await second.agent.post('/api/profile/players').send({ ...managedBody(), consent: false }).expect(400);
+    assert.equal(noConsent.body.error.code, 'VALIDATION_ERROR');
+    const underageRep = await first.agent.patch('/api/profile').send({ birthdate: '2015-01-01' }).expect(200);
+    assert.ok(underageRep);
+    await first.agent.post('/api/profile/players').send(managedBody({ firstName: 'Other' })).expect(403);
+  });
+
+  it('blocks removing a managed player that still has an active entry', async () => {
+    const rep = await representative();
+    const created = await rep.agent.post('/api/profile/players').send(managedBody()).expect(201);
+    const tournament = await models.tournaments.create({
+      organizerId: rep.user._id, name: 'TEST DATA - Managed entries', status: 'ongoing',
+    });
+    await models.tournament_registrations.create({
+      tournamentId: tournament._id, categoryId: new mongoose.Types.ObjectId(),
+      playerIds: [created.body.data.id], registeredBy: rep.user._id, submittedBy: rep.user._id,
+      status: 'active', paymentStatus: 'paid', entryCode: 'ENT-MGD01', amount: 500,
+    });
+    const blocked = await rep.agent.delete(`/api/profile/players/${created.body.data.id}`).send({}).expect(409);
+    assert.equal(blocked.body.error.code, 'PLAYER_HAS_ENTRIES');
+  });
+});
+
+describe('current tournament per organizer', () => {
+  async function organizerWithTournaments() {
+    const organizer = await account(['player', 'tournament_organizer']);
+    const create = name => models.tournaments.create({ organizerId: organizer.user._id, name, status: 'open' });
+    const [first, second] = [await create('TEST DATA - First Cup'), await create('TEST DATA - Second Cup')];
+    await models.tournament_organizers.create([
+      { tournamentId: first._id, userId: organizer.user._id, role: 'main', status: 'active' },
+      { tournamentId: second._id, userId: organizer.user._id, role: 'main', status: 'active' },
+    ]);
+    return { organizer, first, second };
+  }
+
+  it('auto-selects a managed tournament, persists a switch, and rejects a deep link it does not manage', async () => {
+    const { organizer, first, second } = await organizerWithTournaments();
+    const initial = await organizer.agent.get('/api/organizer/current-tournament').expect(200);
+    assert.equal(initial.body.data.tournaments.length, 2);
+    assert.ok(initial.body.data.tournament);
+    const stored = await models.users.findById(organizer.user._id).lean();
+    assert.equal(String(stored.currentTournamentId), initial.body.data.tournament.id);
+
+    const switched = await organizer.agent.patch('/api/organizer/current-tournament').send({ tournamentId: String(second._id) }).expect(200);
+    assert.equal(switched.body.data.tournament.id, String(second._id));
+    assert.equal((await organizer.agent.get('/api/organizer/current-tournament').expect(200)).body.data.tournament.id, String(second._id));
+
+    const linked = await organizer.agent.get(`/api/organizer/current-tournament?tournament=${first._id}`).expect(200);
+    assert.equal(linked.body.data.tournament.id, String(first._id));
+
+    const outsider = await account(['player', 'tournament_organizer']);
+    const forbidden = await outsider.agent.get(`/api/organizer/current-tournament?tournament=${first._id}`).expect(403);
+    assert.equal(forbidden.body.error.code, 'FORBIDDEN');
+    await outsider.agent.patch('/api/organizer/current-tournament').send({ tournamentId: String(first._id) }).expect(403);
+  });
+});

@@ -10,7 +10,8 @@ import DataTable from '../../components/shared/DataTable';
 import Pager from '../../components/shared/Pager';
 import SearchInput from '../../components/shared/SearchInput';
 import StatusPill from '../../components/shared/StatusPill';
-import { refundApi, tournamentApi } from '../../lib/api';
+import { refundApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
@@ -132,8 +133,8 @@ function RefundDetail({ refund, onClose, onDone }) {
 
 /** Payments → Refunds sub-tab: manual refund queue for the tournaments this manager runs. */
 export default function RefundsPanel() {
-  const [tournaments, setTournaments] = useState([]);
-  const [tournamentId, setTournamentId] = useState('');
+  const current = useCurrentTournament();
+  const tournamentId = current?.tournament?.id ?? '';
   const [status, setStatus] = useState('pending');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -145,13 +146,11 @@ export default function RefundsPanel() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    tournamentApi.mine().then(result => setTournaments(result?.data ?? [])).catch(() => {});
-  }, []);
-  useEffect(() => {
     const timer = setTimeout(() => { setSearch(query.trim()); setPage(0); }, 300);
     return () => clearTimeout(timer);
   }, [query]);
   useEffect(() => {
+    if (!tournamentId) return;
     let active = true;
     refundApi.list({
       page: page + 1, limit: PAGE_SIZE,
@@ -188,10 +187,9 @@ export default function RefundsPanel() {
             <SearchInput placeholder="Search entry code" value={query} onChange={event => setQuery(event.target.value)} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormSelect label="Tournament" value={tournamentId} onValueChange={value => { setTournamentId(value); setPage(0); }}
-              options={[{ value: '', label: 'All my tournaments' }, ...tournaments.map(item => ({ value: String(item._id), label: item.name }))]} />
             <FormSelect label="Status" value={status} onValueChange={value => { setStatus(value); setPage(0); }}
               options={[{ value: '', label: 'All' }, { value: 'pending', label: 'Pending' }, { value: 'refunded', label: 'Refunded' }, { value: 'denied', label: 'Denied' }]} />
+            <p className="self-end pb-3 text-sm text-muted-foreground">{current?.tournament?.name ?? 'No current tournament'}</p>
           </div>
           <CardDescription>{rows === null ? 'Loading refunds…' : `Page ${page + 1} of ${pageCount} · ${meta?.total ?? 0} refunds`}</CardDescription>
         </CardHeader>

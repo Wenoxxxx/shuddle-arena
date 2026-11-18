@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { validate } from '../middleware/validate.js';
 import { id } from '../validators/common.js';
-import { profileUpdate, documentKind } from '../validators/profile.js';
+import { profileUpdate, documentKind, managedPlayerInput, managedPlayerPatch } from '../validators/profile.js';
 import { ApiError } from '../utils/http.js';
 import { createProfileController } from '../controllers/profile.js';
 import { ALLOWED_DOCUMENT_MIMES as ALLOWED_MIMES } from '../services/documents.js';
@@ -34,6 +34,19 @@ export function profileRouter(models, connection, config, auth) {
   router.get('/profile/address/provinces', auth, controller.addressProvinces);
   router.get('/profile/address/cities', auth, controller.addressCities);
   router.get('/profile/address/barangays', auth, controller.addressBarangays);
+
+  // Managed players: representative-owned profiles without a login.
+  router.get('/profile/players', auth, controller.listManagedPlayers);
+  router.post('/profile/players', auth, validate(managedPlayerInput), controller.createManagedPlayer);
+  router.patch('/profile/players/:playerId', auth, validate(managedPlayerPatch), controller.updateManagedPlayer);
+  router.delete('/profile/players/:playerId', auth, controller.deleteManagedPlayer);
+  router.get('/profile/players/:playerId/documents', auth, controller.listManagedPlayerDocuments);
+  router.post('/profile/players/:playerId/documents/:kind', auth, validKind, upload.single('file'), controller.uploadManagedPlayerDocument);
+  router.get('/profile/players/:playerId/documents/:kind/url', auth, validKind, controller.managedPlayerDocumentUrl);
+  router.get('/profile/players/:playerId/documents/:id/content', auth, (req, _res, next) => {
+    req.params.id = id.parse(req.params.id);
+    next();
+  }, controller.managedPlayerDocumentContent);
 
   router.get('/profile/documents', auth, controller.listDocuments);
   router.post('/profile/documents/:kind', auth, validKind, upload.single('file'), controller.uploadDocument);

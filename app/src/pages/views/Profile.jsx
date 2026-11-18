@@ -21,6 +21,7 @@ import DatePicker from '../../components/shared/DatePicker';
 import DriveFolderButton from '../../components/shared/DriveFolderButton';
 import { driveApi, profileApi } from '../../lib/api';
 import PlayerRecord from '../../components/tournament/PlayerRecord';
+import ManagedPlayers from '../../components/profile/ManagedPlayers';
 import { dateKey } from '../../lib/calendar-date';
 
 const DOCUMENT_KINDS = [
@@ -289,6 +290,7 @@ export default function Profile({ role = 'User' }) {
   const percent = Math.round((completed / checklist.length) * 100);
   const tabs = [
     { value: 'details', label: 'Details', icon: UserRound },
+    { value: 'players', label: 'My players', icon: Users },
     ...(isPlayer ? [{ value: 'documents', label: 'Documents', icon: FileText, count: documents.length }, { value: 'matches', label: 'Matches', icon: Swords }] : []),
   ];
 
@@ -382,6 +384,7 @@ export default function Profile({ role = 'User' }) {
             {tabs.map(({ value, label, icon: Icon, count }) => <TabsTrigger key={value} value={value} className="flex-none px-1"><Icon aria-hidden="true" /> {label}{count != null && <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-[10px]">{count}</Badge>}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="details">{detailsForm}</TabsContent>
+          <TabsContent value="players"><ManagedPlayers /></TabsContent>
           <TabsContent value="documents">
             <Card>
               <CardHeader className="border-b">

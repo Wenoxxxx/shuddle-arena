@@ -5,7 +5,6 @@
 import { DEFAULT_WALKOVER_CREDIT, gameWinner, rulesFor } from './scoring.js';
 
 export const TIE_BREAK_STEPS = Object.freeze(['game_difference', 'point_difference', 'points_scored']);
-export const DEFAULT_TIE_BREAK = Object.freeze({ gameDifference: true, order: TIE_BREAK_STEPS });
 export { DEFAULT_WALKOVER_CREDIT };
 export const RANKED_BY_REGISTRATION_NOTE = 'ranked by registration order';
 export const RESULT_STATUSES = Object.freeze(['completed', 'walkover']);
@@ -15,16 +14,6 @@ const pairKey = (left, right) => [String(left), String(right)].sort().join('|');
 
 /** Stable key for a set of players; used to recognise the same singles player or pair across editions. */
 export const championKey = playerIds => (playerIds ?? []).map(String).sort().join('|');
-
-export function normalizeTieBreak(value) {
-  const source = value ?? {};
-  const seen = new Set();
-  const order = (Array.isArray(source.order) ? source.order : [])
-    .filter(step => TIE_BREAK_STEPS.includes(step) && !seen.has(step) && seen.add(step));
-  // Missing steps keep their default relative position at the end, so every chain is complete.
-  for (const step of TIE_BREAK_STEPS) if (!seen.has(step)) order.push(step);
-  return { gameDifference: source.gameDifference !== false, order };
-}
 
 /** True when the match has a recorded result that standings and advancement may use. */
 export function hasResult(match) {
@@ -100,11 +89,10 @@ function registrationFallback(rows) {
 }
 
 /**
- * Order rows that are level on match wins. BWF group ranking:
+ * Order rows that are level on match wins. Fixed BWF group ranking:
  *  - exactly two tied: head-to-head;
- *  - three or more: the configured steps (game difference when enabled, point difference,
- *    points scored). After any step, a group of exactly two still tied goes to head-to-head,
- *    and three or more continue with the next step.
+ *  - three or more: game difference, point difference, points scored. After any step, a
+ *    group of exactly two still tied goes to head-to-head, and three or more continue.
  */
 export function rankTied(rows, { steps, h2h, stepIndex = 0 }) {
   if (rows.length <= 1) return rows;
@@ -129,17 +117,12 @@ export function rankTied(rows, { steps, h2h, stepIndex = 0 }) {
   return registrationFallback(rows);
 }
 
-export function activeSteps(tieBreak) {
-  const config = normalizeTieBreak(tieBreak);
-  return config.order.filter(step => step !== 'game_difference' || config.gameDifference);
-}
-
 /**
  * Build standings for every round-robin bracket of a category.
  * entries: [{ _id, name, team, playerIds, createdAt, seed, groupKey }]
  */
-export function buildStandings({ entries, matches, tieBreak, settings }) {
-  const steps = activeSteps(tieBreak);
+export function buildStandings({ entries, matches, settings }) {
+  const steps = TIE_BREAK_STEPS;
   const groupMatches = matches.filter(match => match.stage === 'group');
   const keys = [...new Set(groupMatches.map(match => match.groupKey ?? 'A'))].sort();
   const entryById = new Map(entries.map(entry => [String(entry._id), entry]));

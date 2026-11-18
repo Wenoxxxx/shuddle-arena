@@ -2,11 +2,12 @@ import { AlertTriangle, Banknote, ClipboardList, Radio, Undo2, Wallet } from 'lu
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { reportsApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : '';
@@ -30,6 +31,7 @@ function ActionCard({ to, icon: Icon, label, value, hint, urgent }) {
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const current = useCurrentTournament();
 
   const load = useCallback(async () => {
     try {
@@ -46,7 +48,35 @@ export default function Dashboard() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Overview" title="Organizer dashboard" description="What needs you now, across the tournaments you manage." />
+      <PageHeader eyebrow="Overview" title="Organizer dashboard" description="What needs you now in your current tournament." />
+      {current?.error && <p role="alert" className="text-sm text-destructive">{current.error}</p>}
+      {current?.loading ? <p role="status" className="text-sm text-muted-foreground">Loading current tournament…</p>
+        : !current?.tournament ? (
+          <Card size="sm" className="border-dashed bg-card shadow-sm">
+            <CardHeader>
+              <CardTitle className="text-base">No current tournament</CardTitle>
+              <CardDescription>Create a tournament to start managing entries, payments, draws and results.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link to="/organizer/tournaments"><Button size="sm">Create tournament</Button></Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card size="sm" className="bg-card shadow-sm">
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Current tournament</p>
+                  <CardTitle className="break-words text-base">{current.tournament.name}</CardTitle>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusPill tone={STATUS_TONES[current.tournament.status]} className="capitalize">{current.tournament.status}</StatusPill>
+                  <Link to="/organizer/settings" className="text-sm font-medium text-brand-accent hover:underline">Change</Link>
+                </div>
+              </div>
+            </CardHeader>
+          </Card>
+        )}
       {error && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error}<Button size="sm" variant="outline" onClick={load}>Retry</Button></p>}
       {!data && !error ? <p role="status" className="text-sm text-muted-foreground">Loading dashboard…</p> : data && (
         <>

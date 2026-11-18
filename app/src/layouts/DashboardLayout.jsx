@@ -6,6 +6,7 @@ import Sidebar from '../components/dashboard/Sidebar';
 import Header from '../components/dashboard/Header';
 import FloatingScrollbar from '../components/shared/FloatingScrollbar';
 import { getRoleConfig } from '../app/role-config';
+import { CurrentTournamentProvider } from '../app/current-tournament';
 import '../pages/superadmin/superadmin.css';
 
 export default function DashboardLayout({ role = 'superadmin' }) {
@@ -27,7 +28,8 @@ export default function DashboardLayout({ role = 'superadmin' }) {
   if (!currentUser.roles.includes(requiredRole) && !currentUser.roles.includes('superadmin')) return <Navigate to={dashboardPath(currentUser)} replace />;
 
   return (
-    <div className="h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-[#101a13] p-0 sm:p-1">
+    <CurrentTournamentProvider enabled={role === 'organizer'}>
+      <div className="h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-[#101a13] p-0 sm:p-1">
       <div className="mx-auto flex h-full max-w-[1600px] items-stretch overflow-hidden rounded-none sm:rounded-[16px] bg-[#eef3ed] dark:bg-[#101a13] shadow-none sm:shadow-[0_10px_28px_rgba(12,96,23,0.07)]">
         <Sidebar
           onSignOut={logout}
@@ -54,6 +56,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           <FloatingScrollbar scrollRef={contentRef} />
         </div>
       </div>
-    </div>
+      </div>
+    </CurrentTournamentProvider>
   );
 }
