@@ -119,7 +119,9 @@ shuddle-arena/
 │   └── PULL_REQUEST_TEMPLATE.md
 ├── context/                 # System requirements, design references, setup guides
 ├── db/
-│   └── schema.js            # MongoDB collections, validators, and indexes
+│   ├── dbschema.js          # MongoDB collections, validators, and indexes (source of truth)
+│   ├── dbschema.sql         # MySQL reference mirror generated from dbschema.js
+│   └── seed.js              # Destructive local demo seed (mongosh)
 ├── app/
 │   ├── public/
 │   ├── src/
@@ -243,14 +245,14 @@ The old `/organizer/earnings` route redirects to Reports.
 
 ## Database Schema
 
-The MongoDB schema is defined in [db/schema.js](db/schema.js). It creates or updates collections for:
+The MongoDB schema is defined in [db/dbschema.js](db/dbschema.js). [db/dbschema.sql](db/dbschema.sql) is a MySQL reference mirror generated from it. The schema creates or updates collections for:
 
-- Users, password resets, and notifications
-- Facilities, courts, and facility staff
-- Bookings, payments, and refund requests
-- Tournaments, registrations, and matches
-- Court reviews; the legacy rankings collection is not an admin rankings feature
-- Issue reports and generated reports
+- Users (with staff records on `users.staff`), password resets, and notifications
+- Courts, court blocks, and bookings
+- Payments and refunds (booking and tournament refunds in one `refunds` collection)
+- Tournaments, categories, registrations, courts, umpires, matches, and score events
+- Organizer requests, invites, and links
+- Court reviews, issue reports, reports, and Drive connections
 
 Apply the schema with the backend setup script (preferred):
 
@@ -262,7 +264,7 @@ npm run db:setup
 Or run it directly against the local replica set:
 
 ```bash
-mongosh "mongodb://127.0.0.1:27018/?directConnection=true" db/schema.js
+mongosh "mongodb://127.0.0.1:27018/?directConnection=true" db/dbschema.js
 ```
 
 The script uses the `shuddle_arena` database, applies MongoDB document validators, and creates indexes for authentication, ownership, scheduling, reporting, and tournament lookups.
