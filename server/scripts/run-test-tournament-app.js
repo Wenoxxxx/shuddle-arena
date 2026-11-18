@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { normalizeAddress } from '../src/services/psgc.js';
 import { storePlayerDocument } from '../src/services/documents.js';
+import { recordManualCashPayment } from '../src/services/tournament-payments.js';
 
 const PORT = 4010;
 const DAY = 86400000;
@@ -80,7 +81,7 @@ try {
     {
       tournamentId: tournament._id, type: 'singles', gender: 'mens',
       ageGroup: 'U-18', levelLabel: 'Open', entryFee: 500,
-      slotLimit: 10, format: 'single_elimination', requiresBirthCert: true,
+      slotLimit: 12, format: 'single_elimination', requiresBirthCert: true,
     },
   ]);
 
@@ -131,7 +132,7 @@ try {
       tournamentId: tournament._id, categoryId: womensDoubles._id,
       playerIds: players.map(player => player._id), registeredBy: players[0]._id,
       submittedBy: players[0]._id, partnerId: players[1]._id, partnerStatus: 'accepted',
-      status: 'under_review', paymentStatus: 'unpaid', amount: 1000, currency: 'PHP',
+      amount: womensDoubles.entryFee, currency: 'PHP',
       teamName: `TEST Doubles ${index + 1}`, submittedAt: now, createdAt: now,
     });
   }
@@ -140,18 +141,25 @@ try {
     entries.push({
       tournamentId: tournament._id, categoryId: mensSingles._id,
       playerIds: [player._id], registeredBy: player._id, submittedBy: player._id,
-      status: 'under_review', paymentStatus: 'unpaid', amount: 500, currency: 'PHP',
+      amount: mensSingles.entryFee, currency: 'PHP',
       teamName: `TEST School ${index + 1}`, submittedAt: now, createdAt: now,
     });
   }
-  await models.tournament_registrations.insertMany(entries);
+  const approved = await models.tournament_registrations.insertMany(entries.map((entry, index) => ({
+    ...entry, status: 'approved', decision: 'approved', decidedBy: organizer._id,
+    approvedAt: now, decidedAt: now, paymentDeadline: tournament.payment.paymentDeadline,
+    entryCode: `ENT-${String(index + 1).padStart(6, '0')}`, paymentStatus: 'unpaid',
+  })));
+  for (const entry of approved) {
+    await recordManualCashPayment({ models, connection, config, entry, actor: organizer, now });
+  }
 
   const app = await createApp({ connection, models, config });
   const server = app.listen(PORT, '127.0.0.1', () => {
     console.log('Isolated TEST DATA app ready at http://localhost:5174');
     console.log(`Organizer: ${organizer.email}`);
     console.log(`Test-only password: ${PASSWORD}`);
-    console.log('Entries: 12 Women’s Doubles + 12 Men’s Singles; all Under Review');
+    console.log('Ready for draws: 12 paid women’s doubles pairs and 12 paid men’s singles entries.');
     console.log('Memory database only. Stop with Ctrl+C; all data then disappears.');
   });
   server.on('close', shutdown);
