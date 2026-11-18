@@ -10,9 +10,27 @@ import { recordManualCashPayment } from '../src/services/tournament-payments.js'
 const PORT = 4010;
 const DAY = 86400000;
 const PASSWORD = 'TEST-DATA-password-123';
-const COMPLETE_ADDRESS = normalizeAddress({
-  regionCode: '13', provinceCode: '803', cityCode: '80300', barangayCode: '80300001',
-});
+const clubs = [
+  ['Malaybalay Shuttlers', '01312', '01312001'],
+  ['Valencia Smash Club', '01321', '01321001'],
+  ['Maramag Racquets', '01315', '01315001'],
+  ['Aglayan Badminton Club', '01312', '01312001'],
+].map(([name, cityCode, barangayCode]) => ({
+  name, address: normalizeAddress({ regionCode: '10', provinceCode: '013', cityCode, barangayCode }),
+}));
+const doublesRoster = [
+  ['Mara Isabel', 'Dizon'], ['Bea', 'Salcedo'], ['Sofia', 'Ramos'], ['Trina', 'Abad'],
+  ['Andrea', 'Villanueva'], ['Nina', 'Caballero'], ['Lara Mae', 'Santos'], ['Aira', 'Navarro'],
+  ['Patricia', 'Lim'], ['Celine', 'Mercado'], ['Camille', 'Flores'], ['Jessa', 'Soriano'],
+  ['Hannah', 'Rosales'], ['Bianca', 'Torres'], ['Katrina', 'Mendoza'], ['Althea Joy', 'Pascual'],
+  ['Gia', 'Bautista'], ['Rhea', 'Manalo'], ['Leila', 'Aquino'], ['Alyssa', 'Reyes'],
+  ['Clarisse', 'Tan'], ['Denise', 'Castillo'], ['Marielle', 'Cruz'], ['Isabel', 'de Leon'],
+];
+const singlesRoster = [
+  ['Paolo', 'Marquez'], ['Luis Miguel', 'Dela Peña'], ['Adrian', 'Garcia'], ['Rafael', 'Uy'],
+  ['Gabriel', 'Tolentino'], ['Enzo', 'Velasco'], ['Joaquin', 'Rivera'], ['Carlo', 'Morales'],
+  ['Nathan', 'Reyes'], ['Diego', 'Padilla'], ['Marco', 'Alonzo'], ['Elias', 'Dumlao'],
+];
 const TEST_PDF = Buffer.from('%PDF-1.4 TEST DATA - not a real identity document');
 const config = {
   NODE_ENV: 'test',
@@ -48,15 +66,15 @@ try {
   const now = new Date();
   const [organizer] = await models.users.create([{
     email: 'organizer@shuddle.local', passwordHash, roles: ['player', 'tournament_organizer'],
-    status: 'active', profile: { firstName: 'Test', lastName: 'Organizer' },
+    status: 'active', profile: { firstName: 'Irene', lastName: 'Valmores' },
   }]);
 
   const startAt = new Date(+now + 10 * DAY);
   const endAt = new Date(+now + 11 * DAY);
   const tournament = await models.tournaments.create({
     organizerId: organizer._id,
-    name: 'TEST DATA - Test Tournament',
-    venue: 'EastWood Sport Complex',
+    name: 'Bukidnon Badminton Open',
+    venue: 'Malaybalay City, Bukidnon',
     status: 'open',
     startsAt: startAt,
     endsAt: endAt,
@@ -66,7 +84,7 @@ try {
       paymentDeadline: new Date(+now + 6 * DAY),
       refundPolicyText: 'TEST DATA - test-only policy',
     },
-    contactPerson: { name: 'Test Organizer', email: organizer.email },
+    contactPerson: { name: 'Irene Valmores', email: organizer.email },
   });
   await models.tournament_organizers.create({
     tournamentId: tournament._id, userId: organizer._id, role: 'main', status: 'active',
@@ -85,12 +103,12 @@ try {
     },
   ]);
 
-  async function addPlayer({ email, firstName, sex, birthdate, team, minor = false }) {
+  async function addPlayer({ email, name: [firstName, lastName], sex, birthdate, club, minor = false }) {
     const [user] = await models.users.create([{
       email, passwordHash, roles: ['player'], status: 'active',
       profile: {
-        firstName, lastName: 'TEST DATA', birthdate: new Date(`${birthdate}T00:00:00Z`), sex,
-        phone: '+639170000000', team, address: COMPLETE_ADDRESS, idStatus: 'unverified',
+        firstName, lastName, birthdate: new Date(`${birthdate}T00:00:00Z`), sex,
+        phone: '+639170000000', team: club.name, address: club.address, idStatus: 'unverified',
       },
     }]);
     const kinds = ['valid_id', ...(minor ? ['guardian_id', 'birth_certificate'] : [])];
@@ -107,21 +125,19 @@ try {
   }
 
   const doublesPlayers = [];
-  for (let index = 0; index < 24; index += 1) {
+  for (const [index, name] of doublesRoster.entries()) {
     doublesPlayers.push(await addPlayer({
       email: index === 0 ? 'player@shuddle.local'
         : index === 1 ? 'player2@shuddle.local'
           : `test-doubles-${String(index + 1).padStart(2, '0')}@example.test`,
-      firstName: index === 0 ? 'Player' : index === 1 ? 'Player Two' : `Doubles ${index + 1}`,
-      sex: 'female', birthdate: '1998-04-12', team: `TEST Doubles Club ${index + 1}`,
+      name, sex: 'female', birthdate: '1998-04-12', club: clubs[Math.floor(index / 2) % clubs.length],
     }));
   }
   const singlesPlayers = [];
-  for (let index = 0; index < 12; index += 1) {
+  for (const [index, name] of singlesRoster.entries()) {
     singlesPlayers.push(await addPlayer({
       email: `test-singles-${String(index + 1).padStart(2, '0')}@example.test`,
-      firstName: `Singles ${index + 1}`, sex: 'male', birthdate: '2012-04-12',
-      team: `TEST School ${index + 1}`, minor: true,
+      name, sex: 'male', birthdate: '2012-04-12', club: clubs[index % clubs.length], minor: true,
     }));
   }
 
@@ -133,7 +149,7 @@ try {
       playerIds: players.map(player => player._id), registeredBy: players[0]._id,
       submittedBy: players[0]._id, partnerId: players[1]._id, partnerStatus: 'accepted',
       amount: womensDoubles.entryFee, currency: 'PHP',
-      teamName: `TEST Doubles ${index + 1}`, submittedAt: now, createdAt: now,
+      teamName: players[0].profile.team, submittedAt: now, createdAt: now,
     });
   }
   for (let index = 0; index < 12; index += 1) {
@@ -142,7 +158,7 @@ try {
       tournamentId: tournament._id, categoryId: mensSingles._id,
       playerIds: [player._id], registeredBy: player._id, submittedBy: player._id,
       amount: mensSingles.entryFee, currency: 'PHP',
-      teamName: `TEST School ${index + 1}`, submittedAt: now, createdAt: now,
+      teamName: player.profile.team, submittedAt: now, createdAt: now,
     });
   }
   const approved = await models.tournament_registrations.insertMany(entries.map((entry, index) => ({

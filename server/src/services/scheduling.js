@@ -637,9 +637,9 @@ export function createSchedulingService(models, connection) {
       }
       if (query.q) {
         const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const terms = query.q.trim().split(/\s+/).map(term => new RegExp(escape(term), 'i'));
+        const terms = query.q.trim().split(/[\s,]+/).filter(Boolean).map(term => new RegExp(escape(term), 'i'));
         const users = await models.users.find({
-          $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }] })),
+          ...(terms.length ? { $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }] })) } : { _id: { $in: [] } }),
         }).select('_id').lean();
         const regex = new RegExp(escape(query.q.trim()), 'i');
         const entries = await models.tournament_registrations.find({
@@ -661,6 +661,7 @@ export function createSchedulingService(models, connection) {
       const userIds = [...new Set([...entries.values()].flatMap(entry => entry.playerIds.map(String)))];
       const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName').lean();
       const nameById = new Map(users.map(item => [String(item._id), `${item.profile.firstName} ${item.profile.lastName}`.trim()]));
+      const rosterNameById = new Map(users.map(item => [String(item._id), [item.profile.lastName, item.profile.firstName].filter(Boolean).join(', ')]));
       const courtNameById = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court.name]));
       const courtIds = courts.map(court => ({
         id: court.courtListingId ?? court._id, name: court.name,
@@ -678,13 +679,19 @@ export function createSchedulingService(models, connection) {
           courts: courtIds,
         },
         data: matches.map(match => ({
-          id:match._id, scheduledAt: match.scheduledAt,
+          id: match._id, scheduledAt: match.scheduledAt, categoryId: match.categoryId,
+          round: match.round, group: match.groupKey, status: match.status,
+          scores: (match.score?.sets ?? []).map(({ a, b }) => ({ a, b })),
+          winnerSide: match.winnerRegistrationId
+            ? [match.entryA, match.entryB].findIndex(entry => String(entry) === String(match.winnerRegistrationId))
+            : null,
           court: courtNameById.get(String(match.courtId)) ?? 'Court',
           sides: [match.entryA, match.entryB].map(entryId => {
             const entry = entries.get(String(entryId));
             if (!entry) return 'TBD';
             const names = entry.playerIds.map(id => nameById.get(String(id))).filter(Boolean);
-            return { names, team: entry.teamName || 'None' };
+            const rosterNames = entry.playerIds.map(id => rosterNameById.get(String(id))).filter(Boolean);
+            return { names, rosterNames, team: entry.teamName || 'None' };
           }),
         })),
         meta: { page: query.page, limit: query.limit, total },
