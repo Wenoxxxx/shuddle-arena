@@ -20,6 +20,7 @@ export function normalizeProfile(profile = {}) {
       }
       : null,
     phone: profile.phone ?? '',
+    contactEmail: profile.contactEmail ?? '',
     team: profile.team ?? '',
     avatarUrl: profile.avatarUrl ?? '',
     idStatus: profile.idStatus ?? 'unverified',
@@ -36,6 +37,7 @@ export async function findDuplicateProfiles(models, userId, { firstName, lastNam
   const end = new Date(start.getTime() + 86400000);
   return models.users.find({
     _id: { $ne: userId },
+    status: { $ne: 'deleted' },
     'profile.firstName': { $regex: `^${escapeRegex(firstName.trim())}$`, $options: 'i' },
     'profile.lastName': { $regex: `^${escapeRegex(lastName.trim())}$`, $options: 'i' },
     'profile.birthdate': { $gte: start, $lt: end },

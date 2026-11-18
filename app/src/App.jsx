@@ -32,6 +32,7 @@ import OrganizerMatches from './pages/tournament-organizer/Matches';
 import OrganizerSchedule from './pages/tournament-organizer/Schedule';
 import OrganizerPlayers from './pages/tournament-organizer/Players';
 import OrganizerReports from './pages/tournament-organizer/Reports';
+import OrganizerSettings from './pages/tournament-organizer/Settings';
 import PlayerDashboard from './pages/player/Dashboard';
 import PlayerBookCourts from './pages/player/BookCourts';
 import PlayerMyBookings from './pages/player/MyBookings';
@@ -125,7 +126,7 @@ function App() {
           <Route path="players" element={<OrganizerPlayers />} />
           <Route path="earnings" element={<Navigate to="/organizer/reports" replace />} />
           <Route path="reports" element={<OrganizerReports />} />
-          <Route path="settings" element={<Navigate to="/organizer/profile" replace />} />
+          <Route path="settings" element={<OrganizerSettings />} />
           <Route path="profile" element={<Profile role="Organizer" />} />
         </Route>
 

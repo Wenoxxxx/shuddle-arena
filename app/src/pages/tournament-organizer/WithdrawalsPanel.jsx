@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import { withdrawalApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 
 const PAGE_SIZE = 10;
 const manila = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
@@ -17,6 +18,8 @@ const matchLine = match => `• ${match.gameNumber ? `G${match.gameNumber} ` : '
  * whose unplayed matches still need the manager's walkover confirmation.
  */
 export default function WithdrawalsPanel() {
+  const current = useCurrentTournament();
+  const tournamentId = current?.tournament?.id ?? '';
   const [view, setView] = useState('requests');
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState(null);
@@ -25,8 +28,9 @@ export default function WithdrawalsPanel() {
   const [busyId, setBusyId] = useState('');
 
   const load = useCallback(async () => {
+    if (!tournamentId) { setRows([]); setMeta(null); return; }
     try {
-      const result = await withdrawalApi.list({ view, page: page + 1, limit: PAGE_SIZE });
+      const result = await withdrawalApi.list({ view, tournamentId, page: page + 1, limit: PAGE_SIZE });
       setRows(result?.data ?? []);
       setMeta(result?.meta ?? null);
       setError('');
@@ -34,7 +38,7 @@ export default function WithdrawalsPanel() {
       setRows([]);
       setError(failure.message);
     }
-  }, [view, page]);
+  }, [view, page, tournamentId]);
 
   useEffect(() => {
     const timer = setTimeout(load, 0);

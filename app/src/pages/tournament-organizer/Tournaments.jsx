@@ -13,6 +13,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 import SchedulingSettings from './SchedulingSettings';
@@ -990,6 +991,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 // ── main page ─────────────────────────────────────────────────────────────────
 
 export default function TournamentsPage() {
+  const current = useCurrentTournament();
   const [tournaments, setTournaments] = useState(null);
   const [view, setView] = useState('list'); // 'list' | 'detail' | 'create'
   const [selectedId, setSelectedId] = useState(null);
@@ -1029,6 +1031,7 @@ export default function TournamentsPage() {
         setTournaments(prev => [created, ...(prev ?? [])]);
         setSelectedId(created._id);
         setView('detail');
+        current?.setCurrent(created._id).catch(() => {});
       } else {
         setView('list');
         load();
@@ -1146,7 +1149,7 @@ export default function TournamentsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
                   <div className="flex flex-wrap gap-2">
                     <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent"
-                      onClick={() => { setSelectedId(t._id); setView('detail'); }}>
+                      onClick={() => { setSelectedId(t._id); setView('detail'); current?.setCurrent(t._id).catch(() => {}); }}>
                       Manage
                     </Button>
                     {t.status === 'draft' && canPublish(t) && (

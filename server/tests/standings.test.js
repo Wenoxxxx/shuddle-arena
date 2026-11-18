@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildStandings, matchTotals, normalizeTieBreak, rankTied, RANKED_BY_REGISTRATION_NOTE,
+  buildStandings, matchTotals, rankTied, RANKED_BY_REGISTRATION_NOTE,
 } from '../src/services/standings.js';
 
 const settings = {
@@ -24,7 +24,7 @@ const rows = values => values.map(value => ({
   pointDifference: value.pointDifference ?? 0, pointsFor: value.pointsFor ?? 0,
 }));
 
-describe('standings — deterministic tie-break chain', () => {
+describe('standings — deterministic ranking chain', () => {
   it('uses head-to-head when exactly two entries are tied on wins', () => {
     const standings = buildStandings({
       entries: [entry('A', '2026-01-01'), entry('B', '2026-01-02'), entry('C', '2026-01-03'), entry('D', '2026-01-04')],
@@ -36,21 +36,20 @@ describe('standings — deterministic tie-break chain', () => {
         match('g5', 'C', 'D', 'C', [{ a: 21, b: 5 }, { a: 21, b: 5 }]),
         match('g6', 'D', 'A', 'D', [{ a: 21, b: 5 }, { a: 21, b: 5 }]),
       ],
-      tieBreak: { gameDifference: true },
       settings,
     })[0];
     assert.equal(standings.standings[0].entryId, 'A');
     assert.equal(standings.standings[1].entryId, 'B');
   });
 
-  it('uses the configured steps for three tied entries, never head-to-head', () => {
+  it('uses the fixed steps for three tied entries, never head-to-head', () => {
     const entries = [entry('A', '2026-01-01'), entry('B', '2026-01-02'), entry('C', '2026-01-03')];
     const matches = [
       match('g1', 'A', 'B', 'A', [{ a: 21, b: 10 }, { a: 21, b: 10 }]),
       match('g2', 'B', 'C', 'B', [{ a: 21, b: 19 }, { a: 21, b: 19 }]),
       match('g3', 'C', 'A', 'C', [{ a: 21, b: 0 }, { a: 21, b: 0 }]),
     ];
-    const standings = buildStandings({ entries, matches, tieBreak: { gameDifference: true }, settings })[0];
+    const standings = buildStandings({ entries, matches, settings })[0];
     assert.deepEqual(standings.standings.map(row => row.entryId), ['C', 'B', 'A']);
     assert.equal(standings.standings.every(row => row.won === 1 && row.lost === 1), true);
   });
@@ -65,7 +64,7 @@ describe('standings — deterministic tie-break chain', () => {
     assert.deepEqual(ranked.map(row => row.entryId), ['C', 'B', 'A', 'D']);
   });
 
-  it('honours game difference on and off', () => {
+  it('honours game difference when the step is present', () => {
     const input = rows([
       { id: 'A', at: '2026-01-01', gameDifference: -1, pointDifference: 10 },
       { id: 'B', at: '2026-01-02', gameDifference: 4, pointDifference: -5 },
@@ -75,7 +74,6 @@ describe('standings — deterministic tie-break chain', () => {
     assert.deepEqual(withGames.map(row => row.entryId), ['B', 'C', 'A']);
     const withoutGames = rankTied(input, { steps: ['point_difference'], h2h: new Map() });
     assert.deepEqual(withoutGames.map(row => row.entryId), ['A', 'C', 'B']);
-    assert.deepEqual(normalizeTieBreak({ gameDifference: false }).order.includes('game_difference'), true);
   });
 
   it('falls back to the defending champion then earlier registration, with a visible note', () => {
@@ -92,7 +90,6 @@ describe('standings — deterministic tie-break chain', () => {
         match('g3', 'C', 'D', 'C', [{ a: 21, b: 10 }, { a: 21, b: 10 }]),
         match('g4', 'D', 'A', 'D', [{ a: 21, b: 10 }, { a: 21, b: 10 }]),
       ],
-      tieBreak: { gameDifference: false },
       settings,
     })[0];
     assert.equal(standings.standings.length, 4);

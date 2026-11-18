@@ -109,12 +109,15 @@ describe('withdrawals and refunds', () => {
   it('doubles withdrawal before the cutoff and before the lock: partner notified, slot released, refund pending', async () => {
     const ctx = await setup({ type: 'doubles', count: 2 });
     const entry = ctx.entries[0];
-    const partner = await ctx.playerOf(entry, 1); // not the submitter: either partner may withdraw
+    const submitter = await ctx.playerOf(entry, 0);
+    const partner = await ctx.playerOf(entry, 1); // not the submitter: read-only
+    await assert.rejects(ctx.withdrawals.info(partner, entry._id), error => error.status === 404);
+    await assert.rejects(ctx.withdrawals.withdraw(partner, entry._id, { reason: 'injury_illness' }), error => error.status === 404);
     assert.equal(await slotCount(models, ctx.category._id), 2);
-    const info = await ctx.withdrawals.info(partner, entry._id);
+    const info = await ctx.withdrawals.info(submitter, entry._id);
     assert.equal(info.mode, 'withdraw');
     assert.match(info.refundPolicyText, /Full refund/);
-    const result = await ctx.withdrawals.withdraw(partner, entry._id, { reason: 'injury_illness' });
+    const result = await ctx.withdrawals.withdraw(submitter, entry._id, { reason: 'injury_illness' });
     assert.equal(result.mode, 'withdrawn');
     assert.equal(result.slotReleased, true);
     assert.equal(result.needsWalkoverConfirmation, false);
@@ -126,12 +129,13 @@ describe('withdrawals and refunds', () => {
     const refund = await models.tournament_refunds.findOne({ registrationId: entry._id }).lean();
     assert.equal(refund.status, 'pending');
     assert.equal(refund.amount, 800);
-    assert.ok(await models.notifications.exists({ userId: entry.playerIds[0], title: 'Your doubles entry was withdrawn' }));
+    assert.ok(await models.notifications.exists({ userId: entry.playerIds[0], title: 'Entry withdrawn' }));
+    assert.ok(await models.notifications.exists({ userId: entry.playerIds[1], title: 'Your doubles entry was withdrawn' }));
     assert.ok(await models.notifications.exists({ userId: ctx.manager._id, title: 'Entry withdrawn' }));
     assert.ok(await models.admin_audit.exists({ targetId: entry._id, action: 'entry_withdrawn' }));
     assert.ok(await models.admin_audit.exists({ targetId: refund._id, action: 'refund_queued' }));
     assert.ok(devOutbox.some(mail => /Entry withdrawn/.test(mail.subject)));
-    await assert.rejects(ctx.withdrawals.withdraw(partner, entry._id, { reason: 'injury_illness' }), error => error.status === 409);
+    await assert.rejects(ctx.withdrawals.withdraw(submitter, entry._id, { reason: 'injury_illness' }), error => error.status === 409);
     const stranger = await account({ firstName: 'Stranger' });
     await assert.rejects(ctx.withdrawals.withdraw(stranger, ctx.entries[1]._id, { reason: 'other', note: 'x' }), error => error.status === 404);
   });

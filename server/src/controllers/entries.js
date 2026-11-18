@@ -8,6 +8,7 @@ import {
   LIVE_ENTRY_STATUSES, CANCELLABLE_STATUSES,
 } from '../services/entries.js';
 import { recordActivity } from '../services/activity.js';
+import { ageOn } from '../services/age.js';
 import { CANCEL_REASONS } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
@@ -26,6 +27,9 @@ function objectIds(values) {
   return [...new Set(values.filter(value => value && mongoose.isValidObjectId(String(value))).map(String))];
 }
 
+const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim()
+  || user?.email || 'Player';
+
 function userSummary(user) {
   if (!user) return null;
   return {
@@ -34,6 +38,8 @@ function userSummary(user) {
     lastName: user.profile?.lastName ?? '',
     name: `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim(),
     idStatus: user.profile?.idStatus ?? 'unverified',
+    managed: user.managed === true,
+    managedRelationship: user.managedRelationship ?? null,
   };
 }
 
@@ -64,7 +70,7 @@ async function presentEntries(models, entries, viewerId) {
   const [categories, tournaments, users, counts] = await Promise.all([
     models.tournament_categories.find({ _id: { $in: categoryIds } }).select(CATEGORY_FIELDS).lean(),
     models.tournaments.find({ _id: { $in: tournamentIds } }).select(TOURNAMENT_FIELDS).lean(),
-    models.users.find({ _id: { $in: userIds } }).select('profile').lean(),
+    models.users.find({ _id: { $in: userIds } }).select('profile managed managedBy managedRelationship').lean(),
     enteredCategoryCounts(models, viewerId, tournamentIds),
   ]);
   const categoryById = new Map(categories.map(category => [String(category._id), category]));
@@ -85,6 +91,8 @@ async function presentEntries(models, entries, viewerId) {
     const partner = entry.partnerId ? usersById.get(String(entry.partnerId)) : null;
     const submitter = entry.submittedBy ? usersById.get(String(entry.submittedBy)) : null;
     const latest = latestPayment.get(String(entry._id));
+    const isSubmitter = sameId(entry.submittedBy, viewerId);
+    const partnerOwned = Boolean(partner?.managed && sameId(partner.managedBy, viewerId));
     return {
       ...entry,
       category,
@@ -99,14 +107,16 @@ async function presentEntries(models, entries, viewerId) {
         status: entry.partnerStatus,
         expiresAt: entry.partnerExpiresAt,
       } : null,
-      canCancel: sameId(entry.submittedBy, viewerId)
+      canCancel: isSubmitter
         && CANCELLABLE_STATUSES.includes(entry.status)
         && !(entry.status === 'approved' && entry.paymentStatus !== 'unpaid'),
-      canRespond: sameId(entry.partnerId, viewerId) && entry.status === 'pending_partner',
-      canWithdraw: (entry.playerIds ?? []).some(playerId => sameId(playerId, viewerId))
+      canRespond: (sameId(entry.partnerId, viewerId) || partnerOwned) && entry.status === 'pending_partner',
+      canWithdraw: isSubmitter
         && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending',
-      canPay: (entry.playerIds ?? []).some(playerId => sameId(playerId, viewerId))
-        && !paymentWindowBlock(entry),
+      canPay: isSubmitter && !paymentWindowBlock(entry),
+      paymentHandledBy: !isSubmitter && entry.submittedBy
+        ? userSummary(submitter)?.name || 'the entry submitter'
+        : '',
       canArchive: canArchive(entry),
       payment: latest ? {
         status: latest.status,
@@ -133,15 +143,29 @@ export function createEntriesController(models, connection, config) {
       });
       if (!category) fail(404, 'NOT_FOUND', 'Category not found');
 
-      const players = [req.user];
+      let entrant = req.user;
+      if (req.input.playerId && !sameId(req.input.playerId, req.user._id)) {
+        entrant = await models.users.findOne({
+          _id: id.parse(req.input.playerId), managed: true, managedBy: req.user._id, status: 'active',
+        });
+        if (!entrant) fail(403, 'FORBIDDEN', 'You can only register yourself or a player you manage');
+      }
+
+      const players = [entrant];
+      let partner = null;
+      let partnerNeedsInvite = false;
+      let partnerCoveredBySubmitter = false;
       if (category.type === 'doubles') {
         if (!req.input.partnerId) fail(422, 'VALIDATION_ERROR', 'Select a partner account for doubles');
-        if (sameId(req.input.partnerId, req.user._id)) fail(409, 'ENTRY_BLOCKED', 'You cannot be your own partner');
-        const partner = await models.users.findOne({
+        if (sameId(req.input.partnerId, entrant._id)) fail(409, 'ENTRY_BLOCKED', 'You cannot be your own partner');
+        partner = await models.users.findOne({
           _id: id.parse(req.input.partnerId), status: 'active', roles: 'player',
         });
         if (!partner) fail(404, 'NOT_FOUND', 'Partner player account not found');
         players.push(partner);
+        partnerCoveredBySubmitter = Boolean(partner.managed && sameId(partner.managedBy, req.user._id));
+        // A managed player run by the same representative needs no invite; anyone else must accept.
+        partnerNeedsInvite = !partnerCoveredBySubmitter;
       } else if (req.input.partnerId) {
         fail(422, 'VALIDATION_ERROR', 'Singles entries do not take a partner');
       }
@@ -160,15 +184,17 @@ export function createEntriesController(models, connection, config) {
         playerIds: players.map(player => player._id),
         registeredBy: req.user._id, submittedBy: req.user._id,
         amount: category.entryFee, currency: 'PHP', paymentStatus: 'unpaid',
-        teamName: (req.input.teamName ?? req.user.profile?.team ?? '').trim() || 'None',
-        status: category.type === 'doubles' ? 'pending_partner' : 'submitted',
+        teamName: (req.input.teamName ?? entrant.profile?.team ?? '').trim() || 'None',
+        status: category.type === 'doubles' && partnerNeedsInvite ? 'pending_partner' : 'submitted',
         submittedAt: now,
       };
       if (category.type === 'doubles') {
-        entryFields.partnerId = players[1]._id;
-        entryFields.partnerStatus = 'pending';
-        entryFields.partnerInvitedAt = now;
-        entryFields.partnerExpiresAt = new Date(now.getTime() + ttlHours * 3600000);
+        entryFields.partnerId = partner._id;
+        entryFields.partnerStatus = partnerNeedsInvite ? 'pending' : 'accepted';
+        if (partnerNeedsInvite) {
+          entryFields.partnerInvitedAt = now;
+          entryFields.partnerExpiresAt = new Date(now.getTime() + ttlHours * 3600000);
+        }
       }
 
       const saved = await connection.transaction(async session => {
@@ -176,7 +202,7 @@ export function createEntriesController(models, connection, config) {
           fail(409, 'CATEGORY_FULL', 'This category is already full');
         }
         const [created] = await models.tournament_registrations.create([entryFields], { session });
-        if (category.type === 'singles') {
+        if (category.type === 'singles' || partnerCoveredBySubmitter) {
           return models.tournament_registrations.findOneAndUpdate(
             { _id: created._id },
             { $set: { status: 'under_review' } },
@@ -186,11 +212,13 @@ export function createEntriesController(models, connection, config) {
         return created;
       });
 
-      if (category.type === 'doubles') {
+      if (partnerNeedsInvite && partner) {
         await notifyPlayer(models, {
-          userId: players[1]._id,
+          userId: partner._id,
           title: 'Doubles partner invite',
-          message: `${req.user.profile.firstName} ${req.user.profile.lastName} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
+          message: partner.managed
+            ? `${req.user.profile.firstName} ${req.user.profile.lastName} registered ${displayName(entrant)} with ${displayName(partner)} for ${tournament.name}. Accept or decline from My entries.`
+            : `${req.user.profile.firstName} ${req.user.profile.lastName} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
           registrationId: saved._id, tournamentId: tournament._id,
         });
       }
@@ -207,11 +235,15 @@ export function createEntriesController(models, connection, config) {
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
-      await expirePartnerInvites(models, { $or: [{ submittedBy: req.user._id }, { partnerId: req.user._id }] });
+      const managedIds = await models.users.distinct('_id', {
+        managed: true, managedBy: req.user._id, status: 'active',
+      });
+      const involved = [req.user._id, ...managedIds];
+      await expirePartnerInvites(models, { $or: [{ submittedBy: { $in: involved } }, { partnerId: { $in: involved } }] });
       await runDuePaymentJobs({ models, config });
 
       const filter = {
-        $or: [{ submittedBy: req.user._id }, { playerIds: req.user._id }],
+        $or: [{ submittedBy: { $in: involved } }, { playerIds: { $in: involved } }],
         playerHiddenBy: { $ne: req.user._id },
       };
       const [entries, total] = await Promise.all([
@@ -227,11 +259,21 @@ export function createEntriesController(models, connection, config) {
     },
 
     respondPartner: async (req, res) => {
-      await expirePartnerInvites(models, { _id: req.params.id, partnerId: req.user._id });
+      const managedIds = await models.users.distinct('_id', {
+        managed: true, managedBy: req.user._id, status: 'active',
+      });
+      const involved = [req.user._id, ...managedIds];
+      await expirePartnerInvites(models, { _id: req.params.id, partnerId: { $in: involved } });
       const entry = await models.tournament_registrations.findOne({
-        _id: id.parse(req.params.id), partnerId: req.user._id, status: 'pending_partner',
+        _id: id.parse(req.params.id), partnerId: { $in: involved }, status: 'pending_partner',
       });
       if (!entry) fail(404, 'NOT_FOUND', 'Partner invite not found or no longer pending');
+      if (!sameId(entry.partnerId, req.user._id)) {
+        const partner = await models.users.findById(entry.partnerId).select('managed managedBy').lean();
+        if (!partner?.managed || !sameId(partner.managedBy, req.user._id)) {
+          fail(403, 'FORBIDDEN', 'This partner invite belongs to another account');
+        }
+      }
 
       const now = new Date();
       if (entry.partnerExpiresAt && entry.partnerExpiresAt <= now) {
@@ -362,12 +404,35 @@ export function createEntriesController(models, connection, config) {
     partnerSearch: async (req, res) => {
       const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
       const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      const managedIds = await models.users.distinct('_id', {
+        managed: true, managedBy: req.user._id, status: 'active',
+      });
       const players = await models.users.find({
         _id: { $ne: req.user._id },
         status: 'active', roles: 'player',
         $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }],
-      }).select('profile').limit(20).lean();
-      res.json({ data: players.map(userSummary) });
+      }).select('profile managed managedBy').limit(20).lean();
+      res.json({ data: players.map(player => {
+        const owned = managedIds.some(value => sameId(value, player._id));
+        if (player.managed && !owned) {
+          // Another account's managed player: first name, last initial and age only.
+          const last = String(player.profile?.lastName ?? '').trim();
+          return {
+            id: String(player._id),
+            name: `${player.profile?.firstName ?? ''}${last ? ` ${last[0]}.` : ''}`.trim(),
+            managed: true,
+            ownedByMe: false,
+            age: ageOn(player.profile?.birthdate),
+            ageGroup: null,
+          };
+        }
+        return {
+          ...userSummary(player),
+          ownedByMe: owned,
+          age: ageOn(player.profile?.birthdate),
+          ageGroup: null,
+        };
+      }) });
     },
   };
 }

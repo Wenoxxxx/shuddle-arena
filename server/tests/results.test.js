@@ -6,10 +6,10 @@ import { createModels, setupDatabase } from '../src/models/index.js';
 import { createDrawsService } from '../src/services/draws.js';
 import { createUmpiresService } from '../src/services/umpires.js';
 import { createResultsService, entriesOut, planCategory } from '../src/services/results.js';
-import { buildStandings, normalizeTieBreak, RANKED_BY_REGISTRATION_NOTE } from '../src/services/standings.js';
+import { buildStandings, RANKED_BY_REGISTRATION_NOTE } from '../src/services/standings.js';
 import { manilaDateTime, manilaDayKey } from '../src/services/manila-time.js';
 
-// ── Pure standings: BWF tie-break chain ─────────────────────────────────────
+// ── Pure standings: BWF ranking chain ──────────────────────────────────────
 
 const ONE_GAME = { pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [], walkoverPointCredit: null };
 const BEST_OF_THREE = { ...ONE_GAME, gamesPerMatch: 3 };
@@ -30,7 +30,7 @@ const doubleDefault = (a, b) => ({
 });
 const order = (bracket) => bracket.standings.map(row => row.entryId);
 
-describe('standings tie-breaks (pure, deterministic)', () => {
+describe('standings ranking (pure, deterministic)', () => {
   it('two-way tie on wins is decided by head-to-head even against point difference', () => {
     const entries = ['A', 'B', 'C'].map(id => entry(id));
     const matches = [
@@ -39,32 +39,30 @@ describe('standings tie-breaks (pure, deterministic)', () => {
       played('C', 'A', [[21, 19]]), // C beats A
     ];
     // All three on 1 win: three-way, game diff equal (one-game matches), point diff decides.
-    const [bracket] = buildStandings({ entries, matches, tieBreak: null, settings: ONE_GAME });
+    const [bracket] = buildStandings({ entries, matches, settings: ONE_GAME });
     assert.deepEqual(order(bracket), ['B', 'A', 'C']);
 
     const twoWay = buildStandings({
       entries: ['A', 'B', 'C'].map(id => entry(id)),
       matches: [played('A', 'B', [[21, 19]]), doubleDefault('A', 'C'), played('B', 'C', [[21, 0]])],
-      tieBreak: null, settings: ONE_GAME,
+      settings: ONE_GAME,
     })[0];
     // A and B tied on 1 win; B has the far better point difference (+19 vs +2) but A won head-to-head.
     assert.deepEqual(order(twoWay), ['A', 'B', 'C']);
     assert.equal(twoWay.note, null);
   });
 
-  it('three-way tie uses game difference, and point difference when game difference is switched off', () => {
+  it('three-way tie uses game difference, then point difference', () => {
     const entries = ['A', 'B', 'C'].map(id => entry(id));
     const matches = [
       played('A', 'B', [[21, 10], [21, 10]]),
       played('B', 'C', [[21, 19], [19, 21], [21, 19]]),
       played('C', 'A', [[21, 5], [10, 21], [21, 5]]),
     ];
-    const on = buildStandings({ entries, matches, tieBreak: { gameDifference: true }, settings: BEST_OF_THREE })[0];
-    assert.deepEqual(order(on), ['A', 'C', 'B']);
-    assert.equal(on.standings[0].gameDifference, 1);
-    const off = buildStandings({ entries, matches, tieBreak: { gameDifference: false }, settings: BEST_OF_THREE })[0];
-    assert.deepEqual(order(off), ['C', 'A', 'B']);
-    assert.equal(off.note, null);
+    const bracket = buildStandings({ entries, matches, settings: BEST_OF_THREE })[0];
+    assert.deepEqual(order(bracket), ['A', 'C', 'B']);
+    assert.equal(bracket.standings[0].gameDifference, 1);
+    assert.equal(bracket.note, null);
   });
 
   it('applies head-to-head only when exactly two remain tied after a step', () => {
@@ -76,7 +74,7 @@ describe('standings tie-breaks (pure, deterministic)', () => {
     ];
     // Point difference: A -8, B +4, C +4. B and C remain: B won head-to-head
     // although C scored more points (51 vs 46).
-    const [bracket] = buildStandings({ entries, matches, tieBreak: null, settings: ONE_GAME });
+    const [bracket] = buildStandings({ entries, matches, settings: ONE_GAME });
     assert.deepEqual(order(bracket), ['B', 'C', 'A']);
     const rows = Object.fromEntries(bracket.standings.map(row => [row.entryId, row]));
     assert.equal(rows.B.pointDifference, rows.C.pointDifference);
@@ -91,7 +89,7 @@ describe('standings tie-breaks (pure, deterministic)', () => {
       doubleDefault('A', 'C'), doubleDefault('B', 'D'),
       ...['A', 'B', 'C', 'D'].map(id => played(id, 'E', [[21, 0]])),
     ];
-    const [bracket] = buildStandings({ entries, matches, tieBreak: null, settings: ONE_GAME });
+    const [bracket] = buildStandings({ entries, matches, settings: ONE_GAME });
     assert.deepEqual(order(bracket), ['A', 'D', 'C', 'B', 'E']);
     const a = bracket.standings[0];
     assert.equal(a.played, 4);
@@ -104,11 +102,11 @@ describe('standings tie-breaks (pure, deterministic)', () => {
     const early = entry('LATE-ID-Z'); // registered first
     const late = entry('A-LATER'); // registered second
     const matches = [doubleDefault('A-LATER', 'LATE-ID-Z')];
-    const plain = buildStandings({ entries: [late, early], matches, tieBreak: null, settings: ONE_GAME })[0];
+    const plain = buildStandings({ entries: [late, early], matches, settings: ONE_GAME })[0];
     assert.deepEqual(order(plain), ['LATE-ID-Z', 'A-LATER']);
     assert.equal(plain.note, RANKED_BY_REGISTRATION_NOTE);
     assert.ok(plain.standings.every(row => row.rankedByRegistration));
-    const seeded = buildStandings({ entries: [{ ...late, seed: 1 }, early], matches, tieBreak: null, settings: ONE_GAME })[0];
+    const seeded = buildStandings({ entries: [{ ...late, seed: 1 }, early], matches, settings: ONE_GAME })[0];
     assert.deepEqual(order(seeded), ['A-LATER', 'LATE-ID-Z']);
   });
 
@@ -116,17 +114,17 @@ describe('standings tie-breaks (pure, deterministic)', () => {
     const entries = ['A', 'B', 'C'].map(id => entry(id));
     const walkover = { ...played('A', 'B', []), outcomeType: 'WALKOVER', winnerRegistrationId: 'A', score: { sets: [], walkover: true } };
     const matches = [walkover, played('B', 'C', [[21, 10], [21, 10]]), played('C', 'A', [[21, 10], [21, 10]])];
-    const standard = buildStandings({ entries, matches, tieBreak: null, settings: BEST_OF_THREE })[0];
+    const standard = buildStandings({ entries, matches, settings: BEST_OF_THREE })[0];
     const rowA = standard.standings.find(row => row.entryId === 'A');
     assert.equal(rowA.pointsFor, 20 + 42); // 21-0 per game needed, two games needed
     assert.equal(rowA.gamesWon, 2);
     assert.equal(standard.complete, true);
     assert.equal(standard.provisional, false);
     const custom = buildStandings({
-      entries, matches, tieBreak: null, settings: { ...BEST_OF_THREE, walkoverPointCredit: { winnerPoints: 11, loserPoints: 3 } },
+      entries, matches, settings: { ...BEST_OF_THREE, walkoverPointCredit: { winnerPoints: 11, loserPoints: 3 } },
     })[0];
     assert.equal(custom.standings.find(row => row.entryId === 'B').pointsFor, 6 + 42);
-    const partial = buildStandings({ entries, matches: matches.slice(0, 2).concat({ ...matches[2], status: 'scheduled', outcomeType: null, winnerRegistrationId: null }), tieBreak: null, settings: BEST_OF_THREE })[0];
+    const partial = buildStandings({ entries, matches: matches.slice(0, 2).concat({ ...matches[2], status: 'scheduled', outcomeType: null, winnerRegistrationId: null }), settings: BEST_OF_THREE })[0];
     assert.equal(partial.provisional, true);
   });
 
@@ -136,11 +134,11 @@ describe('standings tie-breaks (pure, deterministic)', () => {
     const original = Math.random;
     Math.random = () => { throw new Error('randomness used'); };
     try {
-      const first = buildStandings({ entries, matches, tieBreak: null, settings: ONE_GAME });
-      const second = buildStandings({ entries: [...entries].reverse(), matches: [...matches].reverse(), tieBreak: null, settings: ONE_GAME });
+      const first = buildStandings({ entries, matches, settings: ONE_GAME });
+      const second = buildStandings({ entries: [...entries].reverse(), matches: [...matches].reverse(), settings: ONE_GAME });
       assert.deepEqual(order(first[0]), order(second[0]));
       const plan = planCategory({
-        category: { format: 'round_robin' }, matches, entries, settings: ONE_GAME, tieBreak: normalizeTieBreak(null),
+        category: { format: 'round_robin' }, matches, entries, settings: ONE_GAME,
       });
       assert.equal(plan.placements.championId, 'A');
     } finally {
@@ -412,8 +410,5 @@ describe('results flow (database)', () => {
     await assert.rejects(ctx.results.complete(ctx.outsider, ctx.tournament._id, { confirm: true }), error => error.status === 403);
     await assert.rejects(ctx.results.complete(ctx.manager, ctx.tournament._id, {}),
       error => error.code === 'CONFIRMATION_REQUIRED' && error.details.unfinished.length === 2);
-    await assert.rejects(ctx.results.updateTieBreak(ctx.outsider, ctx.tournament._id, { gameDifference: false }), error => error.status === 403);
-    const tieBreak = await ctx.results.updateTieBreak(ctx.manager, ctx.tournament._id, { gameDifference: false, order: ['points_scored'] });
-    assert.deepEqual(tieBreak.order, ['points_scored', 'game_difference', 'point_difference']);
   });
 });

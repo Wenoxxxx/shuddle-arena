@@ -58,7 +58,10 @@ const organizerNavigationGroups = [
   ] },
   { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
-  { label: 'Account', items: [{ name: 'Profile', segment: 'profile', icon: UserCircle }] },
+  { label: 'Account', items: [
+    { name: 'Settings', segment: 'settings', icon: Settings },
+    { name: 'Profile', segment: 'profile', icon: UserCircle },
+  ] },
 ];
 
 const playerNavigationGroups = [

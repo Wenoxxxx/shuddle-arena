@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from 'lucide-react';
 import { notificationApi } from '../../lib/api';
+import { useCurrentTournament } from '../../app/current-tournament';
 
 export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest }) {
   const navigate = useNavigate();
+  const currentTournament = useCurrentTournament();
   const [search, setSearch] = useState('');
   const [activeMenu, setActiveMenu] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -63,6 +65,12 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {currentTournament?.tournament && (
+            <div className="hidden min-w-0 max-w-[14rem] text-right lg:block" title={currentTournament.tournament.name}>
+              <span className="block text-[10px] uppercase tracking-wide text-brand-text-mute">Current tournament</span>
+              <span className="block truncate text-xs font-semibold text-brand-text">{currentTournament.tournament.name}</span>
+            </div>
+          )}
           <div className="relative">
             <button type="button" onClick={toggleNotifications} aria-label="Notifications" aria-expanded={activeMenu === 'notifications'} aria-haspopup="true" className="relative flex size-9 items-center justify-center rounded-full text-brand-text-mute hover:bg-muted hover:text-brand-text">
               <Bell size={17} />{unread && <span className="absolute right-2 top-2 size-2 rounded-full border-2 border-white bg-red-500 dark:border-card" />}
