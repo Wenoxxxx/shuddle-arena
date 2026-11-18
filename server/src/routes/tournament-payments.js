@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { respectLock } from '../middleware/edit-lock.js';
 import multer from 'multer';
 import { roles } from '../middleware/require-role.js';
 import { ApiError } from '../utils/http.js';
@@ -28,7 +29,7 @@ export function tournamentPaymentRouter(models, connection, config, auth) {
   router.get('/organizer/payments', auth, roles('tournament_organizer'), controller.listOrganizerPayments);
   router.post('/organizer/payments/manual', auth, roles('tournament_organizer'), controller.recordManualOrganizerPayment);
   router.get('/organizer/payments/:paymentId', auth, roles('tournament_organizer'), controller.getOrganizerPayment);
-  router.patch('/organizer/payments/:paymentId', auth, roles('tournament_organizer'), controller.patchOrganizerPayment);
+  router.patch('/organizer/payments/:paymentId', auth, roles('tournament_organizer'), respectLock(models, 'payment', 'paymentId'), controller.patchOrganizerPayment);
   router.get('/organizer/payments/:paymentId/proof/url', auth, roles('tournament_organizer'), controller.getOrganizerPaymentProofUrl);
   router.get('/organizer/payments/:paymentId/proof/content', auth, roles('tournament_organizer'), controller.getOrganizerPaymentProofContent);
 

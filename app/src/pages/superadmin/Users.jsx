@@ -20,6 +20,8 @@ import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import { adminApi, staffApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const roles = ['player', 'court_owner', 'staff', 'tournament_organizer', 'superadmin'];
 const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'deleted', label: 'Deactivated' }];
@@ -32,6 +34,7 @@ export default function UsersPage() {
   const [stats, setStats] = useState(null);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
+  const lock = useEditLock('user', selected?._id);
   const [status, setStatus] = useState('active');
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [reason, setReason] = useState('');
@@ -161,6 +164,7 @@ export default function UsersPage() {
             <DialogDescription>Update status or roles. Changes require a reason and are recorded.</DialogDescription>
           </DialogHeader>
           <DialogBody className="md:grid-cols-2">
+            <div className="md:col-span-2"><EditLockNotice lock={lock} /></div>
             {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}
             <div className="grid content-start gap-4">
               <div className="grid gap-2"><Label>Account status</Label><FormSelect label="Account status" value={status} onValueChange={setStatus} options={statusOptions} /></div>
@@ -178,7 +182,7 @@ export default function UsersPage() {
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
-            <Button type="submit" disabled={busy || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button>
+            <Button type="submit" disabled={busy || !lock.canEdit || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </DialogFooter>
           {verifying && (selectedRoles.includes('superadmin')
             ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />

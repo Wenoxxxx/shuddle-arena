@@ -11,6 +11,8 @@ import Pager from '../../components/shared/Pager';
 import SearchInput from '../../components/shared/SearchInput';
 import StatusPill from '../../components/shared/StatusPill';
 import { refundApi, tournamentApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const PAGE_SIZE = 20;
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
@@ -25,6 +27,7 @@ function DecisionForm({ refund, onDone }) {
   const [note, setNote] = useState('');
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
+  const lock = useEditLock('tournament_refund', refund.id);
 
   async function submit(event) {
     event.preventDefault();
@@ -53,6 +56,7 @@ function DecisionForm({ refund, onDone }) {
 
   return (
     <form onSubmit={submit} className="grid gap-3">
+      <EditLockNotice lock={lock} />
       <FormSelect label="Decision" value={decision} onValueChange={setDecision}
         options={[{ value: 'refunded', label: 'Record refund' }, { value: 'denied', label: 'Deny refund' }]} />
       {decision === 'refunded' && <div className="grid gap-3 sm:grid-cols-2">
@@ -71,7 +75,7 @@ function DecisionForm({ refund, onDone }) {
           required={decision === 'denied'} value={note} onChange={event => setNote(event.target.value)} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy} className="bg-brand-accent text-white hover:bg-[#094d12]">{busy ? 'Saving…' : 'Save decision'}</Button>
+        <Button type="submit" disabled={busy || !lock.canEdit} className="bg-brand-accent text-white hover:bg-[#094d12]">{busy ? 'Saving…' : 'Save decision'}</Button>
       </div>
     </form>
   );

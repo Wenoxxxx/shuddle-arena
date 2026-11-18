@@ -9,6 +9,8 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { registrationApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 import {
   DOCUMENT_REJECTION_REASONS, ENTRY_STATUS_TONES, PAYMENT_TONES, REJECTION_REASONS,
   categoryLabel, entryName, statusLabel,
@@ -96,6 +98,7 @@ export default function RegistrationReviewPage() {
   const [busy, setBusy] = useState('');
   const [viewing, setViewing] = useState('');
   const [cancelReason, setCancelReason] = useState('');
+  const lock = useEditLock('registration', entry?.status === 'under_review' ? entry._id : null);
 
   const load = useCallback(async () => {
     try {
@@ -266,6 +269,7 @@ export default function RegistrationReviewPage() {
         </CardContent>
       </Card>
 
+      {reviewing && <EditLockNotice lock={lock} />}
       {reviewing ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="border-0 bg-card shadow-sm">
@@ -276,7 +280,7 @@ export default function RegistrationReviewPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Button className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={Boolean(busy)} onClick={() => decide('approve')}>
+              <Button className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={Boolean(busy) || !lock.canEdit} onClick={() => decide('approve')}>
                 <Check size={15} /> {busy === 'approve' ? 'Approving…' : 'Approve entry'}
               </Button>
             </CardContent>
@@ -309,7 +313,7 @@ export default function RegistrationReviewPage() {
                 maxLength={1000}
                 className="min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               />
-              <Button variant="destructive" disabled={Boolean(busy)} onClick={() => decide('reject')}>
+              <Button variant="destructive" disabled={Boolean(busy) || !lock.canEdit} onClick={() => decide('reject')}>
                 <X size={15} /> {busy === 'reject' ? 'Rejecting…' : 'Reject entry'}
               </Button>
             </CardContent>

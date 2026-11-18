@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { respectLock } from '../middleware/edit-lock.js';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { text } from '../validators/common.js';
@@ -19,14 +20,14 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
 
   // Organizer CRUD
   router.post('/tournaments', auth, roles('tournament_organizer'), validate(tournamentInput), c.postTournaments);
-  router.patch('/tournaments/:id', auth, roles('tournament_organizer'), validate(tournamentPatch), c.patchTournamentsById);
-  router.delete('/tournaments/:id', auth, roles('tournament_organizer'), c.deleteTournamentById);
+  router.patch('/tournaments/:id', auth, roles('tournament_organizer'), validate(tournamentPatch), respectLock(models, 'tournament'), c.patchTournamentsById);
+  router.delete('/tournaments/:id', auth, roles('tournament_organizer'), respectLock(models, 'tournament'), c.deleteTournamentById);
 
   // Categories
   router.get('/tournaments/:id/categories', auth, c.listCategories);
   router.post('/tournaments/:id/categories', auth, roles('tournament_organizer'), validate(categoryInput), c.createCategory);
-  router.patch('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), validate(categoryPatch), c.updateCategory);
-  router.delete('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), c.deleteCategory);
+  router.patch('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), validate(categoryPatch), respectLock(models, 'category', 'catId'), c.updateCategory);
+  router.delete('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), respectLock(models, 'category', 'catId'), c.deleteCategory);
 
   // Co-managers
   router.get('/tournaments/:id/organizers', auth, roles('tournament_organizer'), c.getTournamentOrganizers);
@@ -46,9 +47,9 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   router.get('/organizer/registrations', auth, roles('tournament_organizer'), c.getOrganizerRegistrations);
   router.get('/organizer/registrations/:id', auth, roles('tournament_organizer'), c.getOrganizerRegistration);
   router.patch('/organizer/registrations/:id/archive', auth, roles('tournament_organizer'),
-    validate(z.object({}).strict()), c.archiveOrganizerRegistration);
+    validate(z.object({}).strict()), respectLock(models, 'registration'), c.archiveOrganizerRegistration);
   router.patch('/organizer/registrations/:id', auth, roles('tournament_organizer'),
-    validate(registrationDecision), c.decideOrganizerRegistration);
+    validate(registrationDecision), respectLock(models, 'registration'), c.decideOrganizerRegistration);
   router.get('/organizer/registrations/:id/documents/:documentId/url', auth, roles('tournament_organizer'),
     c.getOrganizerRegistrationDocumentUrl);
   router.get('/organizer/registrations/:id/documents/:documentId/content', auth, roles('tournament_organizer'),
@@ -63,7 +64,7 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
     validate(z.object({ message: text }).strict()), c.postOrganizerRequests);
   router.get('/organizer-requests', auth, c.getOrganizerRequests);
   router.patch('/organizer-requests/:id', auth, roles('staff'),
-    validate(z.object({ status: z.enum(['approved', 'rejected']) }).strict()), c.patchOrganizerRequestsById);
+    validate(z.object({ status: z.enum(['approved', 'rejected']) }).strict()), respectLock(models, 'organizer_request'), c.patchOrganizerRequestsById);
 
   // Invite redeem
   router.post('/invites/redeem', auth, roles('player'), inviteLimit,

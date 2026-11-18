@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { respectLock } from '../middleware/edit-lock.js';
 import { z } from 'zod';
 import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
@@ -25,7 +26,7 @@ export function schedulingRouter(models, connection, auth) {
     scheduleRevision: z.number().int().nonnegative(),
   }).strict()), controller.createCourt);
   router.post('/tournaments/:id/schedule/generate', ...manager, validate(scheduleGenerateInput), controller.generate);
-  router.patch('/tournaments/:id/schedule/:matchId', ...manager, validate(scheduleEditInput), controller.edit);
+  router.patch('/tournaments/:id/schedule/:matchId', ...manager, validate(scheduleEditInput), respectLock(models, 'match', 'matchId'), controller.edit);
   router.post('/tournaments/:id/schedule/swap', ...manager, validate(scheduleSwapInput), controller.swap);
   router.get('/tournaments/:id/schedule/conflicts', ...manager, query(pageQuery), controller.conflicts);
   router.post('/tournaments/:id/schedule/publish', ...manager, validate(schedulePublishInput), controller.publish);
