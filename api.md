@@ -2,7 +2,7 @@
 
 The backend lives in `server/`. It uses Express 5, Mongoose 8, MongoDB, and
 opaque sessions stored in MongoDB. The authoritative schema is
-[`db/schema.js`](db/schema.js); the API imports its collection definitions
+[`db/dbschema.js`](db/dbschema.js); the API imports its collection definitions
 and indexes directly. `db/dbschema.sql` is a legacy relational reference and
 is **not** used by this server.
 
@@ -143,9 +143,10 @@ environment, then run `npm.cmd run db:admin`. Remove the provisioning password
 afterward. This command refuses to overwrite an existing account. There is
 no public staff, organizer, or administrator signup.
 
-The existing `db/seed.js` is a **destructive demo seed** with placeholder
-password hashes, not an authentication setup command. Do not run it against
-real data. Sign up fresh accounts or provision an administrator instead.
+`db/seed.js` is a **destructive local demo seed** (mongosh). It refuses any
+non-localhost URI and needs a bcrypt hash of a local demo password passed as
+`SEED_PASSWORD_HASH` (see the file header). Never run it against real data.
+For a real deployment, provision an administrator instead.
 
 ## Calling the API
 

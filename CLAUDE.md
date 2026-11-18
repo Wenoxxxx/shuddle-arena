@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Shuddle Arena: a badminton court booking and tournament platform. React 19 + Vite frontend (`app/`), Express 5 + Mongoose backend (`server/`), with the MongoDB schema in `db/schema.js`.
+Shuddle Arena: a badminton court booking and tournament platform. React 19 + Vite frontend (`app/`), Express 5 + Mongoose backend (`server/`), with the MongoDB schema in `db/dbschema.js`.
 
 The full rules are in [CODE_STANDARDS.md](CODE_STANDARDS.md) and they apply here. This file adds the project-specific parts. Backend layout: [server/README.md](server/README.md). API reference: [api.md](api.md). Background specs and plans: `context/`.
 
@@ -24,7 +24,7 @@ Before calling work done, run lint and tests in every package you touched.
   - Routes never query MongoDB.
   - Controllers only translate between HTTP and the rest of the code.
   - Services own business logic and transactions.
-- Persistent fields change in `db/schema.js` only. Models derive from it, so never add a second model copy.
+- Persistent fields change in `db/dbschema.js` only. Models derive from it, so never add a second model copy.
 - Factories take their dependencies as arguments (`createModels`, `createDrawsService`, ...) so tests can inject an isolated database. Keep that pattern.
 - Throw HTTP errors with `fail(status, CODE, message)` or `ApiError` from `server/src/utils/http.js`. The central error handler formats them, so don't hand-build error responses.
 - The frontend calls the API only through `apiRequest` / `useApiQuery`. Never use raw `fetch`, because `apiRequest` handles credentials, timeouts and the error shape.

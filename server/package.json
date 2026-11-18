@@ -16,7 +16,8 @@
     "db:normalize": "node --env-file-if-exists=.env scripts/normalize-db.js",
     "db:encrypt-integration-secrets": "node --env-file-if-exists=.env scripts/encrypt-integration-secrets.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "db:sql": "node scripts/generate-sql.js"
   },
   "dependencies": {
     "@jobuntux/psgc": "0.2.1",
