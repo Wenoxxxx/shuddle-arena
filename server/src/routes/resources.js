@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { respectLock } from '../middleware/edit-lock.js';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { id, text } from '../validators/common.js';
@@ -16,15 +17,15 @@ export function resourceRouter(models, connection, auth) {
   router.patch('/notifications/:id', auth, validate(z.object({ read: z.literal(true) }).strict()), controller.patchNotificationsById);
   router.get('/payments', auth, controller.getPayments);
   router.post('/payments', auth, validate(paymentInput), controller.postPayments);
-  router.patch('/payments/:id', auth, validate(paymentTransition), controller.patchPaymentsById);
+  router.patch('/payments/:id', auth, validate(paymentTransition), respectLock(models, 'payment'), controller.patchPaymentsById);
   router.get('/refunds', auth, controller.getRefunds);
-  router.patch('/refunds/:id', auth, validate(refundTransition), controller.patchRefundsById);
+  router.patch('/refunds/:id', auth, validate(refundTransition), respectLock(models, 'refund'), controller.patchRefundsById);
   router.get('/reports', auth, controller.listOwnedRecords('reports', 'reports', 'requestedBy'));
   router.get('/issues', auth, controller.getIssues);
   router.post('/issues', auth, validate(z.object({ title: text.max(255), description: text, priority: z.enum(['low', 'medium', 'high', 'critical']) }).strict()), controller.postIssues);
   router.patch('/facility-staff/:id', auth, roles('court_owner'), validate(z.object({
     status: z.enum(['invited', 'active', 'inactive']),
-  }).strict()), controller.patchFacilityStaffById);
+  }).strict()), respectLock(models, 'staff'), controller.patchFacilityStaffById);
   router.get('/staff', auth, roles('court_owner'), controller.getStaff);
   router.post('/staff', auth, roles('court_owner'), validate(z.object({ userId: id }).strict()), controller.postStaff);
   return router;
