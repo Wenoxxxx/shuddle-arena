@@ -8,6 +8,8 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { tournamentApi, schedulingApi, umpireManagerApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const PAGE_SIZE = 20;
 const manilaToday = () => new Intl.DateTimeFormat('en-CA', {
@@ -31,12 +33,14 @@ function ResultEditor({ match, onSave, onCancel, saving, correction = false }) {
   const [outcomeType, setOutcomeType] = useState(match.outcomeType ?? 'NORMAL');
   const [winnerSide, setWinnerSide] = useState('A');
   const [reason, setReason] = useState('');
+  const lock = useEditLock('match', match.id);
   const [games, setGames] = useState(match.score?.length ? match.score : [{ a: 21, b: 0 }, { a: 21, b: 0 }]);
   const setGame = (index, side, value) => setGames(current => current.map((game, i) => i === index ? { ...game, [side]: Number(value) } : game));
   return <form className="mt-3 grid gap-3 rounded-lg border border-border p-3" onSubmit={event => {
     event.preventDefault();
     onSave({ outcomeType, winnerSide: outcomeType === 'DOUBLE_DEFAULT' ? undefined : winnerSide, games: outcomeType === 'NORMAL' ? games : undefined, reason });
   }}>
+    <EditLockNotice lock={lock} />
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid gap-1 text-sm">Outcome
         <select className="h-10 rounded-lg border border-border bg-background px-3" value={outcomeType} onChange={event => setOutcomeType(event.target.value)}>
@@ -69,7 +73,7 @@ function ResultEditor({ match, onSave, onCancel, saving, correction = false }) {
     <Input aria-label="Result note" placeholder="Optional result note" value={reason} onChange={event => setReason(event.target.value)} />
     {correction && <p className="text-sm text-amber-700">Standings and later knockout matches are recalculated. If a later match already started, you will be asked to confirm a reset.</p>}
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" disabled={saving}>{saving ? 'Saving…' : correction ? 'Save correction' : 'Record result'}</Button>
+      <Button size="sm" disabled={saving || !lock.canEdit}>{saving ? 'Saving…' : correction ? 'Save correction' : 'Record result'}</Button>
       <Button size="sm" type="button" variant="outline" onClick={onCancel}>Cancel</Button>
     </div>
   </form>;

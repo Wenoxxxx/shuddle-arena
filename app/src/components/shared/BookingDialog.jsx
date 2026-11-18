@@ -6,6 +6,8 @@ import { Label } from '../ui/label';
 import { FormSelect } from '../ui/FormSelect';
 import { bookingApi } from '../../lib/api';
 import { clockMinutes, isBookableCourt } from '../../lib/court-status';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from './EditLockNotice';
 
 const pad = value => String(value).padStart(2, '0');
 const timeOf = value => `${pad(value.getHours())}:${pad(value.getMinutes())}`;
@@ -28,6 +30,8 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // New walk-ins have no record yet, so only edits take a lock.
+  const lock = useEditLock(editing ? 'booking' : null, booking?._id);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
   const selectedCourt = courts.find(court => String(court._id) === String(form.courtId));
   const startTimes = times.filter(time => time === form.startTime || !selectedCourt || (
@@ -85,6 +89,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
         {selectedCourt && <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-accent/10 px-2.5 py-1 text-xs font-semibold text-brand-accent">{selectedCourt.name} · ₱{Number(selectedCourt.hourlyRate).toLocaleString()}/hr · {selectedCourt.openTime ?? '08:00'}–{selectedCourt.closeTime ?? '22:00'}</p>}
 
         <form onSubmit={submit} className="mt-4 space-y-4">
+          <EditLockNotice lock={lock} />
           <fieldset className="space-y-2">
             <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Schedule</legend>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -133,7 +138,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
 
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" className="rounded-full" onClick={onClose} disabled={busy}>Close</Button>
-            <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy}>
+            <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>
               {busy ? 'Saving…' : editing ? 'Save changes' : 'Create booking'}
             </Button>
           </div>
@@ -145,7 +150,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
             <Input id="cancel-reason" placeholder="Reason" value={form.reason} onChange={event => update('reason')(event.target.value)} maxLength={2000} />
           </div>
           <div className="flex justify-end">
-            <Button type="button" variant="destructive" className="rounded-full" onClick={cancel} disabled={busy}>{busy ? 'Cancelling…' : 'Cancel booking'}</Button>
+            <Button type="button" variant="destructive" className="rounded-full" onClick={cancel} disabled={busy || !lock.canEdit}>{busy ? 'Cancelling…' : 'Cancel booking'}</Button>
           </div>
         </div>}
       </Dialog.Popup>

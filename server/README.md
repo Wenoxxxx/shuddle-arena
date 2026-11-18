@@ -16,7 +16,8 @@ server/
     routes/                URLs, HTTP methods, guards, and validation wiring
     middleware/            Authentication, authorization, validation, security, errors
     models/                Mongoose models derived from the root db/schema.js
-    services/              Session/identity and transactional booking operations
+    services/              Session/identity and transactional booking operations;
+                           edit-locks.js holds per-record edit locks (respectLock middleware guards writes)
     validators/            Zod schemas and shared domain validation rules
     utils/                 HTTP errors, identifiers, pagination, database lookups
   scripts/

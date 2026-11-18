@@ -16,6 +16,8 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { adminApi } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const openStatuses = ['pending', 'open', 'in_progress'];
 const decisions = {
@@ -26,6 +28,7 @@ const decisions = {
 export default function DisputesPage() {
   const [cases, setCases] = useState([]);
   const [selected, setSelected] = useState(null);
+  const lock = useEditLock(selected?.kind, selected?._id);
   const [decision, setDecision] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -117,6 +120,7 @@ export default function DisputesPage() {
             <DialogDescription>Your decision and reason will be shared with the requester.</DialogDescription>
           </DialogHeader>
           <DialogBody>
+            <EditLockNotice lock={lock} />
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="rounded-xl bg-muted/50 p-4 text-sm"><p className="font-semibold">{selected.kind === 'refund' ? `Booking ${selected.bookingId}` : selected.title}</p><p className="mt-2 whitespace-pre-wrap text-muted-foreground">{selected.reason ?? selected.description}</p></div>
             <div className="grid gap-2"><Label>Decision</Label><FormSelect label="Case decision" value={decision} onValueChange={setDecision} options={decisions[selected.kind]} /></div>
@@ -124,7 +128,7 @@ export default function DisputesPage() {
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
-            <Button type="submit" disabled={busy || reason.trim().length < 5}>{busy ? 'Recording…' : 'Record decision'}</Button>
+            <Button type="submit" disabled={busy || !lock.canEdit || reason.trim().length < 5}>{busy ? 'Recording…' : 'Record decision'}</Button>
           </DialogFooter>
         </form>}
       </DialogContent>
