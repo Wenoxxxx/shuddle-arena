@@ -13,6 +13,7 @@ const DEFAULTS = {
   minimumRestMinutes: 30, youreNextMinutes: 30,
   umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
   walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
+  courtsUsed: null,
 };
 const fields = [
   ['pointsPerGame', 'Points per game'], ['winBy', 'Win-by margin'], ['cap', 'Point cap'],
@@ -70,6 +71,11 @@ export default function SchedulingSettings({ tournament }) {
           value={get(settings, path)} disabled={locked}
           onChange={event => setSettings(current => set(current, path, Number(event.target.value)))} />
       </label>)}
+      <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
+        Courts used for schedule
+        <Input type="number" min="1" max="50" placeholder="All active courts" value={settings.courtsUsed ?? ''} disabled={locked}
+          onChange={event => setSettings(current => ({ ...current, courtsUsed: event.target.value === '' ? null : Number(event.target.value) }))} />
+      </label>
       <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
         Games per match
         <select value={settings.gamesPerMatch} disabled={locked}
