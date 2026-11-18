@@ -15,7 +15,7 @@ server/
     controllers/           Request handlers grouped by domain
     routes/                URLs, HTTP methods, guards, and validation wiring
     middleware/            Authentication, authorization, validation, security, errors
-    models/                Mongoose models derived from the root db/schema.js
+    models/                Mongoose models derived from the root db/dbschema.js
     services/              Session/identity and transactional booking operations;
                            edit-locks.js holds per-record edit locks (respectLock middleware guards writes)
     validators/            Zod schemas and shared domain validation rules
@@ -30,13 +30,13 @@ server/
 Request flow: **route → middleware/validation → controller → service/model → response**.
 Routes do not query MongoDB. Controllers translate HTTP requests and responses;
 services own reusable or transactional operations. Models derive from the
-authoritative `db/schema.js`, preserving its collection names, enums, and indexes.
+authoritative `db/dbschema.js`, preserving its collection names, enums, and indexes.
 Factories receive their dependencies explicitly so tests can inject an isolated
 database without changing application code.
 
 To add an endpoint, define its input validation, add its controller and any
 business service, register the route with the appropriate guards, then document
-and test it. Change persistent fields in `db/schema.js`, not a second model copy.
+and test it. Change persistent fields in `db/dbschema.js`, not a second model copy.
 
 ```powershell
 npm.cmd ci
@@ -64,6 +64,15 @@ player@shuddle.local
 ```
 
 All seeded accounts use the `SEED_PASSWORD` value. Do not commit that value.
+
+For a full demo dataset (every collection, consistent payments and refunds), use the
+destructive mongosh seed `db/seed.js` on a **local** database only. It deletes the
+demo collections first and refuses non-localhost URIs:
+
+```powershell
+$hash = node -e "require('bcrypt').hash(process.argv[1], 12).then(console.log)" "<local demo password>"
+mongosh "mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0" --eval "var SEED_PASSWORD_HASH='$hash'" ../db/seed.js
+```
 
 ### Normalizing an existing database
 
@@ -118,7 +127,8 @@ These rules keep the normalized schema correct. A change that breaks one is not 
   in `services/payments.js` is the only code that sets it. Any code that creates or
   changes a payment or a refund calls it in the same transaction, after the ledger
   write. Code can still *filter* on `paymentStatus`, for example as a guard that a
-  target is unpaid. Never `$set` it directly. `db/verify.js` reports any drift.
+  target is unpaid. Never `$set` it directly. The `db:normalize` dry run lists any drift under
+  `paymentStatusChanges`.
 - **Refunds live in `refunds` only.** Booking refunds have `type: 'booking'` and
   tournament refunds have `type: 'tournament'`. Every query filters on `type`.
   Tournament, category, players and entry code are read through `registrationId`
@@ -136,8 +146,8 @@ These rules keep the normalized schema correct. A change that breaks one is not 
   3. Add a `db:normalize` step for existing data, with a dry run, one transaction
      per step, and a second run that changes nothing. Cover it in
      `tests/normalize-db.test.js`.
-  4. Mirror the change in `db/seed*.js`, `db/verify.js` and `db/dbschema.sql`, and
-     regenerate `db/compass-paste.js` from `db/schema.js`. Don't hand-edit it.
+  4. Mirror the change in `db/seed.js`, then run `npm.cmd run db:sql` to regenerate
+     `db/dbschema.sql` from `db/dbschema.js`. Don't hand-edit the SQL file.
   5. Run `npm.cmd run lint` and the **full** `npm.cmd test`. A missed caller shows
      up as a failing test, so leftover old names must grep to zero outside
      `scripts/normalize-db.js` and its test.

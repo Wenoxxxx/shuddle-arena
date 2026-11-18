@@ -187,7 +187,7 @@ export default function SchedulePage() {
                         if (new Date(booking.startAt).getTime() < nextStart + HOUR_MS && new Date(booking.endAt).getTime() > nextStart) span += 1;
                         else break;
                       }
-                      return <button key={booking._id} type="button" onClick={() => setDialog({ booking })}
+                      return <button key={booking._id} type="button" aria-label={`Manage ${booking.guestName || booking.playerName} booking on ${court.name}`} onClick={() => setDialog({ booking })}
                         style={{ gridColumn: courtIndex + 2, gridRow: `${hourIndex + 1} / span ${span}` }}
                         className={`truncate rounded-xl px-3 text-left text-xs font-semibold transition-opacity hover:opacity-85 ${bookingTone(booking, statusStyles, statusStyles.pending)}`}>
                         {booking.guestName || booking.playerName}
