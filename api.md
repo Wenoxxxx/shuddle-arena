@@ -584,8 +584,9 @@ one-click actions keep working. Guarded routes: `PATCH|DELETE /courts/:id`, `PAT
 
 Helmet headers, exact-origin credentialed CORS, write-origin/Fetch-Metadata
 checks, strict Zod request validation, scoped database queries, bcrypt password
-hashes, and MongoDB validators are enabled. Global rate limit is 300 requests
-per 15 minutes/IP; signup/login/recovery share 5 per 15 minutes/IP; invite
+hashes, and MongoDB validators are enabled. Per IP, API reads allow 120 requests
+per minute. Writes and `/auth` traffic each have an independent allowance of 300
+requests per 15 minutes. Signup/login/recovery share 5 per 15 minutes/IP; invite
 creation/redemption share 10/hour/IP; umpire code attempts allow 20 per
 15 minutes/IP plus the assignment lockout. Counters are in-process; use a shared
 limiter store before running multiple API instances exposed to the internet.
