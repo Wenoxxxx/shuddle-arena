@@ -18,6 +18,7 @@ const SOURCE_LABELS = {
   withdrawal_request: 'Approved withdrawal request',
   late_entry: 'Late entry left out of the draw',
   tournament_cancelled: 'Tournament cancelled',
+  organizer_cancelled: 'Cancelled by organizer',
 };
 const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || 'Player';
 

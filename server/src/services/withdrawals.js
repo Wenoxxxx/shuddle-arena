@@ -12,6 +12,7 @@ import { tournamentAccess } from '../middleware/authorization.js';
 import { CANCEL_REASONS } from '../validators/entries.js';
 import { LIVE_ENTRY_STATUSES } from './entries.js';
 import { releaseTournamentCourtBlocks } from './scheduling.js';
+import { manilaDayKey } from './manila-time.js';
 import { afterRecalculation, categoryLabel, matchHasProgress, recalculateCategory } from './results.js';
 import { createDrawsService } from './draws.js';
 import { buildNoticeEmail, deliverTournamentEmail, formatManilaDate, formatMoney } from './tournament-mail.js';
@@ -23,6 +24,21 @@ const UNPAID_LIVE_STATUSES = LIVE_ENTRY_STATUSES.filter(status => !PAID_STATUSES
 const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || 'Player';
 const reasonText = (reason, note) => [CANCEL_REASONS[reason] ?? reason, note].filter(Boolean).join(' — ');
 const json = value => JSON.stringify(value ?? null);
+
+const ORGANIZER_CANCELLABLE_STATUSES = ['approved', 'payment_submitted', 'active'];
+
+/** Whether a manager may still cancel this entry (approved, open tournament, before its first day). */
+export function organizerCanCancel(entry, tournament, at = new Date()) {
+  const dayStart = tournament ? tournamentDayStart(tournament) : null;
+  return ORGANIZER_CANCELLABLE_STATUSES.includes(entry.status)
+    && WITHDRAWAL_TOURNAMENT_STATUSES.includes(tournament?.status)
+    && (!dayStart || at < dayStart);
+}
+
+/** Midnight (Manila) of the tournament's first day; null when no start date is set. */
+export function tournamentDayStart(tournament) {
+  return tournament.startsAt ? new Date(`${manilaDayKey(tournament.startsAt)}T00:00:00+08:00`) : null;
+}
 
 /** Player may withdraw directly until the cutoff; with no cutoff set, until the tournament starts. */
 export function withdrawalDeadline(tournament) {
@@ -424,6 +440,89 @@ export function createWithdrawalsService(models, connection, config, { now = () 
       });
       await mail.send();
       return result;
+    },
+
+    /**
+     * Manager cancels an approved entry before the tournament day. Paid entries are refunded
+     * only while the draw is still open; once the draw is locked (brackets final, after the
+     * payment deadline) there is no refund, and the entry's unplayed matches become walkovers
+     * right away so it leaves the bracket.
+     */
+    organizerCancel: async (user, entryId, { reason, confirm = false }) => {
+      const entry = await models.tournament_registrations.findById(entryId).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
+      await tournamentAccess(models, user, entry.tournamentId);
+      if (!ORGANIZER_CANCELLABLE_STATUSES.includes(entry.status)) fail(409, 'CONFLICT', 'Only approved, payment-submitted or active entries can be cancelled here');
+      const facts = await entryFacts(entry);
+      if (!WITHDRAWAL_TOURNAMENT_STATUSES.includes(facts.tournament.status)) fail(409, 'CONFLICT', 'This tournament no longer accepts entry changes');
+      if (!organizerCanCancel(entry, facts.tournament, now())) fail(409, 'CANCELLATION_CLOSED', 'Entries can only be cancelled before the tournament day');
+      if (await models.matches.exists({ registrationIds: entry._id, status: 'live' })) {
+        fail(409, 'CONFLICT', 'This entry has a match in progress');
+      }
+      const drawLocked = facts.category?.drawStatus === 'locked';
+      const paid = isPaid(entry);
+      const refund = paid && !drawLocked;
+      const inDraw = Boolean(await models.matches.exists({ registrationIds: entry._id }));
+      const walkovers = drawLocked && inDraw ? (await unplayedMatches(models, entry._id)).length : 0;
+      if (!confirm) {
+        const money = formatMoney(entry.amount, entry.currency ?? 'PHP');
+        fail(409, 'CONFIRMATION_REQUIRED', [
+          `Cancel ${entry.entryCode || 'this entry'} (${facts.names})?`,
+          refund ? `${money} goes to the refund queue.` : paid ? `The draw is locked, so no refund is given for the ${money} paid.` : 'The entry is unpaid, so there is nothing to refund.',
+          walkovers ? `${walkovers} unplayed match${walkovers === 1 ? ' becomes a walkover' : 'es become walkovers'} for the opponents.` : null,
+          inDraw && !drawLocked ? 'The draft draw still lists this entry; regenerate it afterwards.' : null,
+        ].filter(Boolean).join(' '), { refund, paid, drawLocked, walkovers, amount: entry.amount ?? 0 });
+      }
+      const mail = mailQueue();
+      const at = now();
+      const outcome = await connection.transaction(async session => {
+        const updated = await models.tournament_registrations.findOneAndUpdate(
+          { _id: entry._id, status: entry.status },
+          { $set: {
+            status: 'cancelled', cancelledAt: at, cancelReason: reason,
+            refundStatus: refund ? 'refund_pending' : null,
+            withdrawal: {
+              at, by: user._id, reason: 'other', note: reason, beforeCutoff: true, drawLocked, byOrganizer: true,
+              walkoversConfirmedAt: drawLocked && inDraw ? at : null, walkoversConfirmedBy: drawLocked && inDraw ? user._id : null,
+            },
+          } },
+          { new: true, runValidators: true, session },
+        ).lean();
+        if (!updated) fail(409, 'CONFLICT', 'The entry changed; reload and try again');
+        const queued = refund ? await queueRefund(session, entry, { source: 'organizer_cancelled', reasonText: reason, requestedBy: user._id }) : null;
+        await audit(models, session, [
+          {
+            actorId: user._id, targetId: entry._id, targetType: 'registration', action: 'entry_cancelled_by_organizer', reason,
+            before: { status: entry.status, refundStatus: entry.refundStatus ?? null },
+            after: { status: 'cancelled', refundStatus: updated.refundStatus ?? null, drawLocked, walkovers },
+          },
+          ...(queued ? [{
+            actorId: user._id, targetId: queued._id, targetType: 'refund', action: 'refund_queued', reason,
+            before: null, after: { registrationId: entry._id, amount: queued.amount, source: 'organizer_cancelled' },
+          }] : []),
+        ]);
+        const refundLine = refund ? 'A refund is pending under the refund policy.' : paid ? 'The draw was already final, so no refund is given.' : '';
+        await notifyAll(models, session, entry.playerIds, {
+          title: 'Entry cancelled by the organizer', tournamentId: entry.tournamentId, registrationId: entry._id,
+          message: `${entry.entryCode || 'Your entry'} (${facts.tournament.name}) was cancelled by the organizer: ${reason}. ${refundLine}`.trim(),
+        });
+        mail.add({
+          userIds: entry.playerIds,
+          ...letter(facts, entry, `Entry cancelled (${entry.entryCode || facts.tournament.name})`, 'The organizer cancelled this entry.', [
+            `Reason: ${reason}`, refund ? 'Refund status: pending' : paid ? 'Refund: none (the draw was already final)' : null,
+          ]),
+        });
+        const recalculated = drawLocked && inDraw && entry.categoryId
+          ? await recalculateCategory(models, session, entry.categoryId, { mode: 'skip', actorId: user._id, at })
+          : null;
+        return { updated, recalculated };
+      });
+      const conflicts = outcome.recalculated ? await afterRecalculation(models, outcome.recalculated) : [];
+      await mail.send();
+      return {
+        status: 'cancelled', refundStatus: outcome.updated.refundStatus ?? null, refund, walkovers,
+        regenerateDraw: inDraw && !drawLocked, conflicts,
+      };
     },
 
     postpone: async (user, tournamentId, input) => changeTournamentStatus(user, tournamentId, 'postponed', input),

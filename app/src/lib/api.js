@@ -251,6 +251,7 @@ export const registrationApi = {
   detail: id => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}`),
   decide: (id, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   archive: id => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: {} }),
+  cancel: (id, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}/cancel`, { method: 'POST', body }),
   documentUrl: (id, documentId) => apiRequest(`/organizer/registrations/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}/url`),
 };
 
@@ -287,6 +288,7 @@ export const entryApi = {
   create: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/entries`, { method: 'POST', body }),
   respond: (id, action) => apiRequest(`/entries/${encodeURIComponent(id)}/partner`, { method: 'PATCH', body: { action } }),
   cancel: (id, body) => apiRequest(`/entries/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body }),
+  archive: id => apiRequest(`/entries/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: {} }),
   partnerSearch: q => apiRequest(`/players/partner-search?${new URLSearchParams({ q })}`),
 };
 
