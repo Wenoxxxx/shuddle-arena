@@ -67,7 +67,7 @@ export const scheduleQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   categoryId: id.optional(),
   courtId: id.optional(),
-  date,
+  date: date.optional(),
   q: z.string().trim().min(1).max(100).optional(),
 }).strict();
 export const myMatchesQuery = pageQuery => pageQuery.extend({
