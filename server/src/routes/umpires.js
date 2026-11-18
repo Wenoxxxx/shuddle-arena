@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { respectLock } from '../middleware/edit-lock.js';
 import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { limit } from '../middleware/security.js';
@@ -32,8 +33,8 @@ export function umpireRouter(models, connection, auth) {
   router.post('/tournaments/:id/umpire-assignments/:assignmentId/code-sent',
     ...manager, validate(assignmentActionInput), controller.codeSent);
   router.get('/organizer/matches', ...manager, query(managerMatchesQuery), controller.managerMatches);
-  router.post('/organizer/matches/:matchId/result', ...manager, validate(resultInput), controller.managerResult);
-  router.patch('/organizer/matches/:matchId/correction', ...manager, validate(resultInput), controller.managerCorrect);
+  router.post('/organizer/matches/:matchId/result', ...manager, validate(resultInput), respectLock(models, 'match', 'matchId'), controller.managerResult);
+  router.patch('/organizer/matches/:matchId/correction', ...manager, validate(resultInput), respectLock(models, 'match', 'matchId'), controller.managerCorrect);
 
   router.get('/umpire/assignments', ...player, controller.myAssignments);
   router.patch('/umpire/assignments/:assignmentId/accept',

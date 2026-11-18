@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { respectLock } from '../middleware/edit-lock.js';
 import multer from 'multer';
 import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
@@ -35,17 +36,17 @@ export function withdrawalRouter(models, connection, config, auth) {
 
   // Managers: requests, walkover confirmation, late entries, tournament postpone/cancel.
   router.get('/organizer/withdrawals', ...manager, query(withdrawalListQuery), controller.list);
-  router.patch('/organizer/withdrawals/:id/request', ...manager, validate(requestDecisionInput), controller.decideRequest);
+  router.patch('/organizer/withdrawals/:id/request', ...manager, validate(requestDecisionInput), respectLock(models, 'registration'), controller.decideRequest);
   router.post('/organizer/withdrawals/:id/walkovers', ...manager, validate(confirmInput), controller.confirmWalkovers);
-  router.post('/organizer/registrations/:id/late-entry', ...manager, validate(lateEntryInput), controller.lateEntry);
-  router.post('/organizer/registrations/:id/cancel', ...manager, validate(organizerCancelInput), controller.organizerCancel);
+  router.post('/organizer/registrations/:id/late-entry', ...manager, validate(lateEntryInput), respectLock(models, 'registration'), controller.lateEntry);
+  router.post('/organizer/registrations/:id/cancel', ...manager, validate(organizerCancelInput), respectLock(models, 'registration'), controller.organizerCancel);
   router.post('/tournaments/:id/postpone', ...manager, validate(postponeInput), controller.postpone);
   router.post('/tournaments/:id/cancel', ...manager, validate(cancelTournamentInput), controller.cancel);
 
   // Managers: manual refunds queue with private proofs.
   router.get('/organizer/refunds', ...manager, query(refundListQuery), controller.refunds);
   router.get('/organizer/refunds/:refundId', ...manager, controller.refund);
-  router.patch('/organizer/refunds/:refundId', ...manager, upload.single('proof'), controller.decideRefund);
+  router.patch('/organizer/refunds/:refundId', ...manager, respectLock(models, 'tournament_refund', 'refundId'), upload.single('proof'), controller.decideRefund);
   router.get('/organizer/refunds/:refundId/proof/url', ...manager, controller.refundProofUrl);
   router.get('/organizer/refunds/:refundId/proof/content', ...manager, controller.refundProofContent);
   return router;

@@ -9,6 +9,8 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { schedulingApi, tournamentApi, apiRequest } from '../../lib/api';
+import { useEditLock } from '../../hooks/use-edit-lock';
+import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const PAGE_SIZE = 20;
 const COURT_PAGE_SIZE = 10;
@@ -84,6 +86,7 @@ export default function SchedulePage() {
   const [courtPage, setCourtPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState('');
+  const matchLock = useEditLock('match', editing || null);
   const [selectedMatches, setSelectedMatches] = useState([]);
   const [form, setForm] = useState({});
   const [loading, setLoading] = useState(true);
@@ -260,6 +263,7 @@ export default function SchedulePage() {
                             event.preventDefault();
                             act('edit', { matchId: String(match._id), ...form });
                           }}>
+                            <div className="sm:col-span-2"><EditLockNotice lock={matchLock} /></div>
                             <select required aria-label="Tournament court" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm"
                               value={form.courtId} onChange={event => setForm(value => ({ ...value, courtId: event.target.value }))}>
                               <option value="">Choose court</option>
@@ -270,7 +274,7 @@ export default function SchedulePage() {
                             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.locked}
                               onChange={event => setForm(value => ({ ...value, locked: event.target.checked }))} />Lock time</label>
                             <div className="flex gap-2 sm:col-span-2">
-                              <Button size="sm" disabled={busy}>Save</Button>
+                              <Button size="sm" disabled={busy || !matchLock.canEdit}>Save</Button>
                               <Button size="sm" type="button" variant="outline" onClick={() => setEditing('')}>Cancel</Button>
                             </div>
                           </form>
