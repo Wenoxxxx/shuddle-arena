@@ -1,3 +1,4 @@
+import { stageRules } from './category-formats.js';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { fail, sameId } from '../utils/http.js';
 import { redactSecrets } from '../utils/redact.js';
@@ -242,6 +243,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       || manilaDayKey(match.scheduledAt) !== assignment.day) {
       fail(404, 'NOT_FOUND', 'Match is not on your court for this Manila day');
     }
+    const category = await models.tournament_categories.findById(match.categoryId).session(session ?? null).lean();
+    tournament.scoringSettings = { ...tournament.scoringSettings, ...stageRules(category, tournament, match), roundOverrides: [] };
     await assertNoPlayerMatchOverlap(user, match, session);
     return { assignment, tournament, court, match, settings: tournamentSettings(tournament) };
   }
@@ -652,6 +655,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         const { assignment, tournament, match, settings } = await currentAssignmentForMatch(user, matchId, assignmentId, session);
         if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
         if (!match.entryA || !match.entryB) fail(409, 'CONFLICT', 'Both match entries must be resolved before starting');
+        await models.tournament_categories.updateOne({_id:match.categoryId},{ $inc:{resultsRevision:1} },{session});
         const earliestStart = new Date(+match.scheduledAt - settings.umpireSettings.startEarlyMinutes * 60000);
         if (now() < earliestStart) fail(409, 'MATCH_START_TOO_EARLY', `Match can start at ${earliestStart.toISOString()}`);
         if (match.defaultDueAt) fail(409, 'CONFLICT', 'Default timer is already running');
@@ -925,6 +929,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!correction && match.status === 'completed') fail(409, 'CONFLICT', 'Use result correction for a completed match');
       const tournament = await models.tournaments.findById(match.tournamentId).lean();
       if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
+      const category = await models.tournament_categories.findById(match.categoryId).lean();
+      tournament.scoringSettings = { ...tournament.scoringSettings, ...stageRules(category, tournament, match), roundOverrides: [] };
       let winnerSide = input.winnerSide ?? null;
       let scoreState = match.scoreState ?? null;
       let scoreGames = input.games ?? match.score?.sets ?? [];

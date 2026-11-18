@@ -70,9 +70,7 @@ async function seededTournamentFlow() {
     endsAt: manilaDateTime(manilaDayKey(new Date(+manilaDateTime(day, '00:00') + 2 * 86400000)), '23:00'),
     scoringSettings: {
       pointsPerGame: 3, winBy: 1, cap: 5, gamesPerMatch: 3, roundOverrides: [],
-      matchDurationMinutes: { oneGame: 20, bestOfThree: 30 },
-      gaps: { coinTossBriefing: 0, warmUp: 0, interval: 0, changeOfEnds: 0 },
-      minimumRestMinutes: 0, youreNextMinutes: 30,
+      youreNextMinutes: 30,
       umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
       walkoverPointCredit: null,
     },

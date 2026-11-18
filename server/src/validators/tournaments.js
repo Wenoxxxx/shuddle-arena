@@ -82,7 +82,16 @@ export const tournamentPatch = z.object({
   status:                 z.enum(Object.keys(transitions)).optional(),
 }).strict();
 
+const stageFormat = z.object({
+  pointsPerGame: z.number().int().min(1).max(100), winBy: z.number().int().min(1).max(20).default(2),
+  cap: z.number().int().min(1).max(200), gamesPerMatch: z.union([z.literal(1), z.literal(3)]),
+  slotMinutes: z.number().int().min(1).max(1440),
+}).strict().refine(value => value.cap >= value.pointsPerGame, 'Cap must be at least the points per game');
+
+export const stageFormats = z.object({ bracket: stageFormat, knockout: stageFormat }).strict();
+
 export const categoryInput = z.object({
+  stageFormats: stageFormats.optional(),
   type:             z.enum(['singles', 'doubles']),
   gender:           z.enum(['mens', 'womens', 'mixed']),
   ageGroup:         text.max(50).optional(),

@@ -1,3 +1,4 @@
+import CourtPlanner from './CourtPlanner';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import Page from '../../components/shared/Page';
@@ -144,7 +145,7 @@ export default function SchedulePage() {
     setBusy(true);
     try {
       let response;
-      if (action === 'generate') await schedulingApi.generate(tournamentId, { scheduleRevision: schedule.tournament.scheduleRevision });
+      if (action === 'generate' || action === 'remaining') await schedulingApi.generate(tournamentId, { remaining: action === 'remaining', scheduleRevision: schedule.tournament.scheduleRevision });
       else if (action === 'publish') await schedulingApi.publish(tournamentId, { scheduleRevision: schedule.tournament.scheduleRevision });
       else if (action === 'addCourt') await schedulingApi.addCourt(tournamentId, payload);
       else if (action === 'edit') await schedulingApi.edit(tournamentId, payload.matchId, {
@@ -160,7 +161,7 @@ export default function SchedulePage() {
       if (action === 'cancelCourt') setAffectedMatches(response?.data?.affectedMatches ?? []);
       else if (action === 'edit') setAffectedMatches(current => current.filter(match => String(match._id) !== payload.matchId));
       toast.success({
-        generate: 'Schedule generated', publish: 'Schedule published',
+        remaining: 'Remaining matches scheduled', generate: 'Schedule generated', publish: 'Schedule published',
         addCourt: 'Tournament court added', edit: 'Match updated', swap: 'Matches swapped',
         cancelCourt: `${response?.data?.affectedMatches?.length ?? 0} affected matches need reassignment.`,
       }[action]);
@@ -201,8 +202,10 @@ export default function SchedulePage() {
               <CardHeader><CardTitle className="text-base">Generate schedule</CardTitle></CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">Only matches from locked category draws are scheduled. Round-robin bracket rounds run before knockout rounds. Bye matches are skipped.</p>
+                <CourtPlanner id={tournamentId} version={schedule.tournament.scheduleRevision} summaryOnly />
                 <div className="flex flex-wrap gap-2">
-                  <Button disabled={busy || !categories.some(category => category.drawStatus === 'locked')} onClick={() => act('generate')}>
+                  <Button variant="outline" disabled={busy} onClick={() => act("remaining")}>Schedule remaining</Button>
+                  <Button disabled={busy || Boolean(schedule.tournament.schedulePublishedAt) || !categories.some(category => category.drawStatus === 'locked')} onClick={() => act('generate')}>
                     {busy ? 'Working…' : 'Auto-schedule matches'}
                   </Button>
                   <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
@@ -236,7 +239,7 @@ export default function SchedulePage() {
                           <div className="min-w-0">
                             <p className="break-words font-semibold text-foreground">{match.round} · {match.matchNumber}</p>
                             <p className="break-words text-sm text-muted-foreground">{match.labelA || 'TBD'} vs {match.labelB || 'TBD'}</p>
-                            <p className="text-sm text-muted-foreground">{court?.name ?? (match.scheduledAt ? 'Court unavailable' : 'Unscheduled')}
+                            <p className="text-sm text-muted-foreground">{court?.name ?? (match.scheduledAt ? 'Court unavailable' : match.unscheduledReason || 'Unscheduled')}
                               {time && ` · ${time.year}-${time.month}-${time.day} ${time.hour}:${time.minute} (Manila)`}</p>
                           </div>
                         </div>
