@@ -13,6 +13,7 @@
     "jobs:run": "node --env-file-if-exists=.env scripts/run-jobs.js",
     "db:admin": "node --env-file-if-exists=.env scripts/create-admin.js",
     "db:seed": "node --env-file-if-exists=.env scripts/seed-local.js",
+    "db:normalize": "node --env-file-if-exists=.env scripts/normalize-db.js",
     "db:encrypt-integration-secrets": "node --env-file-if-exists=.env scripts/encrypt-integration-secrets.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js",
     "lint": "eslint ."

@@ -1,6 +1,6 @@
 // Shift all demo date fields forward so the newest data lands in "last seven days".
 // Preserves relative spacing. Skips users, admin_audit, integration_settings,
-// integration_audit, drive_connections (leave as-is).
+// drive_connections (leave as-is).
 db = db.getSiblingDB('shuddle_arena');
 
 const BASELINE = new Date('2026-09-14T08:00:00Z');
@@ -8,7 +8,7 @@ const delta = Date.now() - BASELINE.getTime();
 if (delta <= 0) {
   print('Dates already current, nothing to shift.');
 } else {
-  const SKIP = new Set(['users', 'admin_audit', 'integration_settings', 'integration_audit', 'drive_connections', 'system.views']);
+  const SKIP = new Set(['users', 'admin_audit', 'integration_settings', 'drive_connections', 'system.views']);
   function shift(value) {
     if (value instanceof Date) return new Date(value.getTime() + delta);
     if (Array.isArray(value)) return value.map(shift);
