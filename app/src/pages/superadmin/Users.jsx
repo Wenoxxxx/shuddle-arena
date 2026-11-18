@@ -176,7 +176,7 @@ export default function UsersPage() {
             </div>
             <div className="grid content-start gap-4">
               {assignment && <div className="grid gap-2"><Label>Staff status</Label><FormSelect label="Staff status" value={staffStatus} onValueChange={setStaffStatus} options={assignment.userId ? staffStatusOptions : staffStatusOptions.filter(option => option.value !== 'active')} /></div>}
-              {needsStaffAssignment && <p className="text-xs text-muted-foreground">Granting staff gives arena access right away. Saving requires the admin PIN.</p>}
+              {needsStaffAssignment && <p className="text-xs text-muted-foreground">Granting staff gives arena access right away. Saving requires an email code and the admin PIN.</p>}
               <div className="grid gap-2"><Label htmlFor="account-reason">Reason for change</Label><Textarea id="account-reason" required minLength={5} maxLength={1000} rows={needsStaffAssignment ? 5 : 10} className="resize-none" value={reason} onChange={event => setReason(event.target.value)} placeholder="Why is this account changing?" /></div>
             </div>
           </DialogBody>
@@ -187,7 +187,7 @@ export default function UsersPage() {
         </form>}
         {selected && verifying && (selectedRoles.includes('superadmin')
           ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
-          : <SecondFactorDialog title={`Grant staff access to ${selected.email}?`} pinOnly confirmPin={adminApi.confirmRolePin} onClose={() => setVerifying(false)} onVerified={submit} />)}
+          : <SecondFactorDialog title={`Grant staff access to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />)}
       </DialogContent>
     </Dialog>
   </Page>;

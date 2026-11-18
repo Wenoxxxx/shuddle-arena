@@ -8,6 +8,7 @@ import { bookingApi } from '../../lib/api';
 import { clockMinutes, isBookableCourt } from '../../lib/court-status';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from './EditLockNotice';
+import BookingPaymentConfirmDialog from './BookingPaymentConfirmDialog';
 
 const pad = value => String(value).padStart(2, '0');
 const timeOf = value => `${pad(value.getHours())}:${pad(value.getMinutes())}`;
@@ -30,6 +31,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmPayment, setConfirmPayment] = useState(false);
   // New walk-ins have no record yet, so only edits take a lock.
   const lock = useEditLock(editing ? 'booking' : null, booking?._id);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
@@ -153,7 +155,23 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
             <Button type="button" variant="destructive" className="rounded-full" onClick={cancel} disabled={busy || !lock.canEdit}>{busy ? 'Cancelling…' : 'Cancel booking'}</Button>
           </div>
         </div>}
+
+        {editing && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Payment · {String(booking.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</p>
+            <p className="text-xs text-muted-foreground">Amount: ₱{Number(booking.amount ?? 0).toLocaleString()}</p>
+          </div>
+          {['unpaid', 'pending'].includes(booking.paymentStatus) && booking.amount != null && <Button type="button" variant="outline" className="rounded-full border-brand-accent/30 text-brand-accent hover:bg-brand-accent/5" disabled={busy} onClick={() => setConfirmPayment(true)}>{booking.paymentStatus === 'pending' ? 'Confirm payment' : 'Record cash'}</Button>}
+        </div>}
       </Dialog.Popup>
     </Dialog.Portal>
+    {editing && <BookingPaymentConfirmDialog
+      booking={booking}
+      open={confirmPayment}
+      busy={busy}
+      error={error}
+      onClose={() => setConfirmPayment(false)}
+      onConfirm={() => run(() => bookingApi.confirmPayment(booking._id))}
+    />}
   </Dialog.Root>;
 }

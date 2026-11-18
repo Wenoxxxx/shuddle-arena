@@ -206,7 +206,7 @@ const collections = {
       durationMinutes: { bsonType: ['int', 'null'], description: 'Derived from endAt-startAt; stored for queue display (1 hour / 2 hours)' },
       amount: { bsonType: ['double', 'int', 'decimal', 'null'], description: 'PHP snapshot of court.hourlyRate x duration' },
       status: { enum: ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show'], description: 'Checked in / No-show used by staff Check-ins queue' },
-      paymentStatus: { enum: ['unpaid', 'pending', 'paid', 'refunded', 'partially_refunded'] },
+      paymentStatus: { enum: ['unpaid', 'pending', 'paid', 'refunded', 'partially_refunded'], description: 'Read shortcut derived from payments + refunds; written only by syncPaymentStatus' },
       calcomBookingUid: { bsonType: 'string' },
       calcomSyncStatus: { enum: ['synced', 'failed'] },
       source: { enum: ['online', 'walk_in', 'counter', 'tournament'] },
@@ -220,10 +220,10 @@ const collections = {
   },
 
   payments: {
-    required: ['userId', 'type', 'amount', 'currency', 'method', 'status', 'createdAt'],
+    required: ['type', 'amount', 'currency', 'method', 'status', 'createdAt'],
     properties: {
       ...editLockFields,
-      userId: { bsonType: 'objectId', description: 'Payer' },
+      userId: { bsonType: ['objectId', 'null'], description: 'Payer; null for a walk-in guest paying at the counter' },
       type: { enum: ['booking', 'tournament'], description: 'Which ledger this payment belongs to' },
       bookingId: { bsonType: ['objectId', 'null'] },
       registrationId: { bsonType: ['objectId', 'null'], description: 'Tournament entry payment; entries x fee in Earnings' },
@@ -260,20 +260,36 @@ const collections = {
     }
   },
 
-  refund_requests: {
-    required: ['bookingId', 'requestedBy', 'amount', 'reason', 'status', 'createdAt'],
+  // One refund collection for booking cancellations and tournament entries (DB_NORMALIZATION_PHASE2_PLAN.md #3).
+  // Tournament, category, players and entry code are read through registrationId, never copied here.
+  refunds: {
+    required: ['type', 'amount', 'status', 'createdAt', 'updatedAt'],
     properties: {
       ...editLockFields,
-      bookingId: { bsonType: 'objectId' },
+      type: { enum: ['booking', 'tournament'] },
+      bookingId: { bsonType: ['objectId', 'null'], description: 'Set when type is booking' },
+      registrationId: { bsonType: ['objectId', 'null'], description: 'Set when type is tournament; one refund per entry' },
       paymentId: { bsonType: ['objectId', 'null'] },
-      requestedBy: { bsonType: 'objectId' },
-      reviewedBy: { bsonType: ['objectId', 'null'] },
-      amount: { bsonType: ['double', 'int', 'decimal'], description: 'PHP' },
-      reason: { bsonType: 'string', description: 'Schedule conflict / maintenance conflict / duplicate booking...' },
-      adminNote: { bsonType: 'string' },
-      status: { enum: ['pending', 'approved', 'rejected', 'processed'], description: 'Player sees Requested/Refunded; staff sees full enum' },
+      requestedBy: { bsonType: ['objectId', 'null'] },
+      amount: { bsonType: ['double', 'int', 'decimal'], description: 'Eligible amount snapshot (PHP) when requested' },
+      refundedAmount: { bsonType: ['double', 'int', 'decimal', 'null'] },
+      currency: { bsonType: 'string' },
+      source: { enum: ['booking_cancelled', 'withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled', 'organizer_cancelled'] },
+      reason: { bsonType: 'string' },
+      status: {
+        enum: ['pending', 'approved', 'rejected', 'processed', 'refunded', 'denied'],
+        description: 'Booking: pending > approved/rejected > processed. Tournament: pending > refunded/denied. Player sees Requested/Refunded'
+      },
+      reference: { bsonType: 'string' },
+      note: { bsonType: 'string' },
+      decidedBy: { bsonType: ['objectId', 'null'] },
+      decidedAt: { bsonType: ['date', 'null'] },
+      proofFileId: { bsonType: ['objectId', 'null'], description: 'GridFS id in refund_proofs; private, signed access only' },
+      proofContentType: { bsonType: 'string' },
+      proofSize: { bsonType: 'int' },
+      proofOriginalName: { bsonType: 'string' },
       createdAt: { bsonType: 'date' },
-      resolvedAt: { bsonType: ['date', 'null'] }
+      updatedAt: { bsonType: 'date' }
     }
   },
 
@@ -515,8 +531,8 @@ const collections = {
       rejectedAt: { bsonType: ['date', 'null'] },
       rejectionReason: { bsonType: 'string', description: 'Preset rejection reason code' },
       rejectionNote: { bsonType: 'string' },
-      paymentStatus: { enum: ['unpaid', 'pending', 'paid', 'refunded'] },
-      refundStatus: { enum: ['refund_pending', 'refunded', 'refund_denied', null], description: 'Set when a paid entry is withdrawn or cancelled; see tournament_refunds' },
+      paymentStatus: { enum: ['unpaid', 'pending', 'paid', 'refunded'], description: 'Read shortcut derived from payments + refunds; written only by syncPaymentStatus' },
+      refundStatus: { enum: ['refund_pending', 'refunded', 'refund_denied', null], description: 'Set when a paid entry is withdrawn or cancelled; see refunds' },
       withdrawal: {
         bsonType: 'object',
         description: 'Player withdrawal of an active entry (or a manager-approved request after the cutoff)',
@@ -548,36 +564,6 @@ const collections = {
       },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: ['date', 'null'] }
-    }
-  },
-
-  tournament_refunds: {
-    required: ['tournamentId', 'registrationId', 'amount', 'currency', 'source', 'status', 'createdAt', 'updatedAt'],
-    properties: {
-      ...editLockFields,
-      tournamentId: { bsonType: 'objectId' },
-      categoryId: { bsonType: ['objectId', 'null'] },
-      registrationId: { bsonType: 'objectId', description: 'One refund record per entry' },
-      paymentId: { bsonType: ['objectId', 'null'] },
-      playerIds: { bsonType: 'array', items: { bsonType: 'objectId' } },
-      entryCode: { bsonType: 'string' },
-      amount: { bsonType: ['double', 'int', 'decimal'], description: 'Entry fee snapshot (PHP) eligible for refund under the policy' },
-      currency: { bsonType: 'string' },
-      source: { enum: ['withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled', 'organizer_cancelled'] },
-      reasonText: { bsonType: 'string' },
-      requestedBy: { bsonType: ['objectId', 'null'] },
-      status: { enum: ['pending', 'refunded', 'denied'] },
-      refundedAmount: { bsonType: ['double', 'int', 'decimal', 'null'] },
-      reference: { bsonType: 'string' },
-      note: { bsonType: 'string' },
-      decidedBy: { bsonType: ['objectId', 'null'] },
-      decidedAt: { bsonType: ['date', 'null'] },
-      proofFileId: { bsonType: ['objectId', 'null'], description: 'GridFS id in refund_proofs; private, signed access only' },
-      proofContentType: { bsonType: 'string' },
-      proofSize: { bsonType: 'int' },
-      proofOriginalName: { bsonType: 'string' },
-      createdAt: { bsonType: 'date' },
-      updatedAt: { bsonType: 'date' }
     }
   },
 
@@ -916,12 +902,13 @@ const indexes = [
   { collection: 'payments', keys: { bookingId: 1 }, options: {} },
   { collection: 'payments', keys: { registrationId: 1 }, options: {} },
   { collection: 'payments', keys: { providerReference: 1 }, options: { unique: true, sparse: true } },
-  { collection: 'refund_requests', keys: { bookingId: 1, status: 1 }, options: {} },
-  { collection: 'refund_requests', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
-  { collection: 'tournament_refunds', keys: { registrationId: 1 }, options: { unique: true } },
+  { collection: 'refunds', keys: { type: 1, status: 1, createdAt: -1 }, options: {} },
+  { collection: 'refunds', keys: { bookingId: 1, status: 1 }, options: { partialFilterExpression: { type: 'booking' } } },
+  { collection: 'refunds', keys: { registrationId: 1 }, options: { unique: true, partialFilterExpression: { type: 'tournament' } } },
+  { collection: 'refunds', keys: { paymentId: 1, status: 1 }, options: {} },
+  { collection: 'refunds', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
   { collection: 'tournaments', keys: { status: 1, endsAt: -1 }, options: {} },
   { collection: 'tournaments', keys: { seriesId: 1, editionNumber: 1 }, options: {} },
-  { collection: 'tournament_refunds', keys: { tournamentId: 1, status: 1, createdAt: -1 }, options: {} },
   { collection: 'tournaments', keys: { organizerId: 1, status: 1 }, options: {} },
   { collection: 'tournaments', keys: { status: 1, startsAt: 1 }, options: {} },
   { collection: 'tournament_courts', keys: { tournamentId: 1, status: 1 }, options: {} },

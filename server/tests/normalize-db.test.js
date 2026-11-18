@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createModels, setupDatabase } from '../src/models/index.js';
-import { normalizeDatabase, RETIRED_COLLECTIONS } from '../scripts/normalize-db.js';
+import { MERGED_REFUND_COLLECTIONS, normalizeDatabase, RETIRED_COLLECTIONS } from '../scripts/normalize-db.js';
+import { derivePaymentStatus } from '../src/services/payments.js';
 
 let replica, connection, models, db;
 const now = new Date('2030-01-15T00:00:00Z');
@@ -115,6 +116,77 @@ describe('db:normalize', () => {
     assert.equal(again.integrationAudit, 0);
     assert.deepEqual(await db.collection('users').find().sort({ _id: 1 }).toArray(), before, 'a second run changes nothing');
     assert.ok(await models.users.findById(active), 'migrated users load through the models');
+  });
+
+  it('derives paymentStatus from the payments ledger and refunds', () => {
+    const paid = [{ amount: 450, status: 'paid' }];
+    assert.equal(derivePaymentStatus([], []), 'unpaid');
+    assert.equal(derivePaymentStatus([{ amount: 450, status: 'failed' }], []), 'unpaid');
+    assert.equal(derivePaymentStatus([{ amount: 450, status: 'pending' }], []), 'pending');
+    assert.equal(derivePaymentStatus(paid, []), 'paid');
+    assert.equal(derivePaymentStatus(paid, [{ status: 'processed', amount: 200 }]), 'partially_refunded');
+    assert.equal(derivePaymentStatus(paid, [{ status: 'processed', amount: 450 }]), 'refunded');
+    assert.equal(derivePaymentStatus(paid, [{ status: 'refunded', refundedAmount: 100 }], { entry: true }), 'refunded', 'entries have no partial state');
+  });
+
+  it('phase 2: deletes access orphans, backfills cash rows, merges refunds and recomputes paymentStatus', async () => {
+    const player = await user('player@example.com', ['player']);
+    const ghost = new mongoose.Types.ObjectId();
+    const court = (await db.collection('courts').insertOne({ name: 'Court 1', courtNumber: '1', status: 'available', createdAt: now, updatedAt: now })).insertedId;
+    const booking = (fields) => db.collection('bookings').insertOne({ courtId: court, startAt: now, endAt: new Date(now.getTime() + 3600000), status: 'completed', amount: 450, createdAt: now, updatedAt: now, ...fields }).then(result => result.insertedId);
+    const walkIn = await booking({ guestName: 'Walk In', paymentStatus: 'paid' });
+    const stale = await booking({ playerId: player, paymentStatus: 'paid' });
+    const refundedBooking = await booking({ playerId: player, paymentStatus: 'paid' });
+    const orphanBooking = await booking({ playerId: ghost, paymentStatus: 'unpaid' });
+    await db.collection('payments').insertMany([
+      { userId: player, type: 'booking', bookingId: stale, amount: 450, currency: 'PHP', method: 'gcash', status: 'failed', createdAt: now },
+      { userId: player, type: 'booking', bookingId: refundedBooking, amount: 450, currency: 'PHP', method: 'gcash', status: 'refunded', createdAt: now },
+    ]);
+    const bookingRefund = await db.collection('refund_requests').insertOne({ bookingId: refundedBooking, paymentId: null, requestedBy: player, reviewedBy: player, amount: 450, reason: 'Duplicate', adminNote: 'ok', status: 'processed', createdAt: now, resolvedAt: now });
+    const entry = (await db.collection('tournament_registrations').insertOne({ tournamentId: new mongoose.Types.ObjectId(), playerIds: [player], registeredBy: player, status: 'withdrawn', paymentStatus: 'paid', amount: 800, currency: 'PHP', entryCode: 'ENT-1', createdAt: now })).insertedId;
+    const entryRefund = await db.collection('tournament_refunds').insertOne({ tournamentId: new mongoose.Types.ObjectId(), registrationId: entry, playerIds: [player], entryCode: 'ENT-1', amount: 800, currency: 'PHP', source: 'withdrawal', reasonText: 'Injury', status: 'pending', createdAt: now, updatedAt: now });
+    await db.collection('admin_audit').insertOne({ actorId: player, targetId: bookingRefund.insertedId, targetType: 'refund', action: 'refund_processed', reason: 'x', before: '', after: '', createdAt: now });
+    await db.collection('notifications').insertMany([{ userId: ghost, type: 'system', title: 'x', message: 'x', createdAt: now }, { userId: player, type: 'system', title: 'y', message: 'y', createdAt: now }]);
+    await db.collection('tournament_organizers').insertOne({ tournamentId: new mongoose.Types.ObjectId(), userId: ghost, role: 'co', status: 'active', createdAt: now });
+
+    const dry = await normalizeDatabase(connection, { now });
+    assert.deepEqual(dry.orphansDeleted, { notifications: 1, tournament_organizers: 1 });
+    assert.equal(dry.orphans['bookings.playerId'], 1, 'booking orphans are reported');
+    assert.equal(dry.refundsMerged, 2);
+    assert.equal(dry.cashPayments, 2, 'the walk-in and the cash entry get ledger rows');
+    assert.deepEqual(dry.paymentStatusChanges.map(change => [String(change.id), change.from, change.to]).sort(), [
+      [String(refundedBooking), 'paid', 'refunded'], [String(stale), 'paid', 'unpaid'],
+    ].sort());
+    assert.equal(await db.collection('refund_requests').countDocuments(), 1, 'a dry run writes nothing');
+
+    await normalizeDatabase(connection, { apply: true, now });
+    assert.equal(await db.collection('notifications').countDocuments(), 1);
+    assert.equal(await db.collection('tournament_organizers').countDocuments(), 0);
+    assert.ok(await db.collection('bookings').findOne({ _id: orphanBooking }), 'bookings are never deleted');
+    const cash = await db.collection('payments').findOne({ bookingId: walkIn });
+    assert.equal(cash.method, 'cash');
+    assert.equal(cash.userId, null);
+    assert.equal((await db.collection('bookings').findOne({ _id: walkIn })).paymentStatus, 'paid');
+    assert.equal((await db.collection('bookings').findOne({ _id: stale })).paymentStatus, 'unpaid');
+    assert.equal((await db.collection('bookings').findOne({ _id: refundedBooking })).paymentStatus, 'refunded');
+
+    const merged = await db.collection('refunds').findOne({ _id: bookingRefund.insertedId });
+    assert.equal(merged.type, 'booking');
+    assert.equal(String(merged.decidedBy), String(player));
+    assert.equal(merged.note, 'ok');
+    const mergedEntry = await models.refunds.findById(entryRefund.insertedId).lean();
+    assert.equal(mergedEntry.reason, 'Injury');
+    assert.equal(mergedEntry.tournamentId, undefined, 'entry facts are read through registrationId');
+    const audit = await db.collection('admin_audit').findOne({ targetType: 'refund' });
+    assert.ok(await db.collection('refunds').findOne({ _id: audit.targetId }), 'audit rows still resolve');
+    const remaining = (await db.listCollections().toArray()).map(item => item.name);
+    for (const name of MERGED_REFUND_COLLECTIONS) assert.ok(!remaining.includes(name), `${name} dropped`);
+
+    const again = await normalizeDatabase(connection, { apply: true, now });
+    assert.equal(again.refundsMerged, 0);
+    assert.equal(again.cashPayments, 0);
+    assert.deepEqual(again.paymentStatusChanges, []);
+    assert.deepEqual(again.orphansDeleted, { notifications: 0, tournament_organizers: 0 });
   });
 
   it('stops before writing when emails collide after trimming and lower-casing', async () => {

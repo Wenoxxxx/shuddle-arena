@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { setupDatabase } from '../src/models/index.js';
 import { cleanProfileFields } from '../src/services/profile.js';
 import { normalizeAddress } from '../src/services/psgc.js';
+import { derivePaymentStatus } from '../src/services/payments.js';
 
 // context/DB_NORMALIZATION_PLAN.md: staff moves onto users.staff, integration_audit into admin_audit,
 // and these collections are dropped once their data has moved.
@@ -11,7 +12,14 @@ const ORPHAN_CHECKS = [
   ['payments', 'registrationId', 'tournament_registrations'], ['tournament_registrations', 'tournamentId', 'tournaments'],
   ['tournament_registrations', 'categoryId', 'tournament_categories'], ['matches', 'tournamentId', 'tournaments'],
   ['tournament_organizers', 'userId', 'users'], ['notifications', 'userId', 'users'], ['player_documents', 'userId', 'users'],
+  ['refund_requests', 'bookingId', 'bookings'], ['tournament_refunds', 'registrationId', 'tournament_registrations'],
+  ['refunds', 'bookingId', 'bookings'], ['refunds', 'registrationId', 'tournament_registrations'],
 ];
+// context/DB_NORMALIZATION_PHASE2_PLAN.md #3: both refund kinds move into `refunds` with their original _ids.
+export const MERGED_REFUND_COLLECTIONS = ['refund_requests', 'tournament_refunds'];
+// Rows pointing at a missing user that grant or show nothing; bookings and payments are money history and stay.
+const ORPHAN_DELETES = [['notifications', 'userId'], ['tournament_organizers', 'userId']];
+const LOCK_FIELDS = ['locking', 'lockedBy', 'lockedAt', 'lockExpiresAt'];
 // An integration_audit row and the admin_audit row the same change already wrote land within this window.
 const TWIN_WINDOW_MS = 60000;
 
@@ -112,6 +120,89 @@ function duplicateKey(profile) {
   return `${squash(profile.firstName).toLowerCase()}|${squash(profile.lastName).toLowerCase()}|${day}`;
 }
 
+const defined = row => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined));
+const lockFields = row => Object.fromEntries(LOCK_FIELDS.filter(key => key in row).map(key => [key, row[key]]));
+
+function bookingRefund(row) {
+  return defined({
+    _id: row._id, ...lockFields(row), type: 'booking', bookingId: row.bookingId, registrationId: null,
+    paymentId: row.paymentId ?? null, requestedBy: row.requestedBy ?? null, amount: row.amount,
+    refundedAmount: row.status === 'processed' ? row.amount : null, currency: row.currency ?? 'PHP', source: 'booking_cancelled',
+    reason: row.reason ?? '', status: row.status, reference: '', note: row.adminNote ?? '',
+    decidedBy: row.reviewedBy ?? null, decidedAt: row.resolvedAt ?? null,
+    createdAt: row.createdAt, updatedAt: row.resolvedAt ?? row.createdAt,
+  });
+}
+
+function tournamentRefund(row) {
+  return defined({
+    _id: row._id, ...lockFields(row), type: 'tournament', bookingId: null, registrationId: row.registrationId,
+    paymentId: row.paymentId ?? null, requestedBy: row.requestedBy ?? null, amount: row.amount,
+    refundedAmount: row.refundedAmount ?? null, currency: row.currency ?? 'PHP', source: row.source,
+    reason: row.reasonText ?? '', status: row.status, reference: row.reference ?? '', note: row.note ?? '',
+    decidedBy: row.decidedBy ?? null, decidedAt: row.decidedAt ?? null, proofFileId: row.proofFileId ?? null,
+    proofContentType: row.proofContentType, proofSize: row.proofSize, proofOriginalName: row.proofOriginalName,
+    createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.createdAt,
+  });
+}
+
+/** Ledger row for a target marked paid before every payment had a row (counter and walk-in cash). */
+function cashPayment(target, type) {
+  const at = target.updatedAt ?? target.createdAt;
+  return {
+    userId: (type === 'booking' ? target.playerId : target.registeredBy) ?? null, type,
+    ...(type === 'booking' ? { bookingId: target._id } : { registrationId: target._id }),
+    amount: target.amount, currency: target.currency ?? 'PHP', method: 'cash', provider: 'counter (backfilled by db:normalize)',
+    status: 'paid', createdAt: at, paidAt: at,
+  };
+}
+
+/** Phase 2 plan, steps 1 to 3. Works on in-memory copies so a dry run reports exactly what apply writes. */
+async function planPhase2(db, names, read) {
+  const userIds = new Set((await db.collection('users').find().project({ _id: 1 }).toArray()).map(user => String(user._id)));
+  const orphanIds = {};
+  for (const [name, field] of ORPHAN_DELETES) {
+    orphanIds[name] = (await read(name)).filter(row => row[field] && !userIds.has(String(row[field]))).map(row => row._id);
+  }
+
+  const existingRefundIds = new Set((await read('refunds')).map(row => String(row._id)));
+  const refundInserts = [
+    ...(await read('refund_requests')).map(bookingRefund),
+    ...(await read('tournament_refunds')).map(tournamentRefund),
+  ].filter(row => !existingRefundIds.has(String(row._id)));
+  const refunds = [...(await read('refunds')), ...refundInserts];
+
+  const [bookings, entries] = await Promise.all([read('bookings'), read('tournament_registrations')]);
+  const payments = await read('payments');
+  const cashInserts = [];
+  const missingAmount = [];
+  const statusChanges = [];
+  const unresolved = [];
+  for (const [type, targets, field, model] of [['booking', bookings, 'bookingId', 'bookings'], ['tournament', entries, 'registrationId', 'tournament_registrations']]) {
+    const paymentsOf = new Map();
+    for (const payment of payments) if (payment[field]) paymentsOf.set(String(payment[field]), [...(paymentsOf.get(String(payment[field])) ?? []), payment]);
+    const refundsOf = new Map();
+    for (const refund of refunds) if (refund[field] && ['processed', 'refunded'].includes(refund.status)) refundsOf.set(String(refund[field]), [...(refundsOf.get(String(refund[field])) ?? []), refund]);
+    for (const target of targets) {
+      let own = paymentsOf.get(String(target._id)) ?? [];
+      if (!own.length && target.paymentStatus === 'paid') {
+        if (target.amount == null) { missingAmount.push(`${model}:${target._id}`); continue; }
+        const cash = cashPayment(target, type);
+        cashInserts.push(cash);
+        own = [cash];
+      }
+      const derived = derivePaymentStatus(own, refundsOf.get(String(target._id)) ?? [], { entry: type === 'tournament' });
+      if (derived === target.paymentStatus) continue;
+      const change = { collection: model, id: target._id, from: target.paymentStatus, to: derived, amount: target.amount ?? null };
+      // Never downgrade a refund the ledger cannot explain: that would show refunded money as revenue again.
+      if (['refunded', 'partially_refunded'].includes(target.paymentStatus) && derived !== 'refunded') unresolved.push(change);
+      else statusChanges.push(change);
+    }
+  }
+  const merged = MERGED_REFUND_COLLECTIONS.filter(name => names.has(name));
+  return { orphanIds, refundInserts, cashInserts, missingAmount, statusChanges, unresolved, merged };
+}
+
 function rolesWith(roles, staff) {
   const next = new Set(roles);
   if (staff?.status === 'active') next.add('staff');
@@ -132,6 +223,7 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
     mode: apply ? 'apply' : 'dry-run', ...(await scan(db, names)),
     duplicateEmails: [], invalidAddresses: [], inviteOnlyStaff: [], activeAssignmentWithoutRole: [],
     users: 0, staff: 0, auditTargets: 0, integrationAudit: 0, dropped: [],
+    orphansDeleted: {}, refundsMerged: 0, cashPayments: 0, paymentStatusChanges: [], paymentStatusUnresolved: [], paymentAmountMissing: [],
   };
 
   const users = await db.collection('users').find().toArray();
@@ -191,6 +283,17 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
   }
   report.integrationAudit = auditInserts.length;
   report.dropped = RETIRED_COLLECTIONS.filter(name => names.has(name));
+
+  // Phase 2: orphan cleanup, cash ledger backfill, refunds merge, then paymentStatus derived from the ledger.
+  const phase2 = await planPhase2(db, names, read);
+  report.orphansDeleted = Object.fromEntries(Object.entries(phase2.orphanIds).map(([name, ids]) => [name, ids.length]));
+  report.refundsMerged = phase2.refundInserts.length;
+  report.cashPayments = phase2.cashInserts.length;
+  // Every change moves revenue numbers, so each one is listed, not counted.
+  report.paymentStatusChanges = phase2.statusChanges;
+  report.paymentStatusUnresolved = phase2.unresolved;
+  report.paymentAmountMissing = phase2.missingAmount;
+  report.dropped.push(...phase2.merged);
   if (!apply) return report;
 
   // New validators first, so users.staff is a known field before any user is written.
@@ -198,7 +301,29 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
   if (userWrites.length) await inTransaction(connection, session => db.collection('users').bulkWrite(userWrites, { session }));
   if (auditMoves.length) await inTransaction(connection, session => db.collection('admin_audit').bulkWrite(auditMoves, { session }));
   if (auditInserts.length) await inTransaction(connection, session => db.collection('admin_audit').insertMany(auditInserts, { session }));
-  for (const name of report.dropped) await db.collection(name).drop();
+  for (const name of RETIRED_COLLECTIONS.filter(name => names.has(name))) await db.collection(name).drop();
+
+  await inTransaction(connection, async session => {
+    for (const [name, ids] of Object.entries(phase2.orphanIds)) if (ids.length) await db.collection(name).deleteMany({ _id: { $in: ids } }, { session });
+  });
+  if (phase2.cashInserts.length) await inTransaction(connection, session => db.collection('payments').insertMany(phase2.cashInserts, { session }));
+  if (phase2.refundInserts.length) await inTransaction(connection, session => db.collection('refunds').insertMany(phase2.refundInserts, { session }));
+  if (phase2.statusChanges.length) {
+    await inTransaction(connection, async session => {
+      for (const collection of ['bookings', 'tournament_registrations']) {
+        const writes = phase2.statusChanges.filter(change => change.collection === collection)
+          .map(change => ({ updateOne: { filter: { _id: change.id }, update: { $set: { paymentStatus: change.to } } } }));
+        if (writes.length) await db.collection(collection).bulkWrite(writes, { session });
+      }
+    });
+  }
+  // Old refund collections go only once every source _id is present in `refunds`.
+  for (const name of phase2.merged) {
+    const ids = await db.collection(name).distinct('_id');
+    const copied = await db.collection('refunds').countDocuments({ _id: { $in: ids } });
+    if (copied !== ids.length) throw new Error(`${name}: ${ids.length - copied} rows missing from refunds; not dropped`);
+    await db.collection(name).drop();
+  }
   return report;
 }
 

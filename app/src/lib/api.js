@@ -74,6 +74,7 @@ export const driveApi = {
 export const bookingApi = {
   summary: month => apiRequest(`/bookings/summary?month=${month}`),
   walkIn: body => apiRequest('/bookings/walk-in', { method: 'POST', body }),
+  confirmPayment: id => apiRequest(`/bookings/${encodeURIComponent(id)}/payment/confirm`, { method: 'POST', body: {} }),
   setColor: (id, color) => apiRequest(`/bookings/${encodeURIComponent(id)}/color`, { method: 'PATCH', body: { color } }),
   reschedule: (id, body) => apiRequest(`/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   cancel: (id, reason) => apiRequest(`/bookings/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body: { reason } }),
@@ -103,7 +104,6 @@ export const adminApi = {
   users: (page = 1, limit = 10) => apiRequest(`/admin/users?page=${page}&limit=${limit}`),
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
-  confirmRolePin: pin => apiRequest('/admin/users/confirm-pin', { method: 'POST', body: { pin } }),
   audit: (params = {}) => apiRequest(`/admin/audit?${new URLSearchParams({ limit: 25, ...params })}`),
   courts: () => apiRequest('/admin/courts'),
   createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
