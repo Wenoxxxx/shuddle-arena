@@ -1,10 +1,12 @@
+import { stageFormats } from '../validators/tournaments.js';
+import { id } from '../validators/common.js';
 import { Router } from 'express';
 import { respectLock } from '../middleware/edit-lock.js';
 import { z } from 'zod';
 import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import {
-  scoringSettingsInput, scheduleCourtCancelInput, scheduleEditInput, scheduleGenerateInput,
+  dayPlan, plannerInput, scoringSettingsInput, scheduleCourtCancelInput, scheduleEditInput, scheduleGenerateInput,
   schedulePublishInput, scheduleQuery, scheduleSwapInput, tournamentCourtInput, myMatchesQuery,
 } from '../validators/scheduling.js';
 import { createSchedulingController } from '../controllers/scheduling.js';
@@ -21,6 +23,9 @@ export function schedulingRouter(models, connection, auth) {
   const manager = [auth, roles('tournament_organizer')];
   const player = [auth, roles('player')];
   router.get('/tournaments/:id/schedule', ...manager, query(scheduleQuery), controller.getManager);
+  router.post('/tournaments/:id/schedule/fit', ...manager, validate(z.union([dayPlan,z.object({categoryId:id,stageFormats}).strict()])), controller.fit);
+  router.get('/tournaments/:id/schedule/fit', ...manager, controller.fit);
+  router.post('/tournaments/:id/schedule/configuration', ...manager, validate(plannerInput), controller.configure);
   router.patch('/tournaments/:id/scoring-settings', ...manager, validate(scoringSettingsInput), controller.saveSettings);
   router.post('/tournaments/:id/schedule/courts', ...manager, validate(tournamentCourtInput.extend({
     scheduleRevision: z.number().int().nonnegative(),

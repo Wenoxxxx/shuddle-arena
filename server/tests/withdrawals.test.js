@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { createDrawsService } from '../src/services/draws.js';
-import { createUmpiresService } from '../src/services/umpires.js';
+import { assignedResultFixture } from './assigned-result-fixture.js';
 import { createResultsService } from '../src/services/results.js';
 import { createWithdrawalsService } from '../src/services/withdrawals.js';
 import { createRefundsService } from '../src/services/refunds.js';
@@ -94,13 +94,13 @@ async function setup({
     manager, otherManager, outsider, tournament, category, entries,
     withdrawals: createWithdrawalsService(models, connection, config),
     refunds: createRefundsService(models, connection, config),
-    umpires: createUmpiresService(models, connection),
+    umpireResult: await assignedResultFixture(models, connection, tournament),
     results: createResultsService(models, connection),
     playerOf: async (entry, index = 0) => models.users.findById(entry.playerIds[index]).lean(),
   };
 }
 
-const record = (ctx, match, winnerSide = 'A') => ctx.umpires.managerResult(ctx.manager, match._id, {
+const record = (ctx, match, winnerSide = 'A') => ctx.umpireResult(match._id, {
   expectedSequence: match.scoreSequence ?? 0, outcomeType: 'NORMAL',
   games: [winnerSide === 'A' ? { a: 21, b: 10 } : { a: 10, b: 21 }],
 });

@@ -1,3 +1,5 @@
+import StageFormats from './StageFormats';
+import { initialFormats } from '../../lib/category-formats';
 import { ArrowLeft, CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -142,6 +144,7 @@ function emptyCatForm() {
 
 function catToForm(c) {
   return {
+    stageFormats: c.stageFormats, scoringLockReason:c.scoringLockReason, drawStatus:c.drawStatus,
     type: c.type ?? 'singles',
     gender: c.gender ?? 'mens',
     entryFee: c.entryFee ?? '',
@@ -160,6 +163,7 @@ function catToForm(c) {
 
 function catFormToBody(f) {
   const body = {
+    stageFormats: f.stageFormats ?? initialFormats,
     type: f.type,
     gender: f.gender,
     entryFee: Number(f.entryFee),
@@ -202,15 +206,16 @@ function SectionTitle({ children }) {
 
 // ── category form ─────────────────────────────────────────────────────────────
 
-function CategoryForm({ initial, onSave, onCancel, saving, lock, note }) {
+function CategoryForm({ tournamentId, categoryId, initial, onSave, onCancel, saving, lock, note }) {
   const [f, setF] = useState(initial ?? emptyCatForm());
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-muted/20 p-4">
       <EditLockNotice lock={lock} />
+      <StageFormats tournamentId={tournamentId} categoryId={categoryId} value={f.stageFormats} reason={initial?.scoringLockReason} change={v => set("stageFormats",v)} />
       {note && <p className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">{note}</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset disabled={initial?.drawStatus === "locked"} className="grid gap-3 sm:grid-cols-2">
         <Field label="Type">
           <FormSelect value={f.type} onValueChange={v => set('type', v)}
             options={[{ value: 'singles', label: 'Singles' }, { value: 'doubles', label: 'Doubles' }]} />
@@ -266,9 +271,9 @@ function CategoryForm({ initial, onSave, onCancel, saving, lock, note }) {
         <Field label="Level (optional)">
           <Input value={f.levelLabel} onChange={e => set('levelLabel', e.target.value)} placeholder="Open, Intermediate…" />
         </Field>
-      </div>
+      </fieldset>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={f.requiresBirthCert} onChange={e => set('requiresBirthCert', e.target.checked)} />
+        <input type="checkbox" disabled={initial?.drawStatus === "locked"} checked={f.requiresBirthCert} onChange={e => set('requiresBirthCert', e.target.checked)} />
         Requires birth certificate
       </label>
       <div className="flex gap-2">
@@ -366,8 +371,8 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit }) {
         <div className="space-y-2">
           {cats.map(c => (
             editingId === c._id ? (
-              <CategoryForm key={c._id} initial={catToForm(c)}
-                onSave={body => handleEdit(c._id, body)}
+              <CategoryForm tournamentId={tournamentId} categoryId={c._id} key={c._id} initial={catToForm(c)}
+                onSave={body => handleEdit(c._id, c.drawStatus === 'locked' ? { stageFormats:body.stageFormats } : body)}
                 onCancel={() => setEditingId(null)} saving={saving} lock={categoryLock}
                 note={isDraft ? null : 'This tournament is published. Type, gender, age group and the birth-certificate rule cannot change once players have entered. The slot limit cannot go below the slots already taken. A new entry fee applies only to new entries.'} />
             ) : (
@@ -381,7 +386,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit }) {
                   </p>
                 </div>
                 {c.drawStatus === 'locked' ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">Draw locked</span>
+                  c.scoringLockReason ? <span className="text-xs">{c.scoringLockReason}</span> : <Button variant="link" onClick={() => setEditingId(c._id)}>Edit scoring</Button>
                 ) : canEdit && (
                   <div className="flex gap-2 shrink-0">
                     <Button size="sm" variant="link" className="h-auto p-0 text-brand-accent"
@@ -835,7 +840,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     { value: 'entries', label: 'Entries' },
     { value: 'co-managers', label: 'Co-managers' },
     ...(isDraft ? [] : [{ value: 'payment', label: 'Payment settings' }]),
-    { value: 'scheduling', label: 'Courts & scoring' },
+    { value: 'scheduling', label: 'Courts' },
     ...(isDraft ? [] : [{ value: 'results', label: 'Results' }]),
     { value: 'audit', label: 'Audit' },
   ];

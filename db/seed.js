@@ -166,11 +166,9 @@
 
   // ------------------------------------------------------------------ tournaments
   const T = { open: id(), done: id() };
+  // Match format lives per category (stageFormats below); scoringSettings keeps tournament-wide options only.
   const scoring = {
-    pointsPerGame: int(21), winBy: int(2), cap: int(30), gamesPerMatch: int(3), roundOverrides: [],
-    matchDurationMinutes: { oneGame: int(20), bestOfThree: int(45) },
-    gaps: { coinTossBriefing: int(2), warmUp: int(2), interval: int(1), changeOfEnds: int(2) },
-    minimumRestMinutes: int(20), youreNextMinutes: int(15),
+    youreNextMinutes: int(15), restRequired: true,
     umpireSettings: { wrongAttemptLimit: int(5), cooldownMinutes: int(10), startEarlyMinutes: int(15) },
     walkoverPointCredit: { winnerPoints: int(21), loserPoints: int(0) },
   };
@@ -208,7 +206,10 @@
   ]);
 
   const K = { doneSingles: id(), openSingles: id(), openDoubles: id() };
+  // Same as bestOfThree in server/src/services/category-formats.js.
+  const stageFormat = { pointsPerGame: int(21), winBy: int(2), cap: int(30), gamesPerMatch: int(3), slotMinutes: int(30) };
   const category = (key, tournamentKey, type, gender, entryFee, slotLimit, extra = {}) => ({
+    stageFormats: { bracket: stageFormat, knockout: stageFormat },
     _id: K[key], tournamentId: T[tournamentKey], type, gender, levelLabel: 'Open', entryFee, slotLimit: int(slotLimit),
     format: 'single_elimination', qualifyPerGroup: int(1), knockoutStartAt: 'semis', drawStatus: null, drawRevision: int(0),
     citySeparation: false, requiresBirthCert: false, thirdPlaceMatch: false, resultsRevision: int(0), locking: int(0),

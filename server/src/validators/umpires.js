@@ -62,6 +62,7 @@ export const retirementInput = scoreActionInput.extend({
   reason: z.string().trim().max(500).optional(),
 }).strict();
 export const managerMatchesQuery = pageQuery.extend({
+  q: z.string().trim().min(1).max(100).optional(),
   tournamentId: id,
   status: z.enum(['scheduled', 'live', 'completed']).optional(),
 }).strict();
@@ -69,6 +70,7 @@ export const liveMatchesQuery = pageQuery.extend({
   status: z.enum(['scheduled', 'live', 'completed']).optional(),
 }).strict();
 export const resultInput = z.object({
+  assignmentId: id,
   expectedSequence: z.number().int().nonnegative(),
   outcomeType: z.enum(['NORMAL', 'WALKOVER', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT']),
   winnerSide: z.enum(['A', 'B']).nullable().optional(),

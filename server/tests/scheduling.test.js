@@ -1,3 +1,4 @@
+import { createTournamentsController } from '../src/controllers/tournaments.js';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
@@ -46,9 +47,7 @@ async function fixture({ startsAt = new Date(Date.now() + 60 * 60000), linkCourt
     organizerId: manager._id, name: 'Manila Open', status: 'closed',
     scoringSettings: {
       pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [],
-      matchDurationMinutes: { oneGame: 30, bestOfThree: 75 },
-      gaps: { coinTossBriefing: 0, warmUp: 0, interval: 0, changeOfEnds: 0 },
-      minimumRestMinutes: 30, youreNextMinutes: 30,
+      youreNextMinutes: 30,
     },
   });
   await models.tournament_organizers.create({
@@ -238,5 +237,65 @@ describe('schedule list query', () => {
     assert.deepEqual(scheduleQuery.parse({ page: '1', limit: '20' }), { page: 1, limit: 20 });
     assert.equal(scheduleQuery.parse({ date: '2026-12-01' }).date, '2026-12-01');
     assert.throws(() => scheduleQuery.parse({ date: '12/01/2026' }));
+  });
+});
+
+describe('daily court planner and configuration fixes', () => {
+  const date = '2028-02-01';
+  const day = {date,count:1,startTime:'08:00',endTime:'09:00',breakStart:'',breakEnd:''};
+  async function setup({shared=false}={}) {
+    const f = await fixture({startsAt:manilaDateTime(date,'08:00')});
+    const id=f.tournament._id;
+    await models.tournaments.updateOne({_id:id},{$set:{startsAt:manilaDateTime(date,'08:00'),endsAt:manilaDateTime(date,'18:00')}});
+    const format = {pointsPerGame:21,winBy:2,cap:30,gamesPerMatch:3,slotMinutes:30};
+    await models.tournament_categories.updateOne({_id:f.category._id},{$set:{stageFormats:{bracket:format,knockout:format}}});
+    await models.matches.updateOne({_id:f.match._id},{$set:{scheduledAt:null,scheduledEndAt:null,courtId:null}});
+    for(let i=0;i<(shared?1:2);i++) await models.matches.create({
+      tournamentId:id,categoryId:f.category._id,stage:'group',groupKey:'B',round:'Bracket B',position:i+2,matchNumber:'B'+i,status:'scheduled',
+      ...(shared?{entryA:f.entryA._id}:{}),
+    });
+    const service=createSchedulingService(models,connection);
+    await service.configure(f.manager,id,{scheduleRevision:0,day});
+    return {...f,id,service};
+  }
+  for(const lock of ['live','published']) {
+    it('rejects a category scoring edit when '+lock,async()=>{
+      const f=await setup();
+      if(lock==='live') await models.matches.updateOne({_id:f.match._id},{$set:{status:'live'}});
+      else await models.tournaments.updateOne({_id:f.id},{$set:{schedulePublishedAt:new Date()}});
+      const format={pointsPerGame:31,winBy:2,cap:31,gamesPerMatch:1,slotMinutes:20};
+      const req={user:f.manager,params:{id:String(f.id),catId:String(f.category._id)},input:{stageFormats:{bracket:format,knockout:format}}};
+      await assert.rejects(createTournamentsController(models,connection,{}).updateCategory(req,{}),e=>e.code==='SCORING_LOCKED');
+    });
+  }
+  for(const key of ['court','extend','day','format','rest']) {
+    it('applies and audits the '+key+' fix and recomputes its effect',async()=>{
+      const f=await setup({shared:key==='rest'});
+      const before=await f.service.fit(f.manager,f.id);
+      const option=before.options.find(o=>o.key.split('-')[0]===key);
+      assert.ok(option,key);
+      await f.service.configure(f.manager,f.id,{scheduleRevision:before.revision,option:option.key});
+      const after=await f.service.fit(f.manager,f.id);
+      assert.equal(after.shortMatches,option.shortMatches);
+      assert.equal(after.shortMinutes,option.shortMinutes);
+      assert.ok(after.shortMinutes<before.shortMinutes);
+      assert.equal(await models.admin_audit.countDocuments({targetId:f.id,reason:option.label}),1);
+    });
+  }
+  it('keeps published slots while scheduling remaining and aligns booking blocks with the daily break',async()=>{
+    const f=await setup();
+    await f.service.generate(f.manager,f.id,1);
+    const first=await models.matches.findOne({tournamentId:f.id,scheduledAt:{$ne:null}}).lean();
+    await models.matches.updateOne({_id:first._id},{$set:{scheduleLocked:true}});
+    await f.service.publish(f.manager,f.id,2);
+    await f.service.configure(f.manager,f.id,{scheduleRevision:3,day:{...day,endTime:'11:00',breakStart:'09:00',breakEnd:'10:00'}});
+    await f.service.generate(f.manager,f.id,4,true);
+    const after=await models.matches.findById(first._id).lean();
+    assert.equal(+after.scheduledAt,+first.scheduledAt);
+    assert.equal(await models.matches.countDocuments({tournamentId:f.id,scheduledAt:null}),0);
+    const blocks=await models.court_blocks.find({tournamentCourtId:f.tournamentCourt._id,status:'active'}).sort({startAt:1}).lean();
+    assert.equal(blocks.length,2);
+    assert.equal(+blocks[0].endAt,+manilaDateTime(date,'09:00'));
+    assert.equal(+blocks[1].startAt,+manilaDateTime(date,'10:00'));
   });
 });

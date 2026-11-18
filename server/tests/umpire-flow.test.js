@@ -70,9 +70,7 @@ async function seededTournamentFlow() {
     endsAt: manilaDateTime(manilaDayKey(new Date(+manilaDateTime(day, '00:00') + 2 * 86400000)), '23:00'),
     scoringSettings: {
       pointsPerGame: 3, winBy: 1, cap: 5, gamesPerMatch: 3, roundOverrides: [],
-      matchDurationMinutes: { oneGame: 20, bestOfThree: 30 },
-      gaps: { coinTossBriefing: 0, warmUp: 0, interval: 0, changeOfEnds: 0 },
-      minimumRestMinutes: 0, youreNextMinutes: 30,
+      youreNextMinutes: 30,
       umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
       walkoverPointCredit: null,
     },
@@ -178,6 +176,24 @@ async function point(data, user, assignmentId, match, side) {
 }
 
 describe('umpire flow — isolated deterministic test data', () => {
+  it('allows only the unlocked assigned umpire to record a match withdrawal',async()=>{
+    const {umpireService,manager,umpireUser,replacementUmpire,invitation,matches,tournament}=await seededTournamentFlow();
+    const assignmentId=invitation.assignment.id;
+    const match=matches.find(m=>m.stage==='group' && m.entryA && m.entryB);
+    const withdraw=user=>umpireService.withdraw(user,match._id,assignmentId,0,'B','Player withdrew');
+    await assert.rejects(withdraw(manager),e=>e.status===403);
+    await umpireService.accept(umpireUser,assignmentId);
+    await assert.rejects(withdraw(umpireUser),e=>e.status===403);
+    await umpireService.unlock(umpireUser,{assignmentId,name:'Court Umpire',code:invitation.code});
+    await assert.rejects(withdraw(replacementUmpire),e=>e.status===403);
+    const result=await withdraw(umpireUser);
+    assert.equal(result.outcomeType,'WITHDRAWN');
+    assert.equal(String(result.winnerRegistrationId),String(match.entryA));
+    const monitor=await umpireService.managerMatches(manager,tournament._id,{page:1,limit:20,status:'completed'});
+    assert.equal(monitor.data.find(m=>String(m.id)===String(match._id)).winnerSide,0);
+    assert.equal(await models.score_events.countDocuments({matchId:match._id,action:'withdrawn',umpireAssignmentId:assignmentId}),1);
+  });
+
   it('hard-blocks unplayed entries and audits manual elimination confirmation for the next day', async () => {
     const flow = await seededTournamentFlow();
     const entryRecord = flow.singlesEntries[0];
@@ -234,6 +250,8 @@ describe('umpire flow — isolated deterministic test data', () => {
     });
     assert.equal(dashboard.matches.length, flow.matches.length);
     assert.ok(dashboard.matches.every(match => !('contact' in match) && !('code' in match)));
+    assert.ok(dashboard.matches.every(match => match.category && match.court && Array.isArray(match.scores)),
+      'dashboard carries the match card fields');
 
     const singlesGroups = await models.matches.find({
       categoryId: singles._id, stage: 'group',
@@ -264,7 +282,9 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal(completed.score.sets[1].b, 3);
     assert.equal(completed.score.sets[2].a, 3);
 
-    const corrected = await umpireService.managerResult(manager, completed._id, {
+    await assert.rejects(umpireService.umpireResult(manager,completed._id,{assignmentId:umpireAssignment._id}),e=>e.status===403);
+    const corrected = await umpireService.umpireResult(umpireUser, completed._id, {
+      assignmentId:umpireAssignment._id,
       expectedSequence: completed.scoreSequence, outcomeType: 'NORMAL',
       games: [{ a: 3, b: 0 }, { a: 0, b: 3 }, { a: 3, b: 2 }],
       reason: 'TEST DATA correction',

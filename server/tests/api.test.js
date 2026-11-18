@@ -812,6 +812,13 @@ describe('HTTP and authentication', () => {
     await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
     await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);
   });
+  it('allows adding a court and signing in after the read limit is reached', async () => {
+    const { agent, user } = await account(['court_owner']);
+    for (let i = 0; i < 120; i++) await agent.get('/api/health').expect(200);
+    await agent.get('/api/health').expect(429);
+    await agent.post('/api/courts/auto-number').send({}).expect(201);
+    await request(app).post('/api/auth/login').send({ email: user.email, password: 'test-password-123' }).expect(200);
+  });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);
     await request(app).post('/api/auth/login').set('Origin', 'https://evil.example').send({}).expect(403);

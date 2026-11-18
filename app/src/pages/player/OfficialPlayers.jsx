@@ -1,53 +1,104 @@
-import { ArrowLeft, Users } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Shield, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
-import { FormSelect } from '../../components/ui/FormSelect';
-import DataTable from '../../components/shared/DataTable';
-import FilterChips from '../../components/shared/FilterChips';
+import { Card, CardContent } from '../../components/ui/card';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
-import Pager from '../../components/shared/Pager';
 import SearchInput from '../../components/shared/SearchInput';
 import { paymentApi, tournamentApi } from '../../lib/api';
-import { categoryLabel } from '../../lib/registrations';
-
-const PAGE_SIZE = 20;
+import { cn } from '../../lib/utils';
 
 const fmt = value => new Date(value).toLocaleString('en-PH', {
   month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila',
 });
+
+// shortcut: players grouped by display name, since the API returns entries without ids, when a player endpoint with match records is added, switch to it
+function buildPlayers(rows) {
+  const players = new Map();
+  for (const row of rows) {
+    const names = row.names.split(' & ').map(name => name.trim()).filter(Boolean);
+    const team = row.team && row.team !== 'None' ? row.team : 'Independent';
+    for (const name of names) {
+      if (!players.has(name)) players.set(name, { name, team, events: [] });
+      const player = players.get(name);
+      if (player.team === 'Independent') player.team = team;
+      player.events.push({ category: row.category, partners: names.filter(other => other !== name) });
+    }
+  }
+  return [...players.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function EventList({ events }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {events.map((event, index) => (
+        <li key={`${event.category}-${index}`} className="rounded-lg border border-border bg-background/60 px-4 py-3">
+          <p className="text-sm font-bold uppercase text-foreground break-words">{event.category}</p>
+          <p className="text-xs font-semibold text-muted-foreground break-words">
+            {event.partners.length > 0 ? `w/ ${event.partners.join(', ')}` : 'Singles'}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PlayerCard({ player, expanded, onToggle, onOpen }) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={event => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+      className="flex cursor-pointer flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition hover:border-brand-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
+    >
+      <div className="flex flex-col gap-2 border-b border-border pb-4">
+        <h2 className="font-display text-lg font-bold uppercase leading-tight text-foreground break-words">{player.name}</h2>
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground break-words">
+          <Shield size={14} className="shrink-0 text-brand-accent" aria-hidden="true" />
+          {player.team}
+        </p>
+      </div>
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={event => { event.stopPropagation(); onToggle(); }}
+          className="flex w-full items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-2.5 text-left transition hover:bg-muted/50"
+        >
+          <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+            Events &amp; Partners
+            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] leading-none text-foreground">{player.events.length}</span>
+          </span>
+          <ChevronDown size={16} className={cn('shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
+        </button>
+        {expanded && <EventList events={player.events} />}
+      </div>
+    </div>
+  );
+}
 
 export default function OfficialPlayersPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [rows, setRows] = useState(null);
   const [meta, setMeta] = useState(null);
-  const [categories, setCategories] = useState([]);
   const [error, setError] = useState('');
-  const [paidOnly, setPaidOnly] = useState(false);
-  const [categoryId, setCategoryId] = useState('');
   const [query, setQuery] = useState('');
   const [tournamentName, setTournamentName] = useState('');
-  const [page, setPage] = useState(0);
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [selected, setSelected] = useState(null);
 
   useEffect(() => {
     let active = true;
-    tournamentApi.categories(id)
-      .then(res => { if (active) setCategories(res?.data ?? []); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [id]);
-
-  useEffect(() => {
-    let active = true;
-    const params = {
-      ...(paidOnly ? { paid: 'true' } : {}),
-      ...(categoryId ? { categoryId } : {}),
-      ...(query.trim() ? { q: query.trim() } : {}),
-    };
-    paymentApi.officialPlayers(id, params)
+    paymentApi.officialPlayers(id, {})
       .then(res => {
         if (!active) return;
         setRows(res?.data ?? []);
@@ -56,7 +107,7 @@ export default function OfficialPlayersPage() {
       })
       .catch(failure => { if (active) setError(failure.message); });
     return () => { active = false; };
-  }, [id, paidOnly, categoryId, query]);
+  }, [id]);
 
   useEffect(() => {
     let active = true;
@@ -66,14 +117,20 @@ export default function OfficialPlayersPage() {
     return () => { active = false; };
   }, [id]);
 
-  const categoryOptions = useMemo(() => [
-    { value: '', label: 'All categories' },
-    ...categories.map(category => ({ value: String(category._id), label: categoryLabel(category) })),
-  ], [categories]);
+  const players = useMemo(() => buildPlayers(rows ?? []), [rows]);
 
-  const pageCount = Math.max(1, Math.ceil((rows?.length ?? 0) / PAGE_SIZE));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageRows = (rows ?? []).slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const visiblePlayers = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return players;
+    return players.filter(player => player.name.toLowerCase().includes(needle) || player.team.toLowerCase().includes(needle));
+  }, [players, query]);
+
+  const toggleExpanded = name => setExpanded(current => {
+    const next = new Set(current);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    return next;
+  });
 
   return (
     <Page>
@@ -81,9 +138,12 @@ export default function OfficialPlayersPage() {
         <ArrowLeft size={14} /> Back to tournament
       </Button>
       <PageHeader
+        center
         eyebrow={tournamentName || 'Tournament'}
-        title="Official players"
-        description="Players and pairs entered in this tournament, with their category and team."
+        title="Tournament players"
+        description={rows === null
+          ? 'Loading players…'
+          : `Browse all ${players.length} participating players, view their events, or click a player to inspect their full profile.`}
       />
 
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
@@ -100,58 +160,60 @@ export default function OfficialPlayersPage() {
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-0 bg-card shadow-sm">
-          <CardHeader>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle className="font-display text-xl text-foreground">Players</CardTitle>
-              <SearchInput placeholder="Search player, team, or category" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
-            </div>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <FilterChips
-                options={['All entries', 'Paid entries']}
-                active={paidOnly ? 1 : 0}
-                onChange={index => { setPaidOnly(index === 1); setPage(0); }}
-              />
-              <div className="w-full sm:w-64">
-                <FormSelect label="Category" value={categoryId} onValueChange={value => { setCategoryId(value); setPage(0); }} options={categoryOptions} />
-              </div>
-            </div>
-            <CardDescription>
-              {rows === null
-                ? 'Loading…'
-                : `${rows.length} ${paidOnly ? 'paid ' : ''}${rows.length === 1 ? 'entry' : 'entries'} · page ${safePage + 1} of ${pageCount}`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {rows === null ? (
-              <p className="py-6 text-sm text-muted-foreground">Loading players…</p>
-            ) : rows.length === 0 ? (
-              <p className="py-6 text-sm text-muted-foreground">No players match these filters.</p>
-            ) : (
-              <DataTable headers={['Players', 'Category', 'Team']}>
-                {pageRows.map((row, index) => (
-                  <tr key={`${row.names}-${index}`} className="align-middle">
-                    <td className="max-w-[16rem] px-3 py-3 font-semibold text-foreground break-words">{row.names}</td>
-                    <td className="max-w-[12rem] px-3 py-3 text-muted-foreground break-words">{row.category}</td>
-                    <td className="max-w-[12rem] px-3 py-3 text-muted-foreground break-words">{row.team}</td>
-                  </tr>
-                ))}
-              </DataTable>
-            )}
-            {rows !== null && rows.length > PAGE_SIZE && (
-              <div className="mt-4 flex justify-end">
-                <Pager
-                  page={safePage}
-                  pageCount={pageCount}
-                  label={`Page ${safePage + 1} of ${pageCount}`}
-                  onPrev={() => setPage(current => Math.max(0, current - 1))}
-                  onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
+        <>
+          <SearchInput
+            className="mx-auto max-w-xl sm:w-full"
+            placeholder="Search player name..."
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+          />
+
+          {rows === null ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Loading players…</p>
+          ) : visiblePlayers.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">No players match this search.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {visiblePlayers.map(player => (
+                <PlayerCard
+                  key={player.name}
+                  player={player}
+                  expanded={expanded.has(player.name)}
+                  onToggle={() => toggleExpanded(player.name)}
+                  onOpen={() => setSelected(player)}
                 />
-              </div>
-            )}
-          </CardContent>
-        </Card>
+              ))}
+            </div>
+          )}
+        </>
       )}
+
+      <Dialog open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}>
+        <DialogContent>
+          {selected && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="break-words uppercase">{selected.name}</DialogTitle>
+                <DialogDescription className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
+                  <Shield size={14} className="shrink-0 text-brand-accent" aria-hidden="true" />
+                  {selected.team}
+                </DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <section className="grid gap-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    Tournament events · {selected.events.length}
+                  </h3>
+                  <EventList events={selected.events} />
+                </section>
+                <p className="text-xs text-muted-foreground">
+                  Match history, results, and upcoming matches are not available for this list yet.
+                </p>
+              </DialogBody>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </Page>
   );
 }
