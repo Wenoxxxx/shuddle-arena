@@ -686,7 +686,7 @@ const collections = {
       sequence: { bsonType: 'int' },
       actorId: { bsonType: 'objectId' },
       umpireAssignmentId: { bsonType: ['objectId', 'null'] },
-      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'default_timer', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
+      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'default_timer', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
       side: { enum: ['A', 'B', null] },
       reversesSequence: { bsonType: ['int', 'null'] },
       before: { bsonType: 'string' },
@@ -810,7 +810,7 @@ const collections = {
         }
       },
       activeUmpireAssignmentId: { bsonType: ['objectId', 'null'] },
-      outcomeType: { enum: ['NORMAL', 'WALKOVER', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT', null] },
+      outcomeType: { enum: ['NORMAL', 'WALKOVER', 'WITHDRAWN', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT', null] },
       loserRegistrationId: { bsonType: ['objectId', 'null'] },
       resultStats: {
         bsonType: 'object',

@@ -19,10 +19,18 @@ export default function PlayerRecord({ playerId = null }) {
   useEffect(() => {
     let active = true;
     const params = { page: page + 1, limit: PAGE_SIZE };
-    (playerId ? historyApi.playerRecord(playerId, params) : historyApi.myRecord(params))
+    let pending = false;
+    const refresh = () => {
+      if (pending) return;
+      pending = true;
+      (playerId ? historyApi.playerRecord(playerId, params) : historyApi.myRecord(params))
       .then(result => { if (active) { setData(result ?? null); setError(''); } })
-      .catch(failure => { if (active) setError(failure.message); });
-    return () => { active = false; };
+      .catch(failure => { if (active) setError(failure.message); })
+        .finally(() => { pending = false; });
+    };
+    refresh();
+    const timer = window.setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
   }, [playerId, page, reloadKey]);
 
   if (error) return <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error}<Button size="sm" variant="outline" onClick={() => setReloadKey(key => key + 1)}>Retry</Button></p>;

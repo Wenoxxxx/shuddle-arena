@@ -680,7 +680,7 @@ export function createSchedulingService(models, connection) {
         },
         data: matches.map(match => ({
           id: match._id, scheduledAt: match.scheduledAt, categoryId: match.categoryId,
-          round: match.round, group: match.groupKey, status: match.status,
+          round: match.round, group: match.groupKey, status: match.status, outcomeType: match.outcomeType,
           scores: (match.score?.sets ?? []).map(({ a, b }) => ({ a, b })),
           winnerSide: match.winnerRegistrationId
             ? [match.entryA, match.entryB].findIndex(entry => String(entry) === String(match.winnerRegistrationId))
@@ -737,6 +737,10 @@ export function createSchedulingService(models, connection) {
       const tournamentById = new Map(tournaments.map(item => [String(item._id), item.name]));
       const courtNames = new Map(courts.map(item => [String(item._id), item.name]));
       for (const item of tournamentCourts) courtNames.set(String(item.courtListingId ?? item._id), item.name);
+      const categories = await models.tournament_categories.find({_id:{$in:allMatches.map(m=>m.categoryId)}}).select('type gender ageGroup levelLabel').lean();
+      const categoryNames = new Map(categories.map(c=>[String(c._id),[c.levelLabel,c.ageGroup,
+        {mens:"Men's",womens:"Women's",mixed:"Mixed"}[c.gender],c.type].filter(Boolean).join(' ')]));
+      const rosterNames = new Map(users.map(u=>[String(u._id),[u.profile.lastName,u.profile.firstName].filter(Boolean).join(', ')]));
       const myEntries = new Set(entryIds.map(String));
       const present = match => {
         const mySideIndex = [match.entryA, match.entryB].findIndex(entryId => myEntries.has(String(entryId)));
@@ -744,12 +748,16 @@ export function createSchedulingService(models, connection) {
           const entry = entryById.get(String(entryId));
           return {
             names: (entry?.playerIds ?? []).map(playerId => nameById.get(String(playerId))).filter(Boolean),
+            rosterNames:(entry?.playerIds ?? []).map(id=>rosterNames.get(String(id))).filter(Boolean),
             team: entry?.teamName || 'None',
           };
         });
         return {
           id:match._id, tournament: tournamentById.get(String(match.tournamentId)) ?? 'Tournament',
           scheduledAt: match.scheduledAt, court: courtNames.get(String(match.courtId)) ?? 'Court',
+          sides, category:categoryNames.get(String(match.categoryId)), group:match.groupKey, round:match.round,
+          scores:match.score?.sets ?? [], outcomeType:match.outcomeType,
+          winnerSide:match.winnerRegistrationId ? [match.entryA,match.entryB].findIndex(id=>String(id)===String(match.winnerRegistrationId)) : null,
           team: sides[mySideIndex]?.team ?? 'None',
           opponent: sides[mySideIndex === 0 ? 1 : 0]?.names ?? [],
           opponentTeam: sides[mySideIndex === 0 ? 1 : 0]?.team ?? 'None',
