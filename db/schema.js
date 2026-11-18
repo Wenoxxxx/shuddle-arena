@@ -75,6 +75,18 @@ const collections = {
       emailVerifiedAt: { bsonType: ['date', 'null'] },
       lastLoginAt: { bsonType: ['date', 'null'] },
       requestRevision: { bsonType: 'int', description: 'Serializes concurrent organizer requests' },
+      staff: {
+        bsonType: 'object',
+        description: "Staff assignment, present only for accounts that are or were invited as staff. roles holds 'staff' if and only if status is active (services/staff.js)",
+        properties: {
+          status: { enum: ['invited', 'active', 'inactive', 'declined', 'revoked', 'expired'] },
+          invitedBy: { bsonType: ['objectId', 'null'] },
+          invitedAt: { bsonType: ['date', 'null'] },
+          inviteExpiresAt: { bsonType: ['date', 'null'] },
+          respondedAt: { bsonType: ['date', 'null'] },
+          joinedAt: { bsonType: ['date', 'null'], description: 'UI Joined column' }
+        }
+      },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }
@@ -138,21 +150,6 @@ const collections = {
     }
   },
 
-  integration_audit: {
-    required: ['key', 'previousEnabled', 'enabled', 'changedAt', 'changedBy', 'changedByName', 'changedByEmail'],
-    properties: {
-      key: { enum: ['google_auth', 'leaflet', 'resend', 'recaptcha', 'drive', 'pdf_reports', 'calendar'] },
-      previousEnabled: { bsonType: 'bool' },
-      enabled: { bsonType: 'bool' },
-      changedAt: { bsonType: 'date' },
-      changedBy: { bsonType: 'objectId' },
-      changedByName: { bsonType: 'string' },
-      changedByEmail: { bsonType: 'string' },
-      action: { enum: ['enabled_changed', 'credentials_updated'] },
-      changedFields: { bsonType: 'array', items: { bsonType: 'string' } }
-    }
-  },
-
   notifications: {
     required: ['userId', 'type', 'title', 'message', 'createdAt'],
     properties: {
@@ -191,32 +188,6 @@ const collections = {
       statusNote: { bsonType: 'string', description: 'Open for walk-ins / Booked until 6PM / Net replacement...' },
       openTime: { bsonType: 'string', description: 'Court opens at HH:mm, Asia/Manila; default 08:00' },
       closeTime: { bsonType: 'string', description: 'Court closes at HH:mm, Asia/Manila; default 22:00' },
-      createdAt: { bsonType: 'date' },
-      updatedAt: { bsonType: 'date' }
-    }
-  },
-
-  facility_staff: {
-    required: ['status', 'createdAt'],
-    properties: {
-      ...editLockFields,
-      userId: { bsonType: ['objectId', 'null'], description: 'Null while invite unaccepted; created by Court Owner, never self-registered' },
-      inviteEmail: { bsonType: 'string', description: 'ramon@northside.test shape' },
-      status: { enum: ['invited', 'active', 'inactive'] },
-      createdAt: { bsonType: 'date', description: 'UI Joined column' },
-      updatedAt: { bsonType: ['date', 'null'] }
-    }
-  },
-
-  staff_invitations: {
-    required: ['inviteeId', 'invitedBy', 'status', 'createdAt', 'updatedAt'],
-    properties: {
-      inviteeId: { bsonType: 'objectId' },
-      invitedBy: { bsonType: 'objectId' },
-      status: { enum: ['pending', 'accepted', 'declined', 'revoked', 'expired'] },
-      expiresAt: { bsonType: 'date' },
-      respondedAt: { bsonType: ['date', 'null'] },
-      revokedAt: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }
@@ -875,21 +846,6 @@ const collections = {
     }
   },
 
-  player_rankings: {
-    required: ['playerId', 'category', 'rating', 'rank', 'updatedAt'],
-    properties: {
-      playerId: { bsonType: 'objectId' },
-      category: { bsonType: 'string', description: 'Open Singles / Intermediate Doubles...' },
-      season: { bsonType: 'string', description: 'e.g. 2026 season' },
-      rating: { bsonType: 'int', description: '1840 / 1620 shape' },
-      rank: { bsonType: 'int' },
-      matchesPlayed: { bsonType: 'int' },
-      wins: { bsonType: 'int', description: 'Record 12W part' },
-      losses: { bsonType: 'int', description: 'Record 3L part' },
-      updatedAt: { bsonType: 'date' }
-    }
-  },
-
   issue_reports: {
     required: ['reportedBy', 'title', 'description', 'priority', 'status', 'createdAt'],
     properties: {
@@ -940,22 +896,19 @@ const collections = {
 
 const indexes = [
   { collection: 'integration_settings', keys: { key: 1 }, options: { unique: true } },
-  { collection: 'integration_audit', keys: { changedAt: -1, _id: -1 }, options: {} },
   { collection: 'users', keys: { email: 1 }, options: { unique: true } },
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'users', keys: { 'staff.status': 1 }, options: {} },
   { collection: 'player_documents', keys: { userId: 1, kind: 1 }, options: { unique: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
   { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },
+  { collection: 'admin_audit', keys: { targetType: 1, createdAt: -1 }, options: {} },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },
   { collection: 'notifications', keys: { userId: 1, readAt: 1 }, options: {} },
   { collection: 'courts', keys: { status: 1 }, options: {} },
   { collection: 'courts', keys: { name: 1 }, options: { unique: true } },
-  { collection: 'facility_staff', keys: { userId: 1 }, options: { unique: true, sparse: true } },
-  { collection: 'facility_staff', keys: { inviteEmail: 1 }, options: {} },
-  { collection: 'staff_invitations', keys: { inviteeId: 1, status: 1 }, options: {} },
-  { collection: 'staff_invitations', keys: { inviteeId: 1, createdAt: -1 }, options: {} },
   { collection: 'bookings', keys: { courtId: 1, startAt: 1, endAt: 1 }, options: {} },
   { collection: 'bookings', keys: { playerId: 1, startAt: -1 }, options: {} },
   { collection: 'bookings', keys: { startAt: 1, status: 1 }, options: {} },
@@ -1017,8 +970,6 @@ const indexes = [
   { collection: 'court_reviews', keys: { courtId: 1, createdAt: -1 }, options: {} },
   { collection: 'court_reviews', keys: { rating: -1 }, options: {} },
   { collection: 'court_reviews', keys: { playerId: 1, bookingId: 1 }, options: { unique: true } },
-  { collection: 'player_rankings', keys: { category: 1, rank: 1 }, options: {} },
-  { collection: 'player_rankings', keys: { playerId: 1, category: 1 }, options: { unique: true } },
   { collection: 'issue_reports', keys: { status: 1, priority: -1 }, options: {} },
   { collection: 'reports', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
   { collection: 'drive_connections', keys: { userId: 1 }, options: { unique: true } },

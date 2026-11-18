@@ -23,10 +23,17 @@ CREATE TABLE IF NOT EXISTS `users` (
   `email_verified_at` DATETIME(3) NULL,
   `last_login_at` DATETIME(3) NULL,
   `request_revision` INT NULL,
+  `staff_status` ENUM('invited','active','inactive','declined','revoked','expired') NULL COMMENT 'roles holds staff if and only if this is active',
+  `staff_invited_by` CHAR(24) NULL,
+  `staff_invited_at` DATETIME(3) NULL,
+  `staff_invite_expires_at` DATETIME(3) NULL,
+  `staff_responded_at` DATETIME(3) NULL,
+  `staff_joined_at` DATETIME(3) NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
   UNIQUE KEY `uq_users_email` (`email`),
   UNIQUE KEY `uq_users_google_id` (`google_id`),
+  KEY `idx_users_staff_status` (`staff_status`),
   CHECK (JSON_TYPE(`roles`) = 'ARRAY' AND JSON_LENGTH(`roles`) >= 1)
 );
 
@@ -72,20 +79,6 @@ CREATE TABLE IF NOT EXISTS `integration_settings` (
 );
 -- Secret columns hold AES-256-GCM envelopes (enc:v1:...), never plaintext.
 
-CREATE TABLE IF NOT EXISTS `integration_audit` (
-  `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `key` ENUM('google_auth','leaflet','resend','recaptcha','drive','pdf_reports','calendar') NOT NULL,
-  `previous_enabled` BOOLEAN NOT NULL,
-  `enabled` BOOLEAN NOT NULL,
-  `changed_at` DATETIME(3) NOT NULL,
-  `changed_by` CHAR(24) NOT NULL,
-  `changed_by_name` VARCHAR(255) NOT NULL,
-  `changed_by_email` VARCHAR(255) NOT NULL,
-  `action` ENUM('enabled_changed','credentials_updated') NULL,
-  `changed_fields` JSON NULL,
-  KEY `idx_integration_audit_changed` (`changed_at` DESC, `id` DESC)
-);
-
 CREATE TABLE IF NOT EXISTS `notifications` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `user_id` CHAR(24) NOT NULL,
@@ -122,34 +115,6 @@ CREATE TABLE IF NOT EXISTS `courts` (
   UNIQUE KEY `uq_courts_name` (`name`),
   CHECK (`hourly_rate` IS NULL OR `hourly_rate` >= 0),
   CHECK (`open_time` IS NULL OR `close_time` IS NULL OR `close_time` > `open_time`)
-);
-
-CREATE TABLE IF NOT EXISTS `facility_staff` (
-  `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `user_id` CHAR(24) NULL,
-  `invite_email` VARCHAR(255) NULL,
-  `permissions` JSON NULL,
-  `status` ENUM('invited','active','inactive') NOT NULL,
-  `created_at` DATETIME(3) NOT NULL,
-  `updated_at` DATETIME(3) NULL,
-  UNIQUE KEY `uq_staff_user` (`user_id`),
-  KEY `idx_staff_invite_email` (`invite_email`)
-);
-
-CREATE TABLE IF NOT EXISTS `staff_invitations` (
-  `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `invitee_id` CHAR(24) NOT NULL,
-  `invited_by` CHAR(24) NOT NULL,
-  `permissions` JSON NOT NULL,
-  `status` ENUM('pending','accepted','declined','revoked','expired') NOT NULL,
-  `expires_at` DATETIME(3) NOT NULL,
-  `responded_at` DATETIME(3) NULL,
-  `revoked_at` DATETIME(3) NULL,
-  `created_at` DATETIME(3) NOT NULL,
-  `updated_at` DATETIME(3) NOT NULL,
-  KEY `idx_staff_invitations_invitee_status` (`invitee_id`, `status`),
-  KEY `idx_staff_invitations_invitee_created` (`invitee_id`, `created_at` DESC),
-  CHECK (JSON_TYPE(`permissions`) = 'ARRAY' AND JSON_LENGTH(`permissions`) >= 1)
 );
 
 CREATE TABLE IF NOT EXISTS `bookings` (
@@ -348,21 +313,6 @@ CREATE TABLE IF NOT EXISTS `court_reviews` (
   UNIQUE KEY `uq_reviews_player_booking` (`player_id`, `booking_id`)
 );
 
-CREATE TABLE IF NOT EXISTS `player_rankings` (
-  `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `player_id` CHAR(24) NOT NULL,
-  `category` VARCHAR(255) NOT NULL,
-  `season` VARCHAR(255) NULL,
-  `rating` INT NOT NULL,
-  `rank` INT NOT NULL,
-  `matches_played` INT NULL,
-  `wins` INT NULL,
-  `losses` INT NULL,
-  `updated_at` DATETIME(3) NOT NULL,
-  KEY `idx_rankings_category_rank` (`category`, `rank`),
-  UNIQUE KEY `uq_rankings_player_category` (`player_id`, `category`)
-);
-
 CREATE TABLE IF NOT EXISTS `issue_reports` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `court_id` CHAR(24) NULL,
@@ -394,9 +344,6 @@ CREATE TABLE IF NOT EXISTS `reports` (
 
 -- Referential integrity. Columns are CHAR(24) ObjectId references; nullable
 -- columns allow NULL. RESTRICT keeps booking, payment and review history intact.
-ALTER TABLE `facility_staff` ADD CONSTRAINT `fk_staff_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `staff_invitations` ADD CONSTRAINT `fk_invitations_invitee` FOREIGN KEY (`invitee_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `staff_invitations` ADD CONSTRAINT `fk_invitations_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `bookings` ADD CONSTRAINT `fk_bookings_court` FOREIGN KEY (`court_id`) REFERENCES `courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `bookings` ADD CONSTRAINT `fk_bookings_player` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
@@ -422,7 +369,6 @@ ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_winner` FOREIGN KEY (`winner_re
 ALTER TABLE `court_reviews` ADD CONSTRAINT `fk_reviews_court` FOREIGN KEY (`court_id`) REFERENCES `courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `court_reviews` ADD CONSTRAINT `fk_reviews_player` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `court_reviews` ADD CONSTRAINT `fk_reviews_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `player_rankings` ADD CONSTRAINT `fk_rankings_player` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `issue_reports` ADD CONSTRAINT `fk_issues_court` FOREIGN KEY (`court_id`) REFERENCES `courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `issue_reports` ADD CONSTRAINT `fk_issues_reported_by` FOREIGN KEY (`reported_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `issue_reports` ADD CONSTRAINT `fk_issues_assigned_to` FOREIGN KEY (`assigned_to`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
@@ -430,6 +376,5 @@ ALTER TABLE `notifications` ADD CONSTRAINT `fk_notifications_user` FOREIGN KEY (
 ALTER TABLE `password_resets` ADD CONSTRAINT `fk_password_resets_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `admin_audit` ADD CONSTRAINT `fk_admin_audit_actor` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `integration_settings` ADD CONSTRAINT `fk_integration_settings_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `integration_audit` ADD CONSTRAINT `fk_integration_audit_changed_by` FOREIGN KEY (`changed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `reports` ADD CONSTRAINT `fk_reports_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `reports` ADD CONSTRAINT `fk_reports_tournament` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;

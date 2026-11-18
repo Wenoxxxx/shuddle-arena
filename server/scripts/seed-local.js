@@ -50,11 +50,8 @@ try {
     { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
   );
 
-  await models.facility_staff.findOneAndUpdate(
-    { userId: staff._id },
-    { $set: { userId: staff._id, status: 'active' } },
-    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
-  );
+  // Staff role and users.staff move together (services/staff.js).
+  await models.users.updateOne({ _id: staff._id, 'staff.status': { $ne: 'active' } }, { $set: { staff: { status: 'active', joinedAt: now } } });
 
   const startAt = new Date(Date.now() + 86400000);
   const endAt = new Date(startAt.getTime() + 3600000);

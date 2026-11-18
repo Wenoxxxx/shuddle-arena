@@ -3,6 +3,7 @@ import { id } from '../validators/common.js';
 import { facilityAccess, tournamentAccess } from '../middleware/authorization.js';
 import { createManualPayment, transitionPayment, transitionRefund } from '../services/payments.js';
 import { recordActivity } from '../services/activity.js';
+import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
 
 async function authorizePaymentFacility(models, user, payment) {
   if (payment.type === 'booking') {
@@ -18,7 +19,6 @@ async function authorizePaymentFacility(models, user, payment) {
 export function createResourcesController(models, connection) {
 
   return {
-    getRankings: (req, res) => list(models.player_rankings, typeof req.query.category === 'string' ? { category: req.query.category } : {}, req, res, undefined, { rank: 1, _id: 1 }),
     getReviews: (req, res) => list(models.court_reviews, req.query.courtId ? { courtId: id.parse(req.query.courtId) } : {}, req, res),
     postReviews: async (req, res) => {
       const booking = await get(models.bookings, req.input.bookingId);
@@ -85,32 +85,33 @@ export function createResourcesController(models, connection) {
       res.status(201).json({ data: issue });
     },
     patchFacilityStaffById: async (req, res) => {
-      const assignment = await get(models.facility_staff, req.params.id);
+      // The staff id is the user id: assignments live on users.staff.
+      const user = await get(models.users, req.params.id);
+      if (!user.staff) fail(404, 'NOT_FOUND', 'Resource not found');
       await facilityAccess(models, req.user);
-      if (req.input.status === 'active' && !assignment.userId) {
-        fail(409, 'CONFLICT', 'An invited staff assignment needs an account before activation');
-      }
-      Object.assign(assignment, req.input);
-      await assignment.save();
-      recordActivity(models, { actorId: req.user._id, targetId: assignment._id, targetType: 'staff', action: 'staff_updated' });
-      res.json({ data: assignment });
+      // Pending or closed invites change only through the invitee's answer, so nobody becomes staff without consent.
+      if (!['active', 'inactive'].includes(user.staff.status)) fail(409, 'CONFLICT', 'Only active or inactive staff can be changed here');
+      setStaffStatus(user, req.input.status);
+      await user.save();
+      recordActivity(models, { actorId: req.user._id, targetId: user._id, targetType: 'staff', action: 'staff_updated' });
+      res.json({ data: staffRow(user) });
     },
     getStaff: async (req, res) => {
       await facilityAccess(models, req.user);
-      // shortcut: newest 100 assignments only, add paging once an arena outgrows that
-      const assignments = await models.facility_staff.find().sort({ createdAt: -1 }).limit(100).lean();
-      const users = await models.users.find({ _id: { $in: assignments.map(item => item.userId).filter(Boolean) } })
-        .select('profile.firstName profile.lastName email status').lean();
-      const userById = new Map(users.map(item => [String(item._id), item]));
-      res.json({ data: assignments.map(item => ({ ...item, user: userById.get(String(item.userId)) ?? null })) });
+      // shortcut: newest 100 staff only, add paging once an arena outgrows that
+      const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
+        .select('email status profile.firstName profile.lastName staff createdAt').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
+      res.json({ data: users.map(user => staffRow(user)) });
     },
     postStaff: async (req, res) => {
       await facilityAccess(models, req.user);
       const user = await get(models.users, req.input.userId);
       if (!user.roles.includes('staff') && !isAdmin(user)) fail(409, 'CONFLICT', 'An administrator must provision the staff account first');
-      const created = await models.facility_staff.create({ ...req.input, status: 'active' });
-      recordActivity(models, { actorId: req.user._id, targetId: created._id, targetType: 'staff', action: 'staff_assigned' });
-      res.status(201).json({ data: created });
+      if (user.staff?.status === 'active') fail(409, 'CONFLICT', 'User is already staff');
+      setStaffStatus(user, 'active');
+      await user.save();
+      recordActivity(models, { actorId: req.user._id, targetId: user._id, targetType: 'staff', action: 'staff_assigned' });
+      res.status(201).json({ data: staffRow(user) });
     }
   };
 }

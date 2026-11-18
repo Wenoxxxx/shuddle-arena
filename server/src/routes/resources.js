@@ -10,7 +10,6 @@ import { createResourcesController } from '../controllers/resources.js';
 export function resourceRouter(models, connection, auth) {
   const router = Router();
   const controller = createResourcesController(models, connection);
-  router.get('/rankings', controller.getRankings);
   router.get('/reviews', controller.getReviews);
   router.post('/reviews', auth, roles('player', 'tournament_organizer'), validate(z.object({ bookingId: id, rating: z.number().int().min(1).max(5), comment: text.optional() }).strict()), controller.postReviews);
   router.get('/notifications', auth, controller.getNotifications);
@@ -24,7 +23,7 @@ export function resourceRouter(models, connection, auth) {
   router.get('/issues', auth, controller.getIssues);
   router.post('/issues', auth, validate(z.object({ title: text.max(255), description: text, priority: z.enum(['low', 'medium', 'high', 'critical']) }).strict()), controller.postIssues);
   router.patch('/facility-staff/:id', auth, roles('court_owner'), validate(z.object({
-    status: z.enum(['invited', 'active', 'inactive']),
+    status: z.enum(['active', 'inactive']),
   }).strict()), respectLock(models, 'staff'), controller.patchFacilityStaffById);
   router.get('/staff', auth, roles('court_owner'), controller.getStaff);
   router.post('/staff', auth, roles('court_owner'), validate(z.object({ userId: id }).strict()), controller.postStaff);
