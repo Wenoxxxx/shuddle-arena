@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import databaseSchema from '../../../db/schema.js';
+import databaseSchema from '../../../db/dbschema.js';
 
 const { collections, indexes } = databaseSchema;
 
@@ -36,7 +36,7 @@ function objectSchema(definition) {
   ]));
 }
 
-/** Build every domain model directly from db/schema.js, avoiding a second schema copy. */
+/** Build every domain model directly from db/dbschema.js, avoiding a second schema copy. */
 export function createModels(connection) {
   return Object.fromEntries(Object.entries(collections).map(([name, definition]) => {
     const fields = objectSchema(definition);
