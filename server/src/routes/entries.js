@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { roles } from '../middleware/require-role.js';
 import { entryInput, partnerResponse, cancelInput } from '../validators/entries.js';
@@ -12,6 +13,7 @@ export function entryRouter(models, connection, config, auth) {
   router.post('/tournaments/:id/entries', auth, roles('player'), validate(entryInput), controller.createEntry);
   router.patch('/entries/:id/partner', auth, roles('player'), validate(partnerResponse), controller.respondPartner);
   router.patch('/entries/:id/cancel', auth, roles('player'), validate(cancelInput), controller.cancelEntry);
+  router.patch('/entries/:id/archive', auth, roles('player'), validate(z.object({}).strict()), controller.archiveEntry);
   router.get('/players/partner-search', auth, roles('player'), controller.partnerSearch);
 
   return router;

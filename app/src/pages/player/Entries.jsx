@@ -1,4 +1,4 @@
-import { CalendarDays, Check, CreditCard, ShieldAlert, Swords, Trophy, UserRound, X } from 'lucide-react';
+import { CalendarDays, Check, CreditCard, ShieldAlert, Swords, Trash2, Trophy, UserRound, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -68,6 +68,20 @@ export default function MyEntriesPage() {
       await entryApi.respond(entry._id, action);
       toast.success(action === 'accept' ? 'Partner invite accepted' : 'Partner invite declined');
       await load();
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const removeEntry = async entry => {
+    if (!window.confirm('Remove this entry from My entries? The organizer keeps its record.')) return;
+    setBusy(entry._id);
+    try {
+      await entryApi.archive(entry._id);
+      setEntries(current => current.filter(item => item._id !== entry._id));
+      toast.success('Entry removed from your list');
     } catch (failure) {
       toast.error(failure.message);
     } finally {
@@ -224,7 +238,7 @@ export default function MyEntriesPage() {
                   <p className="text-sm text-muted-foreground">Payment proof sent. Waiting for the organizer to review it.</p>
                 )}
 
-                {(entry.canRespond || entry.canCancel || entry.canPay || entry.canWithdraw) && (
+                {(entry.canRespond || entry.canCancel || entry.canPay || entry.canWithdraw || entry.canArchive) && (
                   <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                     {entry.canPay && (
                       <Link to={`/player/entries/${entry._id}/payment`}>
@@ -251,6 +265,11 @@ export default function MyEntriesPage() {
                     {entry.canWithdraw && (
                       <Button size="sm" variant="outline" disabled={busy === entry._id} onClick={() => setWithdrawTarget(entry)}>
                         Withdraw
+                      </Button>
+                    )}
+                    {entry.canArchive && (
+                      <Button size="sm" variant="outline" disabled={busy === entry._id} onClick={() => removeEntry(entry)}>
+                        <Trash2 size={14} /> {busy === entry._id ? 'Removing…' : 'Remove'}
                       </Button>
                     )}
                   </div>

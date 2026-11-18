@@ -14,6 +14,10 @@ import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from
 const CATEGORY_FIELDS = '_id type gender ageGroup levelLabel entryFee slotLimit requiresBirthCert';
 const TOURNAMENT_FIELDS = 'name status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson';
 
+const ARCHIVABLE_STATUSES = ['cancelled', 'withdrawn'];
+// A pending refund keeps the entry visible so the player can follow it to the end.
+const canArchive = entry => ARCHIVABLE_STATUSES.includes(entry.status) && entry.refundStatus !== 'refund_pending';
+
 function asObject(value) {
   return value?.toObject ? value.toObject() : value;
 }
@@ -103,6 +107,7 @@ async function presentEntries(models, entries, viewerId) {
         && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending',
       canPay: (entry.playerIds ?? []).some(playerId => sameId(playerId, viewerId))
         && !paymentWindowBlock(entry),
+      canArchive: canArchive(entry),
       payment: latest ? {
         status: latest.status,
         rejectionReason: PAYMENT_REJECTION_REASONS[latest.rejectionReason] ?? '',
@@ -205,7 +210,10 @@ export function createEntriesController(models, connection, config) {
       await expirePartnerInvites(models, { $or: [{ submittedBy: req.user._id }, { partnerId: req.user._id }] });
       await runDuePaymentJobs({ models, config });
 
-      const filter = { $or: [{ submittedBy: req.user._id }, { playerIds: req.user._id }] };
+      const filter = {
+        $or: [{ submittedBy: req.user._id }, { playerIds: req.user._id }],
+        playerHiddenBy: { $ne: req.user._id },
+      };
       const [entries, total] = await Promise.all([
         models.tournament_registrations.find(filter).sort({ createdAt: -1, _id: -1 })
           .skip((page - 1) * limit).limit(limit).lean(),
@@ -327,6 +335,28 @@ export function createEntriesController(models, connection, config) {
       });
       const [view] = await presentEntries(models, [updated], req.user._id);
       res.json({ data: view });
+    },
+
+    /** Remove an ended entry from this player's list only; the record, refunds and audit stay. */
+    archiveEntry: async (req, res) => {
+      const entry = await models.tournament_registrations.findOne({
+        _id: id.parse(req.params.id), $or: [{ submittedBy: req.user._id }, { playerIds: req.user._id }],
+      }).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
+      if (!ARCHIVABLE_STATUSES.includes(entry.status)) fail(409, 'CONFLICT', 'Only cancelled or withdrawn entries can be removed');
+      if (entry.refundStatus === 'refund_pending') fail(409, 'REFUND_PENDING', 'This entry has a pending refund. Remove it after the refund is recorded.');
+      const updated = await models.tournament_registrations.updateOne(
+        { _id: entry._id, status: { $in: ARCHIVABLE_STATUSES }, refundStatus: { $ne: 'refund_pending' } },
+        { $addToSet: { playerHiddenBy: req.user._id } },
+      );
+      if (!updated.matchedCount) fail(409, 'CONFLICT', 'This entry changed; reload and try again');
+      if (updated.modifiedCount) {
+        recordActivity(models, {
+          actorId: req.user._id, targetId: entry._id, targetType: 'registration',
+          action: 'ended_entry_hidden_by_player', reason: 'Player removed an ended entry from My entries',
+        });
+      }
+      res.json({ data: { id: String(entry._id), hidden: true } });
     },
 
     partnerSearch: async (req, res) => {
