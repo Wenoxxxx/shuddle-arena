@@ -7,6 +7,7 @@ import { reserveCourt } from '../src/services/bookings.js';
 import { createDrawsService } from '../src/services/draws.js';
 import { createSchedulingService, detectScheduleConflicts, runScheduleReminderJob } from '../src/services/scheduling.js';
 import { manilaDateTime, manilaDayKey, manilaParts } from '../src/services/manila-time.js';
+import { scheduleQuery } from '../src/validators/scheduling.js';
 
 let replica;
 let connection;
@@ -229,5 +230,13 @@ describe('schedule publishing, notifications and booking race', () => {
       models.court_blocks.countDocuments({ courtId: data.bookingCourt._id, status: 'active' }),
     ]);
     assert.equal(createdBookings + activeBlocks, 1);
+  });
+});
+
+describe('schedule list query', () => {
+  it('treats the date filter as optional, as the organizer and player schedule pages send none by default', () => {
+    assert.deepEqual(scheduleQuery.parse({ page: '1', limit: '20' }), { page: 1, limit: 20 });
+    assert.equal(scheduleQuery.parse({ date: '2026-12-01' }).date, '2026-12-01');
+    assert.throws(() => scheduleQuery.parse({ date: '12/01/2026' }));
   });
 });
