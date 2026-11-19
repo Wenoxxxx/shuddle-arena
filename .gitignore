@@ -60,11 +60,6 @@ Desktop.ini
 .local/
 .superdesign
 
-# Local-only: editor config, tests
+# Local-only: editor config, test output
 .zed/
-server/tests/
-app/e2e/
 app/test-results/
-**/__tests__/
-*.test.js
-*.test.jsx
