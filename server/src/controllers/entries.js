@@ -9,9 +9,12 @@ import {
   LIVE_ENTRY_STATUSES, CANCELLABLE_STATUSES,
 } from '../services/entries.js';
 import { newInviteNonce, verifyInviteToken } from '../services/invites.js';
+import { storeGuestDocument, listGuestDocuments as listGuestDocs, guestDocumentSummary, assertGuestDocumentScope } from '../services/guest-documents.js';
 import { recordActivity } from '../services/activity.js';
-import { resolveTeam } from '../services/teams.js';
-import { ageOn } from '../services/age.js';
+import { resolveTeam, normalizeTeamKey } from '../services/teams.js';
+import { cleanProfileFields } from '../services/profile.js';
+import { identityKey } from '../services/verification.js';
+import { ageOn, isUnder18 } from '../services/age.js';
 import { CANCEL_REASONS } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
@@ -184,7 +187,9 @@ export function createEntriesController(models, connection, config) {
       const players = [registrant];
       let partner = null;
       let partnerNeedsInvite = false;
+      let guest = null;
       if (category.type === 'doubles') {
+        if (req.input.guests?.length) fail(422, 'VALIDATION_ERROR', 'Guest players can only be registered for singles');
         if (!req.input.partnerId) fail(422, 'VALIDATION_ERROR', 'Select a partner account for doubles');
         if (sameId(req.input.partnerId, entrant._id)) fail(409, 'ENTRY_BLOCKED', 'You cannot be your own partner');
         if (await models.verification_change_requests.findOne({ userId: id.parse(req.input.partnerId), status: 'pending' }).select('_id').lean()) {
@@ -201,32 +206,87 @@ export function createEntriesController(models, connection, config) {
         partnerNeedsInvite = true;
       } else if (req.input.partnerId) {
         fail(422, 'VALIDATION_ERROR', 'Singles entries do not take a partner');
+      } else if (req.input.guests?.length) {
+        // Tournament-scoped guest: no account, no history, no notifications.
+        const raw = req.input.guests[0];
+        const { set: cleanedGuest } = cleanProfileFields({
+          firstName: raw.firstName, lastName: raw.lastName, middleName: raw.middleName ?? '', team: raw.team ?? '',
+        });
+        const birthdate = raw.birthdate instanceof Date ? raw.birthdate : new Date(raw.birthdate);
+        const key = identityKey({ firstName: cleanedGuest.firstName ?? raw.firstName, lastName: cleanedGuest.lastName ?? raw.lastName, birthdate });
+        if (!key) fail(422, 'VALIDATION_ERROR', 'Enter the guest name and birthdate');
+        if (isUnder18(birthdate) && !raw.relationship) {
+          fail(422, 'VALIDATION_ERROR', 'Choose your relationship to the minor guest');
+        }
+        const clash = await models.users.findOne({
+          $or: [
+            { 'profile.verificationStatus': 'verified', 'profile.identityKey': key },
+            { 'profile.verificationStatus': 'pending', 'profile.identityKey': key },
+          ],
+        }).select('_id').lean();
+        if (clash) {
+          fail(409, 'GUEST_MATCHES_ACCOUNT',
+            'A player with this name and birthdate already has an account. Ask them to enter or accept the invite instead of registering as a guest.');
+        }
+        const sameTournamentGuest = await models.tournament_registrations.findOne({
+          tournamentId: tournament._id,
+          guests: { $elemMatch: { firstName: cleanedGuest.firstName ?? raw.firstName, lastName: cleanedGuest.lastName ?? raw.lastName } },
+        }).select('guests').lean();
+        if (sameTournamentGuest?.guests?.some(candidate =>
+          identityKey({ firstName: candidate.firstName, lastName: candidate.lastName, birthdate: candidate.birthdate }) === key)) {
+          fail(409, 'GUEST_ALREADY_ENTERED',
+            'This guest is already entered in this tournament. Ask them to use their account, or pick another player.');
+        }
+        const resolvedGuestTeam = await resolveTeam(models, raw.team ?? '');
+        guest = {
+          firstName: cleanedGuest.firstName ?? raw.firstName,
+          lastName: cleanedGuest.lastName ?? raw.lastName,
+          middleName: cleanedGuest.middleName ?? '',
+          suffix: raw.suffix ?? '',
+          birthdate,
+          sex: raw.sex,
+          cityCode: raw.cityCode,
+          cityName: (raw.cityName ?? '').trim(),
+          teamName: resolvedGuestTeam.team,
+          teamKey: resolvedGuestTeam.teamKey,
+          relationship: raw.relationship ?? null,
+          consentAt: new Date(),
+          warningAcknowledged: true,
+        };
       }
 
-      const profileProblem = requiredProfileBlock(players);
+      const profileProblem = players.length ? requiredProfileBlock(players) : null;
       assertNoBlock(profileProblem, 'PROFILE_INCOMPLETE');
-      assertNoBlock(sexBlock(category, players), 'INELIGIBLE');
-      assertNoBlock(ageBlock(category, players), 'INELIGIBLE');
+      const eligibilitySubjects = guest
+        ? [{ profile: { firstName: guest.firstName, lastName: guest.lastName, sex: guest.sex, birthdate: guest.birthdate } }]
+        : players;
+      assertNoBlock(sexBlock(category, eligibilitySubjects), 'INELIGIBLE');
+      assertNoBlock(ageBlock(category, eligibilitySubjects), 'INELIGIBLE');
       assertNoBlock(await documentBlock(models, category, players), 'MISSING_DOCUMENT');
-      assertNoBlock(await duplicateBlock(models, category, players), 'DUPLICATE_ENTRY');
+      if (!guest) {
+        assertNoBlock(await duplicateBlock(models, category, players), 'DUPLICATE_ENTRY');
+      }
 
       const now = new Date();
       const ttlHours = config.PARTNER_INVITE_TTL_HOURS ?? 48;
       if (category.type === 'doubles' && req.input.registrantId) {
         fail(422, 'VALIDATION_ERROR', 'Registering another player is for singles only');
       }
-      const resolvedEntryTeam = await resolveTeam(models, req.input.teamName ?? registrant.profile?.team ?? '');
+      const resolvedEntryTeam = guest
+        ? { team: guest.teamName || entrant.profile?.team || 'None', teamKey: guest.teamKey ?? normalizeTeamKey(guest.teamName || entrant.profile?.team || '') }
+        : await resolveTeam(models, req.input.teamName ?? registrant.profile?.team ?? '');
       const entryFields = {
         tournamentId: tournament._id, categoryId: category._id,
-        playerIds: players.map(player => player._id),
+        playerIds: guest ? [] : players.map(player => player._id),
         registeredBy: req.user._id, submittedBy: req.user._id,
-        registrantId: registrant._id,
+        registrantId: guest ? null : registrant._id,
         amount: category.entryFee, currency: 'PHP', paymentStatus: 'unpaid',
         teamName: resolvedEntryTeam.team || 'None',
         teamKey: resolvedEntryTeam.teamKey,
         status: inviteeNeedsInvite ? 'pending_invitee' : (category.type === 'doubles' && partnerNeedsInvite ? 'pending_partner' : 'submitted'),
         submittedAt: now,
       };
+      if (guest) entryFields.guests = [guest];
       if (inviteeNeedsInvite) {
         entryFields.inviteStatus = 'pending';
         entryFields.inviteInvitedAt = now;
@@ -524,6 +584,59 @@ export function createEntriesController(models, connection, config) {
         .filter(([, count]) => count > 1)
         .map(([name, count]) => `${count} players share the name "${name}". Check age, city and team.`);
       res.json({ data, meta: { notices } });
+    },
+
+    guestCheck: async (req, res) => {
+      const tournament = await get(models.tournaments, req.params.id);
+      assertNoBlock(registrationWindow(tournament), 'REGISTRATION_CLOSED');
+      const birthdate = req.input.birthdate instanceof Date ? req.input.birthdate : new Date(req.input.birthdate);
+      const key = identityKey({ firstName: req.input.firstName, lastName: req.input.lastName, birthdate });
+      if (!key) fail(422, 'VALIDATION_ERROR', 'Enter the name and birthdate');
+      const clash = await models.users.findOne({
+        $or: [
+          { 'profile.verificationStatus': 'verified', 'profile.identityKey': key },
+          { 'profile.verificationStatus': 'pending', 'profile.identityKey': key },
+        ],
+      }).select('_id').lean();
+      if (clash) {
+        fail(409, 'GUEST_MATCHES_ACCOUNT',
+          'A player with this name and birthdate already has an account. Ask them to enter or accept the invite instead of registering as a guest.');
+      }
+      const sameTournamentGuest = await models.tournament_registrations.findOne({
+        tournamentId: tournament._id,
+        guests: { $elemMatch: { firstName: req.input.firstName.trim(), lastName: req.input.lastName.trim() } },
+      }).select('guests').lean();
+      if (sameTournamentGuest?.guests?.some(candidate =>
+        identityKey({ firstName: candidate.firstName, lastName: candidate.lastName, birthdate: candidate.birthdate }) === key)) {
+        fail(409, 'GUEST_ALREADY_ENTERED',
+          'This guest is already entered in this tournament. Ask them to use their account, or pick another player.');
+      }
+      res.json({ data: { match: false } });
+    },
+
+    listGuestDocuments: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
+      if (!sameId(entry.submittedBy, req.user._id)) await assertGuestDocumentScope(models, req.user, entry);
+      const documents = await listGuestDocs(models, entry._id);
+      res.json({ data: documents.map(guestDocumentSummary) });
+    },
+
+    uploadGuestDocument: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id));
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
+      if (!sameId(entry.submittedBy, req.user._id)) fail(403, 'FORBIDDEN', 'Only the submitter can upload guest documents');
+      const guestIndex = Number(req.params.index);
+      if (!entry.guests?.[guestIndex]) fail(404, 'NOT_FOUND', 'Guest not found on this entry');
+      if (['approved', 'active'].includes(entry.status)) fail(409, 'CONFLICT', 'Guest details are frozen once the entry is approved');
+      if (!req.file) fail(422, 'VALIDATION_ERROR', 'Choose a file to upload');
+      const kind = z.enum(['valid_id', 'guardian_id', 'birth_certificate']).parse(req.params.kind);
+      const document = await storeGuestDocument({ models, connection, entry, guestIndex, kind, file: req.file });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: entry._id, targetType: 'registration', action: 'guest_document_uploaded',
+        reason: `guest ${guestIndex} ${kind}`,
+      });
+      res.status(201).json({ data: guestDocumentSummary(document.toObject ? document.toObject() : document) });
     },
   };
 }

@@ -1,5 +1,5 @@
-import { playerName } from '../../../shared/player-name.mjs';
 import { normalizeTeamKey } from './teams.js';
+import { entryDisplayParts } from './entries.js';
 import { randomInt } from 'node:crypto';
 import mongoose from 'mongoose';
 import { fail, isAdmin } from '../utils/http.js';
@@ -190,16 +190,17 @@ async function loadEntries(models, categoryId, session) {
   const usersById = new Map(users.map(user => [String(user._id), user]));
   return registrations.map(entry => {
     const players = entry.playerIds.map(playerId => usersById.get(String(playerId))).filter(Boolean);
-    const names = players.map(user => playerName(user.profile)).filter(Boolean);
+    const display = entryDisplayParts(entry, usersById);
     const first = players[0]?.profile ?? {};
     return {
       _id: entry._id,
       id: String(entry._id),
       seed: entry.seed ?? null,
       playerIds: entry.playerIds.map(String),
-      name: names.join(' / ') || 'Player',
-      team: String(entry.teamName ?? first.team ?? '').trim() || 'None',
-      teamKey: entry.teamKey ?? first.teamKey ?? normalizeTeamKey(entry.teamName ?? first.team ?? ''),
+      name: display.name,
+      team: display.team,
+      hasGuests: display.hasGuests,
+      teamKey: entry.teamKey ?? first.teamKey ?? normalizeTeamKey(display.team),
       city: String(first.address?.cityName ?? '').trim(),
       groupKey: null,
     };

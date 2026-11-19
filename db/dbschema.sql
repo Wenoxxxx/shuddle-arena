@@ -95,6 +95,23 @@ CREATE TABLE IF NOT EXISTS `player_documents` (
   UNIQUE KEY `uq_player_documents_user_id_kind` (`user_id`, `kind`)
 );
 
+CREATE TABLE IF NOT EXISTS `guest_documents` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `entry_id` CHAR(24) NOT NULL COMMENT 'Tournament entry the guest belongs to',
+  `tournament_id` CHAR(24) NOT NULL,
+  `guest_index` INT NOT NULL COMMENT 'Position of the guest in the entry guests array',
+  `kind` ENUM('valid_id','guardian_id','birth_certificate') NOT NULL,
+  `file_id` CHAR(24) NOT NULL COMMENT 'GridFS file id; never exposed as a public URL',
+  `content_type` TEXT NOT NULL,
+  `size` INT NOT NULL,
+  `original_name` TEXT NULL,
+  `uploaded_at` DATETIME(3) NOT NULL,
+  `created_at` DATETIME(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  UNIQUE KEY `uq_guest_documents_entry_id_guest_index_kind` (`entry_id`, `guest_index`, `kind`),
+  KEY `idx_guest_documents_tournament_id` (`tournament_id`)
+);
+
 CREATE TABLE IF NOT EXISTS `verification_change_requests` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `user_id` CHAR(24) NOT NULL COMMENT 'Tournament Player requesting a name/sex change',
@@ -447,7 +464,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `tournament_id` CHAR(24) NOT NULL,
   `category_id` CHAR(24) NULL COMMENT 'Required for entries submitted through the player entry form',
-  `player_ids` JSON NOT NULL COMMENT '1=singles, 2=doubles (with partner); each player may hold only one live entry per category',
+  `player_ids` JSON NOT NULL COMMENT 'Account players (empty for guest-only entries); each player may hold only one live entry per category',
   `registered_by` CHAR(24) NOT NULL,
   `submitted_by` CHAR(24) NULL COMMENT 'Player who submitted this entry form',
   `partner_id` CHAR(24) NULL COMMENT 'Doubles partner account; absent for singles',
@@ -473,6 +490,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `currency` TEXT NULL COMMENT 'Currency snapshot, currently PHP',
   `team_name` TEXT NULL COMMENT 'One team/club per entry; defaults to submitter profile team',
   `team_key` VARCHAR(255) NULL COMMENT 'Normalized team key; null when no team ("None" is never a team)',
+  `guests` JSON NULL COMMENT 'Tournament-scoped guest players, stored on the entry only (no accounts, no history)',
   `seed` INT NULL COMMENT '1,2,3... null until organizer seeds',
   `status` ENUM('pending','confirmed','waitlisted','withdrawn','submitted','pending_partner','pending_invitee','under_review','cancelled','rejected','approved','payment_submitted','active','expired','disqualified') NOT NULL,
   `entry_code` VARCHAR(255) NULL COMMENT 'Unique ENT-XXXXXX reference issued on approval',
@@ -788,6 +806,7 @@ CREATE TABLE IF NOT EXISTS `drive_connections` (
 -- Foreign keys after every table exists.
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `player_documents` ADD CONSTRAINT `fk_player_documents_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `guest_documents` ADD CONSTRAINT `fk_guest_documents_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `admin_audit` ADD CONSTRAINT `fk_admin_audit_actor_id` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

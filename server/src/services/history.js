@@ -6,6 +6,7 @@ import mongoose from 'mongoose';
 import { fail, sameId } from '../utils/http.js';
 import { categoryLabel } from './results.js';
 import { hasResult } from './standings.js';
+import { entryDisplayParts } from './entries.js';
 
 const displayName = user => playerName(user?.profile) || 'Player';
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -17,10 +18,11 @@ async function namesFor(models, entries) {
     .select('profile.firstName profile.lastName profile.suffix profile.team').lean();
   const byId = new Map(users.map(user => [String(user._id), user]));
   return new Map(entries.map(entry => {
-    const players = entry.playerIds.map(playerId => byId.get(String(playerId))).filter(Boolean);
+    const display = entryDisplayParts(entry, byId);
     return [String(entry._id), {
-      name: players.map(displayName).join(' / ') || 'Player',
-      team: String(entry.teamName ?? players[0]?.profile?.team ?? '').trim() || 'None',
+      name: display.name,
+      team: display.team,
+      hasGuests: display.hasGuests,
       players: entry.playerIds.map(playerId => ({ id: String(playerId), name: displayName(byId.get(String(playerId))) })),
     }];
   }));
