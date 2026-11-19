@@ -6,6 +6,7 @@ import { redactSecrets } from '../utils/redact.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { manilaDateTime, manilaDayKey, nextManilaMidnight } from './manila-time.js';
 import { awardPoint, acknowledgePrompt, buildMatchResult, createInitialScoreState, undoPointState, validateNormalResult } from './scoring.js';
+import { feeders } from './schedule-plan.js';
 import { categoryLabel, afterRecalculation, entriesOut, recalculateCategory } from './results.js';
 
 const ACTIVE_ENTRIES = ['active', 'approved', 'payment_submitted'];
@@ -327,6 +328,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             scoreSequence: nextSequence, scoreState: nextState.scoreState ?? match.scoreState,
             ...(nextState.score ? { score: nextState.score } : { score: { ...(match.score ?? {}), sets } }),
             ...(nextState.result ?? {}),
+            ...(nextState.result?.status === 'completed' ? { completedAt: now() } : {}),
             activeUmpireAssignmentId: assignment._id,
             liveUpdatedAt: now(),
           },
@@ -756,6 +758,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     retire: async (user, matchId, assignmentId, expectedSequence, losingSide, reason = '') => runScoreMutation(
       user, matchId, assignmentId, expectedSequence, 'retired',
       ({ before, match, tournament }) => {
+        if (!reason?.trim()) fail(422, 'VALIDATION_ERROR', 'Retirement needs a reason');
         if (!before) fail(409, 'CONFLICT', 'Start and coin toss must happen before retirement');
         const winnerSide = losingSide === 'A' ? 'B' : 'A';
         const result = buildMatchResult({
@@ -971,6 +974,10 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!match.entryA || !match.entryB) fail(409, 'CONFLICT', 'Both entries must be known before recording a result');
       if (correction && match.status !== 'completed') fail(409, 'CONFLICT', 'Only completed matches can be corrected');
       if (!correction && match.status === 'completed') fail(409, 'CONFLICT', 'Use result correction for a completed match');
+      if (input.outcomeType === 'DISQUALIFIED' && !input.reason?.trim()) {
+        fail(422, 'VALIDATION_ERROR', 'Disqualification needs a reason');
+      }
+      if (correction) await correctionWindowOk(models, match, now());
       const tournament = await models.tournaments.findById(match.tournamentId).lean();
       if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
       const category = await models.tournament_categories.findById(match.categoryId).lean();
@@ -999,6 +1006,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         status: 'completed', outcomeType: input.outcomeType,
         score: result.score, winnerRegistrationId: result.winnerRegistrationId,
         loserRegistrationId: result.loserRegistrationId, resultStats: result.resultStats,
+        ...(correction ? {} : { completedAt: now() }),
       };
       const expectedSequence = input.expectedSequence;
       const eventAction = correction ? 'correction' : input.outcomeType === 'NORMAL' ? 'completed' : input.outcomeType.toLowerCase();
@@ -1065,6 +1073,32 @@ export function createUmpiresService(models, connection, { now = () => new Date(
 
 function recordAudit(models, actorId, targetId, targetType, action, before, after) {
   models.admin_audit.create([auditRow(actorId, targetId, targetType, action, before, after)]).catch(() => {});
+}
+
+/**
+ * Correction window (new-changes.md Part 5): a completed match can be reopened by its umpire
+ * until the next match on that court starts or 10 minutes pass, and only if the match it
+ * feeds has not started. Otherwise the result is final.
+ */
+async function correctionWindowOk(models, match, at) {
+  const finalMessage = 'This result is final. Corrections are allowed within 10 minutes and before the next match on the court or the fed match starts.';
+  if (!match.completedAt || +at - +match.completedAt > 10 * 60000) fail(409, 'CORRECTION_WINDOW_CLOSED', finalMessage);
+  if (match.scheduledAt && match.courtId) {
+    const nextStarted = await models.matches.exists({
+      tournamentId: match.tournamentId, courtId: match.courtId, _id: { $ne: match._id },
+      scheduledAt: { $gt: match.scheduledAt },
+      $or: [{ status: { $in: ['live', 'completed', 'walkover'] } }, { status: 'scheduled', scheduledAt: { $lte: at } }],
+    });
+    if (nextStarted) fail(409, 'CORRECTION_WINDOW_CLOSED', finalMessage);
+  }
+  const categoryMatches = await models.matches.find({ categoryId: match.categoryId })
+    .select('stage groupKey nextMatchId sourceGroupA sourceGroupB categoryId status').lean();
+  // feeders(other) lists the matches feeding into other: match feeds other when it appears there.
+  const downstream = categoryMatches.filter(other =>
+    String(other._id) !== String(match._id) &&
+    feeders(other, categoryMatches).some(item => String(item._id) === String(match._id)) &&
+    ['live', 'completed', 'walkover'].includes(other.status));
+  if (downstream.length) fail(409, 'CORRECTION_WINDOW_CLOSED', finalMessage);
 }
 
 async function expireAssignment(models, assignment, actorId) {

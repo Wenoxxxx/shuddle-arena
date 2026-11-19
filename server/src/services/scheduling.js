@@ -503,7 +503,7 @@ export function createSchedulingService(models, connection) {
           const entries = await entryPlayers(models, [updated.entryA, updated.entryB].filter(Boolean), session);
           await notifyEntries(models, [...entries.values()], nextTournament, {
             title: 'Schedule changed', message: `${updated.round} has a new time or court.`,
-            actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+            actionUrl: `/player/matches?tournament=${tournamentId}`,
           }, session);
         }
         return { match: updated, previous };
@@ -549,7 +549,7 @@ export function createSchedulingService(models, connection) {
           const entries = await entryPlayers(models, [updated.entryA, updated.entryB].filter(Boolean), session);
           await notifyEntries(models, [...entries.values()], nextTournament, {
             title: 'Schedule changed', message: `${updated.round} has a new time or court.`,
-            actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+            actionUrl: `/player/matches?tournament=${tournamentId}`,
           }, session);
         }
         return { match: updated, previous };
@@ -605,7 +605,7 @@ export function createSchedulingService(models, connection) {
             const entries = await entryPlayers(models, [match.entryA, match.entryB].filter(Boolean), session);
             await notifyEntries(models, [...entries.values()], nextTournament, {
               title: 'Schedule changed', message: `${match.round} was moved to a different court or time.`,
-              actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+              actionUrl: `/player/matches?tournament=${tournamentId}`,
             }, session);
           }
         }
@@ -651,7 +651,7 @@ export function createSchedulingService(models, connection) {
         ]);
         await notifyEntries(models, entries, nextTournament, {
           title: 'Tournament schedule published', message: 'Your match times and courts are now available.',
-          actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+          actionUrl: `/player/matches?tournament=${tournamentId}`,
         }, session);
         return {
           matchCount: matches.filter(m => m.scheduledAt).length, publishedAt: new Date(),
@@ -701,7 +701,7 @@ export function createSchedulingService(models, connection) {
         }).select('playerIds').session(session).lean();
         await notifyEntries(models, entries, nextTournament, {
           title: 'Tournament court cancelled', message: `${court.name} was cancelled. Affected matches need a new court and time.`,
-          actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+          actionUrl: `/player/matches?tournament=${tournamentId}`,
         }, session);
         return { court, affectedMatches: matches };
       });
@@ -918,7 +918,7 @@ export async function runScheduleReminderJob({ models, now = new Date() }) {
         userId, type: 'match', channel: 'in_app', title: "You're next",
         message: `${tournament.name}: ${match.round} is next on its court or starts soon.`,
         related: { tournamentId: match.tournamentId, matchId: match._id },
-        actionUrl: `/player/tournaments/${match.tournamentId}/schedule`,
+        actionUrl: `/player/matches?tournament=${match.tournamentId}`,
       })), { session, ordered: true });
       return true;
     });

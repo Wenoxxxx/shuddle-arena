@@ -71,7 +71,7 @@ export async function reserveCourt(models, connection, user, input, walkIn = fal
     }).session(session).lean();
     if (tournamentBlock) {
       fail(409, 'TOURNAMENT_BLOCKED', 'No courts available - tournament ongoing', {
-        actionUrl: `/player/tournaments/${tournamentBlock.tournamentId}/schedule`,
+        actionUrl: `/player/matches?tournament=${tournamentBlock.tournamentId}`,
       });
     }
     let who;
