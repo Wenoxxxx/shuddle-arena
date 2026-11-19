@@ -15,6 +15,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import { TableCell, TableRow } from '../../components/ui/table';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { apiRequest } from '../../lib/api';
+import { sportLabel } from '../../lib/sports';
 
 const requestTones = { pending: 'warning', approved: 'success', rejected: 'danger' };
 const PAGE_SIZE = 10;
@@ -41,9 +42,15 @@ function MembersBoard() {
   }, []);
 
   const reviewRequest = async (id, approved) => {
+    // Cancel on the prompt keeps the request pending; an empty answer rejects without a reason.
+    const reason = approved ? '' : window.prompt('Reason for rejecting (optional). The player will see it.', '');
+    if (reason === null) return;
     setActionId(id);
     try {
-      await apiRequest(`/organizer-requests/${id}`, { method: 'PATCH', body: { status: approved ? 'approved' : 'rejected' } });
+      await apiRequest(`/organizer-requests/${id}`, {
+        method: 'PATCH',
+        body: { status: approved ? 'approved' : 'rejected', ...(reason.trim() ? { reason: reason.trim().slice(0, 500) } : {}) },
+      });
       const { data } = await apiRequest('/organizer-requests?limit=100');
       setRequests(data);
     } catch (failure) {
@@ -108,6 +115,7 @@ function MembersBoard() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="break-all text-sm font-semibold text-foreground">{playerName}</p>
                     <StatusPill tone={requestTones[request.status] ?? 'neutral'}>{request.status}</StatusPill>
+                    <StatusPill tone="neutral">{sportLabel(request.sport)}</StatusPill>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">Submitted {new Date(request.createdAt).toLocaleDateString()}</p>
                   {request.message && <p className="mt-3 rounded-xl bg-background/80 px-3 py-2 text-sm leading-relaxed text-muted-foreground">{request.message}</p>}

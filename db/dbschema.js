@@ -59,6 +59,7 @@ const collections = {
         }
       },
       currentTournamentId: { bsonType: ['objectId', 'null'], description: 'Organizer current tournament; client never decides access' },
+      organizerSport: { enum: ['badminton', 'pickleball'], description: 'Sport this organizer creates tournaments for; missing means badminton' },
       googleId: { bsonType: 'string' },
       profilePicture: {
         bsonType: 'object', required: ['full', 'thumb'],
@@ -815,6 +816,8 @@ const collections = {
       ...editLockFields,
       playerId: { bsonType: 'objectId', description: 'Player requesting Main Organizer status from Staff' },
       message: { bsonType: 'string', description: 'Why the player wants to run a tournament' },
+      sport: { enum: ['badminton', 'pickleball'], description: 'Sport the player will organize; becomes users.organizerSport on approval. Missing means badminton' },
+      rejectionReason: { bsonType: 'string', description: 'Optional staff reason, shown to the player when rejected' },
       status: { enum: ['pending', 'approved', 'rejected'] },
       reviewedBy: { bsonType: ['objectId', 'null'], description: 'Staff user who reviewed' },
       createdAt: { bsonType: 'date' },

@@ -10,6 +10,9 @@ export const pickleballOneGame = Object.freeze({ pointsPerGame: 11, winBy: 2, ca
 /** Tournament sport; documents created before the field existed are badminton. */
 export const sportOf = tournament => tournament?.sport ?? 'badminton';
 
+/** Sport an organizer creates tournaments for; organizers approved before the field existed are badminton. */
+export const organizerSportOf = user => user?.organizerSport ?? 'badminton';
+
 export const pickleballRules = tournament => ({ ...PICKLEBALL_RULE_DEFAULTS, ...tournament?.pickleballRules });
 
 /** Default stage formats for a new category of this tournament's sport, or null to keep the badminton default. */
