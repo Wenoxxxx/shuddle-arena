@@ -815,7 +815,7 @@ describe('HTTP and authentication', () => {
     listed = await admin.agent.get('/api/auth/integrations').expect(200);
     assert.equal(listed.body.data.resend.apiKey.overridden, false);
   });
-  it('resets provider credentials only with a fresh reset OTP and the PIN, keeping library settings', async () => {
+  it('resets custom credentials and the map location only with a fresh reset OTP and the PIN', async () => {
     const admin = await account(['superadmin']);
     await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '12345' }).expect(400);
     await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 'xkeysib-custom', fromEmail: 'custom@example.com' });
@@ -846,14 +846,15 @@ describe('HTTP and authentication', () => {
       config.BREVO_FROM_EMAIL = originalFromEmail;
     }
     const reset = await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(200);
-    assert.deepEqual(reset.body.data.reset.sort(), ['google', 'resend']);
+    assert.deepEqual(reset.body.data.reset.sort(), ['google', 'leaflet', 'resend']);
     const google = await models.integration_settings.findOne({ key: 'google_auth' }).lean();
     const resend = await models.integration_settings.findOne({ key: 'resend' }).lean();
     const leaflet = await models.integration_settings.findOne({ key: 'leaflet' }).lean();
     assert.equal(google.googleClientId, undefined);
     assert.equal(google.googleClientSecret, undefined);
     assert.equal(resend.resendApiKey, undefined);
-    assert.equal(leaflet.leafletLatitude, 8.1575);
+    assert.equal(leaflet.leafletLatitude, undefined);
+    assert.equal(leaflet.enabled, true);
     // The reset approval is single-use, and the next PIN approval is an ordinary one.
     await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
     await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);

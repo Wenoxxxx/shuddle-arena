@@ -87,7 +87,7 @@
 
   // ------------------------------------------------------------------ settings
   db.integration_settings.insertMany([
-    { key: 'leaflet', enabled: true, leafletLatitude: 14.5995, leafletLongitude: 120.9842, updatedAt: at(-30), updatedBy: U.admin },
+    { key: 'leaflet', enabled: true, updatedAt: at(-30), updatedBy: U.admin },
     { key: 'pdf_reports', enabled: true, updatedAt: at(-30), updatedBy: U.admin },
     // Credentials are never seeded: enable these in Settings with your own keys.
     { key: 'google_auth', enabled: false, updatedAt: at(-30), updatedBy: U.admin },
