@@ -151,7 +151,7 @@ export function PlayerTournamentDetail() {
             <Link to={`/player/tournaments/${t._id}/players`} className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
               Official players →
             </Link>
-            {t.schedulePublishedAt && <Link to={`/player/tournaments/${t._id}/schedule`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+            {t.schedulePublishedAt && <Link to={`/player/matches?tournament=${t._id}`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
               Tournament schedule →
             </Link>}
           </div>
