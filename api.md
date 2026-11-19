@@ -201,15 +201,22 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | Method/path | Access | Body/result |
 | --- | --- | --- |
 | `GET /health` | Public | `{data:{status:"ok"}}`; 503 if disconnected |
-| `POST /auth/signup` | Public | `{firstName,lastName,email,password,role}`; role is `player` or `court_owner`; 201 identity |
+| `POST /auth/signup/request-code` | Public | `{email}`; emails a 6-digit signup code valid 15 minutes; 200 `{data:{required:true}}`, or `{required:false}` while Brevo email is off; 409 `CONFLICT` if registered; 429 `TOO_SOON` within 60s of the last code; 503 `DELIVERY_FAILED`; 10 requests per 15 minutes/IP; reCAPTCHA when enabled |
+| `POST /auth/signup` | Public | `{firstName,lastName,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
+| `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
 | `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments` |
 | `POST /auth/logout` | Any | `{}`; destroys session, clears cookie; 204 |
 | `POST /auth/forgot-password` | Public | `{email}`; currently 503 `NOT_CONFIGURED` |
 
-Signup requires an 8-character password, maximum 72 UTF-8 bytes; names are
+Signup, Google sign-up completion and password reset require a password of
+at least 8 characters with an uppercase letter, a lowercase letter, a number
+and a symbol, maximum 72 UTF-8 bytes; otherwise 400 `VALIDATION_ERROR`. Login
+still accepts any existing password; names are
 trimmed and limited to 100 characters. Emails are normalized to lowercase.
-Accounts become active immediately; email verification is not implemented.
+Accounts become active immediately. While Brevo email is on, password signups
+must prove the email with the code first and get `emailVerifiedAt`; while it is
+off, signup skips the code and the email stays unverified.
 Signup does not automatically log in. Login errors are generic. Every
 authenticated request reloads account status and roles, so suspension or role
 revocation takes effect immediately. Identity never includes password hashes.
@@ -612,7 +619,7 @@ implemented and use real API data.
 Not implemented: admin player rankings, platform-wide masterlist, spectator
 access, payment gateways, offline scoring, double elimination, pickleball and
 tournament PDF exports. Non-tournament dashboard screens may still use demo
-data. Email verification, staff email invitations/new-account signup, issue
+data. Staff email invitations/new-account signup, issue
 updates and distributed rate-limit storage remain outside this slice.
 
 Product decisions still marked `[OPEN]`, including current defaults, are listed

@@ -4,9 +4,11 @@ import { fail } from '../utils/http.js';
 import { identity, rotateSession, sessionCall } from '../services/auth.js';
 import { recordActivity } from '../services/activity.js';
 import { googleConfigured, googleSettings, integrationEnabled } from '../services/integrations.js';
+import { signupVerification } from '../services/signup-verification.js';
 
 /** Request handlers for auth; dependencies are injected for testing. */
 export async function createAuthController(models, config) {
+  const verification = signupVerification(models, config);
   const dummyHash = await bcrypt.hash('dummy-password-for-timing-only', config.BCRYPT_ROUNDS);
   const googleReady = async () => {
     const { credentials } = await googleSettings(models, config);
@@ -104,11 +106,19 @@ export async function createAuthController(models, config) {
       recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_up' });
       res.status(201).json({ data: await identity(user, models) });
     },
+    // Signup already answers 409 for a taken email, so this check exposes nothing new; the route rate-limits it.
+    checkEmail: async (req, res) => {
+      res.json({ data: { available: !(await models.users.exists({ email: req.input.email })) } });
+    },
+    requestSignupCode: async (req, res) => res.json({ data: await verification.requestCode(req.input.email) }),
     postSignup: async (req, res) => {
       const input = req.input;
+      if (await models.users.exists({ email: input.email })) fail(409, 'CONFLICT', 'An account with this email already exists.');
+      const verified = await verification.consume(input.email, input.code);
       const user = await models.users.create({
         email: input.email, passwordHash: await bcrypt.hash(input.password, config.BCRYPT_ROUNDS),
         roles: [input.role], profile: { firstName: input.firstName, lastName: input.lastName }, status: 'active',
+        ...(verified ? { emailVerifiedAt: new Date() } : {}),
       });
       recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_up' });
       res.status(201).json({ data: await identity(user, models) });

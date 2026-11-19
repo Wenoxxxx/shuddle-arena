@@ -10,7 +10,7 @@
 //
 // Dates are relative to the moment it runs, so upcoming bookings and tournaments stay upcoming.
 // Payments, refunds and paymentStatus agree (paymentStatus is derived from them; see services/payments.js).
-// Not seeded: GridFS files (player_documents, payment and refund proofs), drive_connections, password_resets,
+// Not seeded: GridFS files (player_documents, payment and refund proofs), drive_connections, password_resets, email_verifications,
 // sessions and locks, because they need real files, tokens or secrets.
 
 /* global db, print, ObjectId, NumberInt, SEED_PASSWORD_HASH */

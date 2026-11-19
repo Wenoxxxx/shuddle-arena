@@ -187,10 +187,14 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/google/pending', controller.getPendingGoogle);
   router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password }).strict()), controller.completeGoogle);
 
-  router.post('/signup', authLimit, recaptcha, (req, _res, next) => {
+  router.post('/email-available', limit(15 * 60000, 30), validate(z.object({ email }).strict()), controller.checkEmail);
+  // The code request already passed reCAPTCHA, so the final signup with that code skips it.
+  router.post('/signup/request-code', limit(15 * 60000, 10), recaptcha, validate(z.object({ email }).strict()), controller.requestSignupCode);
+  router.post('/signup', authLimit, (req, res, next) => (typeof req.body?.code === 'string' ? next() : recaptcha(req, res, next)), (req, _res, next) => {
     if (req.body?.role && !['player', 'court_owner'].includes(req.body.role)) fail(422, 'VALIDATION_ERROR', 'Only players and court owners may sign up');
     next();
-  }, validate(z.object({ firstName: text.max(100), lastName: text.max(100), email, password, role: z.enum(['player', 'court_owner']) }).strict()), controller.postSignup);
+  }, validate(z.object({ firstName: text.max(100), lastName: text.max(100), email, password, role: z.enum(['player', 'court_owner']),
+    code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postSignup);
   router.post('/login', authLimit, recaptcha, validate(z.object({ email, password: z.string().min(1).max(256) }).strict()), controller.postLogin);
   router.get('/me', requireAuth, controller.getMe);
   router.post('/logout', controller.postLogout);
