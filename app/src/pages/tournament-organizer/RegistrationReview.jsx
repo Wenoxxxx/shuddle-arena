@@ -248,15 +248,6 @@ export default function RegistrationReviewPage() {
           <div><p className="text-xs uppercase text-muted-foreground">Entry fee</p><p className="text-foreground">{entry.amount != null ? `₱${Number(entry.amount).toLocaleString()}` : '—'}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Entry code</p><p className="break-all font-mono text-foreground">{entry.entryCode || 'Issued after approval'}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Payment deadline</p><p className="text-foreground">{fmt(entry.paymentDeadline ?? entry.tournament?.payment?.paymentDeadline)}</p></div>
-          {entry.registeredBy && (
-            <div className="sm:col-span-2 lg:col-span-4">
-              <p className="text-xs uppercase text-muted-foreground">Registered by</p>
-              <p className="break-words text-foreground">
-                {entry.registeredBy.name}{entry.registeredBy.relationship ? ` (${entry.registeredBy.relationship})` : ''}
-                {entry.registeredBy.email ? ` · ${entry.registeredBy.email}` : ''}
-              </p>
-            </div>
-          )}
         </CardContent>
       </Card>
 

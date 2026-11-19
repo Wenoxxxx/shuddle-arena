@@ -36,7 +36,7 @@ function playerSummary(user) {
   const name = playerName(user.profile);
   return {
     id: String(user._id), name: name || user.email || 'Player', email: user.email ?? '',
-    idStatus: user.profile?.idStatus ?? 'unverified', managed: user.managed === true,
+    idStatus: user.profile?.idStatus ?? 'unverified',
   };
 }
 
@@ -90,9 +90,6 @@ function playerReviewSummary(user) {
     team: profile.team ?? '',
     idStatus: profile.idStatus ?? 'unverified',
     duplicateFlag: Boolean(profile.duplicateFlag),
-    managed: user.managed === true,
-    relationship: user.managedRelationship ?? null,
-    contactEmail: profile.contactEmail ?? '',
   };
 }
 
@@ -212,13 +209,7 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     .filter(player => player.missingDocuments.length > 0)
     .map(player => `${player.name}: ${player.missingDocuments.map(document => document.label).join(', ')}`);
 
-  const managedRecords = playerIds.map(playerId => byId.get(String(playerId))).filter(user => user?.managed);
-  const representativeIds = [...new Set(managedRecords.map(record => String(record.managedBy)))];
-  const representatives = representativeIds.length ? await models.users.find({ _id: { $in: representativeIds } })
-    .select('email profile').lean() : [];
-  const representativeById = new Map(representatives.map(record => [String(record._id), record]));
   const submitterRecord = entry.submittedBy ? byId.get(String(entry.submittedBy)) : null;
-  const relationship = managedRecords[0]?.managedRelationship ?? null;
 
   return {
     ...entry,
@@ -234,14 +225,7 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     players,
     partner: entry.partnerId ? playerReviewSummary(byId.get(String(entry.partnerId))) : null,
     submitter: entry.submittedBy ? playerReviewSummary(byId.get(String(entry.submittedBy))) : null,
-    registeredBy: submitterRecord ? {
-      ...playerReviewSummary(submitterRecord),
-      relationship,
-    } : null,
-    managedPlayers: managedRecords.map(record => ({
-      ...playerReviewSummary(record),
-      representative: playerReviewSummary(representativeById.get(String(record.managedBy))),
-    })),
+    registeredBy: submitterRecord ? playerReviewSummary(submitterRecord) : null,
     decision: entry.decision ? {
       status: entry.decision,
       by: playerReviewSummary(decider),
@@ -726,7 +710,7 @@ export function createTournamentsController(models, connection, config) {
           : null,
         models.users.find({
           _id: { $in: [...(entry.playerIds ?? []), entry.partnerId, entry.submittedBy, entry.decidedBy].filter(Boolean) },
-        }).select('email profile managed managedBy managedRelationship').lean(),
+        }).select('email profile').lean(),
       ]);
       const userById = new Map(users.map(user => [String(user._id), user]));
       res.json({
@@ -846,29 +830,7 @@ export function createTournamentsController(models, connection, config) {
             { _id: entry.tournamentId }, { $inc: { registrationRevision: 1 } }, { session },
           );
 
-          if (approving) {
-            await models.users.updateMany(
-              { _id: { $in: entry.playerIds } },
-              { $set: {
-                'profile.idStatus': 'verified',
-                'profile.idVerifiedBy': req.user._id,
-                'profile.idVerifiedAt': now,
-                'profile.idStatusReason': `Verified with approved entry ${entryCode}`,
-              } },
-              { session },
-            );
-          } else if (DOCUMENT_REJECTION_REASONS.includes(rejectionReason)) {
-            await models.users.updateOne(
-              { _id: id.parse(req.input.playerId) },
-              { $set: {
-                'profile.idStatus': 'rejected',
-                'profile.idVerifiedBy': req.user._id,
-                'profile.idVerifiedAt': now,
-                'profile.idStatusReason': [rejectionLabel, req.input.note].filter(Boolean).join(' — '),
-              } },
-              { session },
-            );
-          }
+          // Tournament Player verification is decided by the Super Admin, never by entry approval.
           return result;
         });
       } catch (error) {

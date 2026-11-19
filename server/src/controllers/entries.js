@@ -28,9 +28,6 @@ function objectIds(values) {
   return [...new Set(values.filter(value => value && mongoose.isValidObjectId(String(value))).map(String))];
 }
 
-const displayName = user => playerName(user?.profile)
-  || user?.email || 'Player';
-
 function userSummary(user) {
   if (!user) return null;
   return {
@@ -39,8 +36,6 @@ function userSummary(user) {
     lastName: user.profile?.lastName ?? '',
     name: playerName(user.profile),
     idStatus: user.profile?.idStatus ?? 'unverified',
-    managed: user.managed === true,
-    managedRelationship: user.managedRelationship ?? null,
   };
 }
 
@@ -71,7 +66,7 @@ async function presentEntries(models, entries, viewerId) {
   const [categories, tournaments, users, counts] = await Promise.all([
     models.tournament_categories.find({ _id: { $in: categoryIds } }).select(CATEGORY_FIELDS).lean(),
     models.tournaments.find({ _id: { $in: tournamentIds } }).select(TOURNAMENT_FIELDS).lean(),
-    models.users.find({ _id: { $in: userIds } }).select('profile managed managedBy managedRelationship').lean(),
+    models.users.find({ _id: { $in: userIds } }).select('profile').lean(),
     enteredCategoryCounts(models, viewerId, tournamentIds),
   ]);
   const categoryById = new Map(categories.map(category => [String(category._id), category]));
@@ -93,7 +88,6 @@ async function presentEntries(models, entries, viewerId) {
     const submitter = entry.submittedBy ? usersById.get(String(entry.submittedBy)) : null;
     const latest = latestPayment.get(String(entry._id));
     const isSubmitter = sameId(entry.submittedBy, viewerId);
-    const partnerOwned = Boolean(partner?.managed && sameId(partner.managedBy, viewerId));
     return {
       ...entry,
       category,
@@ -111,7 +105,7 @@ async function presentEntries(models, entries, viewerId) {
       canCancel: isSubmitter
         && CANCELLABLE_STATUSES.includes(entry.status)
         && !(entry.status === 'approved' && entry.paymentStatus !== 'unpaid'),
-      canRespond: (sameId(entry.partnerId, viewerId) || partnerOwned) && entry.status === 'pending_partner',
+      canRespond: sameId(entry.partnerId, viewerId) && entry.status === 'pending_partner',
       canWithdraw: isSubmitter
         && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending',
       canPay: isSubmitter && !paymentWindowBlock(entry),
@@ -144,18 +138,11 @@ export function createEntriesController(models, connection, config) {
       });
       if (!category) fail(404, 'NOT_FOUND', 'Category not found');
 
-      let entrant = req.user;
-      if (req.input.playerId && !sameId(req.input.playerId, req.user._id)) {
-        entrant = await models.users.findOne({
-          _id: id.parse(req.input.playerId), managed: true, managedBy: req.user._id, status: 'active',
-        });
-        if (!entrant) fail(403, 'FORBIDDEN', 'You can only register yourself or a player you manage');
-      }
+      const entrant = req.user;
 
       const players = [entrant];
       let partner = null;
       let partnerNeedsInvite = false;
-      let partnerCoveredBySubmitter = false;
       if (category.type === 'doubles') {
         if (!req.input.partnerId) fail(422, 'VALIDATION_ERROR', 'Select a partner account for doubles');
         if (sameId(req.input.partnerId, entrant._id)) fail(409, 'ENTRY_BLOCKED', 'You cannot be your own partner');
@@ -164,9 +151,7 @@ export function createEntriesController(models, connection, config) {
         });
         if (!partner) fail(404, 'NOT_FOUND', 'Partner player account not found');
         players.push(partner);
-        partnerCoveredBySubmitter = Boolean(partner.managed && sameId(partner.managedBy, req.user._id));
-        // A managed player run by the same representative needs no invite; anyone else must accept.
-        partnerNeedsInvite = !partnerCoveredBySubmitter;
+        partnerNeedsInvite = true;
       } else if (req.input.partnerId) {
         fail(422, 'VALIDATION_ERROR', 'Singles entries do not take a partner');
       }
@@ -203,7 +188,7 @@ export function createEntriesController(models, connection, config) {
           fail(409, 'CATEGORY_FULL', 'This category is already full');
         }
         const [created] = await models.tournament_registrations.create([entryFields], { session });
-        if (category.type === 'singles' || partnerCoveredBySubmitter) {
+        if (category.type === 'singles') {
           return models.tournament_registrations.findOneAndUpdate(
             { _id: created._id },
             { $set: { status: 'under_review' } },
@@ -217,9 +202,7 @@ export function createEntriesController(models, connection, config) {
         await notifyPlayer(models, {
           userId: partner._id,
           title: 'Doubles partner invite',
-          message: partner.managed
-            ? `${playerName(req.user.profile)} registered ${displayName(entrant)} with ${displayName(partner)} for ${tournament.name}. Accept or decline from My entries.`
-            : `${playerName(req.user.profile)} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
+          message: `${playerName(req.user.profile)} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
           registrationId: saved._id, tournamentId: tournament._id,
         });
       }
@@ -237,10 +220,7 @@ export function createEntriesController(models, connection, config) {
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
-      const managedIds = await models.users.distinct('_id', {
-        managed: true, managedBy: req.user._id, status: 'active',
-      });
-      const involved = [req.user._id, ...managedIds];
+      const involved = [req.user._id];
       await expirePartnerInvites(models, { $or: [{ submittedBy: { $in: involved } }, { partnerId: { $in: involved } }] });
       await runDuePaymentJobs({ models, config });
 
@@ -262,21 +242,11 @@ export function createEntriesController(models, connection, config) {
     },
 
     respondPartner: async (req, res) => {
-      const managedIds = await models.users.distinct('_id', {
-        managed: true, managedBy: req.user._id, status: 'active',
-      });
-      const involved = [req.user._id, ...managedIds];
-      await expirePartnerInvites(models, { _id: req.params.id, partnerId: { $in: involved } });
+      await expirePartnerInvites(models, { _id: req.params.id, partnerId: req.user._id });
       const entry = await models.tournament_registrations.findOne({
-        _id: id.parse(req.params.id), partnerId: { $in: involved }, status: 'pending_partner',
+        _id: id.parse(req.params.id), partnerId: req.user._id, status: 'pending_partner',
       });
       if (!entry) fail(404, 'NOT_FOUND', 'Partner invite not found or no longer pending');
-      if (!sameId(entry.partnerId, req.user._id)) {
-        const partner = await models.users.findById(entry.partnerId).select('managed managedBy').lean();
-        if (!partner?.managed || !sameId(partner.managedBy, req.user._id)) {
-          fail(403, 'FORBIDDEN', 'This partner invite belongs to another account');
-        }
-      }
 
       const now = new Date();
       if (entry.partnerExpiresAt && entry.partnerExpiresAt <= now) {
@@ -407,35 +377,16 @@ export function createEntriesController(models, connection, config) {
     partnerSearch: async (req, res) => {
       const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
       const terms = q.split(/\s+/).map(term => ({ $regex: term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }));
-      const managedIds = await models.users.distinct('_id', {
-        managed: true, managedBy: req.user._id, status: 'active',
-      });
       const players = await models.users.find({
         _id: { $ne: req.user._id },
         status: 'active', roles: 'player',
         $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }] })),
-      }).select('profile managed managedBy').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(20).lean();
-      res.json({ data: players.map(player => {
-        const owned = managedIds.some(value => sameId(value, player._id));
-        if (player.managed && !owned) {
-          // Another account's managed player: keep the surname abbreviated.
-          const last = String(player.profile?.lastName ?? '').trim();
-          return {
-            id: String(player._id),
-            name: playerName({ ...player.profile, lastName: last && `${last[0]}.` }),
-            managed: true,
-            ownedByMe: false,
-            age: ageOn(player.profile?.birthdate),
-            ageGroup: null,
-          };
-        }
-        return {
-          ...userSummary(player),
-          ownedByMe: owned,
-          age: ageOn(player.profile?.birthdate),
-          ageGroup: null,
-        };
-      }) });
+      }).select('profile').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(20).lean();
+      res.json({ data: players.map(player => ({
+        ...userSummary(player),
+        age: ageOn(player.profile?.birthdate),
+        ageGroup: null,
+      })) });
     },
   };
 }
