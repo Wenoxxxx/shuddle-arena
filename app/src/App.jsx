@@ -48,7 +48,7 @@ import PlayerOrganizer from './pages/player/Organizer';
 import PlayerLiveScores from './pages/player/LiveScores';
 import PlayerUmpire from './pages/player/Umpire';
 import PlayerMyMatches from './pages/player/MyMatches';
-import PlayerTournamentSchedule from './pages/player/TournamentSchedule';
+import PlayerScheduleRedirect from './pages/player/ScheduleRedirect';
 import PlayerHistory from './pages/player/History';
 import PlayerHistoryDetail from './pages/player/HistoryDetail';
 import PlayerProfilePublic from './pages/player/PlayerProfile';
@@ -149,7 +149,7 @@ function App() {
           <Route path="invite/:entryId" element={<PlayerInvite />} />
           <Route path="tournaments/:id/players" element={<PlayerOfficialPlayers />} />
           <Route path="tournaments/:id/draw" element={<PlayerTournamentDraw />} />
-          <Route path="tournaments/:id/schedule" element={<PlayerTournamentSchedule />} />
+          <Route path="tournaments/:id/schedule" element={<PlayerScheduleRedirect />} />
           <Route path="matches" element={<PlayerMyMatches />} />
           <Route path="recovery" element={<PlayerRecovery />} />
           <Route path="organizer" element={<PlayerOrganizer />} />

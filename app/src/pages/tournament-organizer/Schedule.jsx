@@ -1,4 +1,5 @@
 import CourtPlanner from './CourtPlanner';
+import MatchCard from '../../components/tournament/MatchCard';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import Page from '../../components/shared/Page';
@@ -244,24 +245,17 @@ export default function SchedulePage() {
               {matches.length === 0 ? <p className="text-sm text-muted-foreground">No drawn matches on this page.</p> : (
                 <div className="space-y-2">
                   {matches.map(match => {
-                    const court = courtMap.get(String(match.courtId));
-                    const time = match.scheduledAt ? manilaParts(match.scheduledAt) : null;
                     const checked = selectedMatches.includes(String(match._id));
-                    return <Card key={match._id}>
-                      <CardContent className="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between sm:p-4">
-                        <div className="flex min-w-0 gap-2">
-                          {match.status === 'scheduled' && <input aria-label={`Select ${match.matchNumber} for swap`} type="checkbox" checked={checked}
+                    return <MatchCard key={match._id} match={{ ...match, mySide: null }} category={match.category} selected={checked}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {match.status === 'scheduled' && <label className="flex items-center gap-1 text-sm">
+                          <input aria-label={`Select ${match.matchNumber} for swap`} type="checkbox" checked={checked}
                             onChange={event => setSelectedMatches(current => event.target.checked
                               ? [...current.slice(-1), String(match._id)]
-                              : current.filter(id => id !== String(match._id)))} />}
-                          <div className="min-w-0">
-                            <p className="break-words font-semibold text-foreground">{match.round} · {match.matchNumber}</p>
-                            <p className="break-words text-sm text-muted-foreground">{match.labelA || 'TBD'} vs {match.labelB || 'TBD'}</p>
-                            <p className="text-sm text-muted-foreground">{court?.name ?? (match.scheduledAt ? 'Court unavailable' : match.unscheduledReason || 'Unscheduled')}
-                              {time && ` · ${time.year}-${time.month}-${time.day} ${time.hour}:${time.minute} (Manila)`}</p>
-                          </div>
-                        </div>
+                              : current.filter(id => id !== String(match._id)))} /> Select for swap
+                        </label>}
                         {match.status === 'scheduled' && <Button size="sm" variant="outline" onClick={() => startEdit(match)}>Move / lock</Button>}
+                      </div>
                         {editing === String(match._id) && (
                           <form className="grid min-w-0 gap-2 sm:max-w-sm sm:grid-cols-2" onSubmit={event => {
                             event.preventDefault();
@@ -283,8 +277,7 @@ export default function SchedulePage() {
                             </div>
                           </form>
                         )}
-                      </CardContent>
-                    </Card>;
+                    </MatchCard>;
                   })}
                 </div>
               )}
