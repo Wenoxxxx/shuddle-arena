@@ -1348,7 +1348,7 @@ describe('tournament module — slice 1', () => {
     assert.equal(approved.body.data.status, 'approved');
     assert.match(approved.body.data.entryCode, /^ENT-[A-Z2-9]{6}$/);
     assert.equal(approved.body.data.players[0].name, 'Test User');
-    assert.equal((await models.users.findById(player.user._id)).profile.idStatus, 'verified');
+    assert.equal((await models.users.findById(player.user._id)).profile.idStatus, 'unverified');
 
     await agent.patch(`/api/organizer/registrations/${entry._id}`).send({ action: 'approve' }).expect(409);
     await agent.patch(`/api/organizer/registrations/${entry._id}`)
@@ -1539,18 +1539,35 @@ describe('tournament module — slice 2', () => {
 
   async function readyPlayer(options = {}) {
     const acct = await account(['player']);
+    const birthdate = options.birthdate ?? '1995-05-15';
     const body = {
       firstName: options.firstName ?? 'Test',
       lastName: options.lastName ?? 'Player',
       suffix: options.suffix,
-      birthdate: options.birthdate ?? '1995-05-15',
+      birthdate,
       sex: options.sex ?? 'male',
       team: options.team ?? 'Smash Club',
       address: COMPLETE_ADDRESS,
     };
     const res = await acct.agent.patch('/api/profile').send(body).expect(200);
+    const pdfFile = { filename: 'id.pdf', contentType: 'application/pdf' };
     await acct.agent.post('/api/profile/documents/valid_id')
-      .attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
+      .attach('file', Buffer.from('%PDF-1.4 id'), pdfFile).expect(201);
+    await acct.agent.post('/api/profile/documents/birth_certificate')
+      .attach('file', Buffer.from('%PDF-1.4 birth'), { filename: 'birth.pdf', contentType: 'application/pdf' }).expect(201);
+    if (new Date(`${birthdate}T00:00:00.000Z`).getTime() > Date.now() - 18 * 365.25 * 86400000) {
+      await acct.agent.post('/api/profile/documents/guardian_id')
+        .attach('file', Buffer.from('%PDF-1.4 guardian'), { filename: 'guardian.pdf', contentType: 'application/pdf' }).expect(201);
+    }
+    await acct.agent.post('/api/profile/verification').send({
+      firstName: body.firstName, lastName: body.lastName, middleName: '', suffix: body.suffix ?? '',
+      birthdate, sex: body.sex, address: COMPLETE_ADDRESS, phone: '09171234567', team: body.team,
+      birthdateConfirmed: true,
+    }).expect(201);
+    const admin = await account(['superadmin']);
+    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const target = queue.body.data.find(item => item.email === acct.user.email);
+    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     acct.profile = res.body.data;
     acct.user = await models.users.findById(acct.user._id);
     return acct;
@@ -1689,7 +1706,7 @@ describe('tournament module — slice 2', () => {
     assert.equal(detail.body.data.categories[0].entryCount, 0);
     assert.equal(detail.body.data.categories[0].slotsRemaining, 1);
 
-    const filler = await readyPlayer();
+    const filler = await readyPlayer({ firstName: 'Filler' });
     await models.tournament_registrations.create({
       tournamentId: tournament._id, categoryId: category._id,
       playerIds: [filler.user._id], registeredBy: filler.user._id,
@@ -1699,16 +1716,16 @@ describe('tournament module — slice 2', () => {
     assert.equal(fullDetail.body.data.categories[0].entryCount, 1);
     assert.equal(fullDetail.body.data.categories[0].slotsRemaining, 0);
 
-    const late = await readyPlayer();
+    const late = await readyPlayer({ firstName: 'Late' });
     const full = await late.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
     assert.equal(full.body.error.code, 'CATEGORY_FULL');
   });
 
-  it('blocks incomplete profiles and duplicate entries', async () => {
+  it('blocks unverified accounts and duplicate entries', async () => {
     const { tournament, category } = await openTournament();
     const incomplete = await account(['player']);
-    const profileBlock = await incomplete.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
-    assert.equal(profileBlock.body.error.code, 'PROFILE_INCOMPLETE');
+    const verificationBlock = await incomplete.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(403);
+    assert.equal(verificationBlock.body.error.code, 'VERIFICATION_REQUIRED');
 
     const player = await readyPlayer();
     await player.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
@@ -1716,25 +1733,32 @@ describe('tournament module — slice 2', () => {
     assert.equal(duplicate.body.error.code, 'DUPLICATE_ENTRY');
   });
 
-  it('requires a complete address and a valid ID on the profile before entering', async () => {
-    const { tournament, category } = await openTournament();
+  it('requires verification (with address and documents) before entering', async () => {
     const basics = { firstName: 'Gap', lastName: 'Profile', birthdate: '1995-05-15', sex: 'male' };
-    const pdf = () => ({ filename: 'id.pdf', contentType: 'application/pdf' });
 
     const noAddress = await account(['player']);
     await noAddress.agent.patch('/api/profile').send(basics).expect(200);
-    await noAddress.agent.post('/api/profile/documents/valid_id').attach('file', Buffer.from('%PDF-1.4 id'), pdf()).expect(201);
-    const addressBlock = await noAddress.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
-    assert.equal(addressBlock.body.error.code, 'PROFILE_INCOMPLETE');
-    assert.match(addressBlock.body.error.message, /complete address/);
+    await noAddress.agent.post('/api/profile/verification').send({
+      ...basics, middleName: '', suffix: '', phone: '09171234567', team: '', birthdateConfirmed: true,
+    }).expect(400);
 
     const noId = await account(['player']);
     await noId.agent.patch('/api/profile').send({ ...basics, address: COMPLETE_ADDRESS }).expect(200);
-    const idBlock = await noId.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
+    const idBlock = await noId.agent.post('/api/profile/verification').send({
+      ...basics, middleName: '', suffix: '', address: COMPLETE_ADDRESS, phone: '09171234567', team: '', birthdateConfirmed: true,
+    }).expect(422);
     assert.equal(idBlock.body.error.code, 'MISSING_DOCUMENT');
-    assert.match(idBlock.body.error.message, /valid ID/);
+    assert.match(idBlock.body.error.message, /valid_id/);
 
-    await noId.agent.post('/api/profile/documents/valid_id').attach('file', Buffer.from('%PDF-1.4 id'), pdf()).expect(201);
+    await noId.agent.post('/api/profile/documents/valid_id').attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
+    await noId.agent.post('/api/profile/documents/birth_certificate').attach('file', Buffer.from('%PDF-1.4 birth'), { filename: 'birth.pdf', contentType: 'application/pdf' }).expect(201);
+    const { tournament, category } = await openTournament();
+    const gated = await noId.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(403);
+    assert.equal(gated.body.error.code, 'VERIFICATION_REQUIRED');
+    const admin = await account(['superadmin']);
+    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const target = queue.body.data.find(item => item.email === noId.user.email);
+    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     const noTeam = await noId.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
     assert.equal(noTeam.body.data.teamName, 'None');
   });
@@ -1760,22 +1784,33 @@ describe('tournament module — slice 2', () => {
     assert.equal(closedBlock.body.error.code, 'REGISTRATION_CLOSED');
   });
 
-  it('requires guardian ID and birth certificate for under-age entries', async () => {
+  it('requires guardian ID and birth certificate for under-age verification', async () => {
     const { tournament, category } = await openTournament({ ageGroup: 'U-18', requiresBirthCert: true });
-    const minor = await readyPlayer({ birthdate: '2012-05-10' });
-    const missingGuardian = await minor.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
-    assert.equal(missingGuardian.body.error.code, 'MISSING_DOCUMENT');
-    assert.match(missingGuardian.body.error.message, /guardian ID/i);
+    const minor = await account(['player']);
+    await minor.agent.patch('/api/profile').send({
+      firstName: 'Young', lastName: 'Player', birthdate: '2012-05-10', sex: 'male', address: COMPLETE_ADDRESS,
+    }).expect(200);
+    await minor.agent.post('/api/profile/documents/valid_id')
+      .attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
+    await minor.agent.post('/api/profile/documents/birth_certificate')
+      .attach('file', Buffer.from('%PDF-1.4 birth'), { filename: 'birth.pdf', contentType: 'application/pdf' }).expect(201);
+    const missingGuardian = await minor.agent.post('/api/profile/verification').send({
+      firstName: 'Young', lastName: 'Player', birthdate: '2012-05-10', sex: 'male',
+      address: COMPLETE_ADDRESS, phone: '09171234567', birthdateConfirmed: true,
+    }).expect(422);
+    assert.match(missingGuardian.body.error.message, /guardian_id/);
 
     await minor.agent.post('/api/profile/documents/guardian_id')
       .attach('file', Buffer.from('%PDF-1.4 guardian'), { filename: 'guardian.pdf', contentType: 'application/pdf' })
       .expect(201);
-    const missingCertificate = await minor.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
-    assert.match(missingCertificate.body.error.message, /birth certificate/i);
-
-    await minor.agent.post('/api/profile/documents/birth_certificate')
-      .attach('file', Buffer.from('%PDF-1.4 birth'), { filename: 'birth.pdf', contentType: 'application/pdf' })
-      .expect(201);
+    await minor.agent.post('/api/profile/verification').send({
+      firstName: 'Young', lastName: 'Player', birthdate: '2012-05-10', sex: 'male',
+      address: COMPLETE_ADDRESS, phone: '09171234567', birthdateConfirmed: true,
+    }).expect(201);
+    const admin = await account(['superadmin']);
+    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const target = queue.body.data.find(item => item.email === minor.user.email);
+    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     const created = await minor.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
     assert.equal(created.body.data.status, 'under_review');
   });
@@ -1887,14 +1922,30 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
 
   async function readyPlayer(options = {}) {
     const acct = await account(['player']);
+    const birthdate = options.birthdate ?? '1995-05-15';
     const res = await acct.agent.patch('/api/profile').send({
       firstName: options.firstName ?? 'Review', lastName: options.lastName ?? 'Player',
       suffix: options.suffix,
-      birthdate: options.birthdate ?? '1995-05-15', sex: options.sex ?? 'male', team: 'Smash Club',
+      birthdate, sex: options.sex ?? 'male', team: 'Smash Club',
       address: COMPLETE_ADDRESS,
     }).expect(200);
     await acct.agent.post('/api/profile/documents/valid_id')
       .attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
+    await acct.agent.post('/api/profile/documents/birth_certificate')
+      .attach('file', Buffer.from('%PDF-1.4 birth'), { filename: 'birth.pdf', contentType: 'application/pdf' }).expect(201);
+    if (new Date(`${birthdate}T00:00:00.000Z`).getTime() > Date.now() - 18 * 365.25 * 86400000) {
+      await acct.agent.post('/api/profile/documents/guardian_id')
+        .attach('file', Buffer.from('%PDF-1.4 guardian'), { filename: 'guardian.pdf', contentType: 'application/pdf' }).expect(201);
+    }
+    await acct.agent.post('/api/profile/verification').send({
+      firstName: options.firstName ?? 'Review', lastName: options.lastName ?? 'Player',
+      middleName: '', suffix: options.suffix ?? '', birthdate, sex: options.sex ?? 'male',
+      address: COMPLETE_ADDRESS, phone: '09171234567', team: 'Smash Club', birthdateConfirmed: true,
+    }).expect(201);
+    const admin = await account(['superadmin']);
+    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const target = queue.body.data.find(item => item.email === acct.user.email);
+    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     acct.profile = res.body.data;
     acct.user = await models.users.findById(acct.user._id);
     return acct;
@@ -1971,7 +2022,8 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     await admin.agent.delete(base).send({}).expect(403);
     const details = await organizer.agent.get(`/api/organizer/registrations/${entry._id}`).expect(200);
     assert.equal(details.body.data.players[0].name, 'Review Player III');
-    assert.equal(details.body.data.players[0].idStatus, 'unverified');
+    assert.equal(details.body.data.players[0].verificationStatus, 'verified');
+    assert.match(details.body.data.players[0].tournamentPlayerId, /^TP-/);
     const results = await stranger.agent.get('/api/players/partner-search?q=Review').expect(200);
     assert.doesNotMatch(JSON.stringify(results.body), /profilePicture|pictureUrl|avatarUrl|\/content\?|private\.jpg/i);
     await models.tournament_organizers.updateOne({ tournamentId: tournament._id, userId: organizer.user._id }, { $set: { status: 'revoked' } });
@@ -2001,7 +2053,7 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     assert.doesNotMatch(letter.textContent, /\/documents\//);
 
     const second = await models.tournament_registrations.create({
-      tournamentId: tournament._id, categoryId: entry.categoryId, playerIds: [(await readyPlayer()).user._id],
+      tournamentId: tournament._id, categoryId: entry.categoryId, playerIds: [(await readyPlayer({ firstName: 'Second' })).user._id],
       registeredBy: player.user._id, submittedBy: player.user._id, status: 'under_review',
       paymentStatus: 'unpaid', submittedAt: new Date(), createdAt: new Date(),
     });
@@ -2015,7 +2067,7 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     assert.equal(stillUnderReview.status, 'under_review');
   });
 
-  it('document rejections choose a player and mark only that player ID as rejected', async () => {
+  it('rejects ID document reasons for verified players and keeps eligibility reasons', async () => {
     const { organizer, entry, player } = await reviewFixture();
     const other = await readyPlayer({ firstName: 'Other' });
     await models.tournament_registrations.updateOne({ _id: entry._id }, {
@@ -2026,30 +2078,34 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     await organizer.agent.patch(`/api/organizer/registrations/${entry._id}`)
       .send({ action: 'reject', rejectionReason: 'id_unclear', playerId: String(stranger.user._id) }).expect(422);
 
-    devOutbox.length = 0;
-    const rejected = await organizer.agent.patch(`/api/organizer/registrations/${entry._id}`)
+    // Verified Tournament Players can no longer be rejected for ID documents.
+    const verifiedDocReject = await organizer.agent.patch(`/api/organizer/registrations/${entry._id}`)
       .send({ action: 'reject', rejectionReason: 'id_unclear', playerId: String(player.user._id), note: 'Photo is blurry' })
+      .expect(422);
+    assert.equal(verifiedDocReject.body.error.code, 'DOCUMENT_VERIFIED');
+
+    // Eligibility reasons still work.
+    const rejected = await organizer.agent.patch(`/api/organizer/registrations/${entry._id}`)
+      .send({ action: 'reject', rejectionReason: 'level_too_high', note: 'Level too high for this category' })
       .expect(200);
     assert.equal(rejected.body.data.status, 'rejected');
     assert.equal(rejected.body.data.entryCode, undefined);
 
     const rejectedUser = await models.users.findById(player.user._id).lean();
     const untouched = await models.users.findById(other.user._id).lean();
-    assert.equal(rejectedUser.profile.idStatus, 'rejected');
+    assert.equal(rejectedUser.profile.idStatus, 'unverified');
     assert.equal(untouched.profile.idStatus, 'unverified');
+    assert.equal(rejectedUser.profile.verificationStatus, 'verified');
 
     const letter = devOutbox.find(mail => mail.to === player.user.email);
-    assert.match(letter.textContent, /Reason: ID unclear or does not match the name/);
-    assert.match(letter.textContent, /Note from the organizer: Photo is blurry/);
+    assert.match(letter.textContent, /Reason: Level too high/);
 
     await organizer.agent.patch(`/api/organizer/registrations/${entry._id}`)
       .send({ action: 'approve' }).expect(409);
   });
 
   it('shows the review payload with flags, documents, and read-only decisions', async () => {
-    const { organizer, entry, player } = await reviewFixture();
-    await player.agent.post('/api/profile/documents/valid_id')
-      .attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
+    const { organizer, entry } = await reviewFixture();
 
     const detail = await organizer.agent.get(`/api/organizer/registrations/${entry._id}`).expect(200);
     const [reviewed] = detail.body.data.players;
@@ -2070,9 +2126,8 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
 
   it('serves private documents only to managers of that entry, with a manager-scoped audited link', async () => {
     const { organizer, entry, player } = await reviewFixture();
-    const uploaded = await player.agent.post('/api/profile/documents/valid_id')
-      .attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
-    assert.equal(uploaded.body.data.kind, 'valid_id');
+    const uploaded = await models.player_documents.findOne({ userId: player.user._id, kind: 'valid_id' }).lean();
+    assert.equal(uploaded.kind, 'valid_id');
     const documentId = (await models.player_documents.findOne({ userId: player.user._id }).lean())._id;
 
     const signed = await organizer.agent.get(`/api/organizer/registrations/${entry._id}/documents/${documentId}/url`).expect(200);
