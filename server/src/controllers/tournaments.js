@@ -8,7 +8,7 @@ import { tournamentAccess } from '../middleware/authorization.js';
 import { rotateSession } from '../services/auth.js';
 import { recordActivity } from '../services/activity.js';
 import { ageOn, isUnder18 } from '../services/age.js';
-import { publicStatuses, transitions, publishRequiredFields } from '../validators/tournaments.js';
+import { publicStatuses, sports, transitions, publishRequiredFields } from '../validators/tournaments.js';
 import {
   SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
   registrationWindow, expirePartnerInvites, notifyPlayer, notificationRecipients, contactEmail, generateEntryCode, slotCount, entryDisplayParts,
@@ -294,16 +294,19 @@ export function createTournamentsController(models, connection, config) {
     // ── Public / player ───────────────────────────────────────────────────────
 
     getTournaments: async (req, res) => {
-      const { status, venue, type, page, limit } = z.object({
+      const { status, venue, type, sport, page, limit } = z.object({
         status: z.enum([...publicStatuses]).optional(),
         venue:  z.string().trim().max(200).optional(),
         type:   z.enum(['singles', 'doubles']).optional(),
+        sport:  z.enum(sports).optional(),
         page:   z.coerce.number().int().min(1).max(100000).default(1),
         limit:  z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
 
       const filter = { status: { $in: status ? [status] : publicStatuses } };
       if (venue) filter.venue = { $regex: venue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      // Tournaments created before the sport field are badminton.
+      if (sport) filter.sport = sport === 'badminton' ? { $in: ['badminton', null] } : sport;
 
       if (type) {
         const ids = await models.tournament_categories.find({ type }).distinct('tournamentId');
