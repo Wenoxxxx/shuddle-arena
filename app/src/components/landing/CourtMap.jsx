@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/card';
-import { Badge } from '../ui/badge';
 import { Clock, MapPin, Minus, Phone, Plus } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MapContainer, Marker, TileLayer, Tooltip, useMap } from 'react-leaflet';
@@ -51,25 +50,17 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
     : override ?? MAPS_CONFIG.center;
 
   return (
-    <section id="locations" className="arena-locations w-full bg-white border-t border-brand-accent/10">
+    <section id="locations" className="arena-locations w-full bg-brand-bg">
       <div className="arena-container">
         <div className="arena-location-heading">
-          <p className="arena-eyebrow text-brand-accent">03 / Find us</p>
-          <div>
-            <h2 className="text-brand-text">One hub. Easy to reach.</h2>
-            <p className="max-w-2xl text-sm text-brand-text-mute leading-relaxed">
-              Drop by for open play, league nights, and tournaments. Find your way to your next game.
-            </p>
-          </div>
+          <h2 className="text-brand-text">Where to find us</h2>
+          <p className="text-brand-text-mute">Open play, league nights and tournaments all happen here.</p>
         </div>
 
         <div className="arena-location-content grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-stretch">
           <Card className="rounded-2xl border border-brand-accent/15 bg-brand-bg p-5 sm:p-6 gap-0 ring-0 justify-between">
             <div>
-              <Badge variant="secondary" className="h-auto gap-2 bg-brand-accent/10 px-3 py-1 text-[11px] tracking-[0.2em] text-brand-accent uppercase">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" />Court location
-              </Badge>
-              <h3 className="mt-3 font-display text-lg sm:text-xl font-bold text-brand-text">{court.name}</h3>
+              <h3 className="font-display text-lg sm:text-xl font-bold text-brand-text">{court.name}</h3>
               <dl className="mt-4 space-y-3 text-sm">
                 {[[MapPin, 'Address', court.address], [Clock, 'Hours', court.hours], [Phone, 'Contact', court.phone]].map(([Icon, label, value]) => (
                   <div className="flex gap-3" key={label}>

@@ -1,0 +1,89 @@
+# Landing sporty style: radius, roundness and theme
+
+This is the reference for the "sporty" landing look: tight grotesk headings, small uppercase labels, nearly square controls and the Shuddle green palette. The layout ideas came from a premium sports-equipment site. The colors and fonts are Shuddle's own.
+
+All values live in `app/src/pages/landing/landing.css` unless noted. Fonts are covered in [landing-fonts-migration.md](landing-fonts-migration.md).
+
+## Roundness scale
+
+The landing uses three radius steps. Pick from these, and don't add a fourth.
+
+| Step | Value | Used for |
+|------|-------|----------|
+| Control | `4px` | Every button and clickable control: CTAs, header sign in / sign up, theme toggle, menu toggle, mobile menu links, the arrow chip on tournament cards |
+| Tile | `6px` | Content tiles: tournament cards (`.arena-watch-card`) |
+| Round | `50%` | Decorative dots only: the net posts on the court diagram |
+
+Pills (`999px`) are **not** part of the sporty look. The square-ish corners are what make it read as sporty rather than soft.
+
+### Buttons
+
+| Button | Class | Radius | Size | Text | Colors |
+|--------|-------|--------|------|------|--------|
+| Hero primary | `.arena-cta` | 4px | min-height 48px, padding 12px 24px | 13px, weight 500, uppercase, `0.04em` tracking | White background, green `#0c6017` text. Hover `#e8f3e6` |
+| Hero secondary | `.arena-cta .arena-cta-ghost` | 4px | same | same | Transparent, 1px `rgb(255 255 255 / 70%)` border, white text. Hover 14% white fill |
+| Solid (footer) | `.arena-cta .arena-cta-solid` | 4px | same | same | Green background, white text. Hover 85% opacity |
+| Header sign up | `.arena-signup-link` | 4px | min-height 40px, padding 8px 16px | 12px, weight 500, uppercase, `0.04em` tracking | Green background, white text |
+| Header sign in | `.arena-login-link` | 4px | same | same | Green text, `nav-hover` fill on hover |
+| Theme / menu toggle | `.arena-theme-toggle`, `.arena-menu-toggle` | 4px | 40px desktop, 44px mobile | icon only | 1px `--arena-line` border, green icon |
+| Card arrow chip | `.arena-watch-go svg` | 4px | 44px (18px icon + 13px padding) | icon only | 12% green fill. Turns solid green with a white icon when the card is hovered |
+
+The shared `Button` component (`components/ui/Button.jsx`) and the global `--btn-radius` token in `index.css` are still `rounded-full` / `9999px` for the dashboard. The landing overrides them through its own classes. That works because `landing.css` is unlayered, so it beats Tailwind's layered utilities. Don't remove the landing class from a button, or it turns back into a pill.
+
+### Known outliers (still rounded)
+
+These landing pieces don't follow the scale yet:
+
+- `CourtMap.jsx`: the location card and map frame use `rounded-2xl` (18px), and "Get Directions" uses `rounded-full` with a hard-coded `hover:bg-[#094d12]`.
+- `court-map.css`: 12px and 14px radii on the map chrome.
+- `.arena-mobile-actions a` in `landing.css` still says `999px`. Nothing currently matches it, because the mobile actions hold only buttons.
+
+To finish the look, move the map card and frame to `6px` and the directions link to `4px`.
+
+## Theme
+
+Colors come from the global brand tokens in `app/src/index.css`, with landing additions on `.arena-landing`. The dark theme is set by `data-theme="dark"` on the landing wrapper (`LandingLayouts.jsx`, through `useSidebarTheme`).
+
+| Token | Light | Dark | Role |
+|-------|-------|------|------|
+| `--color-brand-bg` | `#fffafa` | `#101a13` | Page background |
+| `--color-brand-text` | `#050505` | `#f4f7f1` | Main text |
+| `--color-brand-text-mute` | `#6e6e6e` | `#b9c9ba` | Leads, captions, eyebrows |
+| `--color-brand-accent` | `#0c6017` | `#0c6017` | Buttons, links, highlights |
+| `--arena-accent-ink` | n/a | `#8cd797` | Green used as *text* on dark backgrounds, where `#0c6017` is too dark to read |
+| `--color-brand-nav-hover` | `#fffded` | `#23382a` | Hover fill |
+| `--arena-line` | accent at 20% | `rgb(140 215 151 / 36%)` | Borders and dividers |
+| `--arena-tile` | accent 7% mixed into bg | `#1a2a1f` | Card tiles |
+| `--arena-court` | `#0c6017` | `#163e25` | Court diagram section |
+
+Rules:
+
+- Green is the only accent. Don't introduce a second brand color. Hovers either darken the green (`#094d12`), lighten it (`#e8f3e6` on white buttons) or drop opacity to 85%.
+- In dark mode, green text uses `--arena-accent-ink`. Green *fills* stay `#0c6017` with white text.
+- The hero photo keeps its color under a green-black overlay (`rgb(5 14 9 / …)`). Don't grayscale it.
+
+## Type
+
+| Element | Font | Size | Style |
+|---------|------|------|-------|
+| `h1, h2, h3` | Geist | — | weight 500, `-0.035em` tracking |
+| Hero headline | Geist | `clamp(44px, min(9vw, 13svh), 120px)` | line-height 0.98, vertically centered on the left |
+| Section `h2` | Geist | `clamp(30px, 4vw, 52px)` | line-height 1.05 |
+| Manifesto paragraph | Geist | `clamp(26px, 3.4vw, 46px)` | weight 500, first line indented 28% (no indent under 640px) |
+| Tile titles, court role titles | Geist | 30–44px / 24–32px | uppercase |
+| Eyebrow (`.arena-eyebrow`) | Google Sans | 11px | weight 500, uppercase, `0.06em` tracking, muted color |
+| Hero caption, nav links, buttons, tile meta | Google Sans | 12–13px | weight 500, uppercase, `0.03–0.04em` tracking |
+| Body copy | Google Sans | 15–16px | line-height 1.6, sentence case |
+
+Big headings are sentence case and tightly tracked. Small text is uppercase and loosely tracked. That contrast carries the sporty feel, so keep it when adding sections.
+
+## Layout patterns
+
+- **Header:** a full-width bar fixed at the top. Nav sits on the left, the logo is centered and the actions are on the right, using a 3-column grid from 900px up. It has a blurred, 92%-opaque background and a 1px bottom border.
+- **Hero:** full-bleed photo with the headline centered on the left. The caption and CTAs are pinned to the bottom left.
+- **Manifesto** (`.arena-manifesto`): an eyebrow label sits in the indent of a large paragraph. On scroll, its words go from gray to the text color one at a time while the whole section is on screen. This is CSS-only (`view-timeline` plus one span per word). Browsers without scroll-driven animations, and users who prefer reduced motion, see solid text.
+- **Court** (`.arena-roles`): a three-column badminton court drawn to scale on green.
+- **Tiles** (`.arena-watch-card`): a big uppercase title, small uppercase meta, and an arrow chip pinned to the bottom left.
+- **Footer:** a large green CTA heading with a solid button.
+
+Section padding is `clamp(64px, 9vw, 120px)` top and bottom (`clamp(72px, 10vw, 140px)` for the manifesto). The content width is `min(100% - clamp(32px, 6vw, 80px), 1120px)` (`.arena-container`).

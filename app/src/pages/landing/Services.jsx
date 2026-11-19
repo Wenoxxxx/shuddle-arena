@@ -1,30 +1,21 @@
-import { Button } from '../../components/ui/Button';
-import { Link } from 'react-router-dom';
-import { CalendarDays, Trophy, ChartNoAxesCombined } from 'lucide-react';
-
-const features = [
-  { title: 'Make time for play.', description: 'Find available courts, book your next session, and spend more time doing what you love.', details: 'Court booking / Live availability', action: 'Find your next court', to: '/auth/signup', Icon: CalendarDays },
-  { title: 'Bring the competition.', description: 'Bring your community together with seamless registrations, tournament brackets, and live scoring.', details: 'Tournaments / Live scoring / Rankings', action: 'Explore tournaments', to: '/auth/login', Icon: Trophy },
-  { title: 'Grow your home court.', description: 'Keep your courts moving with smart scheduling, staff management, and clear revenue insights.', details: 'Smart scheduling / Owner analytics', action: 'Join the community', to: '/auth/signup', Icon: ChartNoAxesCombined },
+const roles = [
+  { title: 'Players', summary: 'See open slots, reserve a court and get your booking confirmed.', items: ['Live court availability', 'Tournament entry', 'Results and rankings'] },
+  { title: 'Organizers', summary: 'Open registration, build the draw and score matches as they happen.', items: ['Registrations and entries', 'Brackets and round robins', 'Live scoring'] },
+  { title: 'Court owners', summary: 'Set court hours, follow bookings and see how your courts are doing.', items: ['Court hours and schedules', 'Staff accounts', 'Revenue reports'] },
 ];
 
 export default function Services() {
   return (
-    <section id="services" className="arena-services">
+    <section id="services" className="arena-roles">
       <div className="arena-container">
-        <div className="arena-section-heading"><p className="arena-eyebrow">Your game, supported</p><h2>One arena. More possibilities.</h2></div>
-        <div className="arena-feature-grid">
-          {features.map(({ title, description, details, action, to, Icon }) => (
-            <article key={title} className="arena-feature">
-              <div className="arena-feature-art" aria-hidden="true"><Icon strokeWidth={2.2} /></div>
-              <div className="arena-feature-content">
-                <h3>{title}</h3>
-                <p className="arena-feature-description">{description}</p>
-                <ul className="arena-feature-details" aria-label="Features">
-                  {details.split(' / ').map((detail) => <li key={detail}>{detail}</li>)}
-                </ul>
-                <Button nativeButton={false} render={<Link role="link" to={to} />} variant="link" className="arena-text-link">{action}</Button>
-              </div>
+        <h2>Made for everyone on court.</h2>
+        <div className="arena-court">
+          <span className="arena-court-net" aria-hidden="true" />
+          {roles.map(({ title, summary, items }) => (
+            <article key={title} className="arena-role">
+              <h3>{title}</h3>
+              <p>{summary}</p>
+              <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
             </article>
           ))}
         </div>

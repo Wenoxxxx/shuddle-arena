@@ -6,11 +6,10 @@ import arenaLogoWhite from '../../assets/sa-logo-transparent-white.svg';
 import { Moon, Sun } from 'lucide-react';
 
 const navItems = [
-  { label: 'Home', href: '#home' },
-  { label: 'About', href: '#about' },
-  { label: 'Services', href: '#services' },
-  { label: 'Location', href: '#locations' },
-
+  // Rooted at "/" so the links still work from other landing pages such as /tournaments/:sport.
+  { label: 'Services', href: '/#services' },
+  { label: 'Tournaments', href: '/#tournaments' },
+  { label: 'Location', href: '/#locations' },
 ];
 
 export default function LandingHeader({ theme = 'light', onToggleTheme = () => {} }) {
@@ -25,6 +24,7 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
 
   return (
     <header className="arena-header">
+      <div className="arena-header-bar">
       <div className="arena-container">
         <div className="arena-header-inner">
           <Link to="/" id="header-logo-link" onClick={() => setIsMenuOpen(false)}>
@@ -42,13 +42,10 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
           <div className="arena-header-actions hidden">
             {themeToggle}
             <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} variant="ghost" size="sm" id="header-signin-link" className="arena-login-link">
-              Login
+              Sign in
             </Button>
             <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" id="header-signup-link" className="arena-signup-link">
               Sign Up
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-              </svg>
             </Button>
           </div>
 
@@ -74,17 +71,18 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
           </div>
         </div>
       </div>
+      </div>
 
       {isMenuOpen && (
-        <div className="arena-mobile-menu border-t border-gray-200/60 bg-brand-bg/95 backdrop-blur-lg">
+        <div className="arena-mobile-menu">
           <nav aria-label="Mobile navigation" id="landing-mobile-navigation" className="arena-container flex flex-col gap-1">
             {navItems.map((item) => (
-              <a key={item.label} href={item.href} onClick={() => setIsMenuOpen(false)} className="rounded-2xl px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-nav-hover">
+              <a key={item.label} href={item.href} onClick={() => setIsMenuOpen(false)} className="font-medium text-brand-text">
                 {item.label}
               </a>
             ))}
-            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" onClick={() => setIsMenuOpen(false)} className="arena-signup-link mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-3 text-sm font-semibold text-white hover:bg-[#094d12]">
-              Book a Court
+            <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" onClick={() => setIsMenuOpen(false)} className="arena-signup-link mt-2 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-semibold">
+              Book a court
             </Button>
           </nav>
         </div>
