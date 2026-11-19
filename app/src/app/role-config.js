@@ -5,6 +5,7 @@ const superadminNavigationGroups = [
   { label: 'Management', items: [
     { name: 'Users', segment: 'users', icon: Users },
     { name: 'Verifications', segment: 'verifications', icon: ShieldCheck },
+    { name: 'Recovery', segment: 'recovery', icon: ShieldCheck },
     { name: 'Staff oversight', segment: 'staff', icon: ClipboardCheck },
     { name: 'Courts', segment: 'courts', icon: Home },
     { name: 'Disputes', segment: 'disputes', icon: ShieldAlert },
@@ -72,6 +73,7 @@ const playerNavigationGroups = [
     { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
     { name: 'My matches', segment: 'matches', icon: Swords },
+    { name: 'Recover account', segment: 'recovery', icon: ShieldCheck },
     { name: 'My Entries', segment: 'entries', icon: ClipboardList },
     { name: 'Organizer', segment: 'organizer', icon: Crown },
   ] },

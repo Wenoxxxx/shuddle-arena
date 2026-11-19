@@ -330,6 +330,27 @@ export const organizerGuestApi = {
   update: (entryId, index, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/guests/${encodeURIComponent(index)}`, { method: 'PATCH', body }),
 };
 
+export const recoveryApi = {
+  mine: () => apiRequest('/profile/recovery'),
+  submit: body => {
+    const form = new FormData();
+    form.append('file', body.file);
+    for (const [key, value] of Object.entries(body)) {
+      if (key !== 'file' && value !== undefined) form.append(key, value);
+    }
+    return apiRequest('/profile/recovery', { method: 'POST', body: form });
+  },
+  idUrl: id => apiRequest(`/profile/recovery/${encodeURIComponent(id)}/id/url`),
+  submitObjection: (requestId, token) => apiRequest(`/auth/recovery/objection/${encodeURIComponent(requestId)}?token=${encodeURIComponent(token)}`),
+};
+
+export const adminRecoveryApi = {
+  queue: (params = {}) => apiRequest(`/admin/recovery-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decide: (id, body) => apiRequest(`/admin/recovery-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  idUrl: id => apiRequest(`/admin/recovery-requests/${encodeURIComponent(id)}/id/url`),
+  oldDocUrl: (id, kind) => apiRequest(`/admin/recovery-requests/${encodeURIComponent(id)}/old-documents/${encodeURIComponent(kind)}/url`),
+};
+
 export const verificationApi = {
   status: () => apiRequest('/profile/verification'),
   submit: body => apiRequest('/profile/verification', { method: 'POST', body }),

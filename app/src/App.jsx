@@ -40,6 +40,8 @@ import PlayerTournaments, { PlayerTournamentDetail } from './pages/player/Tourna
 import PlayerEntries from './pages/player/Entries';
 import PlayerInvite from './pages/player/Invite';
 import PlayerPayment from './pages/player/Payment';
+import PlayerRecovery from './pages/player/Recovery';
+import RecoveryObjection from './pages/auth/RecoveryObjection';
 import PlayerOfficialPlayers from './pages/player/OfficialPlayers';
 import PlayerTournamentDraw from './pages/player/TournamentDraw';
 import PlayerOrganizer from './pages/player/Organizer';
@@ -60,6 +62,7 @@ import SuperadminCourts from './pages/superadmin/Courts';
 import SuperadminTournaments from './pages/superadmin/Tournaments';
 import SuperadminReports from './pages/superadmin/Reports';
 import SuperadminAudit from './pages/superadmin/Audit';
+import SuperadminRecovery from './pages/superadmin/Recovery';
 import SuperadminSettings from './pages/superadmin/Settings';
 import SuperadminVerifications from './pages/superadmin/Verifications';
 import './App.css'; // Global fonts
@@ -80,6 +83,7 @@ function App() {
         <Route path="/auth/signup" element={<SignUp />} />
         <Route path="/auth/forgot-password" element={<ForgotPassword />} />
         <Route path="/auth/reset-password" element={<ResetPassword />} />
+        <Route path="/auth/recovery/objection/:id" element={<RecoveryObjection />} />
 
         {/* Superadmin Dashboard */}
         <Route path="/superadmin" element={<DashboardLayout role="superadmin" />}>
@@ -92,6 +96,7 @@ function App() {
           <Route path="reports" element={<SuperadminReports />} />
           <Route path="audit" element={<SuperadminAudit />} />
           <Route path="verifications" element={<SuperadminVerifications />} />
+          <Route path="recovery" element={<SuperadminRecovery />} />
           <Route path="settings" element={<SuperadminSettings />} />
           <Route path="profile" element={<Profile role="Superadmin" />} />
         </Route>
@@ -146,6 +151,7 @@ function App() {
           <Route path="tournaments/:id/draw" element={<PlayerTournamentDraw />} />
           <Route path="tournaments/:id/schedule" element={<PlayerTournamentSchedule />} />
           <Route path="matches" element={<PlayerMyMatches />} />
+          <Route path="recovery" element={<PlayerRecovery />} />
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
           <Route path="umpire" element={<PlayerUmpire />} />
