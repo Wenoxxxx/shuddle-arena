@@ -60,8 +60,7 @@ Desktop.ini
 .local/
 .superdesign
 
-# Local-only: specs, editor config, tests
-context/
+# Local-only: editor config, tests
 .zed/
 server/tests/
 app/e2e/
