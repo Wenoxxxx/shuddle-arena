@@ -70,7 +70,7 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
       </div>
 
       {isMenuOpen && (
-        <div className="arena-mobile-menu border-t border-gray-200/60 bg-brand-bg/95 backdrop-blur-lg">
+        <div className="arena-mobile-menu">
           <nav aria-label="Mobile navigation" id="landing-mobile-navigation" className="arena-container flex flex-col gap-1">
             {navItems.map((item) => (
               <a key={item.label} href={item.href} onClick={() => setIsMenuOpen(false)} className="rounded-2xl px-4 py-2.5 text-sm font-medium text-brand-text hover:bg-brand-nav-hover">
@@ -78,7 +78,7 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
               </a>
             ))}
             <Button nativeButton={false} render={<Link role="link" to="/auth/signup" />} variant="default" size="sm" onClick={() => setIsMenuOpen(false)} className="arena-signup-link mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-3 text-sm font-semibold text-white hover:bg-[#094d12]">
-              Book a Court
+              Book a court
             </Button>
           </nav>
         </div>
