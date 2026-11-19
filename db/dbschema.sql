@@ -455,6 +455,15 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `partner_invited_at` DATETIME(3) NULL,
   `partner_responded_at` DATETIME(3) NULL,
   `partner_expires_at` DATETIME(3) NULL,
+  `partner_invite_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the 24-hour partner invite reminder is sent',
+  `partner_invite_nonce` TEXT NULL COMMENT 'Rotates on each partner invite; consumed with the one-time email link',
+  `registrant_id` CHAR(24) NULL COMMENT 'Player being registered; differs from the submitter when registering another player',
+  `invite_status` ENUM('pending','accepted','declined','expired','cancelled') NULL COMMENT 'Registrant invite answer for register-another-player singles entries',
+  `invite_invited_at` DATETIME(3) NULL,
+  `invite_responded_at` DATETIME(3) NULL,
+  `invite_expires_at` DATETIME(3) NULL,
+  `invite_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the 24-hour registrant invite reminder is sent',
+  `invite_nonce` TEXT NULL COMMENT 'Rotates on each registrant invite; consumed with the one-time email link',
   `submitted_at` DATETIME(3) NULL,
   `cancelled_at` DATETIME(3) NULL,
   `organizer_hidden_at` DATETIME(3) NULL COMMENT 'Organizer-list archive marker; entry and history are retained',
@@ -465,7 +474,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `team_name` TEXT NULL COMMENT 'One team/club per entry; defaults to submitter profile team',
   `team_key` VARCHAR(255) NULL COMMENT 'Normalized team key; null when no team ("None" is never a team)',
   `seed` INT NULL COMMENT '1,2,3... null until organizer seeds',
-  `status` ENUM('pending','confirmed','waitlisted','withdrawn','submitted','pending_partner','under_review','cancelled','rejected','approved','payment_submitted','active','expired','disqualified') NOT NULL,
+  `status` ENUM('pending','confirmed','waitlisted','withdrawn','submitted','pending_partner','pending_invitee','under_review','cancelled','rejected','approved','payment_submitted','active','expired','disqualified') NOT NULL,
   `entry_code` VARCHAR(255) NULL COMMENT 'Unique ENT-XXXXXX reference issued on approval',
   `payment_deadline` DATETIME(3) NULL COMMENT 'Tournament payment deadline snapshot at approval',
   `payment_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the payment reminder is sent',
@@ -505,7 +514,8 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   KEY `idx_tournament_registrations_tournament_id_player_ids` (`tournament_id`, `player_ids`),
   KEY `idx_tournament_registrations_category_id_status` (`category_id`, `status`),
   KEY `idx_tournament_registrations_submitted_by_created_at` (`submitted_by`, `created_at` DESC),
-  KEY `idx_tournament_registrations_partner_id_partner_status` (`partner_id`, `partner_status`)
+  KEY `idx_tournament_registrations_partner_id_partner_status` (`partner_id`, `partner_status`),
+  KEY `idx_tournament_registrations_registrant_id_invite_status` (`registrant_id`, `invite_status`)
 );
 
 CREATE TABLE IF NOT EXISTS `tournament_courts` (

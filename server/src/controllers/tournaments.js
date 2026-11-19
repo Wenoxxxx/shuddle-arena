@@ -681,7 +681,7 @@ export function createTournamentsController(models, connection, config) {
       };
       if (query.status && query.status !== 'pending_partner') filter.status = query.status;
 
-      await expirePartnerInvites(models, {
+      await expirePartnerInvites(models, config, {
         tournamentId: query.tournamentId ? query.tournamentId : { $in: managedIds },
       });
 
