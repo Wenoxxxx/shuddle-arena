@@ -140,8 +140,26 @@ export default function SchedulePage() {
   const matches = schedule?.matches ?? [];
   const conflictsCount = schedule?.meta?.conflictTotal ?? 0;
 
-  async function act(action, payload) {
-    if (!schedule || !tournamentId) return;
+  async function moveEarliest(conflict) {
+    if (!schedule || !tournamentId || busy) return;
+    setBusy(true);
+    try {
+      const preview = await schedulingApi.earliestPreview(tournamentId, conflict.matchId);
+      const slot = preview?.data ?? preview;
+      const when = manilaParts(slot.scheduledAt);
+      const label = `Move ${conflict.match ?? 'this match'} to ${slot.courtName} on ${when.year}-${when.month}-${when.day} ${when.hour}:${when.minute} (Manila)?`;
+      if (!window.confirm(label)) return;
+      await schedulingApi.moveEarliest(tournamentId, conflict.matchId, { scheduleRevision: schedule.tournament.scheduleRevision });
+      toast.success('Match moved to its earliest valid time');
+      await load();
+      const refreshed = await schedulingApi.manager(tournamentId, { page: 1, limit: PAGE_SIZE });
+      setConflicts(refreshed?.data?.conflicts ?? []);
+      setPage(1);
+    } catch (error) { toast.error(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function act(action, payload) {    if (!schedule || !tournamentId) return;
     setBusy(true);
     try {
       let response;
@@ -276,12 +294,21 @@ export default function SchedulePage() {
             {tab === 'conflicts' && <>
               {conflictsCount === 0 ? <p className="text-sm text-muted-foreground">No schedule conflicts found.</p> : (
                 <div className="space-y-2">
-                  {(conflicts ?? []).map((conflict, index) => <Card key={`${conflict.type}-${conflict.matchId}-${index}`}>
+                  {(conflicts ?? []).map((conflict, index) => <Card key={`${String(conflict.matchId)}-${index}`}>
                     <CardContent className="p-3">
-                      <p className="break-words text-sm font-medium text-foreground">{conflict.type.replaceAll('_', ' ')}</p>
-                      <p className="break-all text-xs text-muted-foreground">Match {String(conflict.matchId)}{conflict.otherMatchId ? ` · conflicts with ${String(conflict.otherMatchId)}` : ''}</p>
+                      <p className="break-words text-sm font-medium text-foreground">{conflict.message}</p>
                     </CardContent>
                   </Card>)}
+                  <Card><CardContent className="flex min-w-0 flex-col gap-2 p-3">
+                    <p className="break-words text-sm font-medium">Move a conflicting match to its earliest valid time</p>
+                    <div className="flex flex-wrap gap-2">
+                      {[...new Map((conflicts ?? []).map(item => [String(item.matchId), item])).values()].map(item => (
+                        <Button key={String(item.matchId)} size="sm" variant="outline" disabled={busy} onClick={() => moveEarliest(item)}>
+                          Move {item.match ?? 'match'} to earliest valid time
+                        </Button>
+                      ))}
+                    </div>
+                  </CardContent></Card>
                 </div>
               )}
               <PagerRow page={page} total={conflictsCount} onChange={value => { setLoading(true); setPage(value); }} />

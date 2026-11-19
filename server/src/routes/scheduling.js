@@ -33,6 +33,8 @@ export function schedulingRouter(models, connection, auth) {
   router.post('/tournaments/:id/schedule/generate', ...manager, validate(scheduleGenerateInput), controller.generate);
   router.patch('/tournaments/:id/schedule/:matchId', ...manager, validate(scheduleEditInput), respectLock(models, 'match', 'matchId'), controller.edit);
   router.post('/tournaments/:id/schedule/swap', ...manager, validate(scheduleSwapInput), controller.swap);
+  router.get('/tournaments/:id/schedule/:matchId/earliest', ...manager, controller.earliestPreview);
+  router.post('/tournaments/:id/schedule/:matchId/earliest', ...manager, validate(scheduleCourtCancelInput), controller.moveEarliest);
   router.get('/tournaments/:id/schedule/conflicts', ...manager, query(pageQuery), controller.conflicts);
   router.post('/tournaments/:id/schedule/publish', ...manager, validate(schedulePublishInput), controller.publish);
   router.post('/tournaments/:id/schedule/courts/:courtId/cancel', ...manager, validate(scheduleCourtCancelInput), controller.cancelCourt);
