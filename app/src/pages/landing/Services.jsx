@@ -8,9 +8,9 @@ export default function Services() {
   return (
     <section id="services" className="arena-roles">
       <div className="arena-container">
-        <h2>One place for players, organizers and court owners.</h2>
-        {/* The grid is drawn as a badminton court: boundary, column lines and doubles service line. */}
+        <h2>Made for everyone on court.</h2>
         <div className="arena-court">
+          <span className="arena-court-net" aria-hidden="true" />
           {roles.map(({ title, summary, items }) => (
             <article key={title} className="arena-role">
               <h3>{title}</h3>
