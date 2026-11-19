@@ -1,3 +1,4 @@
+import { playerName, rosterName } from '../../../shared/player-name.mjs';
 import { previewMatches } from './draws.js';
 import { changeDay, fitOptions, followingDay } from './court-planner.js';
 import { scoringLockReason, stageRules } from './category-formats.js';
@@ -639,7 +640,7 @@ export function createSchedulingService(models, connection) {
         const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const terms = query.q.trim().split(/[\s,]+/).filter(Boolean).map(term => new RegExp(escape(term), 'i'));
         const users = await models.users.find({
-          ...(terms.length ? { $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }] })) } : { _id: { $in: [] } }),
+          ...(terms.length ? { $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }] })) } : { _id: { $in: [] } }),
         }).select('_id').lean();
         const regex = new RegExp(escape(query.q.trim()), 'i');
         const entries = await models.tournament_registrations.find({
@@ -659,9 +660,9 @@ export function createSchedulingService(models, connection) {
         entryPlayers(models, matches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean)),
       ]);
       const userIds = [...new Set([...entries.values()].flatMap(entry => entry.playerIds.map(String)))];
-      const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName').lean();
-      const nameById = new Map(users.map(item => [String(item._id), `${item.profile.firstName} ${item.profile.lastName}`.trim()]));
-      const rosterNameById = new Map(users.map(item => [String(item._id), [item.profile.lastName, item.profile.firstName].filter(Boolean).join(', ')]));
+      const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
+      const nameById = new Map(users.map(item => [String(item._id), playerName(item.profile)]));
+      const rosterNameById = new Map(users.map(item => [String(item._id), rosterName(item.profile)]));
       const courtNameById = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court.name]));
       const courtIds = courts.map(court => ({
         id: court.courtListingId ?? court._id, name: court.name,
@@ -731,16 +732,16 @@ export function createSchedulingService(models, connection) {
         models.courts.find({}).select('name').lean(),
         models.tournament_courts.find({ tournamentId: { $in: allMatches.map(match => match.tournamentId) } }).select('_id courtListingId name').lean(),
       ]);
-      const users = await models.users.find({ _id: { $in: playerIds } }).select('profile.firstName profile.lastName').lean();
+      const users = await models.users.find({ _id: { $in: playerIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
       const entryById = new Map(entryRows.map(entry => [String(entry._id), entry]));
-      const nameById = new Map(users.map(item => [String(item._id), `${item.profile?.firstName ?? ''} ${item.profile?.lastName ?? ''}`.trim()]));
+      const nameById = new Map(users.map(item => [String(item._id), playerName(item.profile)]));
       const tournamentById = new Map(tournaments.map(item => [String(item._id), item.name]));
       const courtNames = new Map(courts.map(item => [String(item._id), item.name]));
       for (const item of tournamentCourts) courtNames.set(String(item.courtListingId ?? item._id), item.name);
       const categories = await models.tournament_categories.find({_id:{$in:allMatches.map(m=>m.categoryId)}}).select('type gender ageGroup levelLabel').lean();
       const categoryNames = new Map(categories.map(c=>[String(c._id),[c.levelLabel,c.ageGroup,
         {mens:"Men's",womens:"Women's",mixed:"Mixed"}[c.gender],c.type].filter(Boolean).join(' ')]));
-      const rosterNames = new Map(users.map(u=>[String(u._id),[u.profile.lastName,u.profile.firstName].filter(Boolean).join(', ')]));
+      const rosterNames = new Map(users.map(user => [String(user._id), rosterName(user.profile)]));
       const myEntries = new Set(entryIds.map(String));
       const present = match => {
         const mySideIndex = [match.entryA, match.entryB].findIndex(entryId => myEntries.has(String(entryId)));

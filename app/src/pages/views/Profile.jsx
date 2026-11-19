@@ -1,3 +1,5 @@
+import SuffixField from '../../components/profile/SuffixField';
+import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -31,7 +33,7 @@ const DOCUMENT_KINDS = [
 ];
 
 const blankForm = {
-  firstName: '', lastName: '', middleInitial: '', birthdate: '', sex: '',
+  firstName: '', lastName: '', middleInitial: '', suffix: '', birthdate: '', sex: '',
   phone: '', team: '',
   regionCode: '', provinceCode: '', cityCode: '', barangayCode: '',
 };
@@ -44,6 +46,7 @@ function formFromProfile(profile) {
     ...blankForm,
     firstName: profile?.firstName ?? '',
     lastName: profile?.lastName ?? '',
+    suffix: profile?.suffix ?? '',
     middleInitial: profile?.middleInitial ?? '',
     birthdate: dateValue(profile?.birthdate),
     sex: profile?.sex ?? '',
@@ -215,6 +218,7 @@ export default function Profile({ role = 'User' }) {
     const body = {
       firstName: form.firstName,
       lastName: form.lastName,
+      suffix: form.suffix,
       middleInitial: form.middleInitial,
       phone: form.phone,
       team: form.team,
@@ -271,7 +275,7 @@ export default function Profile({ role = 'User' }) {
 
   const isPlayer = role === 'Player';
   const details = profile?.profile ?? {};
-  const fullName = `${form.firstName} ${form.lastName}`.trim();
+  const fullName = playerName(form);
   const initials = `${form.firstName.slice(0, 1)}${form.lastName.slice(0, 1)}`.toUpperCase() || (profile?.email ?? 'U').slice(0, 1).toUpperCase();
   const documentsByKind = Object.fromEntries(documents.map(document => [document.kind, document]));
   const idStatus = details.idStatus ?? 'unverified';
@@ -303,10 +307,11 @@ export default function Profile({ role = 'User' }) {
       <CardContent className="space-y-6">
         <section className="space-y-4" aria-labelledby="personal-heading">
           <SectionTitle id="personal-heading" icon={UserRound} title="Personal" description="How your name appears on brackets and receipts." />
-          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_110px]">
+          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_5rem_7rem]">
             <Field id="profile-first-name" label="First name"><Input id="profile-first-name" required autoComplete="given-name" value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Field>
             <Field id="profile-last-name" label="Last name"><Input id="profile-last-name" required autoComplete="family-name" value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Field>
             <Field id="profile-middle-initial" label="M.I."><Input id="profile-middle-initial" maxLength={5} value={form.middleInitial} onChange={event => update('middleInitial', event.target.value)} /></Field>
+            <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="profile-birthdate" label="Birthdate"><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>

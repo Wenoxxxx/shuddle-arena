@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { fail, get, sameId } from '../utils/http.js';
@@ -27,7 +28,7 @@ function objectIds(values) {
   return [...new Set(values.filter(value => value && mongoose.isValidObjectId(String(value))).map(String))];
 }
 
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim()
+const displayName = user => playerName(user?.profile)
   || user?.email || 'Player';
 
 function userSummary(user) {
@@ -36,7 +37,7 @@ function userSummary(user) {
     id: String(user._id),
     firstName: user.profile?.firstName ?? '',
     lastName: user.profile?.lastName ?? '',
-    name: `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim(),
+    name: playerName(user.profile),
     idStatus: user.profile?.idStatus ?? 'unverified',
     managed: user.managed === true,
     managedRelationship: user.managedRelationship ?? null,
@@ -217,8 +218,8 @@ export function createEntriesController(models, connection, config) {
           userId: partner._id,
           title: 'Doubles partner invite',
           message: partner.managed
-            ? `${req.user.profile.firstName} ${req.user.profile.lastName} registered ${displayName(entrant)} with ${displayName(partner)} for ${tournament.name}. Accept or decline from My entries.`
-            : `${req.user.profile.firstName} ${req.user.profile.lastName} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
+            ? `${playerName(req.user.profile)} registered ${displayName(entrant)} with ${displayName(partner)} for ${tournament.name}. Accept or decline from My entries.`
+            : `${playerName(req.user.profile)} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
           registrationId: saved._id, tournamentId: tournament._id,
         });
       }
@@ -362,12 +363,12 @@ export function createEntriesController(models, connection, config) {
           registrationId: updated._id, tournamentId: updated.tournamentId,
         });
       }
-      const playerName = `${req.user.profile?.firstName ?? ''} ${req.user.profile?.lastName ?? ''}`.trim()
+      const cancellingPlayer = playerName(req.user.profile)
         || req.user.email;
       await notifyManagers(models, {
         tournamentId: entry.tournamentId,
         title: 'Entry cancelled',
-        message: `${playerName} cancelled their entry for ${tournament.name}. Reason: ${reasonText}. The slot is released.`,
+        message: `${cancellingPlayer} cancelled their entry for ${tournament.name}. Reason: ${reasonText}. The slot is released.`,
         registrationId: updated._id,
       });
       recordActivity(models, {
@@ -405,23 +406,23 @@ export function createEntriesController(models, connection, config) {
 
     partnerSearch: async (req, res) => {
       const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
-      const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      const terms = q.split(/\s+/).map(term => ({ $regex: term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }));
       const managedIds = await models.users.distinct('_id', {
         managed: true, managedBy: req.user._id, status: 'active',
       });
       const players = await models.users.find({
         _id: { $ne: req.user._id },
         status: 'active', roles: 'player',
-        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }],
-      }).select('profile managed managedBy').limit(20).lean();
+        $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }] })),
+      }).select('profile managed managedBy').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(20).lean();
       res.json({ data: players.map(player => {
         const owned = managedIds.some(value => sameId(value, player._id));
         if (player.managed && !owned) {
-          // Another account's managed player: first name, last initial and age only.
+          // Another account's managed player: keep the surname abbreviated.
           const last = String(player.profile?.lastName ?? '').trim();
           return {
             id: String(player._id),
-            name: `${player.profile?.firstName ?? ''}${last ? ` ${last[0]}.` : ''}`.trim(),
+            name: playerName({ ...player.profile, lastName: last && `${last[0]}.` }),
             managed: true,
             ownedByMe: false,
             age: ageOn(player.profile?.birthdate),

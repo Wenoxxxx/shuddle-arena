@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { bestOfThree, scoringLockReason, stageRules } from '../services/category-formats.js';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -32,7 +33,7 @@ function assertPublishReady(tournament) {
 /** Minimal player identity for organizer-facing registration lists. */
 function playerSummary(user) {
   if (!user) return null;
-  const name = `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim();
+  const name = playerName(user.profile);
   return {
     id: String(user._id), name: name || user.email || 'Player', email: user.email ?? '',
     idStatus: user.profile?.idStatus ?? 'unverified', managed: user.managed === true,
@@ -76,7 +77,7 @@ function playerReviewSummary(user) {
   const profile = user.profile ?? {};
   return {
     id: String(user._id),
-    name: `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim() || user.email || 'Player',
+    name: playerName(profile) || user.email || 'Player',
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
     email: user.email ?? '',
@@ -655,8 +656,8 @@ export function createTournamentsController(models, connection, config) {
       const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
       const users = await models.users.find({
         status: 'active', roles: 'player',
-        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { email: regex }],
-      }).select('email profile.firstName profile.lastName profile.team').limit(20).lean();
+        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }, { email: regex }],
+      }).select('email profile.firstName profile.lastName profile.suffix profile.team').limit(20).lean();
       res.json({ data: users });
     },
 
@@ -876,7 +877,7 @@ export function createTournamentsController(models, connection, config) {
       }
 
       const playerNames = orderedUsers.map(user =>
-        `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim() || user.email).join(' & ');
+        playerName(user.profile) || user.email).join(' & ');
       const deadlineText = paymentDeadline
         ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' })
           .format(paymentDeadline)
@@ -1191,12 +1192,12 @@ export function createTournamentsController(models, connection, config) {
           .select('_id playerIds teamName').lean();
         const userIds = [...new Set(entries.flatMap(entry => entry.playerIds.map(String)))];
         const [users, courts, tournamentCourts] = await Promise.all([
-          models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName').lean(),
+          models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.suffix').lean(),
           models.courts.find({}).select('_id name').lean(),
           models.tournament_courts.find({ tournamentId: { $in: tournamentIds } }).select('_id courtListingId name').lean(),
         ]);
         const entryById = new Map(entries.map(entry => [String(entry._id), entry]));
-        const names = new Map(users.map(user => [String(user._id), [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ')]));
+        const names = new Map(users.map(user => [String(user._id), playerName(user.profile)]));
         const courtNames = new Map(courts.map(court => [String(court._id), court.name]));
         for (const court of tournamentCourts) courtNames.set(String(court.courtListingId ?? court._id), court.name);
         data = matches.map(match => ({

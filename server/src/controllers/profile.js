@@ -68,6 +68,7 @@ export function createProfileController(models, connection, config) {
     return {
       firstName: input.firstName,
       lastName: input.lastName,
+      suffix: input.suffix ?? '',
       middleInitial: input.middleInitial ?? '',
       birthdate: input.birthdate,
       sex: input.sex,

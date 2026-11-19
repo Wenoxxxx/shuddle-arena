@@ -90,7 +90,7 @@ export function adminRouter(models, connection, auth) {
       ['user', 'staff'].includes(record.targetType) ? record.targetId : null,
     ]).filter(Boolean);
     const users = userIds.length
-      ? await models.users.find({ _id: { $in: userIds } }).select('email roles profile.firstName profile.lastName').lean()
+      ? await models.users.find({ _id: { $in: userIds } }).select('email roles profile.firstName profile.lastName profile.suffix').lean()
       : [];
     const usersById = new Map(users.map(user => [String(user._id), user]));
     res.json({ data: records.map(record => ({

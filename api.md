@@ -149,6 +149,8 @@ non-localhost URI and needs a bcrypt hash of a local demo password passed as
 `SEED_PASSWORD_HASH` (see the file header). Never run it against real data.
 For a real deployment, provision an administrator instead.
 
+Player names accept an optional ID suffix of `Jr.`, `Sr.`, `II`, `III`, `IV`, or `V`. An omitted or empty suffix displays as blank. Duplicate checks compare given name, surname, and birthdate regardless of suffix.
+
 ## Calling the API
 
 Base URL: `http://localhost:4000/api`.
@@ -203,7 +205,7 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | --- | --- | --- |
 | `GET /health` | Public | `{data:{status:"ok"}}`; 503 if disconnected |
 | `POST /auth/signup/request-code` | Public | `{email}`; emails a 6-digit signup code valid 15 minutes; 200 `{data:{required:true}}`, or `{required:false}` while Brevo email is off; 409 `CONFLICT` if registered; 429 `TOO_SOON` within 60s of the last code; 503 `DELIVERY_FAILED`; 10 requests per 15 minutes/IP; reCAPTCHA when enabled |
-| `POST /auth/signup` | Public | `{firstName,lastName,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
+| `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
 | `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments` |
@@ -227,13 +229,13 @@ revocation takes effect immediately. Identity never includes password hashes.
 | Method/path | Access | Body/result |
 | --- | --- | --- |
 | `GET /profile` | Signed in | Own profile, documents and completeness flags |
-| `PATCH /profile` | Signed in | Partial `firstName,lastName,middleInitial,birthdate,sex,address,phone,team` |
+| `PATCH /profile` | Signed in | Partial `firstName,lastName,middleInitial,suffix,birthdate,sex,address,phone,team` |
 | `GET /profile/documents` | Signed in | Own document metadata (no file IDs) |
 | `POST /profile/documents/:kind` | Signed in, multipart | `kind` is `valid_id`, `guardian_id`, `birth_certificate` or `school_id`; file under `file` |
 | `GET /profile/documents/:kind/url` | Signed in | Short-lived signed content URL |
 | `GET /profile/documents/:id/content?token=` | Signed link holder | Streams the private file; every view is audited |
 | `GET /profile/players` | Signed in | Managed players owned by the account |
-| `POST /profile/players` | Signed in, 18+ | `{firstName,lastName,middleInitial?,birthdate,sex,address,team?,phone?,contactEmail?,relationship,consent:true}`; `relationship` is `parent`, `guardian`, `coach`, `relative` or `other`. 409 `DUPLICATE_PLAYER` on matching name and birthdate across accounts, 409 `MANAGED_LIMIT` at the configured maximum (default 10) |
+| `POST /profile/players` | Signed in, 18+ | `{firstName,lastName,middleInitial?,suffix?,birthdate,sex,address,team?,phone?,contactEmail?,relationship,consent:true}`; `relationship` is `parent`, `guardian`, `coach`, `relative` or `other`. 409 `DUPLICATE_PLAYER` on matching name and birthdate across accounts, 409 `MANAGED_LIMIT` at the configured maximum (default 10) |
 | `PATCH /profile/players/:playerId` | Owner | Partial managed-player fields |
 | `DELETE /profile/players/:playerId` | Owner | 204; 409 `PLAYER_HAS_ENTRIES` while an active entry exists |
 | `GET /profile/players/:playerId/documents` | Owner | Document metadata |

@@ -374,7 +374,7 @@ describe('tournament payments — official players list', () => {
     assert.equal(shown.body.meta.visible, true);
     assert.equal(shown.body.data.length, 2);
     for (const row of shown.body.data) {
-      assert.deepEqual(Object.keys(row).sort(), ['category', 'names', 'team']);
+      assert.deepEqual(Object.keys(row).sort(), ['category', 'names', 'players', 'team']);
     }
     assert.ok(shown.body.data.some(row => row.names === 'Alpha Player' && row.team === 'None'));
     const serialized = JSON.stringify(shown.body);

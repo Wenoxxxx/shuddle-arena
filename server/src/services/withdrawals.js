@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 // Player withdrawals, manager decisions on late requests, walkover confirmation,
 // late-entry actions, and tournament postponement or cancellation.
 //
@@ -21,7 +22,7 @@ export const WITHDRAWABLE_STATUSES = ['active', 'payment_submitted'];
 const WITHDRAWAL_TOURNAMENT_STATUSES = ['open', 'closed', 'ongoing', 'postponed'];
 const PAID_STATUSES = ['active', 'payment_submitted'];
 const UNPAID_LIVE_STATUSES = LIVE_ENTRY_STATUSES.filter(status => !PAID_STATUSES.includes(status));
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || 'Player';
+const displayName = user => playerName(user?.profile) || 'Player';
 const reasonText = (reason, note) => [CANCEL_REASONS[reason] ?? reason, note].filter(Boolean).join(' — ');
 const json = value => JSON.stringify(value ?? null);
 

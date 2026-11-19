@@ -1,3 +1,4 @@
+import { comparePlayerNames, playerName } from '../../../../shared/player-name.mjs';
 import { ArrowLeft, ChevronDown, Shield, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -14,20 +15,20 @@ const fmt = value => new Date(value).toLocaleString('en-PH', {
   month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila',
 });
 
-// shortcut: players grouped by display name, since the API returns entries without ids, when a player endpoint with match records is added, switch to it
 function buildPlayers(rows) {
   const players = new Map();
   for (const row of rows) {
-    const names = row.names.split(' & ').map(name => name.trim()).filter(Boolean);
+    const names = row.players.map(playerName);
     const team = row.team && row.team !== 'None' ? row.team : 'Independent';
-    for (const name of names) {
-      if (!players.has(name)) players.set(name, { name, team, events: [] });
+    for (const profile of row.players) {
+      const name = playerName(profile);
+      if (!players.has(name)) players.set(name, { ...profile, name, team, events: [] });
       const player = players.get(name);
       if (player.team === 'Independent') player.team = team;
       player.events.push({ category: row.category, partners: names.filter(other => other !== name) });
     }
   }
-  return [...players.values()].sort((left, right) => left.name.localeCompare(right.name));
+  return [...players.values()].sort(comparePlayerNames);
 }
 
 function EventList({ events }) {

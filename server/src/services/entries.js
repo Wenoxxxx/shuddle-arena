@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { randomInt } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { ageEligibility, isUnder18 } from './age.js';
@@ -50,7 +51,7 @@ export function slotCount(models, categoryId, session) {
   return session ? query.session(session) : query;
 }
 
-const displayName = player => `${player.profile?.firstName ?? ''} ${player.profile?.lastName ?? ''}`.trim() || 'This player';
+const displayName = player => playerName(player.profile) || 'This player';
 
 /** Profile fields every entrant must have on file before an entry is accepted (FR 3.1). */
 export function requiredProfileBlock(players) {

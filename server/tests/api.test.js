@@ -397,8 +397,9 @@ describe('HTTP and authentication', () => {
     await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'Password123!', role: 'superadmin' }).expect(422);
     assert.equal((await agent.post('/api/auth/email-available').send({ email: 'A@example.com' }).expect(200)).body.data.available, true);
     for (const weak of ['password123', 'PASSWORD123!', 'Password!!!', 'Pass12!']) assert.equal(password.safeParse(weak).success, false);
-    const created = await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'Password123!', role: 'player' }).expect(201);
+    const created = await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', suffix: 'Sr.', email: 'a@example.com', password: 'Password123!', role: 'player' }).expect(201);
     assert.equal(created.body.data.passwordHash, undefined);
+    assert.equal(created.body.data.label, 'A B Sr.');
     assert.equal((await agent.post('/api/auth/email-available').send({ email: 'A@example.com' }).expect(200)).body.data.available, false);
     await agent.post('/api/auth/email-available').send({ email: { $ne: '' } }).expect(400);
     await agent.get('/api/auth/me').expect(401);
@@ -480,7 +481,8 @@ describe('HTTP and authentication', () => {
       const pending = await agent.get('/api/auth/google/pending').expect(200);
       assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: null });
       await agent.post('/api/auth/google/complete').send({ role: 'superadmin', password: 'GooglePassword123!' }).expect(400);
-      const created = await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(201);
+      const created = await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!', suffix: 'V' }).expect(201);
+      assert.equal(created.body.data.profile.suffix, 'V');
       assert.deepEqual(created.body.data.roles, ['player']);
       assert.equal((await models.users.findOne({ email: 'new-google@example.com' })).googleId, 'new-google-sub');
       await agent.get('/api/auth/me').expect(200);
@@ -1538,6 +1540,7 @@ describe('tournament module — slice 2', () => {
     const body = {
       firstName: options.firstName ?? 'Test',
       lastName: options.lastName ?? 'Player',
+      suffix: options.suffix,
       birthdate: options.birthdate ?? '1995-05-15',
       sex: options.sex ?? 'male',
       team: options.team ?? 'Smash Club',
@@ -1617,6 +1620,10 @@ describe('tournament module — slice 2', () => {
     assert.equal(res.body.data.idStatus, 'unverified');
     assert.equal(res.body.data.duplicateFlag, false);
     assert.equal(res.body.data.middleInitial, 'B');
+    await agent.patch('/api/profile').send({ suffix: 'Junior' }).expect(400);
+    await agent.patch('/api/profile').send({ suffix: 'Sr.' }).expect(200);
+    const cleared = await agent.patch('/api/profile').send({ suffix: '' }).expect(200);
+    assert.equal(cleared.body.data.suffix, '');
     const cleaned = await agent.patch('/api/profile').send({ firstName: '  Ana   Maria ', phone: '+63 917-123-4567', team: '   ' }).expect(200);
     assert.equal(cleaned.body.data.firstName, 'Ana Maria');
     assert.equal(cleaned.body.data.phone, '639171234567');
@@ -1630,8 +1637,9 @@ describe('tournament module — slice 2', () => {
 
   it('flags potentially duplicate profiles without blocking the update', async () => {
     const first = await readyPlayer({ firstName: 'Jamie', lastName: 'Reyes', birthdate: '1998-03-04' });
-    const second = await readyPlayer({ firstName: 'Jamie', lastName: 'Reyes', birthdate: '1998-03-04' });
+    const second = await readyPlayer({ firstName: 'jamie', lastName: 'Reyes', suffix: 'Jr.', birthdate: '1998-03-04' });
     assert.equal(first.user.profile.duplicateFlag, false);
+    assert.equal(second.user.profile.suffix, 'Jr.');
     assert.equal(second.user.profile.duplicateFlag, true);
 
     const refreshed = await second.agent.get('/api/profile').expect(200);
@@ -1861,7 +1869,9 @@ describe('tournament module — slice 2', () => {
 
   it('searches partner accounts and hides the current player', async () => {
     const searcher = await readyPlayer({ firstName: 'Search', lastName: 'Me' });
-    const found = await readyPlayer({ firstName: 'Searchable', lastName: 'Partner' });
+    const found = await readyPlayer({ firstName: 'Searchable', lastName: 'Partner', suffix: 'Jr.' });
+    const exact = await searcher.agent.get('/api/players/partner-search').query({ q: 'Searchable Partner Jr.' }).expect(200);
+    assert.deepEqual(exact.body.data.map(player => player.name), ['Searchable Partner Jr.']);
     const res = await searcher.agent.get('/api/players/partner-search?q=Search').expect(200);
     assert.ok(res.body.data.some(player => player.id === String(found.user._id)));
     assert.ok(res.body.data.every(player => player.id !== String(searcher.user._id)));
@@ -1875,6 +1885,7 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     const acct = await account(['player']);
     const res = await acct.agent.patch('/api/profile').send({
       firstName: options.firstName ?? 'Review', lastName: options.lastName ?? 'Player',
+      suffix: options.suffix,
       birthdate: options.birthdate ?? '1995-05-15', sex: options.sex ?? 'male', team: 'Smash Club',
       address: COMPLETE_ADDRESS,
     }).expect(200);
@@ -2268,6 +2279,9 @@ describe('managed player profiles', () => {
     assert.equal(created.body.data.relationship, 'parent');
     assert.ok(created.body.data.consent.acceptedAt);
     assert.equal(created.body.data.profile.firstName, 'Mia');
+    assert.equal(created.body.data.profile.suffix, '');
+    const edited = await rep.agent.patch(`/api/profile/players/${created.body.data.id}`).send({ suffix: 'IV' }).expect(200);
+    assert.equal(edited.body.data.profile.suffix, 'IV');
 
     const listed = await rep.agent.get('/api/profile/players').expect(200);
     assert.deepEqual(listed.body.data.map(player => player.id), [created.body.data.id]);
@@ -2286,7 +2300,7 @@ describe('managed player profiles', () => {
     const second = await representative();
     await first.agent.post('/api/profile/players').send(managedBody()).expect(201);
 
-    const duplicate = await second.agent.post('/api/profile/players').send(managedBody()).expect(409);
+    const duplicate = await second.agent.post('/api/profile/players').send(managedBody({ suffix: 'III' })).expect(409);
     assert.equal(duplicate.body.error.code, 'DUPLICATE_PLAYER');
 
     const noConsent = await second.agent.post('/api/profile/players').send({ ...managedBody(), consent: false }).expect(400);

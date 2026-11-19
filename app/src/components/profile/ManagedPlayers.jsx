@@ -1,3 +1,5 @@
+import SuffixField from './SuffixField';
+import { playerName } from '../../../../shared/player-name.mjs';
 import { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, FileCheck2, FileText, Plus, Trash2, Upload, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
@@ -28,7 +30,7 @@ const DOCUMENT_KINDS = [
 ];
 
 const blank = {
-  firstName: '', lastName: '', middleInitial: '', birthdate: '', sex: '', team: '',
+  firstName: '', lastName: '', middleInitial: '', suffix: '', birthdate: '', sex: '', team: '',
   phone: '', contactEmail: '', relationship: 'parent',
   regionCode: '', provinceCode: '', cityCode: '', barangayCode: '',
 };
@@ -42,6 +44,7 @@ function formFromPlayer(player) {
     ...blank,
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
+    suffix: profile.suffix ?? '',
     middleInitial: profile.middleInitial ?? '',
     birthdate: dateValue(profile.birthdate),
     sex: profile.sex ?? '',
@@ -118,6 +121,7 @@ function PlayerForm({ player, onDone, onCancel }) {
     const body = {
       firstName: form.firstName,
       lastName: form.lastName,
+      suffix: form.suffix,
       middleInitial: form.middleInitial,
       birthdate: form.birthdate,
       sex: form.sex,
@@ -148,10 +152,11 @@ function PlayerForm({ player, onDone, onCancel }) {
 
   return (
     <form onSubmit={submit} className="space-y-4 rounded-xl border border-border p-4">
-      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_100px]">
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_5rem_7rem]">
         <Field id={`managed-first-${player?.id ?? 'new'}`} label="First name"><Input id={`managed-first-${player?.id ?? 'new'}`} required value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Field>
         <Field id={`managed-last-${player?.id ?? 'new'}`} label="Last name"><Input id={`managed-last-${player?.id ?? 'new'}`} required value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Field>
         <Field id={`managed-mi-${player?.id ?? 'new'}`} label="M.I."><Input id={`managed-mi-${player?.id ?? 'new'}`} maxLength={5} value={form.middleInitial} onChange={event => update('middleInitial', event.target.value)} /></Field>
+        <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field id={`managed-birth-${player?.id ?? 'new'}`} label="Birthdate">
@@ -265,7 +270,7 @@ export default function ManagedPlayers() {
   useEffect(() => { void load(); }, []);
 
   async function remove(player) {
-    if (!window.confirm(`Remove ${player.profile?.firstName} ${player.profile?.lastName}? Players with active entries must withdraw them first.`)) return;
+    if (!window.confirm(`Remove ${playerName(player.profile)}? Players with active entries must withdraw them first.`)) return;
     setRemoving(player.id);
     try {
       await profileApi.removeManagedPlayer(player.id);
@@ -295,7 +300,7 @@ export default function ManagedPlayers() {
         {players === null ? <p className="text-sm text-muted-foreground">Loading players…</p>
           : players.length === 0 && !creating ? <p className="text-sm text-muted-foreground">No managed players yet.</p>
             : players.map(player => {
-              const name = `${player.profile?.firstName ?? ''} ${player.profile?.lastName ?? ''}`.trim();
+              const name = playerName(player.profile);
               return <div key={player.id} className="space-y-3 rounded-xl border border-border p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">

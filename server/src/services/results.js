@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { stageRules } from './category-formats.js';
 // Standings, knockout advancement, placements and tournament completion.
 //
@@ -274,11 +275,11 @@ async function loadEntries(models, entryIds, session) {
     .select('_id playerIds teamName seed createdAt status categoryId withdrawal').session(session ?? null).lean();
   const playerIds = [...new Set(registrations.flatMap(entry => entry.playerIds.map(String)))];
   const users = await models.users.find({ _id: { $in: playerIds } })
-    .select('_id profile.firstName profile.lastName profile.team').session(session ?? null).lean();
+    .select('_id profile.firstName profile.lastName profile.suffix profile.team').session(session ?? null).lean();
   const usersById = new Map(users.map(user => [String(user._id), user]));
   return registrations.map(entry => {
     const players = entry.playerIds.map(playerId => usersById.get(String(playerId))).filter(Boolean);
-    const names = players.map(user => [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ')).filter(Boolean);
+    const names = players.map(user => playerName(user.profile)).filter(Boolean);
     return {
       _id: entry._id, playerIds: entry.playerIds.map(String), createdAt: entry.createdAt, seed: entry.seed ?? null,
       status: entry.status, categoryId: entry.categoryId, withdrawal: entry.withdrawal ?? null,
