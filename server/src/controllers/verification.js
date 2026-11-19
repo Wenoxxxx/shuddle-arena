@@ -3,6 +3,7 @@ import { cleanProfileFields } from '../services/profile.js';
 import { normalizeAddress } from '../services/psgc.js';
 import { isUnder18 } from '../services/age.js';
 import { identityKey, isVerificationOverdue, requiredChangeProofs, MAX_CHANGE_REQUESTS_PER_MONTH, VERIFICATION_REJECTION_REASONS } from '../services/verification.js';
+import { resolveTeam } from '../services/teams.js';
 import { recordActivity } from '../services/activity.js';
 
 const REQUIRED_DOCS = ['valid_id', 'birth_certificate'];
@@ -41,6 +42,7 @@ export function createVerificationController(models) {
       const lastName = cleaned.lastName ?? '';
       const middleName = cleaned.middleName ?? '';
       const team = Object.hasOwn(cleaned, 'team') ? cleaned.team : (input.team ?? '').trim();
+      const resolvedTeam = await resolveTeam(models, team);
       const phoneDigits = (cleaned.phone ?? String(input.phone).replace(/\D/g, ''));
       if (!firstName || !lastName) fail(422, 'VALIDATION_ERROR', 'Enter your first and last name as shown on your ID');
       if (phoneDigits.length < 7 || phoneDigits.length > 15) fail(422, 'VALIDATION_ERROR', 'Enter a reachable contact number');
@@ -93,7 +95,8 @@ export function createVerificationController(models) {
           'profile.sex': input.sex,
           'profile.address': normalizeAddress(input.address),
           'profile.phone': phoneDigits,
-          'profile.team': team,
+          'profile.team': resolvedTeam.team,
+          'profile.teamKey': resolvedTeam.teamKey,
           'profile.identityKey': key,
           'profile.verificationStatus': 'pending',
           'profile.verificationSubmittedAt': now,

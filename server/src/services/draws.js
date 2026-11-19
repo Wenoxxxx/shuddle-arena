@@ -1,4 +1,5 @@
 import { playerName } from '../../../shared/player-name.mjs';
+import { normalizeTeamKey } from './teams.js';
 import { randomInt } from 'node:crypto';
 import mongoose from 'mongoose';
 import { fail, isAdmin } from '../utils/http.js';
@@ -163,7 +164,7 @@ function groupCountFor(category, count) {
 
 /** Estimate the draw from current paid entries without saving or randomizing a draw. */
 export function previewMatches(category, registrations) {
-  const entries = registrations.map(e => ({ ...e, id:String(e._id), name:String(e._id), team:e.teamName ?? 'None' }));
+  const entries = registrations.map(e => ({ ...e, id:String(e._id), name:String(e._id), team:e.teamName ?? 'None', teamKey: e.teamKey ?? normalizeTeamKey(e.teamName ?? '') }));
   if (entries.length < 2) return [];
   const args = { tournamentId:category.tournamentId,categoryId:category._id,drawRevision:0 };
   if (category.format === 'single_elimination') return knockoutDocs({...args,slots:buildSeededSlots(entries, () => 0.5)});
@@ -183,7 +184,7 @@ async function loadEntries(models, categoryId, session) {
   if (session) query.session(session);
   const registrations = await query.lean();
   const playerIds = [...new Set(registrations.flatMap(entry => entry.playerIds.map(String)))];
-  const usersQuery = models.users.find({ _id: { $in: playerIds } }).select('_id profile.firstName profile.lastName profile.suffix profile.team profile.address.cityName');
+  const usersQuery = models.users.find({ _id: { $in: playerIds } }).select('_id profile.firstName profile.lastName profile.suffix profile.team profile.teamKey profile.address.cityName');
   if (session) usersQuery.session(session);
   const users = await usersQuery.lean();
   const usersById = new Map(users.map(user => [String(user._id), user]));
@@ -198,6 +199,7 @@ async function loadEntries(models, categoryId, session) {
       playerIds: entry.playerIds.map(String),
       name: names.join(' / ') || 'Player',
       team: String(entry.teamName ?? first.team ?? '').trim() || 'None',
+      teamKey: entry.teamKey ?? first.teamKey ?? normalizeTeamKey(entry.teamName ?? first.team ?? ''),
       city: String(first.address?.cityName ?? '').trim(),
       groupKey: null,
     };

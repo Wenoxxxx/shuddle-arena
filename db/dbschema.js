@@ -95,6 +95,7 @@ const collections = {
             }
           },
           team: { bsonType: 'string', description: 'Team or club; autocomplete from existing names, new names allowed' },
+          teamKey: { bsonType: 'string', description: 'Normalized team key (lowercase, no accents/punctuation); null when no team' },
           verificationStatus: { enum: ['none', 'pending', 'verified', 'rejected'], description: 'Tournament Player verification: none -> pending -> verified | rejected' },
           tournamentPlayerId: { bsonType: 'string', description: 'Unique TP-XXXXXXXX assigned on verification approval; never reused' },
           identityKey: { bsonType: 'string', description: 'Normalized last|first|birthdate; unique across verified Tournament Players' },
@@ -194,7 +195,7 @@ const collections = {
     properties: {
       actorId: { bsonType: ['objectId', 'null'], description: 'Null for system actions such as automatic payment expiry' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment', 'verification', 'verification_change_request'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment', 'verification', 'verification_change_request', 'team'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -586,6 +587,7 @@ const collections = {
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'PHP entry-fee snapshot at registration' },
       currency: { bsonType: 'string', description: 'Currency snapshot, currently PHP' },
       teamName: { bsonType: 'string', description: 'One team/club per entry; defaults to submitter profile team' },
+      teamKey: { bsonType: 'string', description: 'Normalized team key; null when no team ("None" is never a team)' },
       seed: { bsonType: ['int', 'null'], description: '1,2,3... null until organizer seeds' },
       status: { enum: [
         'pending', 'confirmed', 'waitlisted', 'withdrawn',
@@ -962,6 +964,8 @@ const indexes = [
   { collection: 'users', keys: { managedBy: 1, status: 1 }, options: {} },
   { collection: 'users', keys: { 'staff.status': 1 }, options: {} },
   { collection: 'users', keys: { verificationStatus: 1, verificationSubmittedAt: 1 }, options: {} },
+  { collection: 'users', keys: { 'profile.teamKey': 1 }, options: {} },
+  { collection: 'tournament_registrations', keys: { teamKey: 1 }, options: {} },
   { collection: 'users', keys: { tournamentPlayerId: 1 }, options: { unique: true, sparse: true } },
   {
     collection: 'users', keys: { identityKey: 1 },

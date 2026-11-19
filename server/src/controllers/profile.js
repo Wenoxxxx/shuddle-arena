@@ -3,13 +3,12 @@ import { fail, sameId } from '../utils/http.js';
 import { text } from '../validators/common.js';
 import { cleanProfileFields, normalizeProfile, findDuplicateProfiles } from '../services/profile.js';
 import { listRegionOptions, listProvinceOptions, listCityOptions, listBarangayOptions, normalizeAddress } from '../services/psgc.js';
+import { resolveTeam, normalizeTeamKey } from '../services/teams.js';
 import {
   storePlayerDocument, listPlayerDocuments, getPlayerDocument,
   signedDocumentToken, verifyDocumentToken, openDocumentStream,
 } from '../services/documents.js';
 import { recordActivity } from '../services/activity.js';
-
-const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function publicDocument(document) {
   return {
@@ -46,11 +45,18 @@ export function createProfileController(models, connection, config) {
       const { set: cleaned, unset } = cleanProfileFields(req.input);
       const input = { ...req.input, ...cleaned };
       for (const key of unset) delete input[key];
+      // Team names are not case-sensitive: reuse the stored spelling when the key exists.
+      if ('team' in input) {
+        const resolved = await resolveTeam(models, input.team);
+        input.team = resolved.team;
+        input.teamKey = resolved.teamKey;
+      }
       const $set = {};
       for (const [key, value] of Object.entries(input)) {
         if (key === 'address') $set['profile.address'] = normalizeAddress(value);
         else $set[`profile.${key}`] = value;
       }
+      if (unset.includes('team')) $set['profile.teamKey'] = null;
 
       const next = {
         ...normalizeProfile(req.user.profile),
@@ -74,18 +80,22 @@ export function createProfileController(models, connection, config) {
 
     listTeams: async (req, res) => {
       const { q } = z.object({ q: z.string().trim().max(100).optional() }).parse(req.query);
-      const filter = { 'profile.team': { $nin: [null, ''] } };
-      const registrationFilter = { teamName: { $nin: [null, ''] } };
-      if (q) {
-        const regex = { $regex: escapeRegex(q), $options: 'i' };
-        filter['profile.team'] = regex;
-        registrationFilter.teamName = regex;
-      }
       const [profileTeams, registrationTeams] = await Promise.all([
-        models.users.distinct('profile.team', filter),
-        models.tournament_registrations.distinct('teamName', registrationFilter),
+        models.users.distinct('profile.team', { 'profile.teamKey': { $ne: null } }),
+        models.tournament_registrations.distinct('teamName', { teamKey: { $ne: null } }),
       ]);
-      const teams = [...new Set([...profileTeams, ...registrationTeams].map(name => name.trim()).filter(Boolean))]
+      // One entry per normalized key, reusing the most common stored spelling.
+      const byKey = new Map();
+      for (const name of [...profileTeams, ...registrationTeams]) {
+        const key = normalizeTeamKey(name);
+        if (!key) continue;
+        if (q && !name.toLowerCase().includes(q.trim().toLowerCase()) && !key.includes(normalizeTeamKey(q) ?? '')) continue;
+        const slot = byKey.get(key) ?? { spellings: new Map() };
+        slot.spellings.set(name, (slot.spellings.get(name) ?? 0) + 1);
+        byKey.set(key, slot);
+      }
+      const teams = [...byKey.values()]
+        .map(slot => [...slot.spellings.entries()].sort((a, b) => b[1] - a[1])[0][0])
         .sort((left, right) => left.localeCompare(right, 'en'))
         .slice(0, 20);
       res.json({ data: teams });

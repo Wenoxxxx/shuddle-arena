@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { setupDatabase } from '../src/models/index.js';
 import { cleanProfileFields } from '../src/services/profile.js';
+import { normalizeTeamKey } from '../src/services/teams.js';
 import { normalizeAddress } from '../src/services/psgc.js';
 import { derivePaymentStatus } from '../src/services/payments.js';
 
@@ -110,6 +111,8 @@ function profileChanges(user, duplicateKeys, report) {
   }
   if (!profile.idStatus) set['profile.idStatus'] = 'unverified';
   if (!profile.verificationStatus) set['profile.verificationStatus'] = 'none';
+  const teamKey = normalizeTeamKey(profile.team);
+  if ((profile.teamKey ?? null) !== teamKey) set['profile.teamKey'] = teamKey;
   const flag = duplicateKeys.has(duplicateKey(profile));
   if (profile.duplicateFlag !== flag) set['profile.duplicateFlag'] = flag;
   return { set, unset };
@@ -259,6 +262,16 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
   }
   report.users = userWrites.length;
 
+  // Team keys on entries (profiles are handled in profileChanges above).
+  const entryWrites = [];
+  for (const entry of await read('tournament_registrations')) {
+    const teamKey = normalizeTeamKey(entry.teamName);
+    if ((entry.teamKey ?? null) !== teamKey) {
+      entryWrites.push({ updateOne: { filter: { _id: entry._id }, update: { $set: { teamKey } } } });
+    }
+  }
+  report.teamKeys = entryWrites.length;
+
   // Step 3: staff audit rows pointed at facility_staff ids; point them at the user instead.
   const auditMoves = assignments.filter(item => item.userId).map(item => ({ updateMany: { filter: { targetType: 'staff', targetId: item._id }, update: { $set: { targetId: item.userId } } } }));
   if (auditMoves.length) report.auditTargets = await db.collection('admin_audit').countDocuments({ targetType: 'staff', targetId: { $in: assignments.filter(item => item.userId).map(item => item._id) } });
@@ -300,6 +313,7 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
   // New validators first, so users.staff is a known field before any user is written.
   await setupDatabase(connection);
   if (userWrites.length) await inTransaction(connection, session => db.collection('users').bulkWrite(userWrites, { session }));
+  if (entryWrites.length) await inTransaction(connection, session => db.collection('tournament_registrations').bulkWrite(entryWrites, { session }));
   if (auditMoves.length) await inTransaction(connection, session => db.collection('admin_audit').bulkWrite(auditMoves, { session }));
   if (auditInserts.length) await inTransaction(connection, session => db.collection('admin_audit').insertMany(auditInserts, { session }));
   for (const name of RETIRED_COLLECTIONS.filter(name => names.has(name))) await db.collection(name).drop();
