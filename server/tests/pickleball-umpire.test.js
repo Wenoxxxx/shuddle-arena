@@ -43,7 +43,7 @@ const account = ({ firstName, lastName, manager = false }) => {
 // Small 5-point games keep the test short; the engine treats every target the same way.
 const shortGame = { pointsPerGame: 5, winBy: 2, cap: 99, gamesPerMatch: 1, slotMinutes: 20 };
 
-async function pickleballFlow({ pickleballRules = { timeoutsPerGame: 1 } } = {}) {
+async function pickleballFlow({ pickleballRules = { timeoutsPerGame: 1 }, format = 'single_elimination', pairs = 4 } = {}) {
   const day = manilaDayKey(new Date());
   const clock = manilaDateTime(day, '10:00');
   const manager = await account({ firstName: 'Pickle', lastName: 'Manager', manager: true });
@@ -55,10 +55,10 @@ async function pickleballFlow({ pickleballRules = { timeoutsPerGame: 1 } } = {})
   });
   await models.tournament_organizers.create({ tournamentId: tournament._id, userId: manager._id, role: 'main', status: 'active' });
   const doubles = await models.tournament_categories.create({
-    tournamentId: tournament._id, type: 'doubles', gender: 'mixed', entryFee: 500, slotLimit: 4,
-    format: 'single_elimination', drawStatus: 'draft', stageFormats: { bracket: shortGame, knockout: shortGame },
+    tournamentId: tournament._id, type: 'doubles', gender: 'mixed', entryFee: 500, slotLimit: 8,
+    format, drawStatus: 'draft', stageFormats: { bracket: shortGame, knockout: shortGame },
   });
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < pairs; index += 1) {
     const pair = await Promise.all([
       account({ firstName: `Pair${index + 1}A`, lastName: 'TEST' }),
       account({ firstName: `Pair${index + 1}B`, lastName: 'TEST' }),
@@ -87,7 +87,7 @@ async function pickleballFlow({ pickleballRules = { timeoutsPerGame: 1 } } = {})
   const dashboard = await umpireService.unlock(umpireUser, { assignmentId, name: 'Court Umpire', code: invitation.code });
   const firstMatch = await models.matches.findOne({ categoryId: doubles._id, entryA: { $ne: null }, entryB: { $ne: null } })
     .sort({ scheduledAt: 1 }).lean();
-  return { umpireService, umpireUser, assignmentId, dashboard, firstMatch, tournament };
+  return { umpireService, umpireUser, assignmentId, dashboard, firstMatch, tournament, doubles };
 }
 
 // Service calls return Mongoose documents; compare plain values, not the subdocuments.
@@ -160,5 +160,26 @@ describe('pickleball umpire scoring through the shared umpire flow', () => {
     assert.equal(match.scoreState.serverNumber, null);
     match = await flow.umpireService.point(flow.umpireUser, match._id, flow.assignmentId, match.scoreSequence, 'B');
     assert.deepEqual(plainGame(match), { a: 0, b: 1 });
+  });
+
+  it('generates, schedules and plays into a double-elimination draw', async () => {
+    const flow = await pickleballFlow({ format: 'double_elimination', pairs: 5 });
+    const matches = await models.matches.find({ categoryId: flow.doubles._id }).lean();
+    assert.deepEqual(['winners', 'losers', 'grand_final'].map(bracket => matches.filter(m => m.bracket === bracket).length), [7, 6, 1]);
+    assert.ok(matches.filter(m => m.status !== 'bye').every(m => m.scheduledAt), 'every playable match is scheduled');
+    const grandFinal = matches.find(m => m.bracket === 'grand_final');
+    const feeders = matches.filter(m => [grandFinal.sourceMatchA, grandFinal.sourceMatchB].some(s => String(s) === String(m._id)));
+    assert.ok(feeders.every(m => m.scheduledAt < grandFinal.scheduledAt), 'grand final is scheduled after its feeders');
+
+    let { match } = await startDoubles(flow);
+    for (let i = 0; i < 5 && match.status === 'live'; i += 1) {
+      match = await flow.umpireService.point(flow.umpireUser, match._id, flow.assignmentId, match.scoreSequence, match.scoreState.serverSide);
+    }
+    await flow.umpireService.complete(flow.umpireUser, match._id, flow.assignmentId, match.scoreSequence);
+    const dropped = await models.matches.findOne({ categoryId: flow.doubles._id, $or: [
+      { sourceMatchA: match._id, sourceTakeA: 'loser' }, { sourceMatchB: match._id, sourceTakeB: 'loser' },
+    ] }).lean();
+    const loser = String(match.scoreState.matchWinnerSide === 'A' ? match.entryB : match.entryA);
+    assert.ok([dropped.entryA, dropped.entryB].map(String).includes(loser), 'the loser drops into the losers bracket');
   });
 });

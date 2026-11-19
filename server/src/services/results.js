@@ -132,7 +132,7 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
 
   // 1. Group stage: disqualification walkovers, then standings from stored results.
   for (const match of virtual.filter(item => item.stage === 'group')) disqualificationResult(match);
-  const brackets = category.format === 'single_elimination' ? [] : buildStandings({
+  const brackets = ['single_elimination', 'double_elimination'].includes(category.format) ? [] : buildStandings({
     entries, matches: virtual, settings,
   });
   const qualifyPer = category.format === 'group_then_knockout' ? (category.qualifyPerGroup ?? 1) : 0;
@@ -148,11 +148,18 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
   const knockout = virtual.filter(item => item.stage === 'knockout').sort(knockoutOrder);
   const at = new Map(knockout.map(match => [`${match.roundNo}:${match.position}`, match]));
   const outcome = new Map(); // matchId -> { entry, void }
+  const loserOutcome = new Map(); // same, for double-elimination losers-bracket feeds
   for (const match of knockout) {
     const key = String(match._id);
     const isFrozen = frozen.has(key);
     const desired = {};
     for (const side of SIDES) {
+      const sourceMatch = idString(match[`sourceMatch${side}`]);
+      if (sourceMatch) {
+        const taken = match[`sourceTake${side}`] === 'loser' ? loserOutcome : outcome;
+        desired[side] = { ...(taken.get(sourceMatch) ?? { entry: null, void: false }), source: null };
+        continue;
+      }
       const feeder = match.roundNo > 1
         ? at.get(`${match.roundNo - 1}:${side === 'A' ? match.position * 2 - 1 : match.position * 2}`)
         : null;
@@ -209,12 +216,17 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
     if (match.status === 'bye') {
       const live = SIDES.find(side => !desired[side].void);
       outcome.set(key, live ? { entry: idString(match[`entry${live}`]), void: false } : { entry: null, void: true });
+      loserOutcome.set(key, { entry: null, void: true });
     } else if (hasResult(match)) {
       outcome.set(key, match.outcomeType === 'DOUBLE_DEFAULT' || !match.winnerRegistrationId
         ? { entry: null, void: true }
         : { entry: idString(match.winnerRegistrationId), void: false });
+      loserOutcome.set(key, match.loserRegistrationId
+        ? { entry: idString(match.loserRegistrationId), void: false }
+        : { entry: null, void: true });
     } else {
       outcome.set(key, { entry: null, void: false });
+      loserOutcome.set(key, { entry: null, void: false });
     }
   }
 
@@ -250,8 +262,12 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
 
   // 4. Entries that are out (eliminated, disqualified or finished).
   const out = new Set(disqualified);
+  // A double-elimination winners-bracket loss drops to the losers bracket instead of eliminating.
+  const secondChance = new Set(knockout.flatMap(match => SIDES
+    .filter(side => match[`sourceTake${side}`] === 'loser').map(side => idString(match[`sourceMatch${side}`]))));
   for (const match of knockout) {
     if (!hasResult(match)) continue;
+    if (secondChance.has(String(match._id)) && match.outcomeType !== 'DOUBLE_DEFAULT') continue;
     if (match.outcomeType === 'DOUBLE_DEFAULT') {
       for (const side of SIDES) if (match[`entry${side}`]) out.add(idString(match[`entry${side}`]));
     } else if (match.loserRegistrationId) {

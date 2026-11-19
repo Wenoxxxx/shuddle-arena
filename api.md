@@ -515,8 +515,11 @@ Tournament creation payload:
 
 `name` required; remaining fields optional until publication. The create request
 always makes a draft; add categories separately with `POST /tournaments/:id/categories`.
-Category formats are `group_then_knockout`, `round_robin`, and
-`single_elimination`; entry type is singles or doubles. Draft publication
+Category formats are `group_then_knockout`, `round_robin`,
+`single_elimination`, and `double_elimination` (pickleball tournaments only,
+at least 3 entries: winners bracket, losers bracket and one grand final, no
+bracket reset; matches carry `bracket` and `sourceMatchA/B` + `sourceTakeA/B`);
+entry type is singles or doubles. Draft publication
 requires venue, event dates and registration dates. Event and registration
 timestamps use Asia/Manila semantics and are stored in UTC.
 
@@ -650,8 +653,9 @@ records, organizer reports, CSV exports, audit views and edition linking are
 implemented and use real API data.
 
 Not implemented: admin player rankings, platform-wide masterlist, spectator
-access, payment gateways, offline scoring, double elimination, pickleball and
-tournament PDF exports. Non-tournament dashboard screens may still use demo
+access, payment gateways, offline scoring, and tournament PDF exports.
+Pickleball (scoring, timeouts, double elimination) is implemented on the
+`pickleball-tournament` branch. Non-tournament dashboard screens may still use demo
 data. Staff email invitations/new-account signup, issue
 updates and distributed rate-limit storage remain outside this slice.
 

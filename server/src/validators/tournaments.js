@@ -109,7 +109,7 @@ export const categoryInput = z.object({
   levelLabel:       text.max(100).optional(),
   entryFee:         z.number().min(0).max(1000000),
   slotLimit:        z.number().int().min(2).max(10000),
-  format:           z.enum(['group_then_knockout', 'round_robin', 'single_elimination']),
+  format:           z.enum(['group_then_knockout', 'round_robin', 'single_elimination', 'double_elimination']),
   numGroups:        z.number().int().min(2).max(64).optional(),
   groupSize:        z.number().int().min(2).max(64).optional(),
   qualifyPerGroup:  z.number().int().min(1).max(2).optional(),
