@@ -325,7 +325,7 @@ check-in/out merely by holding the owner role.
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
-| `GET /tournaments` | Signed in | Non-draft tournaments; filters `status,venue,type,page,limit` |
+| `GET /tournaments` | Signed in | Non-draft tournaments; filters `status,venue,type,sport,page,limit`. `sport=badminton` also matches older tournaments saved without a sport. Unknown `sport` → 400 `VALIDATION_ERROR` |
 | `GET /tournaments/mine` | Organizer/admin | Linked tournaments (including drafts); admin sees all |
 | `GET /organizer/current-tournament` | Organizer/admin | The one tournament the organizer works in, plus every managed tournament. Optional `?tournament=<id>` accepts a managed deep link (403 otherwise) and makes it current. With no stored choice, auto-selects the only tournament or the most recently updated one, and persists the choice |
 | `PATCH /organizer/current-tournament` | Organizer/admin | `{tournamentId}`; switches the current tournament and records `current_tournament_changed`. 403 when the account does not manage it |
@@ -372,7 +372,7 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/payments/:paymentId/proof/content?token=` | Signed link holder who is still a linked organizer | Streams the proof inline, `Cache-Control: private, no-store`; every view is audited as `payment_proof_viewed` |
 | `GET /tournaments/:id/official-players` | Any signed-in user | Names, category and team only (no IDs, documents, contacts, or payment data). Hidden (`data: []`, `meta.visible: false`) until the tournament's `officialPlayersFrom` time; managers of the tournament always see it. Query: `paid=true` (active entries only), `categoryId`, `q` |
 
-Tournament fields: `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
+Tournament fields: `sport` (`badminton` or `pickleball`; defaults to `badminton` on create; draft only, so it is fixed once published, which means a PATCH on a published tournament → 409 `CONFLICT`; picks the scoring rules), `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
 
 Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline, sends one payment reminder per entry inside the lead window, and applies account-recovery transfers whose 48-hour hold has passed. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, organizer approval, and the Super Admin recovery queue, so slots are released and transfers applied even without the job.
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |

@@ -1291,6 +1291,30 @@ describe('tournament module — slice 1', () => {
     assert.equal(res.body.data.name, 'Test Cup 2026');
   });
 
+  it('stores the tournament sport, defaults to badminton and filters public lists by sport', async () => {
+    const { agent, user } = await organizer();
+    const badminton = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    assert.equal(badminton.sport, 'badminton');
+    const pickleball = (await agent.post('/api/tournaments').send({ ...minTournament, sport: 'pickleball' }).expect(201)).body.data;
+    assert.equal(pickleball.sport, 'pickleball');
+    await agent.post('/api/tournaments').send({ ...minTournament, sport: 'tennis' }).expect(400);
+
+    const switched = await agent.patch(`/api/tournaments/${badminton._id}`).send({ sport: 'pickleball' }).expect(200);
+    assert.equal(switched.body.data.sport, 'pickleball');
+    await agent.patch(`/api/tournaments/${badminton._id}`).send({ sport: 'badminton' }).expect(200);
+
+    await models.tournaments.updateMany({ _id: { $in: [badminton._id, pickleball._id] } }, { $set: { status: 'open' } });
+    const legacy = await models.tournaments.create({ organizerId: user._id, name: 'Legacy Cup', status: 'open' });
+    await agent.patch(`/api/tournaments/${pickleball._id}`).send({ sport: 'badminton' }).expect(409);
+
+    const pickleballList = await agent.get('/api/tournaments?sport=pickleball').expect(200);
+    assert.deepEqual(pickleballList.body.data.map(row => String(row._id)), [String(pickleball._id)]);
+    const badmintonIds = (await agent.get('/api/tournaments?sport=badminton').expect(200)).body.data.map(row => String(row._id));
+    assert.ok(badmintonIds.includes(String(badminton._id)));
+    assert.ok(badmintonIds.includes(String(legacy._id)), 'documents without a sport count as badminton');
+    assert.ok(!badmintonIds.includes(String(pickleball._id)));
+  });
+
   it('accepts blank contact and payment objects from the create form', async () => {
     const { agent } = await organizer();
     const res = await agent.post('/api/tournaments')

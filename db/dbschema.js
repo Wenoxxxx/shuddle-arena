@@ -440,6 +440,7 @@ const collections = {
       ...editLockFields,
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
       name: { bsonType: 'string' },
+      sport: { enum: ['badminton', 'pickleball'], description: 'Picks the scoring engine; missing means badminton (older documents)' },
       venue: { bsonType: 'string' },
       description: { bsonType: 'string' },
       rules: { bsonType: 'string' },
