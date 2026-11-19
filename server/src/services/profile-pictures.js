@@ -11,9 +11,9 @@ export const pictureLimit = 5 * 1024 * 1024;
 /** Both issuing a link and serving it go through this policy. Only owners can change pictures. */
 export async function pictureAccess(models, viewer, subjectId, entryId, write = false) {
   const subject = await models.users.findOne({ _id: subjectId, status: { $ne: 'deleted' } })
-    .select('managed managedBy +profilePicture').lean();
+    .select('+profilePicture').lean();
   if (!subject) fail(404, 'NOT_FOUND', 'Player not found');
-  const owner = sameId(subject._id, viewer._id) || (subject.managed && sameId(subject.managedBy, viewer._id));
+  const owner = sameId(subject._id, viewer._id);
   if (owner && !entryId) return { subject, audit: false };
   if (!write && isAdmin(viewer)) return { subject, audit: true };
   if (!write && entryId) {
@@ -70,9 +70,9 @@ export async function changePicture(models, connection, viewer, subjectId, image
       }
     }
     await connection.transaction(async session => {
+      if (!sameId(subjectId, viewer._id)) fail(403, 'FORBIDDEN', 'You cannot change this profile picture');
       const previous = await models.users.findOneAndUpdate({
-        _id: subjectId, status: { $ne: 'deleted' },
-        $or: [{ _id: viewer._id }, { managed: true, managedBy: viewer._id }],
+        _id: subjectId, status: { $ne: 'deleted' } },
       }, images ? { $set: { profilePicture: files } } : { $unset: { profilePicture: 1 } },
       { session, new: false }).select('+profilePicture').lean();
       if (!previous) fail(403, 'FORBIDDEN', 'You cannot change this profile picture');

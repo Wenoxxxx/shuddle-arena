@@ -295,17 +295,6 @@ export const profileApi = {
     return apiRequest(`/profile/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
   },
   documentUrl: kind => apiRequest(`/profile/documents/${encodeURIComponent(kind)}/url`),
-  managedPlayers: () => apiRequest('/profile/players'),
-  createManagedPlayer: body => apiRequest('/profile/players', { method: 'POST', body }),
-  updateManagedPlayer: (id, body) => apiRequest(`/profile/players/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
-  removeManagedPlayer: id => apiRequest(`/profile/players/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  managedPlayerDocuments: id => apiRequest(`/profile/players/${encodeURIComponent(id)}/documents`),
-  uploadManagedPlayerDocument: (id, kind, file) => {
-    const body = new FormData();
-    body.append('file', file);
-    return apiRequest(`/profile/players/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
-  },
-  managedPlayerDocumentUrl: (id, kind) => apiRequest(`/profile/players/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
 };
 
 export const paymentApi = {

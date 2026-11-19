@@ -1,5 +1,4 @@
 import InitialsAvatar from '../../components/profile/InitialsAvatar';
-import { playerName } from '../../../../shared/player-name.mjs';
 import { ArrowLeft, CalendarDays, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -12,7 +11,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
-import { entryApi, profileApi, tournamentApi } from '../../lib/api';
+import { entryApi, tournamentApi } from '../../lib/api';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -47,8 +46,6 @@ export function PlayerTournamentDetail() {
   const [partnerQuery, setPartnerQuery] = useState('');
   const [partnerResults, setPartnerResults] = useState([]);
   const [partner, setPartner] = useState(null);
-  const [managedPlayers, setManagedPlayers] = useState([]);
-  const [registerAs, setRegisterAs] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -59,14 +56,6 @@ export function PlayerTournamentDetail() {
       .catch(e => { if (active) { setError(e.message); setLoading(false); } });
     return () => { active = false; };
   }, [id]);
-
-  useEffect(() => {
-    let active = true;
-    profileApi.managedPlayers()
-      .then(({ data }) => { if (active) setManagedPlayers(data ?? []); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     if (entryCategory?.type !== 'doubles' || partnerQuery.trim().length < 2) return undefined;
@@ -92,7 +81,6 @@ export function PlayerTournamentDetail() {
     setPartner(null);
     setPartnerQuery('');
     setPartnerResults([]);
-    setRegisterAs('');
     setFormError('');
   };
 
@@ -108,18 +96,14 @@ export function PlayerTournamentDetail() {
       setFormError('Select a partner account for doubles.');
       return;
     }
-    if (entryCategory.type === 'doubles' && partner?.managed && partner?.ownedByMe
-      && !window.confirm(`Register your managed player ${partner.name} as your doubles partner? No invite is needed.`)) return;
     setSubmitting(true);
     try {
       await entryApi.create(t._id, {
         categoryId: entryCategory._id,
-        ...(registerAs ? { playerId: registerAs } : {}),
         ...(teamName.trim() ? { teamName: teamName.trim() } : {}),
         ...(entryCategory.type === 'doubles' ? { partnerId: partner.id } : {}),
       });
-      const noInvite = entryCategory.type === 'doubles' && partner?.managed && partner?.ownedByMe;
-      toast.success(entryCategory.type === 'doubles' && !noInvite ? 'Invite sent to your partner' : 'Entry submitted for review');
+      toast.success(entryCategory.type === 'doubles' ? 'Invite sent to your partner' : 'Entry submitted for review');
       navigate('/player/entries');
     } catch (failure) {
       setFormError(failure.message);
@@ -274,20 +258,6 @@ export function PlayerTournamentDetail() {
           </CardHeader>
           <CardContent>
             <form className="space-y-4" onSubmit={submitEntry}>
-              {managedPlayers.length > 0 && (
-                <Label className="grid gap-1.5 text-sm font-medium text-foreground">
-                  Register as
-                  <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm"
-                    value={registerAs} onChange={event => { setRegisterAs(event.target.value); setPartner(null); }}>
-                    <option value="">Me</option>
-                    {managedPlayers.map(player => (
-                      <option key={player.id} value={player.id}>
-                        {playerName(player.profile)} ({player.relationship})
-                      </option>
-                    ))}
-                  </select>
-                </Label>
-              )}
               <Label className="grid gap-1.5 text-sm font-medium text-foreground">
                 Team or club (optional)
                 <Input value={teamName} onChange={event => setTeamName(event.target.value)} placeholder="Defaults to your profile team" maxLength={120} />
@@ -317,18 +287,14 @@ export function PlayerTournamentDetail() {
                           <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPartner(player); setPartnerResults([]); }}>
                             <span className="flex min-w-0 items-center gap-2"><InitialsAvatar name={player.name} profile={player} /> <span className="truncate">{player.name}</span></span>
                             <span className="shrink-0 text-xs text-muted-foreground">
-                              {player.managed
-                                ? `${player.ownedByMe ? 'Your managed player' : 'Managed player'}${player.age != null ? ` · ${player.age}` : ''}`
-                                : `ID ${player.idStatus}`}
+                              ID {player.idStatus}
                             </span>
                           </button>
                         ))}
                     </div>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    {partner?.managed && partner?.ownedByMe
-                      ? 'This is your managed player. No invite is needed; confirm and continue.'
-                      : 'Your partner must accept the invite from My entries before the entry goes to review.'}
+                    Your partner must accept the invite from My entries before the entry goes to review.
                   </p>
                 </div>
               )}
@@ -337,7 +303,7 @@ export function PlayerTournamentDetail() {
 
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 <Button type="submit" size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={submitting}>
-                  {submitting ? 'Submitting…' : entryCategory.type === 'doubles' && !(partner?.managed && partner?.ownedByMe) ? 'Send partner invite' : 'Submit entry'}
+                  {submitting ? 'Submitting…' : entryCategory.type === 'doubles' ? 'Send partner invite' : 'Submit entry'}
                 </Button>
                 <Button type="button" size="sm" variant="outline" disabled={submitting} onClick={closeEntry}>Cancel</Button>
               </div>
