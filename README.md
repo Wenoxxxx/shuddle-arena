@@ -37,11 +37,11 @@ The default viewing policy allows the player, their representative, a manager re
 
 ### 4.1 Tournament courts and scheduling
 
-Use the tournament’s Courts tab to plan each Manila day, including its court count, hours, break and optional booking links. Review the fit and confirm a suggested change, or schedule what fits. The generator shares courts across brackets, reserves a full preceding slot of rest by default, and places feeder matches first. Schedule remaining preserves existing placements.
+Use the tournament's Courts tab to plan each Manila day, including its court count, hours, optional lunch and dinner breaks (each with start and end, off by default), and optional booking links. No match may start inside a break or run into one. Added days copy the previous day's settings. Review the fit and confirm a suggested change (add a court, extend hours, add a day, shorten or remove a break, switch a bracket to One game to 31, or allow back-to-back matches), or schedule what fits. The generator shares courts across brackets, reserves a full preceding slot of rest by default, keeps a one-slot buffer after feeder matches, and places bracket matches before knockout rounds in order with the final last. Schedule remaining preserves existing placements.
 
 ### 4.2 Category scoring
 
-Choose a bracket format and a knockout format when adding or editing a category. One game to 31 takes 20 minutes. Best of three to 21, cap 30, takes 30 minutes. Custom slots include briefing, warm-up, games and intervals. Scoring and slots lock when a category match starts or the schedule is published.
+Choose a bracket format and a knockout format when adding or editing a category. One game to 31 takes 20 minutes. Best of three to 21, cap 30, takes 30 minutes. A custom slot is the total time a match occupies a court. Scoring and slots lock when a category match starts or the schedule is published.
 
 ### 6.2 Registration screening and letters
 
