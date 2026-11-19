@@ -231,7 +231,8 @@ export function createEntriesController(models, connection, config) {
     },
 
     myEntries: async (req, res) => {
-      const { page, limit } = z.object({
+      const { page, limit, entryId } = z.object({
+        entryId: id.optional(),
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
@@ -245,6 +246,7 @@ export function createEntriesController(models, connection, config) {
       const filter = {
         $or: [{ submittedBy: { $in: involved } }, { playerIds: { $in: involved } }],
         playerHiddenBy: { $ne: req.user._id },
+        ...(entryId && { _id: entryId }),
       };
       const [entries, total] = await Promise.all([
         models.tournament_registrations.find(filter).sort({ createdAt: -1, _id: -1 })

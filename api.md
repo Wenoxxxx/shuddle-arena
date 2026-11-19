@@ -320,7 +320,7 @@ check-in/out merely by holding the owner role.
 | `POST /tournaments/:id/co-managers` | Linked main organizer/admin | `{userId}`; add a co-manager |
 | `PATCH /tournaments/:id/organizers/:userId/revoke` | Linked main organizer/admin | `{}`; revoke co-manager access |
 | `GET /users/search` | Organizer/admin | Player name, team and email search for co-manager selection |
-| `GET /entries/mine` | Player | Own entries; paginated |
+| `GET /entries/mine` | Player | Paginated own entries. Optional `entryId` limits results to one visible entry. |
 | `POST /tournaments/:id/entries` | Player | `{categoryId,teamName?,playerId?,partnerId?}`; `playerId` registers a managed player owned by the signed-in representative. Creates an entry for review; a doubles partner from another account waits for acceptance, while the same representative's managed partner is confirmed immediately. The representative is the submitter and the only payer |
 | `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline"}` |
 | `PATCH /entries/:id/cancel` | Submitting player | `{reason,note?}`; only eligible pending/unpaid entries |
