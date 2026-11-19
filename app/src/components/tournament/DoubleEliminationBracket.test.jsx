@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import DoubleEliminationBracket from './DoubleEliminationBracket';
+import SpiderBracket from './SpiderBracket';
 import PickleballRulesPage from '../../pages/player/PickleballRules';
 
 afterEach(cleanup);
@@ -23,6 +24,13 @@ describe('DoubleEliminationBracket', () => {
     expect(screen.getByText('Loser of G2')).toBeTruthy();
     fireEvent.click(screen.getByText('Loser of G2').closest('button'));
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'm2' }));
+  });
+});
+
+describe('SpiderBracket', () => {
+  it('hands double-elimination rounds to the winners/losers view', () => {
+    render(<SpiderBracket rounds={rounds} champion={null} onSelect={() => {}} />);
+    expect(screen.getByText('Losers bracket')).toBeTruthy();
   });
 });
 
