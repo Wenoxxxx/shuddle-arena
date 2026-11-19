@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import bcrypt from 'bcrypt';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { createApp } from '../src/app.js';
-import { identityKey } from '../src/services/verification.js';
+import { identityKey, generateTournamentPlayerId } from '../src/services/verification.js';
 import { devOutbox } from '../src/services/tournament-mail.js';
 
 let replica, connection, models, app;
@@ -58,7 +58,7 @@ async function verify(agent, overrides = {}) {
   const key = identityKey({ firstName, lastName, birthdate: new Date(`${birthdate}T00:00:00.000Z`) });
   await models.users.updateOne({ email: me.email }, { $set: {
     'profile.verificationStatus': 'verified',
-    'profile.tournamentPlayerId': `TP-${new mongoose.Types.ObjectId().toString().slice(-8).toUpperCase()}`,
+    'profile.tournamentPlayerId': generateTournamentPlayerId(),
     'profile.identityKey': key,
     'profile.verificationSubmittedAt': new Date(),
     'profile.verificationDecidedAt': new Date(),

@@ -1869,15 +1869,21 @@ describe('tournament module — slice 2', () => {
       .send({ action: 'accept' }).expect(200);
     assert.equal(accepted.body.data.status, 'under_review');
     assert.equal(accepted.body.data.partner.status, 'accepted');
-    await partner.agent.patch(`/api/entries/${created.body.data._id}/cancel`)
-      .send({ reason: 'cannot_attend' }).expect(404);
+    // Doubles partners can also cancel or withdraw an entry, not just the submitter.
+    const partnerCancelled = await partner.agent.patch(`/api/entries/${created.body.data._id}/cancel`)
+      .send({ reason: 'cannot_attend' }).expect(200);
+    assert.equal(partnerCancelled.body.data.status, 'cancelled');
 
-    await submitter.agent.patch(`/api/entries/${created.body.data._id}/cancel`).send({ reason: 'other' }).expect(400);
-    const cancelled = await submitter.agent.patch(`/api/entries/${created.body.data._id}/cancel`)
+    const retry = await submitter.agent.post(entryPath(tournament))
+      .send({ categoryId: String(category._id), partnerId: String(partner.user._id) }).expect(201);
+    await partner.agent.patch(`/api/entries/${retry.body.data._id}/partner`).send({ action: 'accept' }).expect(200);
+
+    await submitter.agent.patch(`/api/entries/${retry.body.data._id}/cancel`).send({ reason: 'other' }).expect(400);
+    const cancelled = await submitter.agent.patch(`/api/entries/${retry.body.data._id}/cancel`)
       .send({ reason: 'schedule_conflict' }).expect(200);
     assert.equal(cancelled.body.data.canCancel, false);
     assert.equal(cancelled.body.data.status, 'cancelled');
-    assert.equal(await models.notifications.countDocuments({ userId: submitter.user._id, type: 'tournament', title: /Partner accepted/ }), 1);
+    assert.equal(await models.notifications.countDocuments({ userId: submitter.user._id, type: 'tournament', title: /Partner invite accepted/ }), 2);
   });
 
   it('cancels a doubles entry when the invite is declined or expires', async () => {
