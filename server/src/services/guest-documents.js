@@ -108,7 +108,7 @@ export async function guestDocumentContent({ models, connection, config, viewer,
 
 /** Delete guest documents (files + rows) for tournaments completed past the retention window. */
 export async function runGuestRetentionJobs({ models, connection, config, now = new Date() }) {
-  const days = config.GUEST_DOCUMENT_RETENTION_DAYS ?? 30;
+  const days = config?.GUEST_DOCUMENT_RETENTION_DAYS ?? 30;
   const cutoff = new Date(now.getTime() - days * 86400000);
   const tournaments = await models.tournaments.find({ status: 'completed', completedAt: { $lte: cutoff } }).select('_id').lean();
   if (!tournaments.length) return { documents: 0, files: 0 };
