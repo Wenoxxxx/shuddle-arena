@@ -1,7 +1,8 @@
 import StageFormats from './StageFormats';
 import { initialFormats } from '../../lib/category-formats';
-import { SPORT_OPTIONS, formatOptionsFor, initialFormatsFor, isEliminationOnly, sportOf } from '../../lib/sports';
-import { ArrowLeft, CalendarDays, Plus, Trash2 } from 'lucide-react';
+import { formatOptionsFor, initialFormatsFor, isEliminationOnly, sportLabel, sportOf } from '../../lib/sports';
+import { useAuth } from '../../app/auth';
+import { ArrowLeft, CalendarDays, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -57,10 +58,10 @@ function toLocalInput(iso) {
   return manilaDateTimeInput(iso);
 }
 
-function emptyForm() {
+function emptyForm(sport = 'badminton') {
   return {
     name: '', venue: '', description: '', rules: '',
-    sport: 'badminton', rallyScoring: false, timeoutsPerGame: '2',
+    sport, rallyScoring: false, timeoutsPerGame: '2',
     startsAtDate: '', startsAtTime: '',
     endsAtDate: '', endsAtTime: '',
     registrationOpensAtDate: '', registrationOpensAtTime: '',
@@ -121,7 +122,6 @@ function formToBody(f) {
   };
   return {
     name: f.name || undefined,
-    sport: f.sport,
     ...(f.sport === 'pickleball' ? { pickleballRules: { rallyScoring: f.rallyScoring, timeoutsPerGame: Number(f.timeoutsPerGame) } } : {}),
     venue: f.venue || undefined,
     description: f.description || undefined,
@@ -664,8 +664,10 @@ function CoManagersPanel({ tournamentId }) {
 
 // ── tournament form ───────────────────────────────────────────────────────────
 
-function TournamentForm({ initial, onSave, onCancel, saving, lock }) {
-  const [f, setF] = useState(initial ?? emptyForm());
+// The sport comes from the organizer account and is never edited here, so badminton
+// organizers never see pickleball fields and categories keep matching their sport.
+function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving, lock }) {
+  const [f, setF] = useState(initial ?? emptyForm(sport));
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
 
   return (
@@ -677,11 +679,9 @@ function TournamentForm({ initial, onSave, onCancel, saving, lock }) {
         <Field label="Tournament name *">
           <Input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Metro Open 2026" required />
         </Field>
-        <Field label="Sport">
-          <FormSelect value={f.sport} onValueChange={v => set('sport', v)} options={SPORT_OPTIONS} />
-        </Field>
         {f.sport === 'pickleball' && (
           <div className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2">
+            <p className="text-sm font-semibold sm:col-span-2">Pickleball scoring</p>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={f.rallyScoring} onChange={e => set('rallyScoring', e.target.checked)} />
               Rally scoring (every rally scores)
@@ -935,7 +935,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             <div className="min-w-0">
               <h2 className="break-words font-display text-2xl font-bold text-foreground">{t.name}</h2>
               {t.venue && <p className="mt-1 break-words text-sm text-muted-foreground">{t.venue}</p>}
-              <p className="mt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{sportOf(t)}</p>
+              <p className="mt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{sportLabel(sportOf(t))}</p>
             </div>
             <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
           </div>
@@ -1019,6 +1019,8 @@ export default function TournamentsPage() {
   const current = useCurrentTournament();
   const [tournaments, setTournaments] = useState(null);
   const [view, setView] = useState('list'); // 'list' | 'detail' | 'create'
+  // The server sets the sport from the organizer account; this only picks the matching form.
+  const organizerSport = useAuth().currentUser?.organizerSport ?? 'badminton';
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState({});
@@ -1088,26 +1090,14 @@ export default function TournamentsPage() {
     } finally { setActing(a => ({ ...a, [id]: false })); }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this draft tournament?')) return;
-    setActing(a => ({ ...a, [id]: true }));
-    try {
-      await tournamentApi.remove(id);
-      toast.success('Tournament deleted');
-      load();
-    } catch (e) {
-      toast.error(e.message);
-    } finally { setActing(a => ({ ...a, [id]: false })); }
-  }
-
   if (view === 'create') {
     return (
       <Page>
-        <PageHeader eyebrow="Events" title="Create tournament"
-          description="Fill in the details. You can publish later once everything is ready." />
+        <PageHeader eyebrow="Events" title={`Create ${sportLabel(organizerSport).toLowerCase()} tournament`}
+          description={`Your organizer account is for ${sportLabel(organizerSport).toLowerCase()} tournaments. Fill in the details; you can publish later once everything is ready.`} />
         <Card className="border-0 bg-card shadow-sm">
           <CardContent className="pt-6">
-            <TournamentForm onSave={handleCreate} onCancel={() => setView('list')} saving={saving} />
+            <TournamentForm sport={organizerSport} onSave={handleCreate} onCancel={() => setView('list')} saving={saving} />
           </CardContent>
         </Card>
       </Page>
@@ -1162,6 +1152,7 @@ export default function TournamentsPage() {
                   <CardTitle className="min-w-0 break-words font-display text-lg text-foreground">{t.name}</CardTitle>
                   <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
                 </div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">{sportLabel(sportOf(t))}</p>
                 {t.venue && <CardDescription className="break-words">{t.venue}</CardDescription>}
               </CardHeader>
               <CardContent className="space-y-3">
@@ -1187,12 +1178,6 @@ export default function TournamentsPage() {
                       <Button size="sm" variant="outline" disabled={acting[t._id]}
                         onClick={() => handleClose(t._id)}>
                         {acting[t._id] ? '…' : 'Close reg.'}
-                      </Button>
-                    )}
-                    {t.status === 'draft' && (
-                      <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
-                        disabled={acting[t._id]} onClick={() => handleDelete(t._id)}>
-                        <Trash2 size={13} /> Delete
                       </Button>
                     )}
                   </div>

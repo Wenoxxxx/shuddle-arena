@@ -208,7 +208,7 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
-| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments` |
+| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments,organizerSport` (`badminton` or `pickleball` for organizers, `null` otherwise) |
 | `POST /auth/logout` | Any | `{}`; destroys session, clears cookie; 204 |
 | `POST /auth/forgot-password` | Public | `{email}`; currently 503 `NOT_CONFIGURED` |
 | `POST /auth/reset-password` | Public | `{token,password}`; accepts the 6-digit emailed code or a 64-hex link token (recovery set-password links); single use, 400 when invalid or expired |
@@ -330,7 +330,7 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/current-tournament` | Organizer/admin | The one tournament the organizer works in, plus every managed tournament. Optional `?tournament=<id>` accepts a managed deep link (403 otherwise) and makes it current. With no stored choice, auto-selects the only tournament or the most recently updated one, and persists the choice |
 | `PATCH /organizer/current-tournament` | Organizer/admin | `{tournamentId}`; switches the current tournament and records `current_tournament_changed`. 403 when the account does not manage it |
 | `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts |
-| `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link |
+| `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link. The sport comes from the organizer's `organizerSport`: a different `sport` → 403 `FORBIDDEN`, `pickleballRules` from a badminton organizer → 422 |
 | `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable |
 | `POST /tournaments/:id/postpone` | Linked organizer/admin | `{startsAt,endsAt,reason?}`; dedicated action releases schedule blocks and notifies players |
 | `POST /tournaments/:id/cancel` | Linked organizer/admin | `{reason,confirm?}`; dedicated action queues eligible refunds; may require confirmation |
@@ -372,14 +372,14 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/payments/:paymentId/proof/content?token=` | Signed link holder who is still a linked organizer | Streams the proof inline, `Cache-Control: private, no-store`; every view is audited as `payment_proof_viewed` |
 | `GET /tournaments/:id/official-players` | Any signed-in user | Names, category and team only (no IDs, documents, contacts, or payment data). Hidden (`data: []`, `meta.visible: false`) until the tournament's `officialPlayersFrom` time; managers of the tournament always see it. Query: `paid=true` (active entries only), `categoryId`, `q` |
 
-Tournament fields: `sport` (`badminton` or `pickleball`; defaults to `badminton` on create; draft only, so it is fixed once published, which means a PATCH on a published tournament → 409 `CONFLICT`; picks the scoring rules), `pickleballRules` (pickleball only: `{rallyScoring?: boolean, timeoutsPerGame?: 0–5}`, defaults side-out scoring and 2 timeouts; draft only), `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
+Tournament fields: `sport` (`badminton` or `pickleball`; set on create from the organizer account's `organizerSport`, which is `badminton` when missing; optional in the create body and must match; never editable, so `sport` in a PATCH → 400; picks the scoring rules), `pickleballRules` (pickleball tournaments only, otherwise 422: `{rallyScoring?: boolean, timeoutsPerGame?: 0–5}`, defaults side-out scoring and 2 timeouts; draft only), `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
 
 Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline, sends one payment reminder per entry inside the lead window, and applies account-recovery transfers whose 48-hour hold has passed. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, organizer approval, and the Super Admin recovery queue, so slots are released and transfers applied even without the job.
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |
 | `POST /tournaments/:id/registrations` | Signed-in player/organizer/admin | Legacy placeholder; returns 501 `NOT_IMPLEMENTED`. Use `POST /tournaments/:id/entries` |
 | `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |
-| `POST /organizer-requests` | Player/admin | `{message}`; 201 pending; duplicate pending request → 409 |
-| `PATCH /organizer-requests/:id` | Staff/admin | `{status:"approved"}` or `"rejected"`; approval atomically grants organizer role |
+| `POST /organizer-requests` | Player/admin | `{message, sport?}` (`badminton` by default, or `pickleball`); 201 pending; duplicate pending request → 409 |
+| `PATCH /organizer-requests/:id` | Staff/admin | `{status:"approved"}` or `{status:"rejected", reason?}` (reason up to 500 chars, saved as `rejectionReason`); approval atomically grants organizer role and sets `organizerSport` to the request's sport; rejection grants nothing. Both send the player an in-app `system` notification linking to `/player/organizer` (the rejection one includes the reason) |
 | `POST /tournaments/:id/invites` | Linked main organizer/admin | `{}`; 201 `{id,code,expiresAt}`; six-digit code shown once, expires in 24 hours |
 | `GET /tournaments/:id/invites` | Linked main organizer/admin | Paged invite status/history, excluding secret codes |
 | `PATCH /tournaments/:id/invites/:inviteId/revoke` | Linked main organizer/admin | `{}`; revoke a pending active code |
@@ -581,7 +581,7 @@ Standings are recomputed from stored matches on every read; there is no standing
 | `GET /issues` | Owner/staff (`issues`)/admin | All arena issues |
 | `POST /issues` | Owner/staff (`issues`)/admin | `{title,description,priority}`; priority low/medium/high/critical; 201 open issue |
 | `GET /users` | Admin | Paginated users without password hashes |
-| `PATCH /users/:id` | Admin | Partial `{roles,status}`; cannot change own account |
+| `PATCH /users/:id` | Admin | Partial `{roles,status,organizerSport}` plus `reason`; `organizerSport` (`badminton` or `pickleball`) sets which tournaments an organizer can create; cannot change own account |
 
 User statuses accepted by PATCH: `active,suspended,deleted`. Roles:
 `player,staff,court_owner,tournament_organizer,superadmin`; at least one required.

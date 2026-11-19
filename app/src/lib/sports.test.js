@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { initialFormats } from './category-formats';
-import { formatOptionsFor, initialFormatsFor, isEliminationOnly, presetsFor, sportOf } from './sports';
+import { formatOptionsFor, initialFormatsFor, isEliminationOnly, presetsFor, sportLabel, sportOf } from './sports';
 
 describe('sport helpers', () => {
+  it('labels sports for display, falling back to badminton', () => {
+    expect(sportLabel('pickleball')).toBe('Pickleball');
+    expect(sportLabel(undefined)).toBe('Badminton');
+  });
+
   it('treats tournaments without a sport as badminton', () => {
     expect(sportOf({})).toBe('badminton');
     expect(sportOf({ sport: 'pickleball' })).toBe('pickleball');

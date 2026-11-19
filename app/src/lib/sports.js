@@ -5,6 +5,9 @@ export const SPORT_OPTIONS = [
   { value: 'pickleball', label: 'Pickleball' },
 ];
 
+/** Display name for a sport value, e.g. "Pickleball". */
+export const sportLabel = sport => SPORT_OPTIONS.find(option => option.value === sport)?.label ?? 'Badminton';
+
 /** Tournament sport; tournaments saved before the field existed are badminton. */
 export const sportOf = tournament => tournament?.sport ?? 'badminton';
 

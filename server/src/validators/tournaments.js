@@ -52,7 +52,8 @@ const contactPersonInput = blankObjectToUndefined(z.object({
 
 export const tournamentInput = z.object({
   name:                   text.max(255),
-  sport:                  z.enum(sports).default('badminton'),
+  // Optional echo only: the server takes the sport from the organizer account.
+  sport:                  z.enum(sports).optional(),
   pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
@@ -73,7 +74,6 @@ export const tournamentInput = z.object({
 
 export const tournamentPatch = z.object({
   name:                   text.max(255).optional(),
-  sport:                  z.enum(sports).optional(),
   pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
