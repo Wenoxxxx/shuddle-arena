@@ -39,7 +39,11 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     finally { setLoading(false); }
   };
 
-  const markRead = async item => {
+  const openNotification = async item => {
+    if (item.actionUrl === '/player/entries' && item.related?.registrationId) {
+      setActiveMenu(null);
+      navigate(`/player/entries?entryId=${encodeURIComponent(item.related.registrationId)}`);
+    }
     if (item.readAt) return;
     try {
       await notificationApi.markRead(item._id);
@@ -78,7 +82,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             {activeMenu === 'notifications' && <div className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-2 text-card-foreground shadow-lg">
               <h2 className="px-2 py-2 text-sm font-semibold">Notifications</h2>
               {notificationError && <p role="alert" className="px-2 py-2 text-xs text-destructive">{notificationError}</p>}
-              {loading ? <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Loading notifications…</p> : notifications.length ? <ul className="max-h-72 overflow-y-auto divide-y divide-border">{notifications.map(item => <li key={item._id}><button type="button" onClick={() => markRead(item)} className="w-full rounded-md px-2 py-3 text-left hover:bg-muted"><span className="flex items-center gap-2 text-sm font-medium">{!item.readAt && <span className="size-2 shrink-0 rounded-full bg-primary" />}{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.message}</span></button></li>)}</ul> : !notificationError && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
+              {loading ? <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Loading notifications…</p> : notifications.length ? <ul className="max-h-72 overflow-y-auto divide-y divide-border">{notifications.map(item => <li key={item._id}><button type="button" onClick={() => openNotification(item)} className="w-full rounded-md px-2 py-3 text-left hover:bg-muted"><span className="flex items-center gap-2 text-sm font-medium">{!item.readAt && <span className="size-2 shrink-0 rounded-full bg-primary" />}{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.message}</span></button></li>)}</ul> : !notificationError && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
             </div>}
           </div>
           <div className="h-8 w-px bg-border" />
