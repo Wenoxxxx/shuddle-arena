@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `profile_tournament_player_id` TEXT NULL COMMENT 'Unique TP-XXXXXXXX assigned on verification approval; never reused',
   `profile_identity_key` TEXT NULL COMMENT 'Normalized last|first|birthdate; unique across verified Tournament Players',
   `profile_verification_submitted_at` DATETIME(3) NULL,
+  `profile_verification_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the overdue reminder to Super Admins is sent',
   `profile_verification_decided_at` DATETIME(3) NULL,
   `profile_verification_decided_by` CHAR(24) NULL COMMENT 'Super Admin who last decided the verification',
   `profile_verification_reason` TEXT NULL COMMENT 'Preset rejection reason code',

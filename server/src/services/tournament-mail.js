@@ -171,3 +171,47 @@ export function buildNoticeEmail({
 
 export const formatMoney = money;
 export const formatManilaDate = date;
+
+/** Tournament Player verification letters: approval with TP ID, rejection, overdue reminder. Never includes documents. */
+export function buildVerificationEmail({ kind, name, tournamentPlayerId, reasonLabel, note, count, oldestSubmittedAt, hours }) {
+  if (kind === 'approved') {
+    return {
+      subject: `Tournament Player verified (${tournamentPlayerId})`,
+      textContent: [
+        `Hi ${name || 'player'}, your Tournament Player verification was approved.`,
+        '',
+        `Tournament Player ID: ${tournamentPlayerId}`,
+        '',
+        'Next step: continue your entry. Open Tournaments and pick a category to enter.',
+        '',
+        'View: /player/tournaments',
+      ].join('\n'),
+    };
+  }
+  if (kind === 'rejected') {
+    return {
+      subject: 'Tournament Player verification needs correction',
+      textContent: [
+        `Hi ${name || 'player'}, your Tournament Player verification was rejected.`,
+        '',
+        reasonLabel ? `Reason: ${reasonLabel}` : '',
+        note ? `Note from the reviewer: ${note}` : '',
+        '',
+        'You can correct the issue and resubmit. Until verification is approved, tournament entry stays blocked.',
+        '',
+        'View: /player/profile',
+      ].filter(Boolean).join('\n'),
+    };
+  }
+  return {
+    subject: `Tournament verification overdue (${count} pending over ${hours}h)`,
+    textContent: [
+      `${count} Tournament Player verification request(s) have been waiting over ${hours} hours.`,
+      oldestSubmittedAt ? `Oldest submitted: ${date(oldestSubmittedAt)}` : '',
+      '',
+      'Open the Super Admin verification queue to review them oldest first. Requests show "usually confirmed within 24 hours" to players.',
+      '',
+      'View: /superadmin/verifications',
+    ].filter(Boolean).join('\n'),
+  };
+}

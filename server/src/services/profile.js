@@ -10,7 +10,7 @@ export function cleanProfileFields(fields) {
   const set = {};
   const unset = [];
   // Names keep the user's capitalization: auto title-case would break names like "de la Cruz".
-  for (const key of ['firstName', 'lastName']) if (key in fields) set[key] = squash(fields[key]);
+  for (const key of ['firstName', 'lastName', 'middleName']) if (key in fields) set[key] = squash(fields[key]);
   if ('middleInitial' in fields) {
     const letter = String(fields.middleInitial ?? '').match(/[A-Za-z]/)?.[0];
     if (letter) set.middleInitial = letter.toUpperCase(); else unset.push('middleInitial');
@@ -33,6 +33,7 @@ export function normalizeProfile(profile = {}) {
     lastName: profile.lastName,
     suffix: profile.suffix ?? '',
     middleInitial: profile.middleInitial ?? '',
+    middleName: profile.middleName ?? '',
     birthdate: profile.birthdate ?? null,
     sex: profile.sex ?? '',
     address: profile.address
@@ -52,6 +53,12 @@ export function normalizeProfile(profile = {}) {
     team: profile.team ?? '',
     idStatus: profile.idStatus ?? 'unverified',
     duplicateFlag: profile.duplicateFlag === true,
+    verificationStatus: profile.verificationStatus ?? 'none',
+    tournamentPlayerId: profile.tournamentPlayerId ?? '',
+    verificationSubmittedAt: profile.verificationSubmittedAt ?? null,
+    verificationDecidedAt: profile.verificationDecidedAt ?? null,
+    verificationReason: profile.verificationReason ?? '',
+    verificationNote: profile.verificationNote ?? '',
   };
 }
 

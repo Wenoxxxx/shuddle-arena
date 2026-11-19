@@ -3,8 +3,10 @@ import multer from 'multer';
 import { validate } from '../middleware/validate.js';
 import { id } from '../validators/common.js';
 import { profileUpdate, documentKind } from '../validators/profile.js';
+import { verificationSubmit } from '../validators/verification.js';
 import { ApiError } from '../utils/http.js';
 import { createProfileController } from '../controllers/profile.js';
+import { createVerificationController } from '../controllers/verification.js';
 import { pictureRouter } from './profile-pictures.js';
 import { ALLOWED_DOCUMENT_MIMES as ALLOWED_MIMES } from '../services/documents.js';
 
@@ -12,6 +14,7 @@ export function profileRouter(models, connection, config, auth) {
   const router = Router();
   router.use(pictureRouter(models, connection, config, auth));
   const controller = createProfileController(models, connection, config);
+  const verification = createVerificationController(models);
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: config.DOCUMENT_MAX_BYTES ?? 5 * 1024 * 1024, files: 1 },
@@ -44,6 +47,9 @@ export function profileRouter(models, connection, config, auth) {
     req.params.id = id.parse(req.params.id);
     next();
   }, controller.documentContent);
+
+  router.get('/profile/verification', auth, verification.getVerification);
+  router.post('/profile/verification', auth, validate(verificationSubmit), verification.submitVerification);
 
   return router;
 }
