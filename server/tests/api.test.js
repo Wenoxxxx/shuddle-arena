@@ -343,7 +343,7 @@ describe('superadmin management', () => {
 
 describe('HTTP and authentication', () => {
   it('uses every source collection with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 28);
+    assert.equal(Object.keys(models).length, 29);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
