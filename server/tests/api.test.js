@@ -1738,7 +1738,13 @@ describe('tournament module — slice 2', () => {
     assert.equal(created.body.data.partner.status, 'pending');
     assert.equal(await models.notifications.countDocuments({ userId: partner.user._id, type: 'tournament' }), 1);
 
-    const invite = await partner.agent.get('/api/entries/mine').expect(200);
+    const notices = await partner.agent.get('/api/notifications').expect(200);
+    const notice = notices.body.data.find(item => item.title === 'Doubles partner invite');
+    assert.equal(notice.actionUrl, '/player/entries');
+    assert.equal(notice.related.registrationId, created.body.data._id);
+    const invite = await partner.agent.get('/api/entries/mine').query({ entryId: notice.related.registrationId }).expect(200);
+    const missing = await partner.agent.get('/api/entries/mine').query({ entryId: '000000000000000000000000' }).expect(200);
+    assert.deepEqual(missing.body.data, []);
     const pending = invite.body.data.find(entry => entry._id === created.body.data._id);
     assert.equal(pending.canRespond, true);
     assert.equal(pending.canCancel, false);
