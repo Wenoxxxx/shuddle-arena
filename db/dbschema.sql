@@ -95,6 +95,17 @@ CREATE TABLE IF NOT EXISTS `admin_audit` (
   KEY `idx_admin_audit_target_type_created_at` (`target_type`, `created_at` DESC)
 );
 
+CREATE TABLE IF NOT EXISTS `email_verifications` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `email` VARCHAR(255) NOT NULL,
+  `code_hash` TEXT NOT NULL,
+  `expires_at` DATETIME(3) NOT NULL,
+  `attempts` INT NOT NULL,
+  `created_at` DATETIME(3) NOT NULL,
+  UNIQUE KEY `uq_email_verifications_email` (`email`),
+  KEY `idx_email_verifications_expires_at` (`expires_at`)
+);
+
 CREATE TABLE IF NOT EXISTS `password_resets` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `user_id` CHAR(24) NOT NULL,

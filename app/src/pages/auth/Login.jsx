@@ -55,11 +55,10 @@ export default function Login() {
       {/* Header */}
       <div className="auth-heading">
         <h1 className="auth-title">Welcome back</h1>
-        <p className="text-brand-text-mute text-sm">
-          Enter a valid email and your password to sign in
-        </p>
+        <p>Sign in to book courts and join tournaments.</p>
       </div>
-      {/* Form */}
+      {error && <p role="alert" className="auth-error">{error}</p>}
+      {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
       <form id="login-form" onSubmit={handleSubmit} noValidate className="auth-form">
         {/* Email */}
         <div>
@@ -129,9 +128,6 @@ export default function Login() {
             </p>
           )}
         </div>
-
-        {error && <p role="alert" className="auth-error">{error}</p>}
-        {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
       </form>
     </AuthLayout>
   );

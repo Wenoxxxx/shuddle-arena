@@ -193,6 +193,8 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   color: var(--color-brand-accent);
 }
 .auth-change-role:hover { text-decoration: underline; }
+.auth-resend { justify-self: center; height: auto; padding: 4px 8px; font-size: 12px; font-weight: 500; color: var(--color-brand-accent); }
+.auth-resend:disabled { color: var(--color-brand-text-mute); opacity: 1; }
 
 .auth-form,
 .auth-stack {
@@ -412,13 +414,43 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   color: var(--color-brand-text-mute);
 }
 
-/* Reserve compact feedback row so validation does not shift submit. */
+/* Password strength bar + rule checklist, shared by signup and password reset. */
 .auth-strength {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   margin-top: var(--auth-label-gap);
-  min-height: 20px;
 }
+.auth-strength-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.auth-strength-bar span { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--border) 70%, transparent); }
+.auth-strength-bar[data-level='1'] span[data-on='true'],
+.auth-strength-bar[data-level='2'] span[data-on='true'] { background: var(--destructive); }
+.auth-strength-bar[data-level='3'] span[data-on='true'] { background: #d97706; }
+.auth-strength-bar[data-level='4'] span[data-on='true'] { background: #65a30d; }
+.auth-strength-bar[data-level='5'] span[data-on='true'] { background: var(--color-brand-accent); }
+.auth-strength-label { font-size: 11px; line-height: 16px; color: var(--color-brand-text-mute); }
+.auth-strength-label strong { font-weight: 600; color: var(--color-brand-text); }
+.auth-checklist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-brand-text-mute);
+}
+.auth-checklist li { display: flex; align-items: center; gap: 6px; }
+.auth-content .auth-checklist svg { width: 12px; height: 12px; }
+.auth-checklist li[data-met='true'] { color: var(--color-brand-accent); }
+@media (max-width: 360px) { .auth-checklist { grid-template-columns: 1fr; } }
+
+/* Reserved hint/error row under a field so feedback never shifts the form. */
+.auth-hint {
+  margin-top: var(--auth-label-gap);
+  min-height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-brand-text-mute);
+}
+.auth-muted { font-size: 13px; line-height: 20px; color: var(--color-brand-text-mute); }
 .auth-error {
   margin-top: var(--auth-label-gap);
   min-height: 16px;
@@ -525,6 +557,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-page[data-theme='dark'] .auth-topbar a,
 .auth-page[data-theme='dark'] .auth-theme-toggle,
 .auth-page[data-theme='dark'] .auth-change-role,
+.auth-page[data-theme='dark'] .auth-resend:not(:disabled),
 .auth-page[data-theme='dark'] .auth-password-toggle:hover,
 .auth-page[data-theme='dark'] .auth-switch,
 .auth-page[data-theme='dark'] .auth-success-icon,
@@ -539,15 +572,4 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-page[data-theme='dark'] .auth-primary { background: #0c6017; color: #fff; }
 .auth-page[data-theme='dark'] .auth-progress-fill { background: var(--auth-accent-ink); }
 .auth-page[data-theme='dark'] .auth-error { color: #ffb4ab; }
-
-.auth-page-signup {
-  position: fixed;
-  inset: 0;
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
-.auth-page-signup .auth-shell { height: 100%; min-height: 0; }
-.auth-page-signup .auth-form-viewport {
-  overflow: hidden;
-}
+.auth-page[data-theme='dark'] .auth-checklist li[data-met='true'] { color: var(--auth-accent-ink); }
