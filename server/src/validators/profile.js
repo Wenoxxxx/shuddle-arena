@@ -28,6 +28,7 @@ export const profileUpdate = z.object({
   firstName: text.max(100).optional(),
   lastName: text.max(100).optional(),
   suffix: nameSuffix,
+  middleName: z.string().trim().max(100).optional(),
   middleInitial: z.string().trim().max(5).regex(/^[A-Za-z.]*$/, 'Use letters only').optional(),
   birthdate: dateOnly.optional(),
   sex: z.enum(['male', 'female']).optional(),
@@ -36,4 +37,4 @@ export const profileUpdate = z.object({
   team: z.string().trim().max(120).optional(),
 }).strict().refine(value => Object.keys(value).length > 0, 'Nothing to update');
 
-export const documentKind = z.enum(['valid_id', 'guardian_id', 'birth_certificate', 'school_id']);
+export const documentKind = z.enum(['valid_id', 'guardian_id', 'birth_certificate', 'school_id', 'marriage_certificate', 'court_order', 'corrected_birth_certificate', 'new_valid_id']);

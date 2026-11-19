@@ -229,6 +229,8 @@ export function adminRouter(models, connection, config, auth) {
   router.get('/verifications/:id/documents', verifications.listVerificationDocuments);
   router.get('/verifications/:id/documents/:kind/url', verifications.verificationDocumentUrl);
   router.get('/verifications/:id/documents/:docId/content', verifications.verificationDocumentContent);
+  router.get('/change-requests', verifications.listChangeRequests);
+  router.post('/change-requests/:id/decision', validate(verificationDecision), verifications.decideChangeRequest);
 
   return router;
 }

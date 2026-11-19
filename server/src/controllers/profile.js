@@ -30,6 +30,19 @@ export function createProfileController(models, connection, config) {
     } }),
 
     patchProfile: async (req, res) => {
+      const status = req.user.profile?.verificationStatus ?? 'none';
+      const locked = status === 'pending' || status === 'verified';
+      const LOCKED_FIELDS = ['firstName', 'lastName', 'middleName', 'middleInitial', 'suffix', 'sex', 'birthdate'];
+      // Birthdate can never be changed once set, on any path; other identity fields lock while pending/verified.
+      if ('birthdate' in req.input && req.user.profile?.birthdate) {
+        fail(409, 'BIRTHDATE_LOCKED', 'Birthdate cannot be changed. It is locked after verification review.');
+      }
+      if (locked) {
+        const blocked = LOCKED_FIELDS.filter(field => field in req.input);
+        if (blocked.length) {
+          fail(409, 'FIELD_LOCKED', 'Name, sex and birthdate are locked after verification. Use Request a change for name or sex corrections.');
+        }
+      }
       const { set: cleaned, unset } = cleanProfileFields(req.input);
       const input = { ...req.input, ...cleaned };
       for (const key of unset) delete input[key];
@@ -99,6 +112,11 @@ export function createProfileController(models, connection, config) {
 
     uploadDocument: async (req, res) => {
       if (!req.file) fail(422, 'VALIDATION_ERROR', 'Choose a file to upload');
+      const status = req.user.profile?.verificationStatus ?? 'none';
+      if ((status === 'pending' || status === 'verified')
+        && ['valid_id', 'birth_certificate', 'guardian_id'].includes(req.params.kind)) {
+        fail(409, 'DOCUMENT_LOCKED', 'Identity documents are locked after verification. Upload change-request proof instead.');
+      }
       const document = await storePlayerDocument({
         models, connection, userId: req.user._id, kind: req.params.kind, file: req.file,
       });

@@ -33,3 +33,19 @@ export const verificationDecision = z.object({
     ctx.addIssue({ code: 'custom', path: ['reason'], message: 'Choose a rejection reason' });
   }
 });
+
+const changeName = text.max(100);
+
+export const changeRequestSubmit = z.object({
+  reason: z.enum(['marriage', 'legal_name_change', 'correction', 'other']),
+  explanation: z.string().trim().max(1000).optional().default(''),
+  requestedFirstName: changeName,
+  requestedLastName: changeName,
+  requestedMiddleName: z.string().trim().max(100).optional().default(''),
+  requestedSuffix: nameSuffix,
+  requestedSex: z.enum(['male', 'female']),
+}).strict().superRefine((value, ctx) => {
+  if ((value.reason === 'other' || value.reason === 'correction') && !value.explanation.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['explanation'], message: 'Explain the requested change' });
+  }
+});

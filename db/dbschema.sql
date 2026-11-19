@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS `users` (
 CREATE TABLE IF NOT EXISTS `player_documents` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `user_id` CHAR(24) NOT NULL COMMENT 'Owner account; only the owner may view the file',
-  `kind` ENUM('valid_id','guardian_id','birth_certificate','school_id') NOT NULL,
+  `kind` ENUM('valid_id','guardian_id','birth_certificate','school_id','marriage_certificate','court_order','corrected_birth_certificate','new_valid_id') NOT NULL,
   `file_id` CHAR(24) NOT NULL COMMENT 'GridFS file id; never exposed as a public URL',
   `content_type` TEXT NOT NULL,
   `size` INT NOT NULL,
@@ -104,6 +104,8 @@ CREATE TABLE IF NOT EXISTS `verification_change_requests` (
   `requested_middle_name` TEXT NULL,
   `requested_suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
   `requested_sex` ENUM('male','female') NULL,
+  `proof_kinds` JSON NULL COMMENT 'Supporting proof document kinds provided with the request',
+  `archived_documents` JSON NULL COMMENT 'Replaced identity documents, visible only to the Super Admin',
   `decided_by` CHAR(24) NULL,
   `decided_at` DATETIME(3) NULL,
   `decision_reason` TEXT NULL COMMENT 'Preset decision reason code',

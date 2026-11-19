@@ -61,3 +61,13 @@ export function isVerificationOverdue(submittedAt, now = new Date()) {
   if (!submittedAt) return false;
   return now.getTime() - new Date(submittedAt).getTime() > VERIFICATION_OVERDUE_HOURS * 3600000;
 }
+
+/** Proofs required for a name/sex change request. Name changes always need a new valid IDtoo. */
+export function requiredChangeProofs(reason, nameChanged) {
+  const proofs = [];
+  if (reason === 'marriage') proofs.push('marriage_certificate');
+  else if (reason === 'legal_name_change') proofs.push('court_order');
+  else if (reason === 'correction') proofs.push('corrected_birth_certificate');
+  if (nameChanged) proofs.push('new_valid_id');
+  return proofs;
+}
