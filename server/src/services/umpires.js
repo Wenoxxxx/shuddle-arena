@@ -5,8 +5,9 @@ import { fail, sameId } from '../utils/http.js';
 import { redactSecrets } from '../utils/redact.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { manilaDateTime, manilaDayKey, nextManilaMidnight } from './manila-time.js';
-import { liveServe, pickleballRules, scoringEngine, sportOf } from './sports.js';
+import { awardPoint, acknowledgePrompt, buildMatchResult, createInitialScoreState, undoPointState, validateNormalResult } from './scoring.js';
 import { categoryLabel, afterRecalculation, entriesOut, recalculateCategory } from './results.js';
+import { liveServe, pickleballEngine, pickleballRules, sportOf } from './sports.js';
 
 const ACTIVE_ENTRIES = ['active', 'approved', 'payment_submitted'];
 const OPEN_ASSIGNMENT_STATUSES = ['invited', 'accepted', 'active'];
@@ -37,6 +38,14 @@ const tournamentSettings = tournament => {
     walkoverPointCredit: settings.walkoverPointCredit,
   };
 };
+
+// Badminton keeps the rules imported above; pickleball tournaments swap in their own engine.
+const badmintonEngine = Object.freeze({
+  undoableActions: ['point'], createInitialScoreState, awardPoint, acknowledgePrompt,
+  undoPointState, validateNormalResult, buildMatchResult,
+  callTimeout: () => fail(409, 'CONFLICT', 'Timeouts are tracked for pickleball matches only'),
+});
+const scoringEngine = tournament => pickleballEngine(tournament) ?? badmintonEngine;
 
 function auditRow(actorId, targetId, targetType, action, before, after, reason = '') {
   return {
@@ -860,7 +869,6 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           id: match._id, round: match.round, matchNumber: match.matchNumber,
           status: match.status, scheduledAt: match.scheduledAt,
           score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
-          sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
           court: courtNames.get(String(match.courtId)) ?? 'Court',
           sides: [match.entryA, match.entryB].map((entryId, index) => {
             const entry = entryMap.get(String(entryId));
@@ -868,6 +876,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
               ? publicSide(buildSideSummaries([entry], names)[0])
               : { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
           }),
+          sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
         })),
         meta: { page: query.page, limit: query.limit, total },
       };
@@ -894,13 +903,13 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         round: match.round, matchNumber: match.matchNumber, status: match.status,
         scheduledAt: match.scheduledAt, court: court?.name ?? 'Court',
         score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
-        sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
         sides: [match.entryA, match.entryB].map((entryId, index) => {
           const entry = entryMap.get(String(entryId));
           return entry
             ? publicSide(buildSideSummaries([entry], names)[0])
             : { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
         }),
+        sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
       };
     },
 
