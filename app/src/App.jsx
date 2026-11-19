@@ -5,6 +5,7 @@ import ProtectedRoute from './components/shared/ProtectedRoute';
 import LandingLayouts from './layouts/LandingLayouts';
 import DashboardLayout from './layouts/DashboardLayout';
 import Home from './pages/landing/Home';
+import GuestTournaments from './pages/landing/GuestTournaments';
 import Login from './pages/auth/Login';
 import SignUp from './pages/auth/SignUp';
 import ForgotPassword from './pages/auth/ForgotPassword';
@@ -76,6 +77,8 @@ function App() {
         {/* Landing (with header/footer) */}
         <Route path="/" element={<LandingLayouts />}>
           <Route index element={<Home />} />
+          {/* Guest, view-only tournament pages; no sign-in. */}
+          <Route path="tournaments/:sport" element={<GuestTournaments />} />
         </Route>
 
         {/* Auth (standalone, no header/footer) */}
