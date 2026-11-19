@@ -250,8 +250,8 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     assert.equal((await models.tournament_registrations.findById(lateEntryId).lean()).refundStatus, 'refund_pending');
 
     // ── Withdrawal AFTER the lock (women's round robin): walkovers are automatic ──
-    const withdrawn = await women[2].agent.post(`/api/entries/${womenEntries[2]}/withdraw`).send({ reason: 'cannot_attend' }).expect(200);
-    assert.equal(withdrawn.body.data.walkovers, 2);
+    const autoWalkovers = await women[2].agent.post(`/api/entries/${womenEntries[2]}/withdraw`).send({ reason: 'cannot_attend' }).expect(200);
+    assert.equal(autoWalkovers.body.data.walkovers, 2);
     await manager.agent.post(`/api/organizer/withdrawals/${womenEntries[2]}/walkovers`).send({}).expect(403);
 
     // ── Schedule: court, generate, publish ──
@@ -352,16 +352,10 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     assert.equal(String(final.entryA), String(semis[0].entryA));
     await recordResult(final._id, final.entryA, 17);
 
-    // ── Score correction with downstream effect: blocked, then reset confirmed ──
+    // ── Score correction after the final was played: the result is final ──
     const blocked = await recordResult(semis[0]._id, semis[0].entryB, 18, 'correction', {}, 409);
     assert.equal(blocked.status, 409);
-    assert.equal(blocked.body.error.code, 'DOWNSTREAM_STARTED');
-    const corrected = await recordResult(semis[0]._id, semis[0].entryB, 18, 'correction', { resetDownstream: true });
-    assert.equal(corrected.body.data.resetMatches.length, 1);
-    final = await models.matches.findById(final._id).lean();
-    assert.equal(final.status, 'scheduled');
-    assert.equal(String(final.entryA), String(semis[0].entryB));
-    await recordResult(final._id, final.entryB, 16);
+    assert.equal(blocked.body.error.code, 'CORRECTION_WINDOW_CLOSED');
 
     // ── Women's round robin completes with the walkovers ──
     const womensOpen = await models.matches.findOne({ categoryId: womens._id, status: 'scheduled' }).lean();
@@ -369,15 +363,15 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
 
     // ── Final placements and completion ──
     const mensResults = await models.tournament_categories.findById(mens._id).lean();
-    assert.equal(String(mensResults.results.championRegistrationId), String(final.entryB));
-    assert.equal(String(mensResults.results.runnerUpRegistrationId), String(semis[0].entryB));
+    assert.equal(String(mensResults.results.championRegistrationId), String(final.entryA));
+    assert.equal(String(mensResults.results.runnerUpRegistrationId), String(final.entryB));
     assert.equal(mensResults.results.thirdRegistrationIds.length, 2);
     assert.ok((await models.tournament_categories.findById(womens._id).lean()).results.completedAt);
     await manager.agent.post(`/api/tournaments/${tournamentId}/complete`).send({}).expect(200);
     await recordResult(final._id, final.entryA, 10, 'correction', {}, 410);
 
     // ── History, player record, report, exports, audit ──
-    const champion = registrations.find(entry => String(entry._id) === String(final.entryB));
+    const champion = registrations.find(entry => String(entry._id) === String(final.entryA));
     const championPlayer = men.find(player => String(player.user._id) === String(champion.playerIds[0]));
     const history = (await championPlayer.agent.get('/api/history/tournaments').expect(200)).body;
     const current = history.data.find(item => item.id === String(tournamentId));
