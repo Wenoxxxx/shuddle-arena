@@ -203,6 +203,31 @@ export function buildVerificationEmail({ kind, name, tournamentPlayerId, reasonL
       ].filter(Boolean).join('\n'),
     };
   }
+  if (kind === 'change_approved') {
+    return {
+      subject: 'Name/sex change approved',
+      textContent: [
+        `Hi ${name || 'player'}, your name/sex change request was approved.`,
+        '',
+        'The new values now show everywhere, including past results. Your verified status and Tournament Player ID are unchanged.',
+        '',
+        'View: /player/profile',
+      ].join('\n'),
+    };
+  }
+  if (kind === 'change_rejected') {
+    return {
+      subject: 'Name/sex change needs correction',
+      textContent: [
+        `Hi ${name || 'player'}, your name/sex change request was rejected.`,
+        '',
+        reasonLabel ? `Reason: ${reasonLabel}` : '',
+        note ? `Note from the reviewer: ${note}` : '',
+        '',
+        'View: /player/profile',
+      ].filter(Boolean).join('\n'),
+    };
+  }
   return {
     subject: `Tournament verification overdue (${count} pending over ${hours}h)`,
     textContent: [

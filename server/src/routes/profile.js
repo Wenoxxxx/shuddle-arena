@@ -3,7 +3,7 @@ import multer from 'multer';
 import { validate } from '../middleware/validate.js';
 import { id } from '../validators/common.js';
 import { profileUpdate, documentKind } from '../validators/profile.js';
-import { verificationSubmit } from '../validators/verification.js';
+import { verificationSubmit, changeRequestSubmit } from '../validators/verification.js';
 import { ApiError } from '../utils/http.js';
 import { createProfileController } from '../controllers/profile.js';
 import { createVerificationController } from '../controllers/verification.js';
@@ -50,6 +50,8 @@ export function profileRouter(models, connection, config, auth) {
 
   router.get('/profile/verification', auth, verification.getVerification);
   router.post('/profile/verification', auth, validate(verificationSubmit), verification.submitVerification);
+  router.get('/profile/verification/change-requests', auth, verification.listMyChangeRequests);
+  router.post('/profile/verification/change-requests', auth, validate(changeRequestSubmit), verification.submitChangeRequest);
 
   return router;
 }

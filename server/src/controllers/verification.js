@@ -2,7 +2,7 @@ import { fail } from '../utils/http.js';
 import { cleanProfileFields } from '../services/profile.js';
 import { normalizeAddress } from '../services/psgc.js';
 import { isUnder18 } from '../services/age.js';
-import { identityKey, isVerificationOverdue, VERIFICATION_REJECTION_REASONS } from '../services/verification.js';
+import { identityKey, isVerificationOverdue, requiredChangeProofs, MAX_CHANGE_REQUESTS_PER_MONTH, VERIFICATION_REJECTION_REASONS } from '../services/verification.js';
 import { recordActivity } from '../services/activity.js';
 
 const REQUIRED_DOCS = ['valid_id', 'birth_certificate'];
@@ -47,6 +47,11 @@ export function createVerificationController(models) {
 
       const birthdate = input.birthdate instanceof Date ? input.birthdate : new Date(input.birthdate);
       if (Number.isNaN(birthdate.getTime())) fail(422, 'VALIDATION_ERROR', 'Select a valid birthdate');
+      const existingBirthdate = req.user.profile?.birthdate ? new Date(req.user.profile.birthdate) : null;
+      if (existingBirthdate && !Number.isNaN(existingBirthdate.getTime())
+        && existingBirthdate.toISOString().slice(0, 10) !== birthdate.toISOString().slice(0, 10)) {
+        fail(409, 'BIRTHDATE_LOCKED', 'Birthdate cannot be changed. It is locked after verification review.');
+      }
       const key = identityKey({ firstName, lastName, birthdate });
       if (!key) fail(422, 'VALIDATION_ERROR', 'Enter your name and birthdate');
 
@@ -104,6 +109,59 @@ export function createVerificationController(models) {
         action: 'verification_submitted', reason: 'Tournament Player verification submitted',
       });
       res.status(201).json({ data: verificationView(updated) });
+    },
+
+    listMyChangeRequests: async (req, res) => {
+      const rows = await models.verification_change_requests.find({ userId: req.user._id })
+        .sort({ createdAt: -1 }).limit(20).lean();
+      res.json({ data: rows.map(row => ({ ...row, id: String(row._id), overdue: row.status === 'pending' && isVerificationOverdue(row.createdAt) })) });
+    },
+
+    submitChangeRequest: async (req, res) => {
+      if ((req.user.profile?.verificationStatus ?? 'none') !== 'verified') {
+        fail(409, 'NOT_VERIFIED', 'Only verified Tournament Players can request a name or sex change');
+      }
+      const open = await models.verification_change_requests.findOne({ userId: req.user._id, status: 'pending' }).select('_id').lean();
+      if (open) fail(409, 'REQUEST_PENDING', 'You already have a pending change request. New entries are blocked until it is decided.');
+      const monthAgo = new Date(Date.now() - 30 * 86400000);
+      const recent = await models.verification_change_requests.countDocuments({ userId: req.user._id, createdAt: { $gte: monthAgo } });
+      if (recent >= MAX_CHANGE_REQUESTS_PER_MONTH) {
+        fail(409, 'REQUEST_LIMIT', `You can make up to ${MAX_CHANGE_REQUESTS_PER_MONTH} change requests per month`);
+      }
+      const input = req.input;
+      const { set: cleaned } = cleanProfileFields({
+        firstName: input.requestedFirstName, lastName: input.requestedLastName, middleName: input.requestedMiddleName ?? '',
+      });
+      const requestedFirstName = cleaned.firstName ?? '';
+      const requestedLastName = cleaned.lastName ?? '';
+      const requestedMiddleName = cleaned.middleName ?? '';
+      if (!requestedFirstName || !requestedLastName) fail(422, 'VALIDATION_ERROR', 'Enter the new first and last name');
+      const current = req.user.profile ?? {};
+      const nameChanged = requestedFirstName !== (current.firstName ?? '') || requestedLastName !== (current.lastName ?? '')
+        || requestedMiddleName !== (current.middleName ?? '') || (input.requestedSuffix ?? '') !== (current.suffix ?? '');
+      const sexChanged = input.requestedSex !== (current.sex ?? '');
+      if (!nameChanged && !sexChanged) fail(422, 'VALIDATION_ERROR', 'Change at least your name or sex');
+      const proofs = requiredChangeProofs(input.reason, nameChanged);
+      if (proofs.length) {
+        const documents = await models.player_documents.find({ userId: req.user._id }).select('kind').lean();
+        const kinds = new Set(documents.map(doc => doc.kind));
+        const missing = proofs.filter(kind => !kinds.has(kind));
+        if (missing.length) {
+          fail(422, 'MISSING_DOCUMENT', `Upload ${missing.join(', ')} on Profile > Documents before submitting this change request.`);
+        }
+      }
+      const [created] = await models.verification_change_requests.create([{
+        userId: req.user._id, status: 'pending', reason: input.reason,
+        explanation: input.explanation ?? '',
+        requestedFirstName, requestedLastName, requestedMiddleName,
+        requestedSuffix: input.requestedSuffix ?? '', requestedSex: input.requestedSex,
+        proofKinds: proofs,
+      }]);
+      recordActivity(models, {
+        actorId: req.user._id, targetId: req.user._id, targetType: 'verification_change_request',
+        action: 'change_request_submitted', reason: `${input.reason}: ${requestedFirstName} ${requestedLastName}`,
+      });
+      res.status(201).json({ data: { ...created.toObject(), id: String(created._id) } });
     },
   };
 }

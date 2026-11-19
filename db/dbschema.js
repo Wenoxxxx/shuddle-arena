@@ -140,7 +140,7 @@ const collections = {
     required: ['userId', 'kind', 'fileId', 'contentType', 'size', 'uploadedAt', 'createdAt', 'updatedAt'],
     properties: {
       userId: { bsonType: 'objectId', description: 'Owner account; only the owner may view the file' },
-      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate', 'school_id'] },
+      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate', 'school_id', 'marriage_certificate', 'court_order', 'corrected_birth_certificate', 'new_valid_id'] },
       fileId: { bsonType: 'objectId', description: 'GridFS file id; never exposed as a public URL' },
       contentType: { bsonType: 'string' },
       size: { bsonType: 'int' },
@@ -163,6 +163,23 @@ const collections = {
       requestedMiddleName: { bsonType: 'string' },
       requestedSuffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
       requestedSex: { enum: ['male', 'female'] },
+      proofKinds: { bsonType: 'array', description: 'Supporting proof document kinds provided with the request', items: { bsonType: 'string' } },
+      archivedDocuments: {
+        bsonType: 'array',
+        description: 'Replaced identity documents, visible only to the Super Admin',
+        items: {
+          bsonType: 'object',
+          properties: {
+            kind: { bsonType: 'string' },
+            fileId: { bsonType: 'objectId' },
+            contentType: { bsonType: 'string' },
+            size: { bsonType: 'int' },
+            originalName: { bsonType: 'string' },
+            uploadedAt: { bsonType: 'date' },
+            archivedAt: { bsonType: 'date' }
+          }
+        }
+      },
       decidedBy: { bsonType: ['objectId', 'null'] },
       decidedAt: { bsonType: ['date', 'null'] },
       decisionReason: { bsonType: 'string', description: 'Preset decision reason code' },
