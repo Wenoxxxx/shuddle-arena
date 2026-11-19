@@ -1,3 +1,4 @@
+import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useState } from 'react';
 import { MailQuestion, ShieldCheck, UserX, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -23,7 +24,7 @@ import EditLockNotice from '../../components/shared/EditLockNotice';
 const PAGE_SIZE = 10;
 const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'invited', label: 'Invited' }, { value: 'inactive', label: 'Inactive' }];
 const statusTone = { active: 'success', invited: 'warning', inactive: 'neutral' };
-const nameOf = member => `${member.user?.profile?.firstName ?? ''} ${member.user?.profile?.lastName ?? ''}`.trim();
+const nameOf = member => playerName(member.user?.profile);
 const emailOf = member => member.user?.email ?? '';
 
 export default function StaffPage() {

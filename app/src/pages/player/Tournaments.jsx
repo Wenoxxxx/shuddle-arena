@@ -1,3 +1,4 @@
+import { playerName } from '../../../../shared/player-name.mjs';
 import { ArrowLeft, CalendarDays, Search, UserRound, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -280,7 +281,7 @@ export function PlayerTournamentDetail() {
                     <option value="">Me</option>
                     {managedPlayers.map(player => (
                       <option key={player.id} value={player.id}>
-                        {`${player.profile?.firstName ?? ''} ${player.profile?.lastName ?? ''}`.trim()} ({player.relationship})
+                        {playerName(player.profile)} ({player.relationship})
                       </option>
                     ))}
                   </select>

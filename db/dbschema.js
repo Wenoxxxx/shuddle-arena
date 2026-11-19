@@ -73,6 +73,7 @@ const collections = {
         properties: {
           firstName: { bsonType: 'string' },
           lastName: { bsonType: 'string' },
+          suffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
           middleInitial: { bsonType: 'string' },
           birthdate: { bsonType: ['date', 'null'] },
           sex: { enum: ['male', 'female'] },

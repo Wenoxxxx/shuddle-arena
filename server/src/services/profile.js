@@ -31,6 +31,7 @@ export function normalizeProfile(profile = {}) {
   return {
     firstName: profile.firstName,
     lastName: profile.lastName,
+    suffix: profile.suffix ?? '',
     middleInitial: profile.middleInitial ?? '',
     birthdate: profile.birthdate ?? null,
     sex: profile.sex ?? '',

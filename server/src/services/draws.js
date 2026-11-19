@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { randomInt } from 'node:crypto';
 import mongoose from 'mongoose';
 import { fail, isAdmin } from '../utils/http.js';
@@ -182,13 +183,13 @@ async function loadEntries(models, categoryId, session) {
   if (session) query.session(session);
   const registrations = await query.lean();
   const playerIds = [...new Set(registrations.flatMap(entry => entry.playerIds.map(String)))];
-  const usersQuery = models.users.find({ _id: { $in: playerIds } }).select('_id profile.firstName profile.lastName profile.team profile.address.cityName');
+  const usersQuery = models.users.find({ _id: { $in: playerIds } }).select('_id profile.firstName profile.lastName profile.suffix profile.team profile.address.cityName');
   if (session) usersQuery.session(session);
   const users = await usersQuery.lean();
   const usersById = new Map(users.map(user => [String(user._id), user]));
   return registrations.map(entry => {
     const players = entry.playerIds.map(playerId => usersById.get(String(playerId))).filter(Boolean);
-    const names = players.map(user => `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim()).filter(Boolean);
+    const names = players.map(user => playerName(user.profile)).filter(Boolean);
     const first = players[0]?.profile ?? {};
     return {
       _id: entry._id,

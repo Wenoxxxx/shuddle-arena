@@ -1,3 +1,4 @@
+import SuffixField from '../../components/profile/SuffixField';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -24,7 +25,7 @@ const RESEND_SECONDS = 60;
 /** Render the signup form with API account creation; accepts no props and returns JSX. */
 export default function SignUp() {
   const [step, setStep] = useState(1);
-  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', confirmPassword: '' });
+  const [form, setForm] = useState({ firstName: '', lastName: '', suffix: '', email: '', password: '', confirmPassword: '' });
   const [agreed, setAgreed] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isCreated, setIsCreated] = useState(false);
@@ -107,7 +108,7 @@ export default function SignUp() {
     setIsLoading(true);
     setError('');
     try {
-      const { data } = await authApi.completeGoogle(SIGNUP_ROLE, form.password);
+      const { data } = await authApi.completeGoogle(SIGNUP_ROLE, form.password, form.suffix);
       window.location.assign(dashboardPath(data));
     } catch (failure) {
       setError(failure.message);
@@ -125,7 +126,7 @@ export default function SignUp() {
 
   const createAccount = async (verificationCode) => {
     const { firstName, lastName, email, password } = form;
-    await authApi.signup({ firstName, lastName, email, password, role: SIGNUP_ROLE,
+    await authApi.signup({ firstName, lastName, ...(form.suffix && { suffix: form.suffix }), email, password, role: SIGNUP_ROLE,
       ...(verificationCode ? { code: verificationCode } : captchaToken ? { recaptchaToken: captchaToken } : {}) });
     setIsCreated(true);
   };
@@ -212,6 +213,7 @@ export default function SignUp() {
             </p>
           </div>
           <form onSubmit={finishGoogle} className="auth-form">
+            <SuffixField value={form.suffix} onChange={handleChange} />
             <PasswordField
               id="google-signup-password"
               label="Create Shuddle Arena password"
@@ -325,6 +327,8 @@ export default function SignUp() {
                     />
                   </div>
                 </div>
+
+                <SuffixField value={form.suffix} onChange={handleChange} />
 
                 {/* Email */}
                 <div>

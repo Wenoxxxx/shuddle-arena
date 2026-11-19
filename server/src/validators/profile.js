@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { NAME_SUFFIXES } from '../../../shared/player-name.mjs';
 import { text } from './common.js';
+
+export const nameSuffix = z.enum(['', ...NAME_SUFFIXES]).optional();
 
 const dateOnly = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date picker (YYYY-MM-DD)').transform((value, context) => {
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -24,6 +27,7 @@ export const addressInput = z.object({
 export const profileUpdate = z.object({
   firstName: text.max(100).optional(),
   lastName: text.max(100).optional(),
+  suffix: nameSuffix,
   middleInitial: z.string().trim().max(5).regex(/^[A-Za-z.]*$/, 'Use letters only').optional(),
   birthdate: dateOnly.optional(),
   sex: z.enum(['male', 'female']).optional(),
@@ -39,6 +43,7 @@ const relationship = z.enum(['parent', 'guardian', 'coach', 'relative', 'other']
 const managedFields = {
   firstName: text.max(100),
   lastName: text.max(100),
+  suffix: nameSuffix,
   middleInitial: z.string().trim().max(5).regex(/^[A-Za-z.]*$/, 'Use letters only').optional(),
   birthdate: dateOnly,
   sex: z.enum(['male', 'female']),

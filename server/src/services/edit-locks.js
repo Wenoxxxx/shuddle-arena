@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { facilityAccess, tournamentAccess } from '../middleware/authorization.js';
 import { fail, get, isAdmin } from '../utils/http.js';
 
@@ -65,9 +66,9 @@ export const liveLock = now => ({ locking: 1, lockExpiresAt: { $gt: now } });
 /** Edit-lock operations; lock writes pass timestamps: false so taking a lock never changes updatedAt. */
 export function createEditLocks(models, ttlSeconds = 300) {
   async function throwLocked(doc, now) {
-    const holder = await models.users.findById(doc.lockedBy).select('profile.firstName profile.lastName').lean();
+    const holder = await models.users.findById(doc.lockedBy).select('profile.firstName profile.lastName profile.suffix').lean();
     // Display name only: never send the holder's email or other profile data.
-    const name = [holder?.profile?.firstName, holder?.profile?.lastName].filter(Boolean).join(' ') || 'Another user';
+    const name = playerName(holder?.profile) || 'Another user';
     fail(409, 'RECORD_LOCKED', `${name} is editing this record`, {
       lockedBy: { id: String(doc.lockedBy), name },
       expiresAt: doc.lockExpiresAt,

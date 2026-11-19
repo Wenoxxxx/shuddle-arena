@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `roles` JSON NOT NULL COMMENT 'Player / Staff (owner-created) / Court Owner / Organizer (player upgrade) / Superadmin (provisioned).',
   `profile_first_name` TEXT NOT NULL,
   `profile_last_name` TEXT NOT NULL,
+  `profile_suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
   `profile_middle_initial` TEXT NULL,
   `profile_birthdate` DATETIME(3) NULL,
   `profile_sex` ENUM('male','female') NULL,

@@ -1,3 +1,4 @@
+import { playerName, rosterName } from '../../../shared/player-name.mjs';
 import { stageRules } from './category-formats.js';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { fail, sameId } from '../utils/http.js';
@@ -85,13 +86,13 @@ async function getPlayerEntries(models, tournamentId, playerId, session) {
 
 async function getPlayerNames(models, entries, session) {
   const playerIds = [...new Set(entries.flatMap(entry => entry.playerIds ?? []).map(String))];
-  const query = models.users.find({ _id: { $in: playerIds } }).select('_id profile.firstName profile.lastName profile.team').lean();
+  const query = models.users.find({ _id: { $in: playerIds } }).select('_id profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
   if (session) query.session(session);
   const users = await query;
   const names = new Map(users.map(user => [String(user._id), {
     id: user._id,
-    rosterName: [user.profile?.lastName, user.profile?.firstName].filter(Boolean).join(', '),
-    name: [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || 'Player',
+    rosterName: rosterName(user.profile),
+    name: playerName(user.profile) || 'Player',
     team: user.profile?.team || 'None',
   }]));
   return names;
@@ -100,7 +101,7 @@ async function getPlayerNames(models, entries, session) {
 async function getEligibility(models, tournament, court, playerId, day, session) {
   const [entries, profile, tournamentMatches, allEntries] = await Promise.all([
     getPlayerEntries(models, tournament._id, playerId, session),
-    models.users.findById(playerId).select('roles profile.firstName profile.lastName profile.team').session(session ?? null).lean(),
+    models.users.findById(playerId).select('roles profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').session(session ?? null).lean(),
     models.matches.find({ tournamentId: tournament._id, scheduledAt: { $type: 'date' } })
       .select('entryA entryB registrationIds round matchNumber status scheduledAt scheduledEndAt courtId').session(session ?? null).lean(),
     models.tournament_registrations.find({
@@ -173,7 +174,7 @@ function expiryForDay(day, tournament) {
 }
 
 function nameMatches(user, value) {
-  const expected = normalizedName([user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' '));
+  const expected = normalizedName(playerName(user.profile));
   return expected && normalizedName(value) === expected;
 }
 
@@ -369,16 +370,16 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const regex = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       const filter = {
         status: 'active', roles: 'player', managed: { $ne: true },
-        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.team': regex }],
+        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }, { 'profile.team': regex }],
       };
       const users = await models.users.find({
         ...filter,
-      }).select('_id profile.firstName profile.lastName profile.team').sort({ 'profile.lastName': 1, 'profile.firstName': 1 })
+      }).select('_id profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').sort({ 'profile.lastName': 1, 'profile.firstName': 1 })
         .skip((query.page - 1) * query.limit).limit(query.limit).lean();
       const total = await models.users.countDocuments(filter);
       return {
         data: users.map(player => ({
-          id: player._id, name: [player.profile?.firstName, player.profile?.lastName].filter(Boolean).join(' '),
+          id: player._id, name: playerName(player.profile),
           team: player.profile?.team || 'None',
         })),
         meta: { page: query.page, limit: query.limit, total },
@@ -398,10 +399,10 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       ]);
       const [courts, players] = await Promise.all([
         models.tournament_courts.find({ _id: { $in: rows.map(row => row.tournamentCourtId) } }).select('name').lean(),
-        models.users.find({ _id: { $in: rows.map(row => row.playerId) } }).select('profile.firstName profile.lastName').lean(),
+        models.users.find({ _id: { $in: rows.map(row => row.playerId) } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean(),
       ]);
       const courtNames = new Map(courts.map(court => [String(court._id), court.name]));
-      const playerNames = new Map(players.map(player => [String(player._id), [player.profile?.firstName, player.profile?.lastName].filter(Boolean).join(' ')]));
+      const playerNames = new Map(players.map(player => [String(player._id), playerName(player.profile)]));
       return {
         data: rows.map(row => ({
           ...serializeAssignment(row, { name: courtNames.get(String(row.tournamentCourtId)) }),
@@ -419,7 +420,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const court = await models.tournament_courts.findOne({ _id: tournamentCourtId, tournamentId, status: 'active' }).lean();
       if (!court) fail(404, 'NOT_FOUND', 'Active tournament court not found');
       if (!court.windows.some(window => manilaDayKey(window.startAt) === day)) fail(422, 'VALIDATION_ERROR', 'Court is not available on this Manila day');
-      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).select('profile.firstName profile.lastName profile.team').lean();
+      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       const eligibility = await getEligibility(models, tournament, court, playerId, day);
       if (eligibility.hardConflicts.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player has a match in progress or an overlapping match', eligibility);
@@ -494,7 +495,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!court) fail(404, 'NOT_FOUND', 'Tournament court not found');
       const nextPlayerId = playerId ?? previous.playerId;
       const player = await models.users.findOne({ _id: nextPlayerId, status: 'active', roles: 'player', managed: { $ne: true } })
-        .select('profile.firstName profile.lastName profile.team').lean();
+        .select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       const samePlayer = sameId(nextPlayerId, previous.playerId);
       const eligibility = await getEligibility(models, tournament, court, nextPlayerId, previous.day);
@@ -627,7 +628,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (assignment.lockedUntil && assignment.lockedUntil > current) {
         fail(423, 'UMPIRE_CODE_LOCKED', 'Umpire code is locked during its cool-down', { retryAt: assignment.lockedUntil });
       }
-      const account = await models.users.findById(user._id).select('profile.firstName profile.lastName').lean();
+      const account = await models.users.findById(user._id).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
       const validCode = /^\d{6}$/.test(code) && timingSafeEqual(
         Buffer.from(hashCode(assignment.codeSalt, code), 'hex'),
         Buffer.from(assignment.codeHash, 'hex'),
@@ -897,7 +898,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         const words = query.q.split(/[\s,]+/).filter(Boolean);
         const people = words.length ? await models.users.find({$and:words.map(word=>{
           const term = new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-          return {$or:[{'profile.firstName':term},{'profile.lastName':term}]};
+          return {$or:[{'profile.firstName':term},{'profile.lastName':term},{'profile.suffix':term}]};
         })}).distinct('_id') : [];
         const entries = await models.tournament_registrations.find({tournamentId,$or:[{playerIds:{$in:people}},{teamName:regex}]}).distinct('_id');
         filter.$or = [{entryA:{$in:entries}},{entryB:{$in:entries}}];
@@ -917,13 +918,13 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       ]);
       const categoryNames = new Map(categories.map(c => [String(c._id), categoryLabel(c)]));
       const userIds = [...new Set(assignments.map(item => String(item.playerId)))];
-      const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName').lean();
+      const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
       const entries = await models.tournament_registrations.find({
         _id: { $in: matches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean) },
       }).select('_id playerIds teamName').lean();
       const names = await getPlayerNames(models, entries);
       const assignmentBySlot = new Map(assignments.map(item => [`${item.tournamentCourtId}:${item.day}`, item]));
-      const userNames = new Map(users.map(user => [String(user._id), [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ')]));
+      const userNames = new Map(users.map(user => [String(user._id), playerName(user.profile)]));
       const courtsById = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court.name]));
       const courtByMatchId = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court]));
       const entryById = new Map(entries.map(entry => [String(entry._id), entry]));

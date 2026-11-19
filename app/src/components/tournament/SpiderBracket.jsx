@@ -6,14 +6,14 @@ import { Button } from '../ui/Button';
 // game number, both sides (name + team), per-game scores, status and court/time.
 // The diagram scrolls inside its own container and never widens the page.
 
-const BOX_W = 220;
+const MIN_BOX_WIDTH = 220;
 const ROW_H = 30;
 const HEAD_H = 18;
 const BOX_H = HEAD_H + ROW_H * 2;
 const COL_GAP = 56;
 const ROW_GAP = 22;
 const PAD = 16;
-const CHAMPION_W = 200;
+const MIN_CHAMPION_WIDTH = 200;
 
 const manilaShort = value => value ? new Intl.DateTimeFormat('en-PH', {
   timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
@@ -29,8 +29,18 @@ const statusLabel = match => match.status === 'live' ? 'Live'
     : match.status === 'completed' ? (match.outcomeType && match.outcomeType !== 'NORMAL' ? match.outcomeType.replace('_', ' ').toLowerCase() : 'Final')
       : 'Scheduled';
 
-function layout(rounds) {
-  const columns = rounds.map((round, index) => ({ ...round, x: PAD + index * (BOX_W + COL_GAP), boxes: [] }));
+function layout(rounds, championWidth) {
+  let nextX = PAD;
+  const columns = rounds.map(round => {
+    const width = round.matches.reduce((widest, match) => {
+      const scoreWidth = (match.games?.length ?? 0) * 24;
+      const nameWidth = Math.max(...match.sides.map(side => (side.label?.length ?? 0) * 8));
+      return Math.max(widest, nameWidth + scoreWidth + 16);
+    }, MIN_BOX_WIDTH);
+    const column = { ...round, x: nextX, width, boxes: [] };
+    nextX += width + COL_GAP;
+    return column;
+  });
   columns.forEach((column, roundIndex) => {
     column.matches.forEach((match, index) => {
       let y;
@@ -41,35 +51,35 @@ function layout(rounds) {
         const feeders = [previous[index * 2], previous[index * 2 + 1]].filter(Boolean);
         y = feeders.length ? feeders.reduce((sum, item) => sum + item.y, 0) / feeders.length : PAD + index * (BOX_H + ROW_GAP);
       }
-      column.boxes.push({ match, x: column.x, y });
+      column.boxes.push({ match, x: column.x, width: column.width, y });
     });
   });
   const firstCount = columns[0]?.matches.length ?? 1;
   const height = PAD * 2 + firstCount * BOX_H + Math.max(0, firstCount - 1) * ROW_GAP;
-  const width = PAD * 2 + columns.length * BOX_W + Math.max(0, columns.length - 1) * COL_GAP + COL_GAP + CHAMPION_W;
+  const width = nextX + championWidth + PAD;
   return { columns, width, height };
 }
 
-function SideRow({ side, games, index, y, x, mineHighlight }) {
+function SideRow({ side, games, index, y, x, width, mineHighlight }) {
   const rowY = y + HEAD_H + index * ROW_H;
   const scores = games.map(game => (index === 0 ? game.a : game.b));
   const name = side.bye ? 'BYE' : side.label ?? 'TBD';
   const full = side.team && side.team !== 'None' ? `${name} · ${side.team}` : name;
   const scoreWidth = scores.length * 24;
-  const maxChars = Math.floor((BOX_W - 16 - scoreWidth) / 7);
+  const maxChars = Math.floor((width - 16 - scoreWidth) / 7);
   return (
     <g>
       <title>{full}</title>
-      {side.mine && mineHighlight && <rect x={x + 1} y={rowY} width={BOX_W - 2} height={ROW_H} className="fill-brand-accent/10" />}
+      {side.mine && mineHighlight && <rect x={x + 1} y={rowY} width={width - 2} height={ROW_H} className="fill-brand-accent/10" />}
       <text x={x + 8} y={rowY + (side.team && side.team !== 'None' ? 13 : 19)}
         className={`text-[12px] ${side.placeholder || side.bye ? 'fill-muted-foreground italic' : 'fill-foreground'} ${side.winner ? 'font-semibold' : ''}`}>
-        {clip(name, maxChars)}
+        {name}
       </text>
       {side.team && side.team !== 'None' && (
         <text x={x + 8} y={rowY + 26} className="fill-muted-foreground text-[10px]">{clip(side.team, maxChars + 3)}</text>
       )}
       {scores.map((score, scoreIndex) => (
-        <text key={scoreIndex} x={x + BOX_W - 8 - (scores.length - 1 - scoreIndex) * 24} y={rowY + 19} textAnchor="end"
+        <text key={scoreIndex} x={x + width - 8 - (scores.length - 1 - scoreIndex) * 24} y={rowY + 19} textAnchor="end"
           className={`text-[12px] tabular-nums ${side.winner ? 'fill-foreground font-semibold' : 'fill-muted-foreground'}`}>
           {score}
         </text>
@@ -79,7 +89,7 @@ function SideRow({ side, games, index, y, x, mineHighlight }) {
 }
 
 function MatchBox({ box, onSelect, mineHighlight }) {
-  const { match, x, y } = box;
+  const { match, x, y, width } = box;
   const header = [
     match.gameNumber ? `G${match.gameNumber}` : null,
     statusLabel(match),
@@ -94,12 +104,12 @@ function MatchBox({ box, onSelect, mineHighlight }) {
       <text x={x + 2} y={y + 12} className={`text-[10px] font-medium ${match.status === 'live' ? 'fill-destructive' : 'fill-muted-foreground'}`}>
         <title>{header}</title>{clip(header, 36)}
       </text>
-      <rect x={x} y={y + HEAD_H} width={BOX_W} height={ROW_H * 2} rx={8}
+      <rect x={x} y={y + HEAD_H} width={width} height={ROW_H * 2} rx={8}
         className={`fill-card ${mine && mineHighlight ? 'stroke-brand-accent' : match.status === 'live' ? 'stroke-destructive' : 'stroke-border'}`}
         strokeWidth={mine && mineHighlight ? 2 : 1} />
-      <line x1={x} x2={x + BOX_W} y1={y + HEAD_H + ROW_H} y2={y + HEAD_H + ROW_H} className="stroke-border" />
+      <line x1={x} x2={x + width} y1={y + HEAD_H + ROW_H} y2={y + HEAD_H + ROW_H} className="stroke-border" />
       {match.sides.map((side, index) => (
-        <SideRow key={index} side={side} games={match.games ?? []} index={index} x={x} y={y} mineHighlight={mineHighlight} />
+        <SideRow key={index} side={side} games={match.games ?? []} index={index} x={x} y={y} width={width} mineHighlight={mineHighlight} />
       ))}
     </g>
   );
@@ -117,7 +127,9 @@ function inlineStyles(source, target) {
 export default function SpiderBracket({ rounds = [], champion = null, onSelect, title = 'bracket', mineHighlight = true }) {
   const svgRef = useRef(null);
   const [zoom, setZoom] = useState(1);
-  const { columns, width, height } = useMemo(() => layout(rounds), [rounds]);
+  const championLabel = champion ? `${champion.name}${champion.team && champion.team !== 'None' ? ` · ${champion.team}` : ''}` : 'Champion';
+  const championWidth = Math.max(MIN_CHAMPION_WIDTH, championLabel.length * 8 + 8);
+  const { columns, width, height } = useMemo(() => layout(rounds, championWidth), [rounds, championWidth]);
 
   if (!rounds.length) return <p className="text-sm text-muted-foreground">No knockout stage in this category.</p>;
   const final = columns.at(-1)?.boxes[0];
@@ -167,7 +179,7 @@ export default function SpiderBracket({ rounds = [], champion = null, onSelect, 
           {columns.map((column, roundIndex) => roundIndex > 0 && column.boxes.map((box, index) => {
             const feeders = [columns[roundIndex - 1].boxes[index * 2], columns[roundIndex - 1].boxes[index * 2 + 1]].filter(Boolean);
             return feeders.map((feeder, feederIndex) => {
-              const fromX = feeder.x + BOX_W;
+              const fromX = feeder.x + feeder.width;
               const fromY = feeder.y + HEAD_H + ROW_H;
               const toX = box.x;
               const toY = box.y + HEAD_H + ROW_H * (feederIndex === 0 ? 0.5 : 1.5);
@@ -182,15 +194,14 @@ export default function SpiderBracket({ rounds = [], champion = null, onSelect, 
             </g>
           ))}
           {final && (() => {
-            const fromX = final.x + BOX_W;
+            const fromX = final.x + final.width;
             const lineY = final.y + HEAD_H + ROW_H;
-            const label = champion ? `${champion.name}${champion.team && champion.team !== 'None' ? ` · ${champion.team}` : ''}` : 'Champion';
             return (
               <g>
                 <path d={`M${fromX},${lineY} H${fromX + COL_GAP}`} className="stroke-brand-accent" strokeWidth={2} />
-                <line x1={fromX + COL_GAP} x2={fromX + COL_GAP + CHAMPION_W - 8} y1={lineY} y2={lineY} className="stroke-brand-accent" strokeWidth={2} />
+                <line x1={fromX + COL_GAP} x2={fromX + COL_GAP + championWidth - 8} y1={lineY} y2={lineY} className="stroke-brand-accent" strokeWidth={2} />
                 <text x={fromX + COL_GAP} y={lineY - 8} className={`text-[12px] ${champion ? 'fill-foreground font-semibold' : 'fill-muted-foreground italic'}`}>
-                  <title>{label}</title>{clip(label, 26)}
+                  {championLabel}
                 </text>
                 <text x={fromX + COL_GAP} y={lineY + 16} className="fill-muted-foreground text-[10px] uppercase">Champion</text>
               </g>

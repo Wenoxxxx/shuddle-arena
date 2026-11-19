@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { id } from '../validators/common.js';
 import { fail } from '../utils/http.js';
 import { createSchedulingService } from '../services/scheduling.js';
@@ -57,7 +58,7 @@ export function createSchedulingController(models, connection) {
       if (query.q) {
         const terms = query.q.trim().split(/\s+/).map(term => new RegExp(escapeRegex(term), 'i'));
         const users = await models.users.find({
-          $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }] })),
+          $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }] })),
         }).select('_id').lean();
         const regex = new RegExp(escapeRegex(query.q.trim()), 'i');
         filter.$or = [
@@ -75,11 +76,11 @@ export function createSchedulingController(models, connection) {
       ]);
       const [users, categories, groups] = await Promise.all([
         models.users.find({ _id: { $in: entries.flatMap(entry => entry.playerIds) } })
-          .select('profile.firstName profile.lastName').lean(),
+          .select('profile.firstName profile.lastName profile.suffix').lean(),
         models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel drawStatus').lean(),
         models.matches.find({ tournamentId, stage: 'group' }).select('categoryId groupKey entryA entryB').lean(),
       ]);
-      const userNames = new Map(users.map(user => [String(user._id), [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ')]));
+      const userNames = new Map(users.map(user => [String(user._id), playerName(user.profile)]));
       const categoryById = new Map(categories.map(category => [String(category._id), category]));
       const groupByEntry = new Map();
       for (const match of groups) {
