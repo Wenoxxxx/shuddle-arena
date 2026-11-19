@@ -58,6 +58,7 @@ export function createModels(connection) {
       schema.path('profile.avatarUrl').select(false);
       schema.path('profile.idStatus').default('unverified');
       schema.path('profile.duplicateFlag').default(false);
+      schema.path('profile.verificationStatus').default('none');
     }
     return [name, connection.model(name, schema)];
   }));

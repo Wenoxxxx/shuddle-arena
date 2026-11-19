@@ -43,6 +43,15 @@ CREATE TABLE IF NOT EXISTS `users` (
   `profile_address_barangay_code` TEXT NULL,
   `profile_address_barangay_name` TEXT NULL,
   `profile_team` TEXT NULL COMMENT 'Team or club; autocomplete from existing names, new names allowed',
+  `profile_verification_status` ENUM('none','pending','verified','rejected') NULL COMMENT 'Tournament Player verification: none -> pending -> verified | rejected',
+  `profile_tournament_player_id` TEXT NULL COMMENT 'Unique TP-XXXXXXXX assigned on verification approval; never reused',
+  `profile_identity_key` TEXT NULL COMMENT 'Normalized last|first|birthdate; unique across verified Tournament Players',
+  `profile_verification_submitted_at` DATETIME(3) NULL,
+  `profile_verification_decided_at` DATETIME(3) NULL,
+  `profile_verification_decided_by` CHAR(24) NULL COMMENT 'Super Admin who last decided the verification',
+  `profile_verification_reason` TEXT NULL COMMENT 'Preset rejection reason code',
+  `profile_verification_note` TEXT NULL,
+  `profile_middle_name` TEXT NULL COMMENT 'Optional middle name collected at verification; display uses its initial',
   `profile_id_status` ENUM('unverified','verified','rejected') NULL,
   `profile_id_verified_by` CHAR(24) NULL COMMENT 'Tournament Manager who last decided the ID documents',
   `profile_id_verified_at` DATETIME(3) NULL,
@@ -83,11 +92,32 @@ CREATE TABLE IF NOT EXISTS `player_documents` (
   UNIQUE KEY `uq_player_documents_user_id_kind` (`user_id`, `kind`)
 );
 
+CREATE TABLE IF NOT EXISTS `verification_change_requests` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `user_id` CHAR(24) NOT NULL COMMENT 'Tournament Player requesting a name/sex change',
+  `status` ENUM('pending','approved','rejected') NOT NULL,
+  `reason` ENUM('marriage','legal_name_change','correction','other') NOT NULL,
+  `explanation` TEXT NULL,
+  `requested_first_name` TEXT NULL,
+  `requested_last_name` TEXT NULL,
+  `requested_middle_name` TEXT NULL,
+  `requested_suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
+  `requested_sex` ENUM('male','female') NULL,
+  `decided_by` CHAR(24) NULL,
+  `decided_at` DATETIME(3) NULL,
+  `decision_reason` TEXT NULL COMMENT 'Preset decision reason code',
+  `decision_note` TEXT NULL,
+  `created_at` DATETIME(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  KEY `idx_verification_change_requests_user_id_status_created_at` (`user_id`, `status`, `created_at` DESC),
+  KEY `idx_verification_change_requests_status_created_at` (`status`, `created_at`)
+);
+
 CREATE TABLE IF NOT EXISTS `admin_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `actor_id` CHAR(24) NULL COMMENT 'Null for system actions such as automatic payment expiry',
   `target_id` CHAR(24) NOT NULL,
-  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment') NOT NULL,
+  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request') NOT NULL,
   `action` TEXT NOT NULL,
   `reason` TEXT NOT NULL,
   `before` TEXT NULL,
@@ -741,6 +771,8 @@ CREATE TABLE IF NOT EXISTS `drive_connections` (
 -- Foreign keys after every table exists.
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `player_documents` ADD CONSTRAINT `fk_player_documents_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `admin_audit` ADD CONSTRAINT `fk_admin_audit_actor_id` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `password_resets` ADD CONSTRAINT `fk_password_resets_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `integration_settings` ADD CONSTRAINT `fk_integration_settings_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

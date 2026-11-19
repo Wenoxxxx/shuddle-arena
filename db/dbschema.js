@@ -95,6 +95,15 @@ const collections = {
             }
           },
           team: { bsonType: 'string', description: 'Team or club; autocomplete from existing names, new names allowed' },
+          verificationStatus: { enum: ['none', 'pending', 'verified', 'rejected'], description: 'Tournament Player verification: none -> pending -> verified | rejected' },
+          tournamentPlayerId: { bsonType: 'string', description: 'Unique TP-XXXXXXXX assigned on verification approval; never reused' },
+          identityKey: { bsonType: 'string', description: 'Normalized last|first|birthdate; unique across verified Tournament Players' },
+          verificationSubmittedAt: { bsonType: ['date', 'null'] },
+          verificationDecidedAt: { bsonType: ['date', 'null'] },
+          verificationDecidedBy: { bsonType: 'objectId', description: 'Super Admin who last decided the verification' },
+          verificationReason: { bsonType: 'string', description: 'Preset rejection reason code' },
+          verificationNote: { bsonType: 'string' },
+          middleName: { bsonType: 'string', description: 'Optional middle name collected at verification; display uses its initial' },
           idStatus: { enum: ['unverified', 'verified', 'rejected'] },
           idVerifiedBy: { bsonType: 'objectId', description: 'Tournament Manager who last decided the ID documents' },
           idVerifiedAt: { bsonType: ['date', 'null'] },
@@ -141,12 +150,33 @@ const collections = {
     }
   },
 
+  verification_change_requests: {
+    required: ['userId', 'status', 'reason', 'createdAt', 'updatedAt'],
+    properties: {
+      userId: { bsonType: 'objectId', description: 'Tournament Player requesting a name/sex change' },
+      status: { enum: ['pending', 'approved', 'rejected'] },
+      reason: { enum: ['marriage', 'legal_name_change', 'correction', 'other'] },
+      explanation: { bsonType: 'string' },
+      requestedFirstName: { bsonType: 'string' },
+      requestedLastName: { bsonType: 'string' },
+      requestedMiddleName: { bsonType: 'string' },
+      requestedSuffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
+      requestedSex: { enum: ['male', 'female'] },
+      decidedBy: { bsonType: ['objectId', 'null'] },
+      decidedAt: { bsonType: ['date', 'null'] },
+      decisionReason: { bsonType: 'string', description: 'Preset decision reason code' },
+      decisionNote: { bsonType: 'string' },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
   admin_audit: {
     required: ['targetId', 'targetType', 'action', 'reason', 'createdAt'],
     properties: {
       actorId: { bsonType: ['objectId', 'null'], description: 'Null for system actions such as automatic payment expiry' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment', 'verification', 'verification_change_request'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -913,6 +943,14 @@ const indexes = [
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'users', keys: { managedBy: 1, status: 1 }, options: {} },
   { collection: 'users', keys: { 'staff.status': 1 }, options: {} },
+  { collection: 'users', keys: { verificationStatus: 1, verificationSubmittedAt: 1 }, options: {} },
+  { collection: 'users', keys: { tournamentPlayerId: 1 }, options: { unique: true, sparse: true } },
+  {
+    collection: 'users', keys: { identityKey: 1 },
+    options: { unique: true, partialFilterExpression: { verificationStatus: 'verified' } },
+  },
+  { collection: 'verification_change_requests', keys: { userId: 1, status: 1, createdAt: -1 }, options: {} },
+  { collection: 'verification_change_requests', keys: { status: 1, createdAt: 1 }, options: {} },
   { collection: 'player_documents', keys: { userId: 1, kind: 1 }, options: { unique: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
   { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },

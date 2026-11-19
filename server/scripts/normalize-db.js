@@ -109,6 +109,7 @@ function profileChanges(user, duplicateKeys, report) {
     }
   }
   if (!profile.idStatus) set['profile.idStatus'] = 'unverified';
+  if (!profile.verificationStatus) set['profile.verificationStatus'] = 'none';
   const flag = duplicateKeys.has(duplicateKey(profile));
   if (profile.duplicateFlag !== flag) set['profile.duplicateFlag'] = flag;
   return { set, unset };
