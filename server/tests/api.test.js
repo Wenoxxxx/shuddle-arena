@@ -9,6 +9,7 @@ import { createApp } from '../src/app.js';
 import { decryptIntegrationSecret } from '../src/security/integration-secrets.js';
 import { devOutbox } from '../src/services/tournament-mail.js';
 import { readConfig } from '../src/config/env.js';
+import { password } from '../src/validators/auth.js';
 
 let replica, connection, models, app;
 const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10, GOOGLE_CLIENT_ID: 'google-client-id', GOOGLE_CLIENT_SECRET: 'google-client-secret', GOOGLE_REDIRECT_URI: 'http://localhost:4000/api/auth/google/callback', SU_PIN: '246810', SU_EMAIL: 'security@example.com', CONFIG_ENCRYPTION_KEY_HEX: '0123456789abcdef'.repeat(4) };
@@ -115,14 +116,55 @@ describe('password recovery', () => {
       assert.match(emailRequest.htmlContent, /SHUDDLE ARENA/);
       assert.match(emailRequest.htmlContent, /#0c6017/);
       assert.ok(emailRequest.htmlContent.includes(token));
-      await request(app).post('/api/auth/reset-password').send({ token, password: 'new-password-123' }).expect(200);
-      assert.deepEqual((await request(app).post('/api/auth/login').send({ email: user.email, password: 'new-password-123' }).expect(200)).body.data.email, user.email);
-      await request(app).post('/api/auth/reset-password').send({ token, password: 'another-password-123' }).expect(400);
+      await request(app).post('/api/auth/reset-password').send({ token, password: 'NewPassword123!' }).expect(200);
+      assert.deepEqual((await request(app).post('/api/auth/login').send({ email: user.email, password: 'NewPassword123!' }).expect(200)).body.data.email, user.email);
+      await request(app).post('/api/auth/reset-password').send({ token, password: 'AnotherPassword123!' }).expect(400);
     } finally {
       globalThis.fetch = originalFetch;
       config.BREVO_API_KEY = originalApiKey;
       config.BREVO_FROM_EMAIL = originalFromEmail;
     }
+  });
+});
+describe('signup email verification', () => {
+  it('emails a code, rejects wrong or missing codes, and verifies the account once', async () => {
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    config.BREVO_API_KEY = 'xkeysib-test-key';
+    config.BREVO_FROM_EMAIL = 'noreply@example.com';
+    const originalFetch = globalThis.fetch;
+    let emailRequest;
+    globalThis.fetch = async (_url, options) => { emailRequest = JSON.parse(options.body); return Response.json({ id: 'email-id' }); };
+    try {
+      const body = { firstName: 'New', lastName: 'Player', email: 'new@example.com', password: 'Password123!', role: 'player' };
+      const sent = await request(app).post('/api/auth/signup/request-code').send({ email: 'NEW@example.com' }).expect(200);
+      assert.deepEqual(sent.body.data, { required: true });
+      assert.equal(emailRequest.to[0].email, 'new@example.com');
+      const code = emailRequest.textContent.match(/\b\d{6}\b/)[0];
+      await request(app).post('/api/auth/signup/request-code').send({ email: 'new@example.com' }).expect(429);
+      await request(app).post('/api/auth/signup').send(body).expect(400);
+      const wrong = code === '000000' ? '111111' : '000000';
+      await request(app).post('/api/auth/signup').send({ ...body, code: wrong }).expect(400);
+      const created = await request(app).post('/api/auth/signup').send({ ...body, code }).expect(201);
+      assert.ok((await models.users.findById(created.body.data.id)).emailVerifiedAt);
+      assert.equal(await models.email_verifications.countDocuments(), 0);
+      await request(app).post('/api/auth/signup/request-code').send({ email: 'new@example.com' }).expect(409);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
+  });
+  it('locks a code after five wrong guesses', async () => {
+    await models.email_verifications.create({ email: 'lock@example.com', codeHash: 'x', expiresAt: new Date(Date.now() + 60000), attempts: 5 });
+    const { signupVerification } = await import('../src/services/signup-verification.js');
+    const verification = signupVerification(models, { ...config, BREVO_API_KEY: 'xkeysib-test-key', BREVO_FROM_EMAIL: 'noreply@example.com' });
+    await assert.rejects(verification.consume('lock@example.com', '123456'), { code: 'INVALID_CODE' });
+  });
+  it('skips verification while email is off and refuses a code then', async () => {
+    assert.deepEqual((await request(app).post('/api/auth/signup/request-code').send({ email: 'off@example.com' }).expect(200)).body.data, { required: false });
+    const body = { firstName: 'Off', lastName: 'Mail', email: 'off@example.com', password: 'Password123!', role: 'player' };
+    await request(app).post('/api/auth/signup').send({ ...body, code: '123456' }).expect(400);
+    await request(app).post('/api/auth/signup').send(body).expect(201);
   });
 });
 const slot = court => {
@@ -298,7 +340,7 @@ describe('superadmin management', () => {
 
 describe('HTTP and authentication', () => {
   it('uses every source collection with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 25);
+    assert.equal(Object.keys(models).length, 26);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -352,12 +394,16 @@ describe('HTTP and authentication', () => {
   });
   it('signs up only public roles, hides hashes, rotates sessions and logs out', async () => {
     const agent = request.agent(app);
-    await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'password123', role: 'superadmin' }).expect(422);
-    const created = await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'password123', role: 'player' }).expect(201);
+    await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'Password123!', role: 'superadmin' }).expect(422);
+    assert.equal((await agent.post('/api/auth/email-available').send({ email: 'A@example.com' }).expect(200)).body.data.available, true);
+    for (const weak of ['password123', 'PASSWORD123!', 'Password!!!', 'Pass12!']) assert.equal(password.safeParse(weak).success, false);
+    const created = await agent.post('/api/auth/signup').send({ firstName: 'A', lastName: 'B', email: 'a@example.com', password: 'Password123!', role: 'player' }).expect(201);
     assert.equal(created.body.data.passwordHash, undefined);
+    assert.equal((await agent.post('/api/auth/email-available').send({ email: 'A@example.com' }).expect(200)).body.data.available, false);
+    await agent.post('/api/auth/email-available').send({ email: { $ne: '' } }).expect(400);
     await agent.get('/api/auth/me').expect(401);
-    const first = await agent.post('/api/auth/login').send({ email: 'a@example.com', password: 'password123' }).expect(200);
-    const second = await agent.post('/api/auth/login').send({ email: 'a@example.com', password: 'password123' }).expect(200);
+    const first = await agent.post('/api/auth/login').send({ email: 'a@example.com', password: 'Password123!' }).expect(200);
+    const second = await agent.post('/api/auth/login').send({ email: 'a@example.com', password: 'Password123!' }).expect(200);
     assert.notEqual(first.headers['set-cookie'][0], second.headers['set-cookie'][0]);
     assert.match(second.headers['set-cookie'][0], /HttpOnly/);
     await request(app).get('/api/auth/me').set('Cookie', first.headers['set-cookie']).expect(401);

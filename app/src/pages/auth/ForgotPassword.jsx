@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, MailCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -6,7 +6,10 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import AuthLayout from '../../components/auth/AuthLayout';
 import PasswordField from '../../components/auth/PasswordField';
+import OtpInput from '../../components/auth/OtpInput';
 import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
+import PasswordChecklist from '../../components/auth/PasswordChecklist';
+import { isStrongPassword } from '../../lib/password-rules';
 import { authApi } from '../../lib/api';
 import { useIntegrationStatus } from '../../lib/use-integration-status';
 
@@ -16,7 +19,6 @@ export default function ForgotPassword() {
   const resendAvailable = useIntegrationStatus('resend', null);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const codeInputs = useRef([]);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -29,7 +31,7 @@ export default function ForgotPassword() {
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const captchaReady = !captchaRequired || Boolean(captchaToken);
   const codeValid = /^\d{6}$/.test(code);
-  const passwordValid = password.length >= MIN_PASSWORD_LENGTH && password === confirm;
+  const passwordValid = isStrongPassword(password) && password === confirm;
 
   const sendReset = async event => {
     event.preventDefault();
@@ -56,48 +58,7 @@ export default function ForgotPassword() {
       : isSent ? <><div className="auth-success"><span className="auth-success-icon"><MailCheck size={22} aria-hidden="true" /></span><div className="auth-heading"><h1 className="auth-title">Enter your reset code</h1><p>We sent a 6-digit code to <strong className="break-all font-medium text-brand-text">{email.trim()}</strong>.</p></div></div>
         {error && <p role="alert" className="auth-error">{error}</p>}
         <form className="auth-form" onSubmit={changePassword}>
-          <div className="auth-code-field">
-            <Label id="reset-code-label" htmlFor="reset-code" className="auth-label">6-digit code</Label>
-            <div className="auth-code-inputs">
-              {Array.from({ length: 6 }, (_, index) => (
-                <Input
-                  key={index}
-                  ref={node => { codeInputs.current[index] = node; }}
-                  id={index === 0 ? 'reset-code' : `reset-code-${index + 1}`}
-                  aria-label={index === 0 ? undefined : `Code digit ${index + 1}`}
-                  inputMode="numeric"
-                  pattern="[0-9]"
-                  maxLength={6}
-                  required
-                  value={code[index] || ''}
-                  onChange={event => {
-                    const digits = event.target.value.replace(/\D/g, '').slice(0, 6);
-                    if (!digits) {
-                      setCode(value => value.slice(0, index) + value.slice(index + 1));
-                      return;
-                    }
-                    const next = `${code.slice(0, index)}${digits}${code.slice(index + digits.length)}`.slice(0, 6);
-                    setCode(next);
-                    codeInputs.current[Math.min(index + digits.length, 5)]?.focus();
-                  }}
-                  onKeyDown={event => {
-                    if (event.key === 'Backspace' && !code[index] && index > 0) {
-                      codeInputs.current[index - 1]?.focus();
-                    }
-                    if (event.key === 'ArrowLeft' && index > 0) codeInputs.current[index - 1]?.focus();
-                    if (event.key === 'ArrowRight' && index < 5) codeInputs.current[index + 1]?.focus();
-                  }}
-                  onPaste={event => {
-                    event.preventDefault();
-                    const digits = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-                    setCode(digits);
-                    codeInputs.current[Math.min(digits.length, 5)]?.focus();
-                  }}
-                  className="auth-code-input"
-                />
-              ))}
-            </div>
-          </div>
+          <OtpInput id="reset-code" value={code} onChange={setCode} />
           <PasswordField
             id="new-password"
             label="New password"
@@ -105,7 +66,10 @@ export default function ForgotPassword() {
             value={password}
             onChange={event => setPassword(event.target.value)}
             placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
-          />
+            describedBy="new-password-rules"
+          >
+            <PasswordChecklist id="new-password-rules" value={password} />
+          </PasswordField>
           <PasswordField
             id="confirm-password"
             label="Confirm password"
