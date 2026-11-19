@@ -6,6 +6,7 @@ import { createModels, setupDatabase } from '../src/models/index.js';
 import { createDrawsService } from '../src/services/draws.js';
 import { createSchedulingService } from '../src/services/scheduling.js';
 import { createUmpiresService } from '../src/services/umpires.js';
+import { createResultsService } from '../src/services/results.js';
 import { manilaDateTime, manilaDayKey } from '../src/services/manila-time.js';
 
 let replica;
@@ -87,7 +88,7 @@ async function pickleballFlow({ pickleballRules = { timeoutsPerGame: 1 }, format
   const dashboard = await umpireService.unlock(umpireUser, { assignmentId, name: 'Court Umpire', code: invitation.code });
   const firstMatch = await models.matches.findOne({ categoryId: doubles._id, entryA: { $ne: null }, entryB: { $ne: null } })
     .sort({ scheduledAt: 1 }).lean();
-  return { umpireService, umpireUser, assignmentId, dashboard, firstMatch, tournament, doubles };
+  return { umpireService, umpireUser, assignmentId, dashboard, firstMatch, tournament, doubles, manager };
 }
 
 // Service calls return Mongoose documents; compare plain values, not the subdocuments.
@@ -181,5 +182,12 @@ describe('pickleball umpire scoring through the shared umpire flow', () => {
     ] }).lean();
     const loser = String(match.scoreState.matchWinnerSide === 'A' ? match.entryB : match.entryA);
     assert.ok([dropped.entryA, dropped.entryB].map(String).includes(loser), 'the loser drops into the losers bracket');
+
+    const view = await createResultsService(models, connection).categoryView(flow.manager, flow.tournament._id, flow.doubles._id);
+    assert.deepEqual([...new Set(view.knockout.rounds.map(round => round.bracket))], ['winners', 'losers', 'grand_final']);
+    const labels = view.knockout.rounds.flatMap(round => round.matches.flatMap(m => m.sides.map(side => side.label)));
+    assert.ok(labels.some(label => /^Loser of G\d+$/.test(label)), 'losers bracket slots name their feeder');
+    const losersRound3 = view.knockout.rounds.find(round => round.name === 'Losers Round 3');
+    assert.ok(!losersRound3.matches[0].sides.some(side => side.bye), 'a pending winners-bracket loser is not shown as a bye');
   });
 });

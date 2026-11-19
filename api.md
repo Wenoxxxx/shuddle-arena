@@ -549,7 +549,7 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | `POST /tournaments/:id/categories/:catId/draw/move` | Linked organizer/admin | `{drawRevision,entryA,entryB}`; swap two draft entries |
 | `POST /tournaments/:id/categories/:catId/draw/seed` | Linked organizer/admin | `{drawRevision,entryId,seed}`; null clears |
 | `GET /tournaments/:id/draw?categoryId=` | Signed in | Locked draw labels for players; no IDs or contact data |
-| `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, fixed ranking steps, manager flag and `resultsRevision`. Manager payloads add entry IDs |
+| `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, fixed ranking steps, manager flag and `resultsRevision`. Manager payloads add entry IDs. Double-elimination rounds carry `bracket` (`winners`, `losers`, `grand_final`) and pending slots read "Winner of G#" or "Loser of G#" |
 | `GET /tournaments/:id/results` | Signed in | Per-category completion, champion, runner-up and joint third |
 | `GET /tournaments/:id/champions` | Linked organizer/admin | Champion player IDs and names, readable by the next edition for defending-champion seeding |
 | `POST /tournaments/:id/complete` | Linked organizer/admin | `{confirm}`; 409 `CONFIRMATION_REQUIRED` lists unfinished categories. Sets completed, publishes and locks results |
