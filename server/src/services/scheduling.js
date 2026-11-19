@@ -6,7 +6,7 @@ import { planSchedule, feeders } from './schedule-plan.js';
 import { fail } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
-import { manilaDateTime, manilaDayKey } from './manila-time.js';
+import { manilaDateTime, manilaDayKey, manilaParts } from './manila-time.js';
 
 export const DEFAULT_SCORING_SETTINGS = Object.freeze({
   pointsPerGame: 21,
@@ -55,6 +55,12 @@ function windowFor(court, startAt, endAt) {
   return court.windows.some(window => window.startAt <= startAt && window.endAt >= endAt);
 }
 
+const matchLabel = match => [match.round, match.matchNumber].filter(Boolean).join(' · ') || 'a match';
+const manilaShort = value => {
+  const parts = manilaParts(new Date(value));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+};
+
 export async function detectScheduleConflicts(models, tournamentId, matches, courts, tournament) {
   const schedule = matches.filter(match => match.status !== 'bye' && match.scheduledAt && match.courtId);
   const spanStart = schedule.length ? new Date(Math.min(...schedule.map(match => +match.scheduledAt))) : null;
@@ -69,24 +75,29 @@ export async function detectScheduleConflicts(models, tournamentId, matches, cou
   const all = [...schedule, ...external];
   const playerMap = await involvedPlayers(models, all);
   const courtById = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court]));
+  const labelById = new Map(all.map(match => [String(match._id), matchLabel(match)]));
   const conflicts = [];
   for (let i = 0; i < schedule.length; i += 1) {
     const match = schedule[i];
+    const label = labelById.get(String(match._id));
     const category = formats.get(String(match.categoryId));
     const slotMinutes = stageRules(category,tournament,match).slotMinutes;
     const endAt = match.scheduledEndAt ?? new Date(+match.scheduledAt + slotMinutes * 60000);
     if (category?.stageFormats && !tournament.schedulePublishedAt && (+endAt - +match.scheduledAt) !== slotMinutes * 60000) {
-      conflicts.push({type:'slot_length_changed',matchId:match._id,slotMinutes});
+      conflicts.push({type:'slot_length_changed',matchId:match._id,slotMinutes,
+        message:`${label} is ${(+endAt - +match.scheduledAt) / 60000} minutes long, but its category slot is ${slotMinutes} minutes. Regenerate or move it to fit the slot.`});
     }
     const court = courtById.get(String(match.courtId));
     if (!court || court.status !== 'active' || !windowFor(court, match.scheduledAt, endAt)) {
-      conflicts.push({ type: 'outside_court_window', matchId: match._id, court: court?.name ?? 'Unknown court', startAt: match.scheduledAt, endAt });
+      conflicts.push({ type: 'outside_court_window', matchId: match._id, court: court?.name ?? 'Unknown court', startAt: match.scheduledAt, endAt,
+        message:`${label} (${manilaShort(match.scheduledAt)} Manila) is outside ${court?.name ?? 'its court'}'s available hours.` });
     }
     for (const parent of feeders(match, matches)) {
       const parentEnd = parent.scheduledEndAt ? +parent.scheduledEndAt : null;
       // One-slot buffer between a feeder and the match it feeds (one slot of the placed match).
       if (!parentEnd || parentEnd + slotMinutes * 60000 > +match.scheduledAt) {
-        conflicts.push({ type: 'feeder_not_finished', matchId: match._id, otherMatchId: parent._id });
+        conflicts.push({ type: 'feeder_not_finished', matchId: match._id, otherMatchId: parent._id,
+          message:`${label} starts before its feeder ${labelById.get(String(parent._id))} finishes. It needs one full ${slotMinutes}-minute slot after the feeder.` });
       }
     }
     const entryIds = [match.entryA, match.entryB].filter(Boolean).map(String);
@@ -97,7 +108,8 @@ export async function detectScheduleConflicts(models, tournamentId, matches, cou
       const otherEnd = other.scheduledEndAt ?? new Date(+other.scheduledAt + stageRules(null, tournament, other).slotMinutes * 60000);
       if (String(match._id) !== String(other._id) && String(match.courtId) === String(other.courtId)
         && overlaps(+match.scheduledAt, +endAt, +other.scheduledAt, +otherEnd)) {
-        conflicts.push({ type: 'court_double_booked', matchId: match._id, otherMatchId: other._id, courtId: match.courtId });
+        conflicts.push({ type: 'court_double_booked', matchId: match._id, otherMatchId: other._id, courtId: match.courtId,
+          message:`${label} overlaps ${labelById.get(String(other._id))} on ${courtById.get(String(match.courtId))?.name ?? 'the same court'}.` });
       }
       const sameEntry = entryIds.some(id => [other.entryA, other.entryB].some(value => String(value) === id));
       const otherPlayers = playerMap.get(String(other._id)) ?? [];
@@ -107,6 +119,7 @@ export async function detectScheduleConflicts(models, tournamentId, matches, cou
         conflicts.push({
           type: 'player_overlap', matchId: match._id, otherMatchId: other._id,
           playerIds: sharedPlayers, entryOverlap: sameEntry,
+          message:`${label} overlaps ${labelById.get(String(other._id))} for the same player.`,
         });
       } else {
         const restMinutes = +otherEnd <= +match.scheduledAt
@@ -117,12 +130,17 @@ export async function detectScheduleConflicts(models, tournamentId, matches, cou
           conflicts.push({
             type: 'insufficient_rest', matchId: match._id, otherMatchId: other._id,
             playerIds: sharedPlayers, restMinutes,
+            message:`${label} leaves only ${restMinutes} minutes of rest around ${labelById.get(String(other._id))} (needs one full slot of ${previousSlot} minutes).`,
           });
         }
       }
     }
   }
-  return conflicts;
+  return conflicts.map(conflict => ({
+    ...conflict,
+    match: labelById.get(String(conflict.matchId)),
+    otherMatch: conflict.otherMatchId ? labelById.get(String(conflict.otherMatchId)) : null,
+  }));
 }
 
 async function notifyEntries(models, entries, tournament, { title, message, actionUrl }, session) {
@@ -234,6 +252,38 @@ async function setMatchBlock(models, tournament, match, session) {
 }
 
 export function createSchedulingService(models, connection) {
+  /** First slot for one match that satisfies every hard rule; all other placed matches stay fixed. */
+  async function earliestPlacement(tournament, session, matchId) {
+    const input = await plannerInput(tournament, session, true);
+    const target = input.matches.find(match => String(match._id) === String(matchId));
+    if (!target || !['scheduled'].includes(target.status)) fail(404, 'NOT_FOUND', 'Scheduled match not found');
+    if (target.scheduleLocked) fail(409, 'CONFLICT', 'Locked matches stay where they are');
+    if (!input.categories.some(category => String(category._id) === String(target.categoryId))) {
+      fail(409, 'CONFLICT', 'Only matches from locked draws can be scheduled');
+    }
+    const fixed = input.matches.filter(match => String(match._id) !== String(matchId) && match.scheduledAt);
+    const placed = [
+      ...fixed.map(match => ({ ...match, scheduleLocked: true })),
+      { ...target, courtId: null, scheduledAt: null, scheduledEndAt: null, unscheduledReason: null },
+    ];
+    const plan = planSchedule({ ...input, matches: placed });
+    const assignment = plan.assignments.find(match => String(match._id) === String(matchId));
+    if (!assignment?.scheduledAt) {
+      const blocked = (target.unscheduledReason && !target.scheduledAt)
+        ? target.unscheduledReason
+        : 'No free slot fits this match inside the court hours and breaks.';
+      fail(409, 'NO_SLOT_AVAILABLE', blocked);
+    }
+    const court = input.courts.find(item => String(item.courtListingId ?? item._id) === String(assignment.courtId));
+    // The planner holds feeders back but does not buffer fixed matches this one feeds: verify the move.
+    const moved = { ...target, courtId: assignment.courtId, scheduledAt: assignment.scheduledAt, scheduledEndAt: assignment.scheduledEndAt };
+    const check = await detectScheduleConflicts(models, tournament._id, [...fixed, moved], input.courts, tournament);
+    if (check.some(conflict => String(conflict.matchId) === String(matchId) || String(conflict.otherMatchId) === String(matchId))) {
+      fail(409, 'NO_SLOT_AVAILABLE', 'No free slot fits this match without breaking another placed match.');
+    }
+    return { assignment, court, target };
+  }
+
   async function plannerInput(tournament, session = null, lockedOnly = false) {
     const tournamentId = tournament._id;
     const categories = await models.tournament_categories.find({ tournamentId, ...(lockedOnly ? { drawStatus: 'locked' } : {}) }).session(session).lean();
@@ -459,6 +509,52 @@ export function createSchedulingService(models, connection) {
         return { match: updated, previous };
       });
       await logSchedule(models, user, tournament, 'match_rescheduled', result.previous, result.match);
+      if (tournament.schedulePublishedAt) recordActivity(models, {
+        actorId: user._id, targetId: result.match._id, targetType: 'match', action: 'court_block_updated',
+        before: JSON.stringify(result.previous), after: JSON.stringify({ courtId: result.match.courtId, scheduledAt: result.match.scheduledAt }),
+      });
+      return { ...result.match.toObject(), scheduleRevision: (tournament.scheduleRevision ?? 0) + 1 };
+    },
+
+    earliest: async (user, tournamentId, matchId) => {
+      const tournament = await managerAccess(models, user, tournamentId);
+      const { assignment, court } = await earliestPlacement(
+        tournament.toObject ? tournament.toObject() : tournament, null, matchId);
+      return {
+        courtId: assignment.courtId, courtName: court?.name ?? 'Court',
+        scheduledAt: assignment.scheduledAt, scheduledEndAt: assignment.scheduledEndAt,
+        scheduleRevision: tournament.scheduleRevision ?? 0,
+      };
+    },
+
+    moveToEarliest: async (user, tournamentId, matchId, scheduleRevision) => {
+      const { result, tournament } = await withRevision(user, tournamentId, scheduleRevision, async (session, nextTournament) => {
+        const { assignment } = await earliestPlacement(nextTournament, session, matchId);
+        const target = await models.matches.findOne({ _id: matchId, tournamentId, status: 'scheduled' }).session(session).lean();
+        if (!target || target.scheduleLocked) fail(409, 'CONFLICT', 'Choose an unlocked scheduled match');
+        const previous = { courtId: target.courtId, scheduledAt: target.scheduledAt, scheduledEndAt: target.scheduledEndAt };
+        const updated = await models.matches.findOneAndUpdate(
+          { _id: target._id, tournamentId },
+          {
+            $set: {
+              courtId: assignment.courtId, scheduledAt: assignment.scheduledAt, scheduledEndAt: assignment.scheduledEndAt,
+              unscheduledReason: null,
+            },
+            ...(nextTournament.schedulePublishedAt ? { $push: { scheduleHistory: { ...previous, changedAt: new Date(), changedBy: user._id } } } : {}),
+          },
+          { new: true, runValidators: true, session },
+        );
+        if (nextTournament.schedulePublishedAt) await setMatchBlock(models, nextTournament, updated, session);
+        if (nextTournament.schedulePublishedAt) {
+          const entries = await entryPlayers(models, [updated.entryA, updated.entryB].filter(Boolean), session);
+          await notifyEntries(models, [...entries.values()], nextTournament, {
+            title: 'Schedule changed', message: `${updated.round} has a new time or court.`,
+            actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+          }, session);
+        }
+        return { match: updated, previous };
+      });
+      await logSchedule(models, user, tournament, 'match_moved_earliest', result.previous, result.match);
       if (tournament.schedulePublishedAt) recordActivity(models, {
         actorId: user._id, targetId: result.match._id, targetType: 'match', action: 'court_block_updated',
         before: JSON.stringify(result.previous), after: JSON.stringify({ courtId: result.match.courtId, scheduledAt: result.match.scheduledAt }),

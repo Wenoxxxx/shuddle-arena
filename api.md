@@ -392,7 +392,9 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
 | `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |
 | `POST /tournaments/:id/schedule/swap` | Linked tournament organizer | `{scheduleRevision,firstMatchId,secondMatchId}` |
-| `GET /tournaments/:id/schedule/conflicts` | Linked tournament organizer | Paginated conflict list |
+| `GET /tournaments/:id/schedule/conflicts` | Linked tournament organizer | Paginated conflict list with plain-word `message` per conflict (no raw codes) |
+| `GET /tournaments/:id/schedule/:matchId/earliest` | Linked tournament organizer | Preview the first slot satisfying all hard rules (feeder buffer, player overlap, court window, breaks) |
+| `POST /tournaments/:id/schedule/:matchId/earliest` | Linked tournament organizer | `{scheduleRevision}`; moves the match to that slot and audits the change; 409 when locked or no slot fits |
 | `POST /tournaments/:id/schedule/publish` | Linked tournament organizer | `{scheduleRevision}`; severe conflicts or existing bookings → 409 |
 | `POST /tournaments/:id/schedule/courts/:courtId/cancel` | Linked tournament organizer | `{scheduleRevision}`; returns affected matches and releases blocks |
 | `GET /tournaments/:id/schedule/player` | Signed-in player | Published schedule only; paginated filters: category, court, Manila date, player/team |

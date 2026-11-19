@@ -172,6 +172,8 @@ export const schedulingApi = {
   swap: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/swap`, { method: 'POST', body }),
   publish: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/publish`, { method: 'POST', body }),
   cancelCourt: (tournamentId, courtId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/courts/${encodeURIComponent(courtId)}/cancel`, { method: 'POST', body }),
+  earliestPreview: (tournamentId, matchId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/${encodeURIComponent(matchId)}/earliest`),
+  moveEarliest: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/${encodeURIComponent(matchId)}/earliest`, { method: 'POST', body }),
   player: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/player?${new URLSearchParams(params)}`),
   mine: (params = {}) => apiRequest(`/my/matches?${new URLSearchParams(params)}`),
 };
