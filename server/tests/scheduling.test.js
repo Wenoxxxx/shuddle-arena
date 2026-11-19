@@ -126,7 +126,7 @@ describe('schedule publishing, notifications and booking race', () => {
     await assert.rejects(reserveCourt(models, connection, data.booker, {
       courtId: data.bookingCourt._id, startAt: startsAt, endAt: data.endAt,
     }), error => error.code === 'TOURNAMENT_BLOCKED'
-      && error.details.actionUrl === `/player/tournaments/${data.tournament._id}/schedule`);
+      && error.details.actionUrl === `/player/matches?tournament=${data.tournament._id}`);
 
     const secondBookingCourt = await models.courts.create({
       name: `Court ${new mongoose.Types.ObjectId()}`, courtNumber: '2', hourlyRate: 450, type: 'standard', status: 'available',

@@ -249,12 +249,10 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     await manager.agent.post(`/api/organizer/registrations/${lateEntryId}/late-entry`).send({ action: 'refund' }).expect(200);
     assert.equal((await models.tournament_registrations.findById(lateEntryId).lean()).refundStatus, 'refund_pending');
 
-    // ── Withdrawal AFTER the lock (women's round robin): walkovers only after confirmation ──
-    await women[2].agent.post(`/api/entries/${womenEntries[2]}/withdraw`).send({ reason: 'cannot_attend' }).expect(200);
-    const preview = await manager.agent.post(`/api/organizer/withdrawals/${womenEntries[2]}/walkovers`).send({}).expect(409);
-    assert.equal(preview.body.error.code, 'CONFIRMATION_REQUIRED');
-    assert.equal(preview.body.error.details.matches.length, 2);
-    await manager.agent.post(`/api/organizer/withdrawals/${womenEntries[2]}/walkovers`).send({ confirm: true }).expect(200);
+    // ── Withdrawal AFTER the lock (women's round robin): walkovers are automatic ──
+    const withdrawn = await women[2].agent.post(`/api/entries/${womenEntries[2]}/withdraw`).send({ reason: 'cannot_attend' }).expect(200);
+    assert.equal(withdrawn.body.data.walkovers, 2);
+    await manager.agent.post(`/api/organizer/withdrawals/${womenEntries[2]}/walkovers`).send({}).expect(403);
 
     // ── Schedule: court, generate, publish ──
     const day = manilaDayKey(new Date(now + DAY));
