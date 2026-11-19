@@ -7,6 +7,7 @@ import { id, text } from '../validators/common.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { rotateSession } from '../services/auth.js';
 import { recordActivity } from '../services/activity.js';
+import { assertStageFormatsForSport, defaultStageFormats } from '../services/sports.js';
 import { ageOn, isUnder18 } from '../services/age.js';
 import { publicStatuses, sports, transitions, publishRequiredFields } from '../validators/tournaments.js';
 import {
@@ -556,7 +557,8 @@ export function createTournamentsController(models, connection, config) {
       if (tournament.status !== 'draft') {
         fail(409, 'CONFLICT', 'Categories can only be added to draft tournaments');
       }
-      const category = await models.tournament_categories.create({ stageFormats: { bracket: bestOfThree, knockout: bestOfThree }, ...req.input, tournamentId });
+      assertStageFormatsForSport(tournament, req.input.stageFormats);
+      const category = await models.tournament_categories.create({ stageFormats: defaultStageFormats(tournament) ?? { bracket: bestOfThree, knockout: bestOfThree }, ...req.input, tournamentId });
       res.status(201).json({ data: category });
     },
 
@@ -581,6 +583,7 @@ export function createTournamentsController(models, connection, config) {
         .filter(field => JSON.stringify(plain(req.input[field])) !== JSON.stringify(plain(existing[field])));
       const scoringOnly = changed.length > 0 && changed.every(field => field === 'stageFormats');
       if (changed.includes('stageFormats')) {
+        assertStageFormatsForSport(tournament, req.input.stageFormats);
         const reason = await scoringLockReason(models, tournament, categoryId);
         if (reason) fail(409, 'SCORING_LOCKED', reason);
       }

@@ -1315,6 +1315,27 @@ describe('tournament module — slice 1', () => {
     assert.ok(!badmintonIds.includes(String(pickleball._id)));
   });
 
+  it('gives pickleball categories 11-point defaults and only accepts 11, 15 or 21 point games', async () => {
+    const { agent } = await organizer();
+    const tournament = (await agent.post('/api/tournaments')
+      .send({ ...minTournament, sport: 'pickleball', pickleballRules: { rallyScoring: true, timeoutsPerGame: 2 } }).expect(201)).body.data;
+    assert.equal(tournament.pickleballRules.rallyScoring, true);
+    await agent.post('/api/tournaments').send({ ...minTournament, pickleballRules: { timeoutsPerGame: 9 } }).expect(400);
+
+    const base = { type: 'doubles', gender: 'mixed', entryFee: 500, slotLimit: 8, format: 'single_elimination' };
+    const category = (await agent.post(`/api/tournaments/${tournament._id}/categories`).send(base).expect(201)).body.data;
+    assert.equal(category.stageFormats.knockout.pointsPerGame, 11);
+    assert.equal(category.stageFormats.knockout.gamesPerMatch, 1);
+
+    const format = points => ({ pointsPerGame: points, winBy: 2, cap: 99, gamesPerMatch: 3, slotMinutes: 45 });
+    await agent.post(`/api/tournaments/${tournament._id}/categories`)
+      .send({ ...base, stageFormats: { bracket: format(21), knockout: format(21) } }).expect(201);
+    await agent.post(`/api/tournaments/${tournament._id}/categories`)
+      .send({ ...base, stageFormats: { bracket: format(31), knockout: format(31) } }).expect(422);
+    await agent.patch(`/api/tournaments/${tournament._id}/categories/${category._id}`)
+      .send({ stageFormats: { bracket: format(15), knockout: format(12) } }).expect(422);
+  });
+
   it('accepts blank contact and payment objects from the create form', async () => {
     const { agent } = await organizer();
     const res = await agent.post('/api/tournaments')

@@ -441,6 +441,11 @@ const collections = {
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
       name: { bsonType: 'string' },
       sport: { enum: ['badminton', 'pickleball'], description: 'Picks the scoring engine; missing means badminton (older documents)' },
+      pickleballRules: {
+        bsonType: 'object',
+        description: 'Pickleball only: side-out (default) or rally scoring, and timeouts per team per game (default 2)',
+        properties: { rallyScoring: { bsonType: 'bool' }, timeoutsPerGame: { bsonType: 'int' } }
+      },
       venue: { bsonType: 'string' },
       description: { bsonType: 'string' },
       rules: { bsonType: 'string' },
@@ -795,7 +800,7 @@ const collections = {
       sequence: { bsonType: 'int' },
       actorId: { bsonType: 'objectId' },
       umpireAssignmentId: { bsonType: ['objectId', 'null'] },
-      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'default_timer', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
+      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'timeout', 'default_timer', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
       side: { enum: ['A', 'B', null] },
       reversesSequence: { bsonType: ['int', 'null'] },
       before: { bsonType: 'string' },
@@ -915,7 +920,11 @@ const collections = {
           matchWinnerSide: { enum: ['A', 'B', null] },
           lastGameWinnerSide: { enum: ['A', 'B', null] },
           intervalCalled: { bsonType: 'bool' },
-          changeEndsCalled: { bsonType: 'bool' }
+          changeEndsCalled: { bsonType: 'bool' },
+          serverNumber: { bsonType: ['int', 'null'], enum: [1, 2, null], description: 'Pickleball side-out doubles: server 1 or 2' },
+          firstServerSide: { enum: ['A', 'B', null], description: 'Pickleball: side that served first this game' },
+          rallyScoring: { bsonType: 'bool', description: 'Pickleball: every rally scores' },
+          timeoutsUsed: { bsonType: 'object', properties: { A: { bsonType: 'int' }, B: { bsonType: 'int' } }, description: 'Pickleball timeouts used this game' }
         }
       },
       activeUmpireAssignmentId: { bsonType: ['objectId', 'null'] },

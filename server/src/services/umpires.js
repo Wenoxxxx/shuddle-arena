@@ -5,7 +5,7 @@ import { fail, sameId } from '../utils/http.js';
 import { redactSecrets } from '../utils/redact.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { manilaDateTime, manilaDayKey, nextManilaMidnight } from './manila-time.js';
-import { awardPoint, acknowledgePrompt, buildMatchResult, createInitialScoreState, undoPointState, validateNormalResult } from './scoring.js';
+import { liveServe, pickleballRules, scoringEngine, sportOf } from './sports.js';
 import { categoryLabel, afterRecalculation, entriesOut, recalculateCategory } from './results.js';
 
 const ACTIVE_ENTRIES = ['active', 'approved', 'payment_submitted'];
@@ -271,6 +271,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     return {
       assignment: serializeAssignment(assignment, court),
       tournament: tournament.name,
+      sport: sportOf(tournament),
+      ...(sportOf(tournament) === 'pickleball' ? { pickleballRules: pickleballRules(tournament) } : {}),
       matches: matches.map(match => ({
         id: match._id, round: match.round, matchNumber: match.matchNumber,
         scheduledAt: match.scheduledAt, status: match.status, court: court.name,
@@ -703,7 +705,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
 
     coinToss: async (user, matchId, assignmentId, expectedSequence, input) => runScoreMutation(
       user, matchId, assignmentId, expectedSequence, 'coin_toss',
-      async ({ match }) => {
+      async ({ match, tournament }) => {
         if (match.scoreState) fail(409, 'CONFLICT', 'Coin toss is already recorded');
         const [entryA, entryB] = [match.entryA, match.entryB];
         if (!entryA || !entryB) fail(409, 'CONFLICT', 'Resolve both match entries before the coin toss');
@@ -711,7 +713,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           models.tournament_registrations.findById(entryA).select('playerIds').lean(),
           models.tournament_registrations.findById(entryB).select('playerIds').lean(),
         ]);
-        const scoreState = createInitialScoreState({
+        const scoreState = scoringEngine(tournament).createInitialScoreState({
           playersA: a.playerIds, playersB: b.playerIds, ...input,
         });
         return { scoreState, score: { sets: scoreState.games, walkover: false, note: '' } };
@@ -722,20 +724,29 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       user, matchId, assignmentId, expectedSequence, 'point',
       ({ before, match, tournament }) => {
         if (!before) fail(409, 'CONFLICT', 'Record the coin toss before scoring');
-        const scoreState = awardPoint(before, side, tournamentSettings(tournament), match.round);
+        const scoreState = scoringEngine(tournament).awardPoint(before, side, tournamentSettings(tournament), match.round);
         return { scoreState, score: { ...(match.score ?? {}), sets: scoreState.games, walkover: false } };
+      }, { side },
+    ),
+
+    timeout: async (user, matchId, assignmentId, expectedSequence, side) => runScoreMutation(
+      user, matchId, assignmentId, expectedSequence, 'timeout',
+      ({ before, match, tournament }) => {
+        if (!before) fail(409, 'CONFLICT', 'Record the coin toss before calling a timeout');
+        const scoreState = scoringEngine(tournament).callTimeout(before, side, tournamentSettings(tournament), match.round);
+        return { scoreState, score: { ...(match.score ?? {}), sets: scoreState.games } };
       }, { side },
     ),
 
     undo: async (user, matchId, assignmentId, expectedSequence) => runScoreMutation(
       user, matchId, assignmentId, expectedSequence, 'undo',
-      async ({ before, match, session }) => {
+      async ({ before, match, tournament, session }) => {
         const undone = await models.score_events.distinct('reversesSequence', { matchId, action: 'undo' }).session(session);
         const point = await models.score_events.findOne({
-          matchId, action: 'point', sequence: { $nin: undone },
+          matchId, action: { $in: scoringEngine(tournament).undoableActions }, sequence: { $nin: undone },
         }).sort({ sequence: -1 }).session(session).lean();
         if (!point) fail(409, 'CONFLICT', 'No point is available to undo');
-        const scoreState = undoPointState(before, point);
+        const scoreState = scoringEngine(tournament).undoPointState(before, point);
         return { scoreState, score: { ...(match.score ?? {}), sets: scoreState.games, walkover: false }, reversesSequence: point.sequence };
       },
       {},
@@ -743,9 +754,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
 
     resolvePrompt: async (user, matchId, assignmentId, expectedSequence) => runScoreMutation(
       user, matchId, assignmentId, expectedSequence, 'change_ends',
-      ({ before, match }) => {
+      ({ before, match, tournament }) => {
         if (!before) fail(409, 'CONFLICT', 'Score state is not initialized');
-        const scoreState = acknowledgePrompt(before);
+        const scoreState = scoringEngine(tournament).acknowledgePrompt(before);
         return {
           scoreState, score: { ...(match.score ?? {}), sets: scoreState.games },
           eventAction: before.prompt === 'interval' ? 'interval' : before.prompt === 'next_game' ? 'next_game' : 'change_ends',
@@ -758,7 +769,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       ({ before, match, tournament }) => {
         if (!before) fail(409, 'CONFLICT', 'Start and coin toss must happen before retirement');
         const winnerSide = losingSide === 'A' ? 'B' : 'A';
-        const result = buildMatchResult({
+        const result = scoringEngine(tournament).buildMatchResult({
           match, outcomeType: 'RETIRED', winnerSide, scoreState: before,
           settings: tournamentSettings(tournament), round: match.round, reason,
         });
@@ -774,7 +785,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       ({ before, match, tournament }) => {
         if (!['scheduled','live'].includes(match.status) || !match.entryA || !match.entryB) fail(409,'CONFLICT','Choose a pending or live match with both sides known');
         const winnerSide = losingSide === 'A' ? 'B' : 'A';
-        const result = buildMatchResult({ match, outcomeType:'WITHDRAWN', winnerSide, scoreState:before,
+        const result = scoringEngine(tournament).buildMatchResult({ match, outcomeType:'WITHDRAWN', winnerSide, scoreState:before,
           settings:tournamentSettings(tournament), round:match.round, reason });
         return { scoreState:before ? {...before,matchWinnerSide:winnerSide,prompt:null} : null, score:result.score,
           result:{status:'completed',outcomeType:'WITHDRAWN',winnerRegistrationId:result.winnerRegistrationId,
@@ -799,7 +810,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         if (!match.defaultDueAt || now() < match.defaultDueAt) fail(409, 'DEFAULT_TIMER_RUNNING', 'Wait for the five-minute defaulting time');
         const outcomeType = match.defaultAbsentSide === 'both' ? 'DOUBLE_DEFAULT' : 'WALKOVER';
         const winnerSide = outcomeType === 'DOUBLE_DEFAULT' ? null : match.defaultAbsentSide === 'A' ? 'B' : 'A';
-        const result = buildMatchResult({
+        const result = scoringEngine(tournament).buildMatchResult({
           match, outcomeType, winnerSide, scoreState: null, settings: tournamentSettings(tournament),
           round: match.round, reason: 'Defaulting time expired',
         });
@@ -815,7 +826,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       user, matchId, assignmentId, expectedSequence, 'completed',
       ({ before, match, tournament }) => {
         if (!before?.matchWinnerSide) fail(409, 'CONFLICT', 'The scoring rules have not determined a match winner');
-        const result = buildMatchResult({
+        const result = scoringEngine(tournament).buildMatchResult({
           match, outcomeType: 'NORMAL', winnerSide: before.matchWinnerSide,
           scoreState: before, settings: tournamentSettings(tournament), round: match.round,
         });
@@ -849,6 +860,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           id: match._id, round: match.round, matchNumber: match.matchNumber,
           status: match.status, scheduledAt: match.scheduledAt,
           score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
+          sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
           court: courtNames.get(String(match.courtId)) ?? 'Court',
           sides: [match.entryA, match.entryB].map((entryId, index) => {
             const entry = entryMap.get(String(entryId));
@@ -864,10 +876,11 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     liveMatch: async (_user, matchId) => {
       const match = await models.matches.findById(matchId).lean();
       if (!match) fail(404, 'NOT_FOUND', 'Match not found');
-      if (!await models.tournaments.exists({
+      const tournament = await models.tournaments.findOne({
         _id: match.tournamentId, schedulePublishedAt: { $type: 'date' },
         status: { $in: ['open', 'closed', 'ongoing', 'completed'] },
-      })) fail(404, 'NOT_FOUND', 'Published match not found');
+      }).select('sport').lean();
+      if (!tournament) fail(404, 'NOT_FOUND', 'Published match not found');
       const entries = await models.tournament_registrations.find({
         _id: { $in: [match.entryA, match.entryB].filter(Boolean) },
       }).select('_id playerIds teamName').lean();
@@ -881,6 +894,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         round: match.round, matchNumber: match.matchNumber, status: match.status,
         scheduledAt: match.scheduledAt, court: court?.name ?? 'Court',
         score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
+        sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
         sides: [match.entryA, match.entryB].map((entryId, index) => {
           const entry = entryMap.get(String(entryId));
           return entry
@@ -979,7 +993,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       let scoreState = match.scoreState ?? null;
       let scoreGames = input.games ?? match.score?.sets ?? [];
       if (input.outcomeType === 'NORMAL') {
-        const result = validateNormalResult(scoreGames, tournamentSettings(tournament), match.round);
+        const result = scoringEngine(tournament).validateNormalResult(scoreGames, tournamentSettings(tournament), match.round);
         winnerSide = result.winnerSide;
         scoreState = {
           ...(scoreState ?? {}), games: scoreGames, gamesWonA: result.wins.A, gamesWonB: result.wins.B,
@@ -990,7 +1004,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       } else if (!['A', 'B'].includes(winnerSide)) {
         fail(422, 'VALIDATION_ERROR', 'Choose the winner side for this outcome');
       }
-      const result = buildMatchResult({
+      const result = scoringEngine(tournament).buildMatchResult({
         match, outcomeType: input.outcomeType, winnerSide,
         scoreState: scoreState ? { ...scoreState, games: scoreGames } : { games: scoreGames },
         settings: tournamentSettings(tournament), round: match.round, reason: input.reason ?? '',

@@ -4,6 +4,7 @@ import { changeDay, fitOptions, followingDay } from './court-planner.js';
 import { scoringLockReason, stageRules } from './category-formats.js';
 import { planSchedule, feeders } from './schedule-plan.js';
 import { fail } from '../utils/http.js';
+import { assertStageFormatsForSport } from './sports.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
 import { manilaDateTime, manilaDayKey, manilaParts } from './manila-time.js';
@@ -370,6 +371,7 @@ export function createSchedulingService(models, connection) {
         } else if (change.categoryId) {
           const reason = await scoringLockReason(models,tournament,change.categoryId,session);
           if (reason) fail(409,'SCORING_LOCKED',reason);
+          assertStageFormatsForSport(tournament, change.formats);
           await models.tournament_categories.updateOne({_id:change.categoryId,tournamentId},{ $set:{stageFormats:change.formats},$unset:{legacyRoundFormats:''} },{session});
         } else {
           await models.tournaments.updateOne({_id:tournamentId},{ $set:{'scoringSettings.restRequired':false} },{session});
