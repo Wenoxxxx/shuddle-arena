@@ -40,7 +40,7 @@ export const authApi = {
   googleStatus: () => apiRequest('/auth/google/status'),
   recaptcha: () => apiRequest('/auth/recaptcha'),
   pendingGoogle: () => apiRequest('/auth/google/pending'),
-  completeGoogle: (role, password) => apiRequest('/auth/google/complete', { method: 'POST', body: { role, password } }),
+  completeGoogle: (role, password, suffix) => apiRequest('/auth/google/complete', { method: 'POST', body: { role, password, ...(suffix && { suffix }) } }),
   me: () => apiRequest('/auth/me'),
   emailAvailable: email => apiRequest('/auth/email-available', { method: 'POST', body: { email } }),
   requestSignupCode: (email, recaptchaToken) => apiRequest('/auth/signup/request-code', { method: 'POST', body: { email, ...(recaptchaToken ? { recaptchaToken } : {}) } }),
@@ -172,6 +172,8 @@ export const schedulingApi = {
   swap: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/swap`, { method: 'POST', body }),
   publish: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/publish`, { method: 'POST', body }),
   cancelCourt: (tournamentId, courtId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/courts/${encodeURIComponent(courtId)}/cancel`, { method: 'POST', body }),
+  earliestPreview: (tournamentId, matchId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/${encodeURIComponent(matchId)}/earliest`),
+  moveEarliest: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/${encodeURIComponent(matchId)}/earliest`, { method: 'POST', body }),
   player: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/schedule/player?${new URLSearchParams(params)}`),
   mine: (params = {}) => apiRequest(`/my/matches?${new URLSearchParams(params)}`),
 };
@@ -270,6 +272,17 @@ export const registrationApi = {
 };
 
 export const profileApi = {
+  pictureUrl: async (id, size, entryId) => {
+    const params = new URLSearchParams({ size, ...(entryId && { entryId }) });
+    const { data } = await apiRequest(`/profile/pictures/${encodeURIComponent(id)}/url?${params}`);
+    return data ? `${API_URL}${data.path}` : '';
+  },
+  uploadPicture: (id, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest(`/profile/pictures/${encodeURIComponent(id)}`, { method: 'POST', body });
+  },
+  removePicture: id => apiRequest(`/profile/pictures/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   get: () => apiRequest('/profile'),
   update: body => apiRequest('/profile', { method: 'PATCH', body }),
   teams: q => apiRequest(`/profile/teams?${new URLSearchParams({ ...(q ? { q } : {}) })}`),
@@ -284,17 +297,6 @@ export const profileApi = {
     return apiRequest(`/profile/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
   },
   documentUrl: kind => apiRequest(`/profile/documents/${encodeURIComponent(kind)}/url`),
-  managedPlayers: () => apiRequest('/profile/players'),
-  createManagedPlayer: body => apiRequest('/profile/players', { method: 'POST', body }),
-  updateManagedPlayer: (id, body) => apiRequest(`/profile/players/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
-  removeManagedPlayer: id => apiRequest(`/profile/players/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  managedPlayerDocuments: id => apiRequest(`/profile/players/${encodeURIComponent(id)}/documents`),
-  uploadManagedPlayerDocument: (id, kind, file) => {
-    const body = new FormData();
-    body.append('file', file);
-    return apiRequest(`/profile/players/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
-  },
-  managedPlayerDocumentUrl: (id, kind) => apiRequest(`/profile/players/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
 };
 
 export const paymentApi = {
@@ -311,10 +313,60 @@ export const paymentApi = {
 export const entryApi = {
   mine: (params = {}) => apiRequest(`/entries/mine?${new URLSearchParams({ limit: 50, ...params })}`),
   create: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/entries`, { method: 'POST', body }),
-  respond: (id, action) => apiRequest(`/entries/${encodeURIComponent(id)}/partner`, { method: 'PATCH', body: { action } }),
+  respond: (id, action, token) => apiRequest(`/entries/${encodeURIComponent(id)}/partner`, { method: 'PATCH', body: { action, ...(token ? { token } : {}) } }),
+  respondInvite: (id, action, token) => apiRequest(`/entries/${encodeURIComponent(id)}/invite`, { method: 'PATCH', body: { action, ...(token ? { token } : {}) } }),
   cancel: (id, body) => apiRequest(`/entries/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body }),
   archive: id => apiRequest(`/entries/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: {} }),
   partnerSearch: q => apiRequest(`/players/partner-search?${new URLSearchParams({ q })}`),
+  guestCheck: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/guests/check`, { method: 'POST', body }),
+  guestDocuments: entryId => apiRequest(`/entries/${encodeURIComponent(entryId)}/guests/documents`),
+  uploadGuestDocument: (entryId, index, kind, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest(`/entries/${encodeURIComponent(entryId)}/guests/${encodeURIComponent(index)}/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
+  },
+  guestDocumentUrl: docId => apiRequest(`/guest-documents/${encodeURIComponent(docId)}/url`),
+};
+
+export const organizerGuestApi = {
+  update: (entryId, index, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/guests/${encodeURIComponent(index)}`, { method: 'PATCH', body }),
+};
+
+export const recoveryApi = {
+  mine: () => apiRequest('/profile/recovery'),
+  submit: body => {
+    const form = new FormData();
+    form.append('file', body.file);
+    for (const [key, value] of Object.entries(body)) {
+      if (key !== 'file' && value !== undefined) form.append(key, value);
+    }
+    return apiRequest('/profile/recovery', { method: 'POST', body: form });
+  },
+  idUrl: id => apiRequest(`/profile/recovery/${encodeURIComponent(id)}/id/url`),
+  submitObjection: (requestId, token) => apiRequest(`/auth/recovery/objection/${encodeURIComponent(requestId)}?token=${encodeURIComponent(token)}`),
+};
+
+export const adminRecoveryApi = {
+  queue: (params = {}) => apiRequest(`/admin/recovery-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decide: (id, body) => apiRequest(`/admin/recovery-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  idUrl: id => apiRequest(`/admin/recovery-requests/${encodeURIComponent(id)}/id/url`),
+  oldDocUrl: (id, kind) => apiRequest(`/admin/recovery-requests/${encodeURIComponent(id)}/old-documents/${encodeURIComponent(kind)}/url`),
+};
+
+export const verificationApi = {
+  status: () => apiRequest('/profile/verification'),
+  submit: body => apiRequest('/profile/verification', { method: 'POST', body }),
+  myChangeRequests: () => apiRequest('/profile/verification/change-requests'),
+  submitChangeRequest: body => apiRequest('/profile/verification/change-requests', { method: 'POST', body }),
+};
+
+export const adminVerificationApi = {
+  queue: (params = {}) => apiRequest(`/admin/verifications?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decide: (id, body) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  documents: id => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents`),
+  documentUrl: (id, kind) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
+  changeRequests: (params = {}) => apiRequest(`/admin/change-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decideChange: (id, body) => apiRequest(`/admin/change-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
 };
 
 export function dashboardPath(user) {

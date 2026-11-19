@@ -3,9 +3,13 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { schedulingApi } from '../../lib/api';
 
-const dayFields = ['date','count','startTime','endTime','breakStart','breakEnd'];
-const copyDay = day => Object.fromEntries(dayFields.map(k => [k,day[k]]));
-const describe = d => `${d.date}: ${d.count} courts, ${d.startTime}–${d.endTime}${d.breakStart ? ', break '+d.breakStart+'–'+d.breakEnd : ', no break'} (Manila)`;
+const dayFields = ['date','count','startTime','endTime','lunchStart','lunchEnd','dinnerStart','dinnerEnd'];
+const copyDay = day => Object.fromEntries(dayFields.map(k => [k,day[k] ?? (k === 'count' ? 0 : '')]));
+const span = (start,end) => start && end ? start+'–'+end : start || end ? (start || end)+'+?' : '';
+const describe = d => `${d.date}: ${d.count} courts, ${d.startTime}–${d.endTime}${span(d.lunchStart,d.lunchEnd) ? ', lunch '+span(d.lunchStart,d.lunchEnd) : ''}${span(d.dinnerStart,d.dinnerEnd) ? ', dinner '+span(d.dinnerStart,d.dinnerEnd) : ''} (Manila)`;
+// Generate-tab (summaryOnly) offers every fix, including category-format and rest changes;
+// the Courts tab only offers options that change courts, days, hours or breaks.
+const courtOption = key => ['court-','extend-','day-','break-','shorten-'].some(prefix => key.startsWith(prefix));
 
 export default function CourtPlanner({ id,version,onRestChange,summaryOnly=false }) {
   const [fit,setFit]=useState(null), [preview,setPreview]=useState(null), [day,setDay]=useState(null);
@@ -48,7 +52,7 @@ export default function CourtPlanner({ id,version,onRestChange,summaryOnly=false
           }}><option value="">Tournament only</option>{fit.listings.map(item=><option key={item._id} value={item._id}>{item.name}</option>)}</select>
         </label>)}</details>}
       {day && <fieldset className="grid gap-2 rounded border p-3 sm:grid-cols-2"><legend>Plan for {day.date}</legend>
-        {Object.entries({count:'Number of courts',startTime:'Start',endTime:'End',breakStart:'Break starts',breakEnd:'Break ends'}).map(([k,title])=><label key={k} className="text-sm">{title}
+        {Object.entries({count:'Number of courts',startTime:'Start',endTime:'End',lunchStart:'Lunch starts',lunchEnd:'Lunch ends',dinnerStart:'Dinner starts',dinnerEnd:'Dinner ends'}).map(([k,title])=><label key={k} className="text-sm">{title}
           <Input type={k==='count'?'number':'time'} min={k==='count'?0:undefined} value={day[k]} onChange={e=>{setPreview(null);setDay({...day,[k]:k==='count'?Number(e.target.value):e.target.value});}}/></label>)}
         <Button disabled={busy || !preview} onClick={()=>apply({day},'Save '+describe(day)+'?')}>Save day</Button>
         <Button variant="outline" onClick={()=>{setDay(null);setPreview(null);setError('');}}>Cancel</Button>
@@ -56,7 +60,7 @@ export default function CourtPlanner({ id,version,onRestChange,summaryOnly=false
       <p className="text-sm">Slots: {shown.lengths.join(', ') || 'No drawn matches'}{shown.lengths.length ? ' min' : ''} · {shown.requiredMinutes} required / {shown.availableMinutes} available court-minutes</p>
       {shown.shortMatches>0 && <div className="space-y-2 rounded border border-amber-500 p-3">
         <p role="alert">This will not fit in the available time: about {shown.shortMatches} matches ({shown.shortMinutes} court-minutes) short</p>
-        {!summaryOnly && !day && shown.options.map(o=><Button key={o.key} className="mr-2 h-auto whitespace-normal" variant="outline" disabled={busy} onClick={()=>{
+        {(summaryOnly ? shown.options : shown.options.filter(o => courtOption(o.key) && !day)).map(o=><Button key={o.key} className="mr-2 h-auto whitespace-normal" variant="outline" disabled={busy} onClick={()=>{
           if(o.key.startsWith('day-')) {setDay(copyDay(o.change.day));return;}
           const detail=o.change.day ? describe(o.change.day) : o.label;
           apply({option:o.key},detail+'? '+o.shortMinutes+' court-minutes would remain short.');

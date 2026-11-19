@@ -1,3 +1,4 @@
+import InitialsAvatar from '../../components/profile/InitialsAvatar';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
@@ -37,7 +38,7 @@ function MatchResults({ tournamentId, categoryId }) {
           {match.sides.map((side, sideIndex) => (
             <div key={sideIndex} className="flex min-w-0 items-center justify-between gap-3">
               <span className={`min-w-0 truncate text-sm ${side.winner ? 'font-semibold text-foreground' : 'text-muted-foreground'}`} title={`${side.name} · ${side.team}`}>
-                {side.name} <span className="text-xs text-muted-foreground">· {side.team}</span>
+                <InitialsAvatar name={side.name} /> {side.name} <span className="text-xs text-muted-foreground">· {side.team}</span>
               </span>
               <span className="shrink-0 font-mono text-sm tabular-nums">{match.games.map(game => (sideIndex === 0 ? game.a : game.b)).join('  ')}</span>
             </div>

@@ -14,6 +14,8 @@
     "db:admin": "node --env-file-if-exists=.env scripts/create-admin.js",
     "db:seed": "node --env-file-if-exists=.env scripts/seed-local.js",
     "db:normalize": "node --env-file-if-exists=.env scripts/normalize-db.js",
+    "teams:duplicates": "node --env-file-if-exists=.env scripts/teams-duplicates.js",
+    "teams:merge": "node --env-file-if-exists=.env scripts/teams-merge.js",
     "db:encrypt-integration-secrets": "node --env-file-if-exists=.env scripts/encrypt-integration-secrets.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js",
     "lint": "eslint .",
@@ -30,6 +32,7 @@
     "helmet": "8.3.0",
     "mongoose": "8.24.4",
     "multer": "2.5.0",
+    "sharp": "0.35.5",
     "zod": "4.6.5"
   },
   "devDependencies": {

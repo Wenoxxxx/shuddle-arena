@@ -11,19 +11,51 @@ demo data. See
 boundaries, and [backend structure](server/README.md) for the code organization.
 Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### 3.1 Registration and profile fields
+
+Accounts have an optional profile picture. Use **My profile** to upload, replace, or remove your own picture. Upload a JPG, PNG, or WebP of up to 5 MB. Profiles without a picture show initials.
+
+Locked out of an old account? Use the "I can't access my old account" link on the sign-in page (or the duplicate-identity notice). From a new signed-in account, submit the old name and birthdate, a note, and a photo of your valid ID (max 3 requests per email per day). A Super Admin compares the new ID against the old account's stored documents, then approves with a 48-hour hold: the old address gets a one-time objection link, and the transfer applies only if nobody objects. Approval moves the old account to the new verified email, clears its sessions and password, sends a set-password link, and removes the new duplicate account. Entries and history stay. The requester only ever sees their own request status.
+
+There are two tiers: a **general account** (email + password, for court booking) and a **Tournament Player** (a general account that passed tournament verification). Only Tournament Players can enter tournaments, be invited as partners, or register others. Minors sign up for their own accounts; under-18 verification requires a guardian ID.
+
+The optional name suffix must match the player's ID. Choose Jr., Sr., II, III, IV, or V, or leave it blank. Tournament displays, letters, and exports include the suffix. Match cards show surname first, followed by given name, middle initial when available, and suffix. Lists sort by surname and given name. Identity checks ignore the middle name and suffix.
+
+### 3.2 Tournament Player verification and private storage
+
+Tournament verification is decided by the Super Admin, never by entry approval. When a general account tries to enter a tournament (or opens Profile > Tournament), it submits a verification form: first name, last name, middle name (optional), suffix, birthdate (date picker), sex, address (PSGC cascading), contact number, team (optional), valid ID photo, birth certificate photo (PSA/NSO), and a guardian ID photo if under 18, plus the confirmation "I confirm my birthdate is correct. It cannot be changed." Status is `none -> pending -> verified | rejected`; the queue shows "usually confirmed within 24 hours", requests older than 24 hours are marked Overdue, and Super Admins get a reminder email. Approval assigns a unique random Tournament Player ID (`TP-XXXXXXXX`); until verified, the entry form is blocked and shows the status.
+
+After verification, first name, last name, middle name, suffix, sex, birthdate, and the identity documents are locked. The birthdate can never be changed on any path. Contact number, address, team, profile picture, and account security stay editable. Name and sex corrections go through "Request a change" with preset reasons and proof documents; one open request per user, up to 3 per month, and new entries are blocked while a request is pending.
+
+The identity key is normalized last name | first name | birthdate (lowercase, accents, punctuation, and extra spaces removed; middle name and suffix ignored), unique across verified Tournament Players only. A verified clash blocks submission with a non-revealing message pointing at login, password reset, and account recovery.
+
+### 3.3 Profile pictures and private storage
+
+Profile pictures are optional and have no effect on ID verification, required documents, or eligibility. The server checks the file contents, applies orientation, crops the center to a square, and stores clean 512 px and 96 px JPEGs in a private GridFS bucket. It discards the original and its metadata, including EXIF and GPS. Replacing or removing a picture deletes both previous sizes.
+
+The default viewing policy allows the player, their representative, a manager reviewing an entry that includes the player in a tournament they manage, and the Super Admin. Signed links expire within five minutes, require the viewer's session, and recheck access on use. The policy lives in `server/src/services/profile-pictures.js`.
+
 ### 4.1 Tournament courts and scheduling
 
-Use the tournament’s Courts tab to plan each Manila day, including its court count, hours, break and optional booking links. Review the fit and confirm a suggested change, or schedule what fits. The generator shares courts across brackets, reserves a full preceding slot of rest by default, and places feeder matches first. Schedule remaining preserves existing placements.
+Use the tournament's Courts tab to plan each Manila day, including its court count, hours, optional lunch and dinner breaks (each with start and end, off by default), and optional booking links. No match may start inside a break or run into one. Added days copy the previous day's settings. Review the fit and confirm a suggested change (add a court, extend hours, add a day, shorten or remove a break, switch a bracket to One game to 31, or allow back-to-back matches), or schedule what fits. The generator shares courts across brackets, reserves a full preceding slot of rest by default, keeps a one-slot buffer after feeder matches, and places bracket matches before knockout rounds in order with the final last. Schedule remaining preserves existing placements. Conflicts are explained in plain words; any conflicting match can be moved to its earliest valid time (previewed before applying, audited).
 
 ### 4.2 Category scoring
 
-Choose a bracket format and a knockout format when adding or editing a category. One game to 31 takes 20 minutes. Best of three to 21, cap 30, takes 30 minutes. Custom slots include briefing, warm-up, games and intervals. Scoring and slots lock when a category match starts or the schedule is published.
+Choose a bracket format and a knockout format when adding or editing a category. One game to 31 takes 20 minutes. Best of three to 21, cap 30, takes 30 minutes. A custom slot is the total time a match occupies a court. Scoring and slots lock when a category match starts or the schedule is published.
+
+### 6.2 Registration screening and letters
+
+Registration review shows each entrant's picture or initials beside their name. Managers can use the picture as a visual reference while checking the required ID. The server records manager picture views in the audit log. Letters, emails, and exports contain names without profile pictures or picture links.
 
 ### 11. Player schedule
 
 After publication, players see **Time to be announced** for matches awaiting a slot. Standings and live scoring use the category’s stage rules.
 
 For an existing installation, stop the API and run `npm.cmd --prefix server run db:setup` before starting the updated server. This backfills category formats, preserves historical round rules, and updates the booking block index for daily windows.
+
+### 12. Spectator and player-facing views
+
+Official player lists, partner search, brackets, match cards, and history use initials avatars. These views never request private pictures. Existing sign-in and tournament publication rules still apply.
 
 ## System Features
 
@@ -33,8 +65,8 @@ For an existing installation, stop the API and run `npm.cmd --prefix server run 
 - Password recovery foundation
 - Role-specific dashboards
 - Notifications for bookings, matches, payments, and schedule changes
-- Shared profile management
-- Managed player profiles for representatives (no separate sign-in)
+- Shared profile management (contact, address, team, and profile picture stay editable; verified identity fields are locked)
+- Tournament Player verification with Super Admin review, unique TP IDs, and name/sex change requests
 
 ### Superadmin
 
@@ -76,8 +108,11 @@ For an existing installation, stop the API and run `npm.cmd --prefix server run 
 - Court browsing and booking creation/history/cancellation
 - Tournament browsing and organizer application
 - Entries, payments, live scores, umpiring and match schedule
-- Managed player profiles under Profile > My players, with an entry form that selects "me" or a managed player
-- Submitter-only payment proof; a doubles partner sees a read-only payment notice
+- Tournament Player verification under Profile > Tournament; only verified players can enter, be invited as partners, or be registered by another player
+- Register another player (singles) and doubles partner invites: searchable by name (min 3 letters), exact Tournament Player ID, or exact email; in-app plus email invites with one-time signed Accept/Decline links, 48-hour expiry, and a 24-hour reminder
+- Guest players (no account): tournament-scoped entries with a guest check, organizer-validated documents, and a 30-day document retention after completion
+- "I can't access my old account": claim a verified identity from a new account with a 48-hour hold, old-address objection link, and set-password link
+- Submitter-only payment proof; a doubles partner sees a read-only payment notice; the submitter always pays the full fee
 - Tournament history and signed-in public completed-player records
 - Court reviews and settings
 
@@ -279,12 +314,17 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - GitHub Actions runs backend/frontend tests, lint, build, and the PR title/description check on pull requests.
 - Tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit views are API-backed.
 - Organizers keep one current tournament, switch it in Settings, and see its name in the header. Deep links are accepted only for managed tournaments.
-- Only the entry submitter submits payment proof; partners and other players see a read-only notice. Reminders and refunds go to the submitter.
-- Representatives can register their own account or a managed player, who has no login and stays under Profile > My players. Managed players can be doubles partners, appear in draws and results, and cannot be removed while an active entry exists.
+- Only the entry submitter submits payment proof; partners and other players see a read-only notice. Reminders and refunds go to the submitter. The submitter pays the full fee for every entry they submit, including entries for another player.
+- Team names are not case-sensitive: one normalized key per team, shared spelling, and bracket separation by key. `npm run teams:duplicates` audits spellings that share a key; `npm run teams:merge -- --keep X -- --remove Y [--confirm]` repoints entries and profiles.
+- Tournament Player verification (Super Admin queue, unique TP IDs, locked identity, name/sex change requests) replaces managed player profiles; no co-representatives, claim codes, or representative fields exist.
+- Guest players are tournament-scoped (no accounts, history, notifications, or seeding); the organizer validates their documents at review, edits freeze on approval, and guest documents are deleted 30 days after the tournament completes (`GUEST_DOCUMENT_RETENTION_DAYS`).
 - Standings use a fixed ranking chain: match wins, head-to-head when exactly two are tied, game difference, point difference, total points, then defending champion and earlier registration. Ranking is not configurable.
 - Cancelled entries can be hidden from organizer lists without deleting records or history.
 - Admin rankings and the platform-wide player masterlist are not implemented.
+- Part 2 assumptions: the 24-hour invite reminder is sent once per invite when expiry is within 24 hours (checked lazily on entry reads); guest city is free text used for place separation (PSGC cascading for guests is future work); "None" is never a team and never matches another team in separation.
+- Part 3 assumptions: the new email must equal the signed-in new account's email (verified at signup); the 48-hour hold starts at approval and the objection link is single-use via status change; the set-password link is a 64-hex token valid 24 hours and consumable through the existing reset-password endpoint; unmatched identities can only be declined, never approved.
 - Other demo-data screens and backend limits are listed in [api.md](api.md#implementation-boundaries).
+- Part 1 assumptions: pre-existing `idStatus: verified` rows do not auto-become Tournament Players (everyone starts at `verificationStatus: none`); the 3-per-month change-request limit uses a rolling 30 days; a rejected verification can be resubmitted but the birthdate still cannot change.
 
 ### Open product decisions [OPEN]
 
@@ -292,8 +332,8 @@ These are deliberately not decided in code:
 
 - Court Owner approval for blocking tournament courts, and handling of existing bookings (spec section 8).
 - Whether a Tournament Manager can enter their own tournament.
-- Linking a managed player to a real account later.
 - Retention period for ID, guardian ID and birth certificate files.
+- Whether change-request proof documents should ever be deleted (currently kept; replaced identity files are archived in the change request, visible only to the Super Admin).
 - Waitlist behavior when a category is full.
 - Whether the maximum player count means entries (current default) or individual players.
 - Which role approves organizer applications: Staff or Superadmin.

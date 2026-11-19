@@ -27,7 +27,7 @@ export function staffRow(user, extraUserFields = {}) {
     userId: user._id,
     status: user.staff.status,
     createdAt: user.staff.joinedAt ?? user.staff.invitedAt ?? user.createdAt,
-    user: { _id: user._id, email: user.email, status: user.status, profile: { firstName: user.profile?.firstName, lastName: user.profile?.lastName }, ...extraUserFields },
+    user: { _id: user._id, email: user.email, status: user.status, profile: { firstName: user.profile?.firstName, lastName: user.profile?.lastName, suffix: user.profile?.suffix }, ...extraUserFields },
   };
 }
 

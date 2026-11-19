@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 // Organizer dashboard, per-tournament reports, CSV exports and the read-only
 // tournament audit log. Every query is scoped to tournaments the manager runs.
 // Exports never contain documents, ID images or payment proofs, and every export
@@ -14,7 +15,7 @@ import { tournamentRefundFilter, withEntries } from './refunds.js';
 
 const AWAITING = ['submitted', 'under_review'];
 const CONFIRMED_PAYMENT = ['paid', 'refunded', 'partially_refunded'];
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || 'Player';
+const displayName = user => playerName(user?.profile) || 'Player';
 const oid = value => new mongoose.Types.ObjectId(String(value));
 const manila = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '';
 
@@ -35,7 +36,7 @@ export function createReportsService(models) {
 
   async function entryNames(entries) {
     const users = await models.users.find({ _id: { $in: entries.flatMap(entry => entry.playerIds) } })
-      .select('email profile.firstName profile.lastName profile.phone profile.team').lean();
+      .select('email profile.firstName profile.lastName profile.suffix profile.phone profile.team').lean();
     const byId = new Map(users.map(user => [String(user._id), user]));
     return entry => entry.playerIds.map(playerId => byId.get(String(playerId))).filter(Boolean);
   }
@@ -252,7 +253,7 @@ export function createReportsService(models) {
         models.admin_audit.find(filter).sort({ createdAt: -1, _id: -1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
         models.admin_audit.countDocuments(filter),
       ]);
-      const actors = await models.users.find({ _id: { $in: rows.map(row => row.actorId).filter(Boolean) } }).select('profile.firstName profile.lastName').lean();
+      const actors = await models.users.find({ _id: { $in: rows.map(row => row.actorId).filter(Boolean) } }).select('profile.firstName profile.lastName profile.suffix').lean();
       const clip = raw => {
         const value = redactJsonText(raw);
         return value && value.length > 600 ? `${value.slice(0, 600)}…` : value ?? '';

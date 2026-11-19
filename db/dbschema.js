@@ -60,6 +60,10 @@ const collections = {
       },
       currentTournamentId: { bsonType: ['objectId', 'null'], description: 'Organizer current tournament; client never decides access' },
       googleId: { bsonType: 'string' },
+      profilePicture: {
+        bsonType: 'object', required: ['full', 'thumb'],
+        properties: { full: { bsonType: 'objectId' }, thumb: { bsonType: 'objectId' } }
+      },
       passwordSetAt: { bsonType: 'date', description: 'Google account has a usable password after verified reset' },
       roles: {
         bsonType: 'array',
@@ -73,6 +77,7 @@ const collections = {
         properties: {
           firstName: { bsonType: 'string' },
           lastName: { bsonType: 'string' },
+          suffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
           middleInitial: { bsonType: 'string' },
           birthdate: { bsonType: ['date', 'null'] },
           sex: { enum: ['male', 'female'] },
@@ -90,6 +95,17 @@ const collections = {
             }
           },
           team: { bsonType: 'string', description: 'Team or club; autocomplete from existing names, new names allowed' },
+          teamKey: { bsonType: ['string', 'null'], description: 'Normalized team key (lowercase, no accents/punctuation); null when no team' },
+          verificationStatus: { enum: ['none', 'pending', 'verified', 'rejected'], description: 'Tournament Player verification: none -> pending -> verified | rejected' },
+          tournamentPlayerId: { bsonType: 'string', description: 'Unique TP-XXXXXXXX assigned on verification approval; never reused' },
+          identityKey: { bsonType: 'string', description: 'Normalized last|first|birthdate; unique across verified Tournament Players' },
+          verificationSubmittedAt: { bsonType: ['date', 'null'] },
+          verificationReminderSentAt: { bsonType: ['date', 'null'], description: 'Set once the overdue reminder to Super Admins is sent' },
+          verificationDecidedAt: { bsonType: ['date', 'null'] },
+          verificationDecidedBy: { bsonType: 'objectId', description: 'Super Admin who last decided the verification' },
+          verificationReason: { bsonType: 'string', description: 'Preset rejection reason code' },
+          verificationNote: { bsonType: 'string' },
+          middleName: { bsonType: 'string', description: 'Optional middle name collected at verification; display uses its initial' },
           idStatus: { enum: ['unverified', 'verified', 'rejected'] },
           idVerifiedBy: { bsonType: 'objectId', description: 'Tournament Manager who last decided the ID documents' },
           idVerifiedAt: { bsonType: ['date', 'null'] },
@@ -125,7 +141,7 @@ const collections = {
     required: ['userId', 'kind', 'fileId', 'contentType', 'size', 'uploadedAt', 'createdAt', 'updatedAt'],
     properties: {
       userId: { bsonType: 'objectId', description: 'Owner account; only the owner may view the file' },
-      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate', 'school_id'] },
+      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate', 'school_id', 'marriage_certificate', 'court_order', 'corrected_birth_certificate', 'new_valid_id'] },
       fileId: { bsonType: 'objectId', description: 'GridFS file id; never exposed as a public URL' },
       contentType: { bsonType: 'string' },
       size: { bsonType: 'int' },
@@ -136,12 +152,96 @@ const collections = {
     }
   },
 
+  guest_documents: {
+    required: ['entryId', 'tournamentId', 'guestIndex', 'kind', 'fileId', 'contentType', 'size', 'uploadedAt', 'createdAt', 'updatedAt'],
+    properties: {
+      entryId: { bsonType: 'objectId', description: 'Tournament entry the guest belongs to' },
+      tournamentId: { bsonType: 'objectId' },
+      guestIndex: { bsonType: 'int', description: 'Position of the guest in the entry guests array' },
+      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate'] },
+      fileId: { bsonType: 'objectId', description: 'GridFS file id; never exposed as a public URL' },
+      contentType: { bsonType: 'string' },
+      size: { bsonType: 'int' },
+      originalName: { bsonType: 'string' },
+      uploadedAt: { bsonType: 'date' },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
+  account_recovery_requests: {
+    required: ['requesterId', 'newEmail', 'firstName', 'lastName', 'birthdate', 'idFileId', 'status', 'createdAt', 'updatedAt'],
+    properties: {
+      requesterId: { bsonType: 'objectId', description: 'New account that filed the request; removed on approval' },
+      newEmail: { bsonType: 'string', description: 'Verified email of the new account; becomes the old account email on approval' },
+      firstName: { bsonType: 'string' },
+      lastName: { bsonType: 'string' },
+      middleName: { bsonType: 'string' },
+      suffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
+      birthdate: { bsonType: 'date' },
+      note: { bsonType: 'string' },
+      idFileId: { bsonType: 'objectId', description: 'GridFS file id of the valid ID photo; never exposed as a public URL' },
+      idContentType: { bsonType: 'string' },
+      idSize: { bsonType: 'int' },
+      idOriginalName: { bsonType: 'string' },
+      matchedUserId: { bsonType: ['objectId', 'null'], description: 'Old verified account with the same name and birthdate, if any' },
+      status: { enum: ['pending', 'approved_hold', 'applied', 'declined', 'objected', 'cancelled'] },
+      holdUntil: { bsonType: ['date', 'null'], description: 'Earliest time an approved request may be applied (48-hour hold)' },
+      decidedBy: { bsonType: ['objectId', 'null'] },
+      decidedAt: { bsonType: ['date', 'null'] },
+      decisionReason: { bsonType: 'string', description: 'Preset decision reason code' },
+      decisionNote: { bsonType: 'string' },
+      appliedAt: { bsonType: ['date', 'null'] },
+      flagged: { bsonType: 'bool', description: 'True when the old-email holder objected; needs human follow-up' },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
+  verification_change_requests: {
+    required: ['userId', 'status', 'reason', 'createdAt', 'updatedAt'],
+    properties: {
+      userId: { bsonType: 'objectId', description: 'Tournament Player requesting a name/sex change' },
+      status: { enum: ['pending', 'approved', 'rejected'] },
+      reason: { enum: ['marriage', 'legal_name_change', 'correction', 'other'] },
+      explanation: { bsonType: 'string' },
+      requestedFirstName: { bsonType: 'string' },
+      requestedLastName: { bsonType: 'string' },
+      requestedMiddleName: { bsonType: 'string' },
+      requestedSuffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
+      requestedSex: { enum: ['male', 'female'] },
+      proofKinds: { bsonType: 'array', description: 'Supporting proof document kinds provided with the request', items: { bsonType: 'string' } },
+      archivedDocuments: {
+        bsonType: 'array',
+        description: 'Replaced identity documents, visible only to the Super Admin',
+        items: {
+          bsonType: 'object',
+          properties: {
+            kind: { bsonType: 'string' },
+            fileId: { bsonType: 'objectId' },
+            contentType: { bsonType: 'string' },
+            size: { bsonType: 'int' },
+            originalName: { bsonType: 'string' },
+            uploadedAt: { bsonType: 'date' },
+            archivedAt: { bsonType: 'date' }
+          }
+        }
+      },
+      decidedBy: { bsonType: ['objectId', 'null'] },
+      decidedAt: { bsonType: ['date', 'null'] },
+      decisionReason: { bsonType: 'string', description: 'Preset decision reason code' },
+      decisionNote: { bsonType: 'string' },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
   admin_audit: {
     required: ['targetId', 'targetType', 'action', 'reason', 'createdAt'],
     properties: {
       actorId: { bsonType: ['objectId', 'null'], description: 'Null for system actions such as automatic payment expiry' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment', 'verification', 'verification_change_request', 'team', 'account_recovery'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -510,9 +610,8 @@ const collections = {
       categoryId: { bsonType: 'objectId', description: 'Required for entries submitted through the player entry form' },
       playerIds: {
         bsonType: 'array',
-        minItems: 1,
         items: { bsonType: 'objectId' },
-        description: '1=singles, 2=doubles (with partner); each player may hold only one live entry per category'
+        description: 'Account players (empty for guest-only entries); each player may hold only one live entry per category'
       },
       registeredBy: { bsonType: 'objectId' },
       submittedBy: { bsonType: 'objectId', description: 'Player who submitted this entry form' },
@@ -521,6 +620,15 @@ const collections = {
       partnerInvitedAt: { bsonType: ['date', 'null'] },
       partnerRespondedAt: { bsonType: ['date', 'null'] },
       partnerExpiresAt: { bsonType: ['date', 'null'] },
+      partnerInviteReminderSentAt: { bsonType: ['date', 'null'], description: 'Set once the 24-hour partner invite reminder is sent' },
+      partnerInviteNonce: { bsonType: ['string', 'null'], description: 'Rotates on each partner invite; consumed with the one-time email link' },
+      registrantId: { bsonType: ['objectId', 'null'], description: 'Player being registered; differs from the submitter when registering another player' },
+      inviteStatus: { enum: ['pending', 'accepted', 'declined', 'expired', 'cancelled', null], description: 'Registrant invite answer for register-another-player singles entries' },
+      inviteInvitedAt: { bsonType: ['date', 'null'] },
+      inviteRespondedAt: { bsonType: ['date', 'null'] },
+      inviteExpiresAt: { bsonType: ['date', 'null'] },
+      inviteReminderSentAt: { bsonType: ['date', 'null'], description: 'Set once the 24-hour registrant invite reminder is sent' },
+      inviteNonce: { bsonType: ['string', 'null'], description: 'Rotates on each registrant invite; consumed with the one-time email link' },
       submittedAt: { bsonType: ['date', 'null'] },
       cancelledAt: { bsonType: ['date', 'null'] },
       organizerHiddenAt: { bsonType: ['date', 'null'], description: 'Organizer-list archive marker; entry and history are retained' },
@@ -533,10 +641,33 @@ const collections = {
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'PHP entry-fee snapshot at registration' },
       currency: { bsonType: 'string', description: 'Currency snapshot, currently PHP' },
       teamName: { bsonType: 'string', description: 'One team/club per entry; defaults to submitter profile team' },
+      teamKey: { bsonType: ['string', 'null'], description: 'Normalized team key; null when no team ("None" is never a team)' },
+      guests: {
+        bsonType: 'array',
+        description: 'Tournament-scoped guest players, stored on the entry only (no accounts, no history)',
+        items: {
+          bsonType: 'object',
+          properties: {
+            firstName: { bsonType: 'string' },
+            lastName: { bsonType: 'string' },
+            middleName: { bsonType: 'string' },
+            suffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
+            birthdate: { bsonType: 'date' },
+            sex: { enum: ['male', 'female'] },
+            cityCode: { bsonType: 'string', description: 'PSGC city/municipality code, for place separation' },
+            cityName: { bsonType: 'string' },
+            teamName: { bsonType: 'string' },
+            teamKey: { bsonType: ['string', 'null'] },
+            relationship: { enum: ['parent', 'guardian', 'coach', 'relative', 'other', null] },
+            consentAt: { bsonType: ['date', 'null'] },
+            warningAcknowledged: { bsonType: 'bool' }
+          }
+        }
+      },
       seed: { bsonType: ['int', 'null'], description: '1,2,3... null until organizer seeds' },
       status: { enum: [
         'pending', 'confirmed', 'waitlisted', 'withdrawn',
-        'submitted', 'pending_partner', 'under_review', 'cancelled', 'rejected',
+        'submitted', 'pending_partner', 'pending_invitee', 'under_review', 'cancelled', 'rejected',
         'approved', 'payment_submitted', 'active', 'expired', 'disqualified'
       ] },
       entryCode: { bsonType: 'string', description: 'Unique ENT-XXXXXX reference issued on approval' },
@@ -908,6 +1039,21 @@ const indexes = [
   { collection: 'users', keys: { googleId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'users', keys: { managedBy: 1, status: 1 }, options: {} },
   { collection: 'users', keys: { 'staff.status': 1 }, options: {} },
+  { collection: 'users', keys: { verificationStatus: 1, verificationSubmittedAt: 1 }, options: {} },
+  { collection: 'users', keys: { 'profile.teamKey': 1 }, options: {} },
+  { collection: 'tournament_registrations', keys: { teamKey: 1 }, options: {} },
+  { collection: 'users', keys: { tournamentPlayerId: 1 }, options: { unique: true, sparse: true } },
+  {
+    collection: 'users', keys: { identityKey: 1 },
+    options: { unique: true, partialFilterExpression: { verificationStatus: 'verified' } },
+  },
+  { collection: 'verification_change_requests', keys: { userId: 1, status: 1, createdAt: -1 }, options: {} },
+  { collection: 'verification_change_requests', keys: { status: 1, createdAt: 1 }, options: {} },
+  { collection: 'guest_documents', keys: { entryId: 1, guestIndex: 1, kind: 1 }, options: { unique: true } },
+  { collection: 'guest_documents', keys: { tournamentId: 1 }, options: {} },
+  { collection: 'account_recovery_requests', keys: { newEmail: 1, createdAt: -1 }, options: {} },
+  { collection: 'account_recovery_requests', keys: { status: 1, createdAt: 1 }, options: {} },
+  { collection: 'account_recovery_requests', keys: { requesterId: 1, createdAt: -1 }, options: {} },
   { collection: 'player_documents', keys: { userId: 1, kind: 1 }, options: { unique: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
   { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },
@@ -958,6 +1104,7 @@ const indexes = [
   { collection: 'tournament_registrations', keys: { categoryId: 1, status: 1 }, options: {} },
   { collection: 'tournament_registrations', keys: { submittedBy: 1, createdAt: -1 }, options: {} },
   { collection: 'tournament_registrations', keys: { partnerId: 1, partnerStatus: 1 }, options: {} },
+  { collection: 'tournament_registrations', keys: { registrantId: 1, inviteStatus: 1 }, options: {} },
   { collection: 'organizer_requests', keys: { status: 1, createdAt: -1 }, options: {} },
   { collection: 'organizer_requests', keys: { playerId: 1 }, options: {} },
   { collection: 'organizer_invites', keys: { code: 1 }, options: { unique: true } },

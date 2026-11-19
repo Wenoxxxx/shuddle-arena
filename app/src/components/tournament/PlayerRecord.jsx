@@ -1,3 +1,4 @@
+import InitialsAvatar from '../profile/InitialsAvatar';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../ui/Button';
@@ -38,6 +39,7 @@ export default function PlayerRecord({ playerId = null }) {
   const pageCount = Math.max(1, Math.ceil((data.meta?.total ?? 0) / PAGE_SIZE));
   return (
     <div className="space-y-3">
+      <div className="flex min-w-0 items-center gap-2"><InitialsAvatar name={data.player.name} /><span className="truncate">{data.player.name}</span></div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[['Tournaments', data.summary.tournaments], ['Entries', data.summary.entries], ['Won', data.summary.wins], ['Lost', data.summary.losses]].map(([label, value]) => (
           <div key={label} className="rounded-xl border border-border p-3">

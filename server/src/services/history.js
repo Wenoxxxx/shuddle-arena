@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 // Tournament history and player records. Public results only: names, team, scores,
 // placements. Never IDs of entries, contact details, documents, payments or codes.
 
@@ -5,21 +6,23 @@ import mongoose from 'mongoose';
 import { fail, sameId } from '../utils/http.js';
 import { categoryLabel } from './results.js';
 import { hasResult } from './standings.js';
+import { entryDisplayParts } from './entries.js';
 
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || 'Player';
+const displayName = user => playerName(user?.profile) || 'Player';
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PLACE_LABELS = { 1: 'Champion', 2: 'Runner-up', 3: 'Third place' };
 const RECORD_STATUSES = ['active', 'withdrawn', 'disqualified', 'cancelled'];
 
 async function namesFor(models, entries) {
   const users = await models.users.find({ _id: { $in: entries.flatMap(entry => entry.playerIds) } })
-    .select('profile.firstName profile.lastName profile.team').lean();
+    .select('profile.firstName profile.lastName profile.suffix profile.team').lean();
   const byId = new Map(users.map(user => [String(user._id), user]));
   return new Map(entries.map(entry => {
-    const players = entry.playerIds.map(playerId => byId.get(String(playerId))).filter(Boolean);
+    const display = entryDisplayParts(entry, byId);
     return [String(entry._id), {
-      name: players.map(displayName).join(' / ') || 'Player',
-      team: String(entry.teamName ?? players[0]?.profile?.team ?? '').trim() || 'None',
+      name: display.name,
+      team: display.team,
+      hasGuests: display.hasGuests,
       players: entry.playerIds.map(playerId => ({ id: String(playerId), name: displayName(byId.get(String(playerId))) })),
     }];
   }));
@@ -131,7 +134,7 @@ export function createHistoryService(models) {
      */
     record: async (viewer, playerId, query) => {
       const player = await models.users.findOne({ _id: playerId, roles: 'player', status: 'active' })
-        .select('profile.firstName profile.lastName profile.team').lean();
+        .select('profile.firstName profile.lastName profile.suffix profile.team').lean();
       if (!player) fail(404, 'NOT_FOUND', 'Player not found');
       const own = sameId(viewer._id, playerId);
       const visibleTournaments = await models.tournaments.find({ status: own ? { $ne: 'draft' } : 'completed' }).select('_id').lean();

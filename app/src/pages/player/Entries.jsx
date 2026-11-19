@@ -71,8 +71,26 @@ function Entries({ entryId }) {
   const respond = async (entry, action) => {
     setBusy(entry._id);
     try {
-      await entryApi.respond(entry._id, action);
-      toast.success(action === 'accept' ? 'Partner invite accepted' : 'Partner invite declined');
+      if (entry.status === 'pending_invitee') {
+        await entryApi.respondInvite(entry._id, action);
+      } else {
+        await entryApi.respond(entry._id, action);
+      }
+      toast.success(action === 'accept' ? 'Invite accepted' : 'Invite declined');
+      await load();
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const uploadGuestDoc = async (entry, index, kind, file) => {
+    if (!file) return;
+    setBusy(`${entry._id}-guest-${kind}`);
+    try {
+      await entryApi.uploadGuestDocument(entry._id, index, kind, file);
+      toast.success('Guest document uploaded');
       await load();
     } catch (failure) {
       toast.error(failure.message);
@@ -171,6 +189,12 @@ function Entries({ entryId }) {
                   {(entry.players ?? []).length > 0 && (
                     <span className="min-w-0 break-words">Player{(entry.players ?? []).length > 1 ? 's' : ''}: {(entry.players ?? []).map(player => player.name).filter(Boolean).join(' & ')}</span>
                   )}
+                  {(entry.guests ?? []).length > 0 && (
+                    <span className="min-w-0 break-words">Guest{(entry.guests ?? []).length > 1 ? 's' : ''}: {(entry.guests ?? []).map(guest => [guest.firstName, guest.lastName].filter(Boolean).join(' ')).join(' & ')}</span>
+                  )}
+                  {entry.registrant && entry.status === 'pending_invitee' && (
+                    <span className="min-w-0 break-words">Invitee: {entry.registrant.name} · responds by {entry.registrant.expiresAt ? fmt(entry.registrant.expiresAt) : '—'}</span>
+                  )}
                   {entry.submittedAt && <span className="flex items-center gap-1.5"><CalendarDays size={14} /> Submitted {fmt(entry.submittedAt)}</span>}
                   {entry.teamName && <span className="min-w-0 break-words">Team: {entry.teamName}</span>}
                   {entry.amount != null && <span>Entry fee: ₱{Number(entry.amount).toLocaleString()}</span>}
@@ -191,6 +215,21 @@ function Entries({ entryId }) {
                     {entry.partner.status === 'pending' && entry.partner.expiresAt && (
                       <span className="text-xs text-muted-foreground">Respond by {fmt(entry.partner.expiresAt)}</span>
                     )}
+                  </div>
+                )}
+
+                {(entry.guests ?? []).length > 0 && !['approved', 'active'].includes(entry.status) && (
+                  <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3 text-sm">
+                    <p className="text-xs font-semibold uppercase text-muted-foreground">Guest documents (validated by the organizer)</p>
+                    {['valid_id', 'birth_certificate', 'guardian_id'].map(kind => (
+                      <div key={kind} className="flex items-center justify-between gap-3">
+                        <span>{kind.replaceAll('_', ' ')}</span>
+                        <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-muted">
+                          Upload
+                          <input type="file" className="hidden" accept="image/*,.pdf" onChange={event => { void uploadGuestDoc(entry, 0, kind, event.target.files?.[0]); event.target.value = ''; }} />
+                        </label>
+                      </div>
+                    ))}
                   </div>
                 )}
 

@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { bestOfThree, scoringLockReason, stageRules } from '../services/category-formats.js';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -9,14 +10,15 @@ import { recordActivity } from '../services/activity.js';
 import { ageOn, isUnder18 } from '../services/age.js';
 import { publicStatuses, transitions, publishRequiredFields } from '../validators/tournaments.js';
 import {
-  SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
-  registrationWindow, expirePartnerInvites, notifyPlayer, notificationRecipients, contactEmail, generateEntryCode, slotCount,
+  SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
+  registrationWindow, expirePartnerInvites, notifyPlayer, notificationRecipients, contactEmail, generateEntryCode, slotCount, entryDisplayParts,
 } from '../services/entries.js';
 import { buildDecisionEmail, deliverTournamentEmail } from '../services/tournament-mail.js';
 import {
   openDocumentStream, signedManagerDocumentToken, verifyManagerDocumentToken,
 } from '../services/documents.js';
 import { runDuePaymentJobs } from '../services/tournament-payments.js';
+import { resolveTeam } from '../services/teams.js';
 import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
 import { organizerCanCancel } from '../services/withdrawals.js';
 
@@ -32,10 +34,10 @@ function assertPublishReady(tournament) {
 /** Minimal player identity for organizer-facing registration lists. */
 function playerSummary(user) {
   if (!user) return null;
-  const name = `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim();
+  const name = playerName(user.profile);
   return {
     id: String(user._id), name: name || user.email || 'Player', email: user.email ?? '',
-    idStatus: user.profile?.idStatus ?? 'unverified', managed: user.managed === true,
+    idStatus: user.profile?.idStatus ?? 'unverified',
   };
 }
 
@@ -76,7 +78,7 @@ function playerReviewSummary(user) {
   const profile = user.profile ?? {};
   return {
     id: String(user._id),
-    name: `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim() || user.email || 'Player',
+    name: playerName(profile) || user.email || 'Player',
     firstName: profile.firstName ?? '',
     lastName: profile.lastName ?? '',
     email: user.email ?? '',
@@ -89,9 +91,8 @@ function playerReviewSummary(user) {
     team: profile.team ?? '',
     idStatus: profile.idStatus ?? 'unverified',
     duplicateFlag: Boolean(profile.duplicateFlag),
-    managed: user.managed === true,
-    relationship: user.managedRelationship ?? null,
-    contactEmail: profile.contactEmail ?? '',
+    verificationStatus: profile.verificationStatus ?? 'none',
+    tournamentPlayerId: profile.tournamentPlayerId ?? '',
   };
 }
 
@@ -148,7 +149,7 @@ async function presentRegistrations(models, registrations) {
 async function presentRegistrationDetail(models, entry, tournament, category, users, decider) {
   const playerIds = entry.playerIds ?? [];
   const byId = new Map(users.map(user => [String(user._id), user]));
-  const [documents, liveEntries] = await Promise.all([
+  const [documents, liveEntries, guestDocs] = await Promise.all([
     models.player_documents.find({ userId: { $in: playerIds } })
       .select('userId kind contentType size originalName uploadedAt')
       .sort({ kind: 1 }).lean(),
@@ -158,6 +159,9 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
       status: { $in: LIVE_ENTRY_STATUSES },
       _id: { $ne: entry._id },
     }).select('playerIds categoryId status').lean(),
+    models.guest_documents.find({ entryId: entry._id })
+      .select('guestIndex kind contentType size originalName uploadedAt')
+      .sort({ guestIndex: 1, kind: 1 }).lean(),
   ]);
 
   const documentsByPlayer = new Map();
@@ -194,11 +198,11 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     }
   }
 
-  const pairKey = playerIds.map(String).sort().join(':');
-  const samePair = liveEntries.find(candidate =>
-    (candidate.playerIds ?? []).map(String).sort().join(':') === pairKey);
-  const overlapping = samePair ?? liveEntries.find(candidate =>
-    (candidate.playerIds ?? []).some(value => playerIds.some(playerId => String(playerId) === String(value))));
+  const pairKey = playerIds.length ? playerIds.map(String).sort().join(':') : null;
+  const samePair = pairKey ? liveEntries.find(candidate =>
+    (candidate.playerIds ?? []).map(String).sort().join(':') === pairKey) : null;
+  const overlapping = samePair ?? (playerIds.length ? liveEntries.find(candidate =>
+    (candidate.playerIds ?? []).some(value => playerIds.some(playerId => String(playerId) === String(value)))) : null);
   const duplicateEntry = overlapping
     ? `${samePair ? 'This pair' : 'A player in this entry'} already has a live entry in this category.`
     : '';
@@ -211,13 +215,33 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     .filter(player => player.missingDocuments.length > 0)
     .map(player => `${player.name}: ${player.missingDocuments.map(document => document.label).join(', ')}`);
 
-  const managedRecords = playerIds.map(playerId => byId.get(String(playerId))).filter(user => user?.managed);
-  const representativeIds = [...new Set(managedRecords.map(record => String(record.managedBy)))];
-  const representatives = representativeIds.length ? await models.users.find({ _id: { $in: representativeIds } })
-    .select('email profile').lean() : [];
-  const representativeById = new Map(representatives.map(record => [String(record._id), record]));
+  const guests = (entry.guests ?? []).map((guest, index) => {
+    const existing = guestDocs.filter(document => document.guestIndex === index);
+    const required = ['valid_id'];
+    if (category?.requiresBirthCert || category?.ageGroup) required.push('birth_certificate');
+    if (isUnder18(guest.birthdate) && !['parent', 'guardian', 'coach'].includes(guest.relationship)) required.push('guardian_id');
+    const missing = required.filter(kind => !existing.some(document => document.kind === kind));
+    const middle = guest.middleName ? ` ${guest.middleName}` : '';
+    const suffix = guest.suffix ? ` ${guest.suffix}` : '';
+    return {
+      index,
+      guest: true,
+      name: `${guest.firstName ?? ''}${middle} ${guest.lastName ?? ''}${suffix}`.trim().replace(/\s+/g, ' '),
+      firstName: guest.firstName ?? '', lastName: guest.lastName ?? '', middleName: guest.middleName ?? '',
+      suffix: guest.suffix ?? '', birthdate: guest.birthdate ?? null, age: ageOn(guest.birthdate),
+      under18: isUnder18(guest.birthdate), sex: guest.sex ?? '',
+      city: guest.cityName ?? '', team: guest.teamName || entry.teamName || 'None',
+      relationship: guest.relationship ?? null,
+      documents: existing.map(documentSummary),
+      requiredDocuments: required.map(kind => ({ kind, label: DOCUMENT_LABELS[kind] ?? kind })),
+      missingDocuments: missing.map(kind => ({ kind, label: DOCUMENT_LABELS[kind] ?? kind })),
+    };
+  });
+  for (const guest of guests.filter(item => item.missingDocuments.length > 0)) {
+    missingDocuments.push(`${guest.name} (guest): ${guest.missingDocuments.map(document => document.label).join(', ')}`);
+  }
+
   const submitterRecord = entry.submittedBy ? byId.get(String(entry.submittedBy)) : null;
-  const relationship = managedRecords[0]?.managedRelationship ?? null;
 
   return {
     ...entry,
@@ -231,16 +255,10 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
     } : null,
     category,
     players,
+    guests,
     partner: entry.partnerId ? playerReviewSummary(byId.get(String(entry.partnerId))) : null,
     submitter: entry.submittedBy ? playerReviewSummary(byId.get(String(entry.submittedBy))) : null,
-    registeredBy: submitterRecord ? {
-      ...playerReviewSummary(submitterRecord),
-      relationship,
-    } : null,
-    managedPlayers: managedRecords.map(record => ({
-      ...playerReviewSummary(record),
-      representative: playerReviewSummary(representativeById.get(String(record.managedBy))),
-    })),
+    registeredBy: submitterRecord ? playerReviewSummary(submitterRecord) : null,
     decision: entry.decision ? {
       status: entry.decision,
       by: playerReviewSummary(decider),
@@ -655,8 +673,8 @@ export function createTournamentsController(models, connection, config) {
       const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
       const users = await models.users.find({
         status: 'active', roles: 'player',
-        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { email: regex }],
-      }).select('email profile.firstName profile.lastName profile.team').limit(20).lean();
+        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }, { email: regex }],
+      }).select('email profile.firstName profile.lastName profile.suffix profile.team').limit(20).lean();
       res.json({ data: users });
     },
 
@@ -694,7 +712,7 @@ export function createTournamentsController(models, connection, config) {
       };
       if (query.status && query.status !== 'pending_partner') filter.status = query.status;
 
-      await expirePartnerInvites(models, {
+      await expirePartnerInvites(models, config, {
         tournamentId: query.tournamentId ? query.tournamentId : { $in: managedIds },
       });
 
@@ -725,7 +743,7 @@ export function createTournamentsController(models, connection, config) {
           : null,
         models.users.find({
           _id: { $in: [...(entry.playerIds ?? []), entry.partnerId, entry.submittedBy, entry.decidedBy].filter(Boolean) },
-        }).select('email profile managed managedBy managedRelationship').lean(),
+        }).select('email profile').lean(),
       ]);
       const userById = new Map(users.map(user => [String(user._id), user]));
       res.json({
@@ -788,10 +806,19 @@ export function createTournamentsController(models, connection, config) {
       if (!approving && !rejectionLabel) {
         fail(422, 'VALIDATION_ERROR', 'Choose a valid rejection reason');
       }
-      if (!approving && DOCUMENT_REJECTION_REASONS.includes(rejectionReason)) {
+      if (!approving && GUEST_DOCUMENT_REJECTION_REASONS.includes(rejectionReason)) {
+        const guestIndex = req.input.guestIndex;
+        if (guestIndex === undefined || !entry.guests?.[guestIndex]) {
+          fail(422, 'VALIDATION_ERROR', 'Choose which guest needs to fix their document');
+        }
+      } else if (!approving && DOCUMENT_REJECTION_REASONS.includes(rejectionReason)) {
         const playerId = req.input.playerId;
         if (!playerId || !entry.playerIds.some(value => String(value) === playerId)) {
           fail(422, 'VALIDATION_ERROR', 'Choose which player needs to fix their document');
+        }
+        const allVerified = orderedUsers.length > 0 && orderedUsers.every(player => (player.profile?.verificationStatus ?? 'none') === 'verified');
+        if (allVerified) {
+          fail(422, 'DOCUMENT_VERIFIED', 'These players are verified Tournament Players. Use an eligibility reason (age group, level, limit or partner) instead of an ID or birth-certificate reason.');
         }
       }
 
@@ -845,29 +872,7 @@ export function createTournamentsController(models, connection, config) {
             { _id: entry.tournamentId }, { $inc: { registrationRevision: 1 } }, { session },
           );
 
-          if (approving) {
-            await models.users.updateMany(
-              { _id: { $in: entry.playerIds } },
-              { $set: {
-                'profile.idStatus': 'verified',
-                'profile.idVerifiedBy': req.user._id,
-                'profile.idVerifiedAt': now,
-                'profile.idStatusReason': `Verified with approved entry ${entryCode}`,
-              } },
-              { session },
-            );
-          } else if (DOCUMENT_REJECTION_REASONS.includes(rejectionReason)) {
-            await models.users.updateOne(
-              { _id: id.parse(req.input.playerId) },
-              { $set: {
-                'profile.idStatus': 'rejected',
-                'profile.idVerifiedBy': req.user._id,
-                'profile.idVerifiedAt': now,
-                'profile.idStatusReason': [rejectionLabel, req.input.note].filter(Boolean).join(' — '),
-              } },
-              { session },
-            );
-          }
+          // Tournament Player verification is decided by the Super Admin, never by entry approval.
           return result;
         });
       } catch (error) {
@@ -875,8 +880,13 @@ export function createTournamentsController(models, connection, config) {
         throw error;
       }
 
-      const playerNames = orderedUsers.map(user =>
-        `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim() || user.email).join(' & ');
+      const guestNames = (entry.guests ?? []).map(guest => {
+        const middle = guest.middleName ? ` ${guest.middleName}` : '';
+        const suffix = guest.suffix ? ` ${guest.suffix}` : '';
+        return `${guest.firstName ?? ''}${middle} ${guest.lastName ?? ''}${suffix}`.trim().replace(/\s+/g, ' ');
+      });
+      const playerNames = [...orderedUsers.map(user =>
+        playerName(user.profile) || user.email), ...guestNames].join(' & ') || 'Guest entry';
       const deadlineText = paymentDeadline
         ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' })
           .format(paymentDeadline)
@@ -926,6 +936,42 @@ export function createTournamentsController(models, connection, config) {
         after: JSON.stringify({ status: updated.status, decision: updated.decision, entryCode: updated.entryCode ?? null }),
       });
 
+      const [presented] = await presentRegistrations(models, [updated]);
+      res.json({ data: presented });
+    },
+
+    /** Organizer edits guest details until the entry is approved; frozen after (audited). */
+    patchOrganizerRegistrationGuest: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Registration not found');
+      await tournamentAccess(models, req.user, entry.tournamentId);
+      const index = Number(req.params.index);
+      const guest = entry.guests?.[index];
+      if (!guest) fail(404, 'NOT_FOUND', 'Guest not found on this entry');
+      if (['approved', 'active'].includes(entry.status)) {
+        fail(409, 'GUEST_FROZEN', 'Guest details freeze once the entry is approved');
+      }
+      const patch = { ...guest };
+      for (const [key, value] of Object.entries(req.input)) {
+        if (value !== undefined && key !== 'team') patch[key] = value;
+      }
+      if (req.input.team !== undefined) {
+        const resolved = await resolveTeam(models, req.input.team ?? '');
+        patch.teamName = resolved.team || 'None';
+        patch.teamKey = resolved.teamKey;
+      }
+      const guests = (entry.guests ?? []).map((item, position) => position === index ? patch : item);
+      const updated = await models.tournament_registrations.findOneAndUpdate(
+        { _id: entry._id, status: { $nin: ['approved', 'active'] } },
+        { $set: { guests } },
+        { new: true },
+      ).lean();
+      if (!updated) fail(409, 'CONFLICT', 'This entry changed; reload and try again');
+      recordActivity(models, {
+        actorId: req.user._id, targetId: entry._id, targetType: 'registration', action: 'guest_updated',
+        reason: `Guest ${index} details edited`,
+        before: JSON.stringify(guest), after: JSON.stringify(patch),
+      });
       const [presented] = await presentRegistrations(models, [updated]);
       res.json({ data: presented });
     },
@@ -1188,24 +1234,27 @@ export function createTournamentsController(models, connection, config) {
       if (publishedOnly && matches.length) {
         const entryIds = [...new Set(matches.flatMap(match => match.registrationIds ?? []).map(String))];
         const entries = await models.tournament_registrations.find({ _id: { $in: entryIds } })
-          .select('_id playerIds teamName').lean();
+          .select('_id playerIds guests teamName').lean();
         const userIds = [...new Set(entries.flatMap(entry => entry.playerIds.map(String)))];
         const [users, courts, tournamentCourts] = await Promise.all([
-          models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName').lean(),
+          models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.suffix').lean(),
           models.courts.find({}).select('_id name').lean(),
           models.tournament_courts.find({ tournamentId: { $in: tournamentIds } }).select('_id courtListingId name').lean(),
         ]);
         const entryById = new Map(entries.map(entry => [String(entry._id), entry]));
-        const names = new Map(users.map(user => [String(user._id), [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ')]));
+        const usersById = new Map(users.map(user => [String(user._id), user]));
         const courtNames = new Map(courts.map(court => [String(court._id), court.name]));
         for (const court of tournamentCourts) courtNames.set(String(court.courtListingId ?? court._id), court.name);
         data = matches.map(match => ({
           sides: [match.entryA, match.entryB].map(entryId => {
             const entry = entryById.get(String(entryId));
-            return entry ? {
-              names: entry.playerIds.map(playerId => names.get(String(playerId))).filter(Boolean),
-              team: entry.teamName || 'None',
-            } : 'TBD';
+            if (!entry) return 'TBD';
+            const display = entryDisplayParts(entry, usersById);
+            return {
+              names: display.names,
+              team: display.team,
+              hasGuests: display.hasGuests,
+            };
           }),
           court: courtNames.get(String(match.courtId)) ?? 'Court',
           scheduledAt: match.scheduledAt,
