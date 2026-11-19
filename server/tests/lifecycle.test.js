@@ -13,6 +13,7 @@ import { createApp } from '../src/app.js';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { createDrawsService } from '../src/services/draws.js';
 import { createUmpiresService } from '../src/services/umpires.js';
+import { identityKey, generateTournamentPlayerId } from '../src/services/verification.js';
 import { manilaDateTime, manilaDayKey } from '../src/services/manila-time.js';
 
 const config = {
@@ -92,6 +93,18 @@ async function readyProfile(player, { firstName, sex, team }) {
     firstName, lastName: 'TEST DATA', middleInitial: 'M', suffix: 'Jr.', birthdate: '1996-05-10', sex, team, address: ADDRESS,
   }).expect(200);
   await player.agent.post('/api/profile/documents/valid_id').attach('file', DOC, PDF).expect(201);
+  await player.agent.post('/api/profile/documents/birth_certificate').attach('file', DOC, PDF).expect(201);
+  await player.agent.post('/api/profile/verification').send({
+    firstName, lastName: 'TEST DATA', middleName: '', suffix: 'Jr.', birthdate: '1996-05-10', sex, address: ADDRESS,
+    phone: '09171234567', team, birthdateConfirmed: true,
+  }).expect(201);
+  await models.users.updateOne({ _id: player.user._id }, { $set: {
+    'profile.verificationStatus': 'verified',
+    'profile.tournamentPlayerId': generateTournamentPlayerId(),
+    'profile.identityKey': identityKey({ firstName, lastName: 'TEST DATA', birthdate: new Date('1996-05-10T00:00:00.000Z') }),
+    'profile.verificationSubmittedAt': new Date(),
+    'profile.verificationDecidedAt': new Date(),
+  } });
   return player;
 }
 
