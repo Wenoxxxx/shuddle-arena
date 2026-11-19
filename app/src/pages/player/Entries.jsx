@@ -1,6 +1,6 @@
 import { CalendarDays, Check, CreditCard, ShieldAlert, Swords, Trash2, Trophy, UserRound, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -38,6 +38,12 @@ function fmt(value) {
 }
 
 export default function MyEntriesPage() {
+  const [params] = useSearchParams();
+  const entryId = params.get('entryId') || '';
+  return <Entries key={entryId} entryId={entryId} />;
+}
+
+function Entries({ entryId }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,18 +55,18 @@ export default function MyEntriesPage() {
   const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
-    const { data } = await entryApi.mine();
+    const { data } = await entryApi.mine(entryId ? { entryId } : undefined);
     setEntries(data ?? []);
-  }, []);
+  }, [entryId]);
 
   useEffect(() => {
     let active = true;
-    entryApi.mine()
+    entryApi.mine(entryId ? { entryId } : undefined)
       .then(({ data }) => { if (active) { setEntries(data ?? []); setError(''); } })
       .catch(failure => { if (active) setError(failure.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [entryId]);
 
   const respond = async (entry, action) => {
     setBusy(entry._id);
@@ -127,11 +133,14 @@ export default function MyEntriesPage() {
         title="My entries"
         description="Track your tournament entries, respond to partner invites, and cancel before the deadline."
       />
+      {entryId && <Link to="/player/entries" className="text-sm font-medium text-brand-accent hover:underline">View all entries</Link>}
 
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Loading entries…</p>
+      ) : entryId && !entries.length ? (
+        !error && <p role="status">This entry is no longer available.</p>
       ) : entries.length === 0 ? (
         <Card className="border-0 bg-card shadow-sm">
           <CardContent className="py-12 text-center">
