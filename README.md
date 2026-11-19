@@ -13,11 +13,21 @@ Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### 3.1 Registration and profile fields
 
-Accounts and managed players can have an optional profile picture. Use **My profile** to upload, replace, or remove your own picture. A representative manages pictures for their players in **My players**. Upload a JPG, PNG, or WebP of up to 5 MB. Profiles without a picture show initials.
+Accounts have an optional profile picture. Use **My profile** to upload, replace, or remove your own picture. Upload a JPG, PNG, or WebP of up to 5 MB. Profiles without a picture show initials.
 
-The optional name suffix must match the player's ID. Choose Jr., Sr., II, III, IV, or V, or leave it blank. Tournament displays, letters, and exports include the suffix. Match cards show surname first, followed by given name, middle initial when available, and suffix. Lists sort by surname and given name. Both duplicate checks ignore the suffix when comparing names and birthdates.
+There are two tiers: a **general account** (email + password, for court booking) and a **Tournament Player** (a general account that passed tournament verification). Only Tournament Players can enter tournaments, be invited as partners, or register others. Minors sign up for their own accounts; under-18 verification requires a guardian ID.
 
-### 3.2 Verification and private storage
+The optional name suffix must match the player's ID. Choose Jr., Sr., II, III, IV, or V, or leave it blank. Tournament displays, letters, and exports include the suffix. Match cards show surname first, followed by given name, middle initial when available, and suffix. Lists sort by surname and given name. Identity checks ignore the middle name and suffix.
+
+### 3.2 Tournament Player verification and private storage
+
+Tournament verification is decided by the Super Admin, never by entry approval. When a general account tries to enter a tournament (or opens Profile > Tournament), it submits a verification form: first name, last name, middle name (optional), suffix, birthdate (date picker), sex, address (PSGC cascading), contact number, team (optional), valid ID photo, birth certificate photo (PSA/NSO), and a guardian ID photo if under 18, plus the confirmation "I confirm my birthdate is correct. It cannot be changed." Status is `none -> pending -> verified | rejected`; the queue shows "usually confirmed within 24 hours", requests older than 24 hours are marked Overdue, and Super Admins get a reminder email. Approval assigns a unique random Tournament Player ID (`TP-XXXXXXXX`); until verified, the entry form is blocked and shows the status.
+
+After verification, first name, last name, middle name, suffix, sex, birthdate, and the identity documents are locked. The birthdate can never be changed on any path. Contact number, address, team, profile picture, and account security stay editable. Name and sex corrections go through "Request a change" with preset reasons and proof documents; one open request per user, up to 3 per month, and new entries are blocked while a request is pending.
+
+The identity key is normalized last name | first name | birthdate (lowercase, accents, punctuation, and extra spaces removed; middle name and suffix ignored), unique across verified Tournament Players only. A verified clash blocks submission with a non-revealing message pointing at login, password reset, and account recovery.
+
+### 3.3 Profile pictures and private storage
 
 Profile pictures are optional and have no effect on ID verification, required documents, or eligibility. The server checks the file contents, applies orientation, crops the center to a square, and stores clean 512 px and 96 px JPEGs in a private GridFS bucket. It discards the original and its metadata, including EXIF and GPS. Replacing or removing a picture deletes both previous sizes.
 
@@ -53,8 +63,8 @@ Official player lists, partner search, brackets, match cards, and history use in
 - Password recovery foundation
 - Role-specific dashboards
 - Notifications for bookings, matches, payments, and schedule changes
-- Shared profile management
-- Managed player profiles for representatives (no separate sign-in)
+- Shared profile management (contact, address, team, and profile picture stay editable; verified identity fields are locked)
+- Tournament Player verification with Super Admin review, unique TP IDs, and name/sex change requests
 
 ### Superadmin
 
@@ -96,7 +106,7 @@ Official player lists, partner search, brackets, match cards, and history use in
 - Court browsing and booking creation/history/cancellation
 - Tournament browsing and organizer application
 - Entries, payments, live scores, umpiring and match schedule
-- Managed player profiles under Profile > My players, with an entry form that selects "me" or a managed player
+- Tournament Player verification under Profile > Tournament; only verified players can enter or be invited as partners
 - Submitter-only payment proof; a doubles partner sees a read-only payment notice
 - Tournament history and signed-in public completed-player records
 - Court reviews and settings
@@ -300,11 +310,12 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - Tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit views are API-backed.
 - Organizers keep one current tournament, switch it in Settings, and see its name in the header. Deep links are accepted only for managed tournaments.
 - Only the entry submitter submits payment proof; partners and other players see a read-only notice. Reminders and refunds go to the submitter.
-- Representatives can register their own account or a managed player, who has no login and stays under Profile > My players. Managed players can be doubles partners, appear in draws and results, and cannot be removed while an active entry exists.
+- Tournament Player verification (Super Admin queue, unique TP IDs, locked identity, name/sex change requests) replaces managed player profiles; no co-representatives, claim codes, or representative fields exist.
 - Standings use a fixed ranking chain: match wins, head-to-head when exactly two are tied, game difference, point difference, total points, then defending champion and earlier registration. Ranking is not configurable.
 - Cancelled entries can be hidden from organizer lists without deleting records or history.
 - Admin rankings and the platform-wide player masterlist are not implemented.
 - Other demo-data screens and backend limits are listed in [api.md](api.md#implementation-boundaries).
+- Part 1 assumptions: pre-existing `idStatus: verified` rows do not auto-become Tournament Players (everyone starts at `verificationStatus: none`); the 3-per-month change-request limit uses a rolling 30 days; a rejected verification can be resubmitted but the birthdate still cannot change.
 
 ### Open product decisions [OPEN]
 
@@ -312,8 +323,8 @@ These are deliberately not decided in code:
 
 - Court Owner approval for blocking tournament courts, and handling of existing bookings (spec section 8).
 - Whether a Tournament Manager can enter their own tournament.
-- Linking a managed player to a real account later.
 - Retention period for ID, guardian ID and birth certificate files.
+- Whether change-request proof documents should ever be deleted (currently kept; replaced identity files are archived in the change request, visible only to the Super Admin).
 - Waitlist behavior when a category is full.
 - Whether the maximum player count means entries (current default) or individual players.
 - Which role approves organizer applications: Staff or Superadmin.

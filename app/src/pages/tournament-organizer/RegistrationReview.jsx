@@ -43,9 +43,16 @@ function PlayerCard({ entryId, player, onView, viewing }) {
                 .filter(Boolean).join(' · ')}
             </CardDescription>
           </div>
-          <StatusPill tone={player.idStatus === 'verified' ? 'success' : player.idStatus === 'rejected' ? 'danger' : 'warning'} className="capitalize">
-            ID {player.idStatus}
-          </StatusPill>
+          <div className="flex flex-wrap items-center gap-2">
+            {player.verificationStatus === 'verified' ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <StatusPill tone="success">Verified</StatusPill>
+                {player.tournamentPlayerId && <span className="font-mono text-xs text-muted-foreground">{player.tournamentPlayerId}</span>}
+              </span>
+            ) : (
+              <StatusPill tone="warning" className="capitalize">Verification {player.verificationStatus ?? 'none'}</StatusPill>
+            )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">

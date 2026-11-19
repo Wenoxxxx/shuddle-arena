@@ -60,6 +60,7 @@ import SuperadminTournaments from './pages/superadmin/Tournaments';
 import SuperadminReports from './pages/superadmin/Reports';
 import SuperadminAudit from './pages/superadmin/Audit';
 import SuperadminSettings from './pages/superadmin/Settings';
+import SuperadminVerifications from './pages/superadmin/Verifications';
 import './App.css'; // Global fonts
 
 function App() {
@@ -89,6 +90,7 @@ function App() {
           <Route path="tournaments" element={<SuperadminTournaments />} />
           <Route path="reports" element={<SuperadminReports />} />
           <Route path="audit" element={<SuperadminAudit />} />
+          <Route path="verifications" element={<SuperadminVerifications />} />
           <Route path="settings" element={<SuperadminSettings />} />
           <Route path="profile" element={<Profile role="Superadmin" />} />
         </Route>

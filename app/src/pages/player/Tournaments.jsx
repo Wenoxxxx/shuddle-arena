@@ -11,7 +11,8 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
-import { entryApi, tournamentApi } from '../../lib/api';
+import { entryApi, tournamentApi, verificationApi } from '../../lib/api';
+import VerificationStatus from '../../components/verification/VerificationStatus';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -48,6 +49,13 @@ export function PlayerTournamentDetail() {
   const [partner, setPartner] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [verification, setVerification] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    verificationApi.status().then(({ data }) => { if (active) setVerification(data ?? null); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -257,6 +265,19 @@ export function PlayerTournamentDetail() {
             </div>
           </CardHeader>
           <CardContent>
+            {verification && verification.status !== 'verified' ? (
+              <div className="space-y-2">
+                <VerificationStatus status={verification.status} tournamentPlayerId={verification.tournamentPlayerId} />
+                <p className="text-sm text-muted-foreground">
+                  {verification.status === 'pending'
+                    ? 'Your Tournament Player verification is pending review. The entry form is blocked until it is decided (usually within 24 hours).'
+                    : verification.status === 'rejected'
+                      ? `Your verification was rejected${verification.reasonLabel ? `: ${verification.reasonLabel}` : ''}. Complete your tournament profile again to resubmit.`
+                      : 'Complete Tournament Player verification before entering tournaments.'}
+                </p>
+                <Button type="button" size="sm" variant="outline" onClick={() => navigate('/player/profile')}>Open tournament profile</Button>
+              </div>
+            ) : (
             <form className="space-y-4" onSubmit={submitEntry}>
               <Label className="grid gap-1.5 text-sm font-medium text-foreground">
                 Team or club (optional)
@@ -287,7 +308,7 @@ export function PlayerTournamentDetail() {
                           <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPartner(player); setPartnerResults([]); }}>
                             <span className="flex min-w-0 items-center gap-2"><InitialsAvatar name={player.name} profile={player} /> <span className="truncate">{player.name}</span></span>
                             <span className="shrink-0 text-xs text-muted-foreground">
-                              ID {player.idStatus}
+                              {player.tournamentPlayerId || 'Verified'}
                             </span>
                           </button>
                         ))}
@@ -308,6 +329,7 @@ export function PlayerTournamentDetail() {
                 <Button type="button" size="sm" variant="outline" disabled={submitting} onClick={closeEntry}>Cancel</Button>
               </div>
             </form>
+            )}
           </CardContent>
         </Card>
       )}

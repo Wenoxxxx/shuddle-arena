@@ -317,6 +317,22 @@ export const entryApi = {
   partnerSearch: q => apiRequest(`/players/partner-search?${new URLSearchParams({ q })}`),
 };
 
+export const verificationApi = {
+  status: () => apiRequest('/profile/verification'),
+  submit: body => apiRequest('/profile/verification', { method: 'POST', body }),
+  myChangeRequests: () => apiRequest('/profile/verification/change-requests'),
+  submitChangeRequest: body => apiRequest('/profile/verification/change-requests', { method: 'POST', body }),
+};
+
+export const adminVerificationApi = {
+  queue: (params = {}) => apiRequest(`/admin/verifications?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decide: (id, body) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  documents: id => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents`),
+  documentUrl: (id, kind) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
+  changeRequests: (params = {}) => apiRequest(`/admin/change-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decideChange: (id, body) => apiRequest(`/admin/change-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+};
+
 export function dashboardPath(user) {
   for (const [role, path] of [['superadmin', 'superadmin'], ['court_owner', 'court-owner'], ['staff', 'staff'], ['tournament_organizer', 'organizer'], ['player', 'player']]) {
     if (user?.roles.includes(role)) return `/${path}/dashboard`;
