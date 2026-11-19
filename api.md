@@ -59,7 +59,8 @@ names come from the current user profile.
 
 `POST /api/auth/integrations/reset-defaults` (superadmin, body `{}`) removes every
 custom Google sign-in, reCAPTCHA and Brevo credential, so each one falls back to
-`.env`. Library-only integrations such as the Leaflet location are kept. It
+`.env`. It also clears the custom Leaflet location, so maps centre on each court
+again. On/off switches are kept. It
 requires a code requested with `POST /api/auth/integrations/request-otp`
 `{ "force": true }`, then `verify-otp` and `verify-pin`. A PIN approval from an
 ordinary unlocked session returns `403 CONFIRMATION_REQUIRED`. The response is

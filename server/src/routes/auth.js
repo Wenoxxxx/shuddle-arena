@@ -103,13 +103,14 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   });
   router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit,
     validate(z.object({ force: z.boolean().optional() }).strict()), verification.requestOtp);
-  // Library-only integrations (Leaflet) keep their settings; only provider credentials are reset.
+  // Leaflet has no .env default; clearing its coordinates lets each map centre on its own court.
   router.post('/integrations/reset-defaults', requireAuth, roles('superadmin'), validate(z.object({}).strict()),
     verification.requireResetApproval, async (req, res) => {
       const resettable = {
         google: ['googleClientId', 'googleClientSecret'],
         recaptcha: ['recaptchaSiteKey', 'recaptchaSecretKey'],
         resend: ['resendApiKey', 'resendFromEmail'],
+        leaflet: ['leafletLatitude', 'leafletLongitude'],
       };
       const reset = [];
       for (const [name, fields] of Object.entries(resettable)) {
