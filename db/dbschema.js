@@ -169,6 +169,35 @@ const collections = {
     }
   },
 
+  account_recovery_requests: {
+    required: ['requesterId', 'newEmail', 'firstName', 'lastName', 'birthdate', 'idFileId', 'status', 'createdAt', 'updatedAt'],
+    properties: {
+      requesterId: { bsonType: 'objectId', description: 'New account that filed the request; removed on approval' },
+      newEmail: { bsonType: 'string', description: 'Verified email of the new account; becomes the old account email on approval' },
+      firstName: { bsonType: 'string' },
+      lastName: { bsonType: 'string' },
+      middleName: { bsonType: 'string' },
+      suffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
+      birthdate: { bsonType: 'date' },
+      note: { bsonType: 'string' },
+      idFileId: { bsonType: 'objectId', description: 'GridFS file id of the valid ID photo; never exposed as a public URL' },
+      idContentType: { bsonType: 'string' },
+      idSize: { bsonType: 'int' },
+      idOriginalName: { bsonType: 'string' },
+      matchedUserId: { bsonType: ['objectId', 'null'], description: 'Old verified account with the same name and birthdate, if any' },
+      status: { enum: ['pending', 'approved_hold', 'applied', 'declined', 'objected', 'cancelled'] },
+      holdUntil: { bsonType: ['date', 'null'], description: 'Earliest time an approved request may be applied (48-hour hold)' },
+      decidedBy: { bsonType: ['objectId', 'null'] },
+      decidedAt: { bsonType: ['date', 'null'] },
+      decisionReason: { bsonType: 'string', description: 'Preset decision reason code' },
+      decisionNote: { bsonType: 'string' },
+      appliedAt: { bsonType: ['date', 'null'] },
+      flagged: { bsonType: 'bool', description: 'True when the old-email holder objected; needs human follow-up' },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
   verification_change_requests: {
     required: ['userId', 'status', 'reason', 'createdAt', 'updatedAt'],
     properties: {
@@ -212,7 +241,7 @@ const collections = {
     properties: {
       actorId: { bsonType: ['objectId', 'null'], description: 'Null for system actions such as automatic payment expiry' },
       targetId: { bsonType: 'objectId' },
-      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment', 'verification', 'verification_change_request', 'team'] },
+      targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment', 'verification', 'verification_change_request', 'team', 'account_recovery'] },
       action: { bsonType: 'string' },
       reason: { bsonType: 'string' },
       before: { bsonType: 'string' },
@@ -1022,6 +1051,9 @@ const indexes = [
   { collection: 'verification_change_requests', keys: { status: 1, createdAt: 1 }, options: {} },
   { collection: 'guest_documents', keys: { entryId: 1, guestIndex: 1, kind: 1 }, options: { unique: true } },
   { collection: 'guest_documents', keys: { tournamentId: 1 }, options: {} },
+  { collection: 'account_recovery_requests', keys: { newEmail: 1, createdAt: -1 }, options: {} },
+  { collection: 'account_recovery_requests', keys: { status: 1, createdAt: 1 }, options: {} },
+  { collection: 'account_recovery_requests', keys: { requesterId: 1, createdAt: -1 }, options: {} },
   { collection: 'player_documents', keys: { userId: 1, kind: 1 }, options: { unique: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
   { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },

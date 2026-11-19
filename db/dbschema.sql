@@ -112,6 +112,36 @@ CREATE TABLE IF NOT EXISTS `guest_documents` (
   KEY `idx_guest_documents_tournament_id` (`tournament_id`)
 );
 
+CREATE TABLE IF NOT EXISTS `account_recovery_requests` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `requester_id` CHAR(24) NOT NULL COMMENT 'New account that filed the request; removed on approval',
+  `new_email` VARCHAR(255) NOT NULL COMMENT 'Verified email of the new account; becomes the old account email on approval',
+  `first_name` TEXT NOT NULL,
+  `last_name` TEXT NOT NULL,
+  `middle_name` TEXT NULL,
+  `suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
+  `birthdate` DATETIME(3) NOT NULL,
+  `note` TEXT NULL,
+  `id_file_id` CHAR(24) NOT NULL COMMENT 'GridFS file id of the valid ID photo; never exposed as a public URL',
+  `id_content_type` TEXT NULL,
+  `id_size` INT NULL,
+  `id_original_name` TEXT NULL,
+  `matched_user_id` CHAR(24) NULL COMMENT 'Old verified account with the same name and birthdate, if any',
+  `status` ENUM('pending','approved_hold','applied','declined','objected','cancelled') NOT NULL,
+  `hold_until` DATETIME(3) NULL COMMENT 'Earliest time an approved request may be applied (48-hour hold)',
+  `decided_by` CHAR(24) NULL,
+  `decided_at` DATETIME(3) NULL,
+  `decision_reason` TEXT NULL COMMENT 'Preset decision reason code',
+  `decision_note` TEXT NULL,
+  `applied_at` DATETIME(3) NULL,
+  `flagged` TINYINT(1) NULL COMMENT 'True when the old-email holder objected; needs human follow-up',
+  `created_at` DATETIME(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  KEY `idx_account_recovery_requests_new_email_created_at` (`new_email`, `created_at` DESC),
+  KEY `idx_account_recovery_requests_status_created_at` (`status`, `created_at`),
+  KEY `idx_account_recovery_requests_requester_id_created_at` (`requester_id`, `created_at` DESC)
+);
+
 CREATE TABLE IF NOT EXISTS `verification_change_requests` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `user_id` CHAR(24) NOT NULL COMMENT 'Tournament Player requesting a name/sex change',
@@ -139,7 +169,7 @@ CREATE TABLE IF NOT EXISTS `admin_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `actor_id` CHAR(24) NULL COMMENT 'Null for system actions such as automatic payment expiry',
   `target_id` CHAR(24) NOT NULL,
-  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request','team') NOT NULL,
+  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request','team','account_recovery') NOT NULL,
   `action` TEXT NOT NULL,
   `reason` TEXT NOT NULL,
   `before` TEXT NULL,
@@ -807,6 +837,7 @@ CREATE TABLE IF NOT EXISTS `drive_connections` (
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `player_documents` ADD CONSTRAINT `fk_player_documents_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `guest_documents` ADD CONSTRAINT `fk_guest_documents_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `account_recovery_requests` ADD CONSTRAINT `fk_account_recovery_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `admin_audit` ADD CONSTRAINT `fk_admin_audit_actor_id` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

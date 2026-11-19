@@ -10,7 +10,9 @@ import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
 import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
 import { verificationDecision } from '../validators/verification.js';
+import { recoveryDecision } from '../validators/recovery.js';
 import { createAdminVerificationController } from '../controllers/admin-verifications.js';
+import { createAdminRecoveryController } from '../controllers/admin-recovery.js';
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin']);
@@ -24,6 +26,7 @@ export function adminRouter(models, connection, config, auth) {
   const router = Router();
   router.use(auth, roles('superadmin'));
   const verifications = createAdminVerificationController(models, connection, config);
+  const recovery = createAdminRecoveryController(models, connection, config);
 
   router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
   router.get('/users/stats', async (_req, res) => {
@@ -231,6 +234,12 @@ export function adminRouter(models, connection, config, auth) {
   router.get('/verifications/:id/documents/:docId/content', verifications.verificationDocumentContent);
   router.get('/change-requests', verifications.listChangeRequests);
   router.post('/change-requests/:id/decision', validate(verificationDecision), verifications.decideChangeRequest);
+  router.get('/recovery-requests', recovery.listRecoveryRequests);
+  router.post('/recovery-requests/:id/decision', validate(recoveryDecision), recovery.decideRecoveryRequest);
+  router.get('/recovery-requests/:id/id/url', recovery.recoveryIdUrl);
+  router.get('/recovery-requests/:id/id/content', recovery.recoveryIdContent);
+  router.get('/recovery-requests/:id/old-documents/:kind/url', recovery.oldDocumentUrl);
+  router.get('/recovery-requests/:id/old-documents/:docId/content', recovery.oldDocumentContent);
 
   return router;
 }
