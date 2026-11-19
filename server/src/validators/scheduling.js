@@ -56,9 +56,28 @@ export const myMatchesQuery = pageQuery => pageQuery.extend({
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const dayPlan = z.object({
   date, count: z.number().int().min(0).max(100), startTime: clock, endTime: clock,
-  breakStart: z.union([clock,z.literal('')]).default(''), breakEnd: z.union([clock,z.literal('')]).default(''),
-}).strict().refine(d => d.startTime < d.endTime && ((!d.breakStart && !d.breakEnd) ||
-  (d.startTime < d.breakStart && d.breakStart < d.breakEnd && d.breakEnd < d.endTime)), 'Check the daily window and break times');
+  lunchStart: z.union([clock, z.literal('')]).default(''),
+  lunchEnd: z.union([clock, z.literal('')]).default(''),
+  dinnerStart: z.union([clock, z.literal('')]).default(''),
+  dinnerEnd: z.union([clock, z.literal('')]).default(''),
+}).strict().superRefine((d, ctx) => {
+  const issue = (path, message) => ctx.addIssue({ code: 'custom', path, message });
+  if (!(d.startTime < d.endTime)) issue(['endTime'], 'Day end must follow day start');
+  const pairs = [
+    ['lunch', d.lunchStart, d.lunchEnd],
+    ['dinner', d.dinnerStart, d.dinnerEnd],
+  ];
+  for (const [name, start, end] of pairs) {
+    if ((!start && end) || (start && !end)) issue([`${name}Start`], `Set both ${name} start and end, or neither`);
+    if (start && end && !(d.startTime < start && start < end && end < d.endTime)) {
+      issue([`${name}Start`], `Keep the ${name} break inside the daily window`);
+    }
+  }
+  const spans = pairs.filter(([, s, e]) => s && e).map(([, s, e]) => [s, e]);
+  if (spans.length === 2 && !(spans[0][1] <= spans[1][0])) {
+    issue(['dinnerStart'], 'Dinner break must follow the lunch break');
+  }
+});
 export const plannerInput = z.union([
   z.object({scheduleRevision:revision,link:z.object({courtId:id,listingId:id.nullable()}).strict()}).strict(),
   z.object({ scheduleRevision:revision, day:dayPlan }).strict(),

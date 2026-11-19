@@ -55,7 +55,9 @@ export function planSchedule({ tournament, matches, courts, categories, players,
     const [m] = pending.splice(index, 1);
     const duration = stageRules(categoryMap.get(id(m.categoryId)), tournament, m).slotMinutes * minute;
     const parents = dependencies.get(id(m._id)).map(f => assignments.get(id(f._id)));
-    const earliest = parents.some(f => !f?.scheduledEndAt) ? Infinity : Math.max(0, ...parents.map(f => +f.scheduledEndAt));
+    // Feeder buffer: a match starts at least one of its own slots after its latest feeder ends.
+    const feederEnd = parents.some(f => !f?.scheduledEndAt) ? Infinity : Math.max(0, ...parents.map(f => +f.scheduledEndAt));
+    const earliest = Number.isFinite(feederEnd) && parents.length ? feederEnd + duration : feederEnd;
     const children = ordered.filter(other => fixed(other) && dependencies.get(id(other._id)).some(f => id(f._id) === id(m._id)));
     const latestEnd = Math.min(Infinity,...children.map(child => +child.scheduledAt));
     const people = possiblePlayers(m);

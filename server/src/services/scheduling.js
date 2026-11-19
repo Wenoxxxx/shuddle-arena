@@ -83,7 +83,11 @@ export async function detectScheduleConflicts(models, tournamentId, matches, cou
       conflicts.push({ type: 'outside_court_window', matchId: match._id, court: court?.name ?? 'Unknown court', startAt: match.scheduledAt, endAt });
     }
     for (const parent of feeders(match, matches)) {
-      if (!parent.scheduledEndAt || +parent.scheduledEndAt > +match.scheduledAt) conflicts.push({ type: 'feeder_not_finished', matchId: match._id, otherMatchId: parent._id });
+      const parentEnd = parent.scheduledEndAt ? +parent.scheduledEndAt : null;
+      // One-slot buffer between a feeder and the match it feeds (one slot of the placed match).
+      if (!parentEnd || parentEnd + slotMinutes * 60000 > +match.scheduledAt) {
+        conflicts.push({ type: 'feeder_not_finished', matchId: match._id, otherMatchId: parent._id });
+      }
     }
     const entryIds = [match.entryA, match.entryB].filter(Boolean).map(String);
     const playerIds = playerMap.get(String(match._id)) ?? [];
