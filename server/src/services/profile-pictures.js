@@ -73,7 +73,7 @@ export async function changePicture(models, connection, viewer, subjectId, image
       if (!sameId(subjectId, viewer._id)) fail(403, 'FORBIDDEN', 'You cannot change this profile picture');
       const previous = await models.users.findOneAndUpdate({
         _id: subjectId, status: { $ne: 'deleted' } },
-      }, images ? { $set: { profilePicture: files } } : { $unset: { profilePicture: 1 } },
+      images ? { $set: { profilePicture: files } } : { $unset: { profilePicture: 1 } },
       { session, new: false }).select('+profilePicture').lean();
       if (!previous) fail(403, 'FORBIDDEN', 'You cannot change this profile picture');
       await deletePictureFiles(connection, previous.profilePicture, session);

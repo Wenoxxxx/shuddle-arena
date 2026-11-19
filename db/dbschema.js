@@ -99,6 +99,7 @@ const collections = {
           tournamentPlayerId: { bsonType: 'string', description: 'Unique TP-XXXXXXXX assigned on verification approval; never reused' },
           identityKey: { bsonType: 'string', description: 'Normalized last|first|birthdate; unique across verified Tournament Players' },
           verificationSubmittedAt: { bsonType: ['date', 'null'] },
+          verificationReminderSentAt: { bsonType: ['date', 'null'], description: 'Set once the overdue reminder to Super Admins is sent' },
           verificationDecidedAt: { bsonType: ['date', 'null'] },
           verificationDecidedBy: { bsonType: 'objectId', description: 'Super Admin who last decided the verification' },
           verificationReason: { bsonType: 'string', description: 'Preset rejection reason code' },
