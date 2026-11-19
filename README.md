@@ -47,13 +47,25 @@ Choose a bracket format and a knockout format when adding or editing a category.
 
 Registration review shows each entrant's picture or initials beside their name. Managers can use the picture as a visual reference while checking the required ID. The server records manager picture views in the audit log. Letters, emails, and exports contain names without profile pictures or picture links.
 
-### 11. Player schedule
+### 11. Matches
+
+The player tab is **Matches** (the old "My matches" name and the separate tournament schedule page are gone; old schedule links redirect). One page per tournament: a tournament picker, inner day tabs generated from the court-planner days ("Day 1 - Aug 22", …; today by default while running, else Day 1), and a "To be announced" tab only when unscheduled matches exist. A filter bar searches player, team, category and court, filters by category, court and status, and toggles "My matches" (on by default when the player has an entry in the tournament). Pages hold 20 matches sorted by time then court, and refresh every few seconds. Matches involving the signed-in player carry WON/LOST badges; unscheduled matches show **Time to be announced**. Only published schedules are visible.
 
 After publication, players see **Time to be announced** for matches awaiting a slot. Standings and live scoring use the category’s stage rules.
 
-For an existing installation, stop the API and run `npm.cmd --prefix server run db:setup` before starting the updated server. This backfills category formats, preserves historical round rules, and updates the booking block index for daily windows.
+### Scoring is done only by the umpire
+
+Organizers cannot enter or edit results: score entry, correction, manual completion, walkovers, retirements and disqualifications return 403 on organizer endpoints. The organizer keeps read-only live monitoring (with a "No umpire assigned" warning on matches without one), umpire assignment, code issuing, regeneration and reassignment.
+
+At the court the assigned umpire records points and undo, retirement (reason required), withdrawal/no-show (five-minute default timer, then walkover; double default when both sides are absent), and disqualification (reason required). When an entry withdraws before its match, the system records the walkover automatically.
+
+Correction window: the umpire may reopen a match they just completed until the next match on that court starts or 10 minutes pass, and only if the match it feeds has not started; otherwise the result is final and there is no other correction path. Reopening recomputes standings and downstream slots and is audited.
+
+For an existing installation, stop the API and run `npm.cmd --prefix server run db:setup` before starting the updated server. This backfills category formats, preserves historical round rules, records match completion times, and updates the booking block index for daily windows.
 
 ### 12. Spectator and player-facing views
+
+Every match list uses the same match card: date and time (Asia/Manila) with a colored court pill and the status (PENDING, LIVE, COMPLETED, W.O., RET.) in the header; two side rows with player names as "SURNAME, GIVEN NAME M. SUFFIX", team below, and the score on the right (points for one-game matches; games won with per-game scores for best-of-3); and a footer with the category and stage (for example "MID-LEVEL MEN'S DOUBLES [BRACKET G]"). The winner's row is emphasized, WON/LOST badges mark the signed-in player's decided matches, and unscheduled matches read "Time to be announced". The umpire's court list uses a compact form.
 
 Official player lists, partner search, brackets, match cards, and history use initials avatars. These views never request private pictures. Existing sign-in and tournament publication rules still apply.
 
@@ -343,6 +355,8 @@ These are deliberately not decided in code:
 - Refund policy calculation, treatment of unverified submitted payments on cancellation, and missing-cutoff behavior.
 - Spectator/public access.
 - Admin rankings ownership and platform-wide masterlist timing.
+- Whether umpires should record disqualifications: currently yes — only the assigned umpire records them at the court, with a required reason; organizers cannot.
+- Admin score corrections: none — a completed match can only be reopened by its umpire inside the correction window; there is no other correction path.
 
 ## Design References
 
