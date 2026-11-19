@@ -38,6 +38,7 @@ import PlayerBookCourts from './pages/player/BookCourts';
 import PlayerMyBookings from './pages/player/MyBookings';
 import PlayerTournaments, { PlayerTournamentDetail } from './pages/player/Tournaments';
 import PlayerEntries from './pages/player/Entries';
+import PlayerInvite from './pages/player/Invite';
 import PlayerPayment from './pages/player/Payment';
 import PlayerOfficialPlayers from './pages/player/OfficialPlayers';
 import PlayerTournamentDraw from './pages/player/TournamentDraw';
@@ -140,6 +141,7 @@ function App() {
           <Route path="tournaments/:id" element={<PlayerTournamentDetail />} />
           <Route path="entries" element={<PlayerEntries />} />
         <Route path="entries/:id/payment" element={<PlayerPayment />} />
+          <Route path="invite/:entryId" element={<PlayerInvite />} />
           <Route path="tournaments/:id/players" element={<PlayerOfficialPlayers />} />
           <Route path="tournaments/:id/draw" element={<PlayerTournamentDraw />} />
           <Route path="tournaments/:id/schedule" element={<PlayerTournamentSchedule />} />

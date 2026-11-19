@@ -201,7 +201,9 @@ async function loadEntries(models, categoryId, session) {
       team: display.team,
       hasGuests: display.hasGuests,
       teamKey: entry.teamKey ?? first.teamKey ?? normalizeTeamKey(display.team),
-      city: String(first.address?.cityName ?? '').trim(),
+      city: display.hasGuests
+        ? String(entry.guests?.[0]?.cityName ?? '').trim()
+        : String(first.address?.cityName ?? '').trim(),
       groupKey: null,
     };
   });

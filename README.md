@@ -106,8 +106,10 @@ Official player lists, partner search, brackets, match cards, and history use in
 - Court browsing and booking creation/history/cancellation
 - Tournament browsing and organizer application
 - Entries, payments, live scores, umpiring and match schedule
-- Tournament Player verification under Profile > Tournament; only verified players can enter or be invited as partners
-- Submitter-only payment proof; a doubles partner sees a read-only payment notice
+- Tournament Player verification under Profile > Tournament; only verified players can enter, be invited as partners, or be registered by another player
+- Register another player (singles) and doubles partner invites: searchable by name (min 3 letters), exact Tournament Player ID, or exact email; in-app plus email invites with one-time signed Accept/Decline links, 48-hour expiry, and a 24-hour reminder
+- Guest players (no account): tournament-scoped entries with a guest check, organizer-validated documents, and a 30-day document retention after completion
+- Submitter-only payment proof; a doubles partner sees a read-only payment notice; the submitter always pays the full fee
 - Tournament history and signed-in public completed-player records
 - Court reviews and settings
 
@@ -309,11 +311,14 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - GitHub Actions runs backend/frontend tests, lint, build, and the PR title/description check on pull requests.
 - Tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit views are API-backed.
 - Organizers keep one current tournament, switch it in Settings, and see its name in the header. Deep links are accepted only for managed tournaments.
-- Only the entry submitter submits payment proof; partners and other players see a read-only notice. Reminders and refunds go to the submitter.
+- Only the entry submitter submits payment proof; partners and other players see a read-only notice. Reminders and refunds go to the submitter. The submitter pays the full fee for every entry they submit, including entries for another player.
+- Team names are not case-sensitive: one normalized key per team, shared spelling, and bracket separation by key. `npm run teams:duplicates` audits spellings that share a key; `npm run teams:merge -- --keep X -- --remove Y [--confirm]` repoints entries and profiles.
 - Tournament Player verification (Super Admin queue, unique TP IDs, locked identity, name/sex change requests) replaces managed player profiles; no co-representatives, claim codes, or representative fields exist.
+- Guest players are tournament-scoped (no accounts, history, notifications, or seeding); the organizer validates their documents at review, edits freeze on approval, and guest documents are deleted 30 days after the tournament completes (`GUEST_DOCUMENT_RETENTION_DAYS`).
 - Standings use a fixed ranking chain: match wins, head-to-head when exactly two are tied, game difference, point difference, total points, then defending champion and earlier registration. Ranking is not configurable.
 - Cancelled entries can be hidden from organizer lists without deleting records or history.
 - Admin rankings and the platform-wide player masterlist are not implemented.
+- Part 2 assumptions: the 24-hour invite reminder is sent once per invite when expiry is within 24 hours (checked lazily on entry reads); guest city is free text used for place separation (PSGC cascading for guests is future work); "None" is never a team and never matches another team in separation.
 - Other demo-data screens and backend limits are listed in [api.md](api.md#implementation-boundaries).
 - Part 1 assumptions: pre-existing `idStatus: verified` rows do not auto-become Tournament Players (everyone starts at `verificationStatus: none`); the 3-per-month change-request limit uses a rolling 30 days; a rejected verification can be resubmitted but the birthdate still cannot change.
 

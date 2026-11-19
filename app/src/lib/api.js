@@ -311,10 +311,23 @@ export const paymentApi = {
 export const entryApi = {
   mine: (params = {}) => apiRequest(`/entries/mine?${new URLSearchParams({ limit: 50, ...params })}`),
   create: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/entries`, { method: 'POST', body }),
-  respond: (id, action) => apiRequest(`/entries/${encodeURIComponent(id)}/partner`, { method: 'PATCH', body: { action } }),
+  respond: (id, action, token) => apiRequest(`/entries/${encodeURIComponent(id)}/partner`, { method: 'PATCH', body: { action, ...(token ? { token } : {}) } }),
+  respondInvite: (id, action, token) => apiRequest(`/entries/${encodeURIComponent(id)}/invite`, { method: 'PATCH', body: { action, ...(token ? { token } : {}) } }),
   cancel: (id, body) => apiRequest(`/entries/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body }),
   archive: id => apiRequest(`/entries/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: {} }),
   partnerSearch: q => apiRequest(`/players/partner-search?${new URLSearchParams({ q })}`),
+  guestCheck: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/guests/check`, { method: 'POST', body }),
+  guestDocuments: entryId => apiRequest(`/entries/${encodeURIComponent(entryId)}/guests/documents`),
+  uploadGuestDocument: (entryId, index, kind, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest(`/entries/${encodeURIComponent(entryId)}/guests/${encodeURIComponent(index)}/documents/${encodeURIComponent(kind)}`, { method: 'POST', body });
+  },
+  guestDocumentUrl: docId => apiRequest(`/guest-documents/${encodeURIComponent(docId)}/url`),
+};
+
+export const organizerGuestApi = {
+  update: (entryId, index, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/guests/${encodeURIComponent(index)}`, { method: 'PATCH', body }),
 };
 
 export const verificationApi = {

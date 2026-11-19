@@ -1,4 +1,5 @@
 import { comparePlayerNames, playerName } from '../../../shared/player-name.mjs';
+import { entryDisplayParts } from '../services/entries.js';
 import { z } from 'zod';
 import { fail, isAdmin, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
@@ -312,7 +313,7 @@ export function createTournamentPaymentsController(models, connection, config) {
       const filter = { tournamentId, status: query.paid === 'true' ? 'active' : { $in: OFFICIAL_LIST_STATUSES } };
       if (query.categoryId) filter.categoryId = query.categoryId;
       const [entries, categories] = await Promise.all([
-        models.tournament_registrations.find(filter).select('playerIds teamName categoryId').lean(),
+        models.tournament_registrations.find(filter).select('playerIds guests teamName teamKey categoryId').lean(),
         models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel').lean(),
       ]);
       const users = await models.users.find({ _id: { $in: entries.flatMap(entry => entry.playerIds) } })
@@ -321,14 +322,15 @@ export function createTournamentPaymentsController(models, connection, config) {
       const categoryById = new Map(categories.map(category => [String(category._id), category]));
       const needle = query.q?.toLowerCase();
       const rows = entries.map(entry => {
+        const display = entryDisplayParts(entry, usersById);
         const players = (entry.playerIds ?? []).map(id => {
           const profile = usersById.get(String(id))?.profile;
           return { firstName: profile?.firstName ?? 'Player', lastName: profile?.lastName ?? '', suffix: profile?.suffix ?? '' };
         });
         return {
-          players, names: players.map(playerName).join(' & '),
+          players, names: display.name, hasGuests: display.hasGuests,
           category: categoryLabel(categoryById.get(String(entry.categoryId))),
-          team: entry.teamName || 'None',
+          team: display.team,
         };
       }).filter(row => !needle
         || row.names.toLowerCase().includes(needle)
