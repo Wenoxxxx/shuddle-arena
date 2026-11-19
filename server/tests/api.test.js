@@ -8,6 +8,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { createApp } from '../src/app.js';
+import { identityKey } from '../src/services/verification.js';
 import { decryptIntegrationSecret } from '../src/security/integration-secrets.js';
 import { devOutbox } from '../src/services/tournament-mail.js';
 import { readConfig } from '../src/config/env.js';
@@ -342,7 +343,7 @@ describe('superadmin management', () => {
 
 describe('HTTP and authentication', () => {
   it('uses every source collection with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 26);
+    assert.equal(Object.keys(models).length, 27);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -1564,10 +1565,16 @@ describe('tournament module — slice 2', () => {
       birthdate, sex: body.sex, address: COMPLETE_ADDRESS, phone: '09171234567', team: body.team,
       birthdateConfirmed: true,
     }).expect(201);
-    const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
-    const target = queue.body.data.find(item => item.email === acct.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    // Approve verification directly: the approval flow itself is covered in verification-queue.test.js.
+    // (One admin login per readyPlayer trips the auth rate limiter in tests with several players.)
+    const key = identityKey({ firstName: body.firstName, lastName: body.lastName, birthdate: new Date(`${birthdate}T00:00:00.000Z`) });
+    await models.users.updateOne({ _id: acct.user._id }, { $set: {
+      'profile.verificationStatus': 'verified',
+      'profile.tournamentPlayerId': `TP-${new mongoose.Types.ObjectId().toString().slice(-8).toUpperCase()}`,
+      'profile.identityKey': key,
+      'profile.verificationSubmittedAt': new Date(),
+      'profile.verificationDecidedAt': new Date(),
+    } });
     acct.profile = res.body.data;
     acct.user = await models.users.findById(acct.user._id);
     return acct;
@@ -1654,16 +1661,28 @@ describe('tournament module — slice 2', () => {
     assert.equal(invalid.body.error.code, 'INVALID_ADDRESS');
   });
 
-  it('flags potentially duplicate profiles without blocking the update', async () => {
+  it('blocks a second verified identity with the same name and birthdate', async () => {
     const first = await readyPlayer({ firstName: 'Jamie', lastName: 'Reyes', birthdate: '1998-03-04' });
-    const second = await readyPlayer({ firstName: 'jamie', lastName: 'Reyes', suffix: 'Jr.', birthdate: '1998-03-04' });
-    assert.equal(first.user.profile.duplicateFlag, false);
-    assert.equal(second.user.profile.suffix, 'Jr.');
-    assert.equal(second.user.profile.duplicateFlag, true);
+    assert.equal(first.user.profile.verificationStatus, 'verified');
+    const second = await account(['player']);
+    await second.agent.patch('/api/profile').send({
+      firstName: 'Jamie', lastName: 'Reyes', birthdate: '1998-03-04', sex: 'female', address: COMPLETE_ADDRESS,
+    }).expect(200);
+    await second.agent.post('/api/profile/documents/valid_id')
+      .attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
+    await second.agent.post('/api/profile/documents/birth_certificate')
+      .attach('file', Buffer.from('%PDF-1.4 birth'), { filename: 'birth.pdf', contentType: 'application/pdf' }).expect(201);
+    // Same normalized name and birthdate as a verified player: blocked without revealing the other account.
+    // Middle names and suffixes are ignored by the identity key.
+    const clash = await second.agent.post('/api/profile/verification').send({
+      firstName: 'jamie', lastName: 'Reyes', middleName: 'Different', suffix: 'Jr.', birthdate: '1998-03-04',
+      sex: 'female', address: COMPLETE_ADDRESS, phone: '09171234567', birthdateConfirmed: true,
+    }).expect(409);
+    assert.equal(clash.body.error.code, 'IDENTITY_TAKEN');
+    assert.match(clash.body.error.message, /Log in/i);
 
     const refreshed = await second.agent.get('/api/profile').expect(200);
-    assert.equal(refreshed.body.data.profile.duplicateFlag, true);
-    assert.equal(refreshed.body.data.profile.idStatus, 'unverified');
+    assert.equal(refreshed.body.data.profile.verificationStatus, 'none');
   });
 
   it('keeps uploaded player documents private and only serves signed owner links', async () => {
@@ -1755,6 +1774,9 @@ describe('tournament module — slice 2', () => {
     const { tournament, category } = await openTournament();
     const gated = await noId.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(403);
     assert.equal(gated.body.error.code, 'VERIFICATION_REQUIRED');
+    await noId.agent.post('/api/profile/verification').send({
+      ...basics, middleName: '', suffix: '', address: COMPLETE_ADDRESS, phone: '09171234567', team: '', birthdateConfirmed: true,
+    }).expect(201);
     const admin = await account(['superadmin']);
     const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === noId.user.email);
@@ -1828,7 +1850,7 @@ describe('tournament module — slice 2', () => {
       .send({ categoryId: String(category._id), partnerId: String(partner.user._id) }).expect(201);
     assert.equal(created.body.data.status, 'pending_partner');
     assert.equal(created.body.data.partner.status, 'pending');
-    assert.equal(await models.notifications.countDocuments({ userId: partner.user._id, type: 'tournament' }), 1);
+    assert.equal(await models.notifications.countDocuments({ userId: partner.user._id, type: 'tournament', title: 'Doubles partner invite' }), 1);
 
     const notices = await partner.agent.get('/api/notifications').expect(200);
     const notice = notices.body.data.find(item => item.title === 'Doubles partner invite');
@@ -1942,10 +1964,15 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
       middleName: '', suffix: options.suffix ?? '', birthdate, sex: options.sex ?? 'male',
       address: COMPLETE_ADDRESS, phone: '09171234567', team: 'Smash Club', birthdateConfirmed: true,
     }).expect(201);
-    const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
-    const target = queue.body.data.find(item => item.email === acct.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    // Approve verification directly: the approval flow itself is covered in verification-queue.test.js.
+    const key = identityKey({ firstName: options.firstName ?? 'Review', lastName: options.lastName ?? 'Player', birthdate: new Date(`${birthdate}T00:00:00.000Z`) });
+    await models.users.updateOne({ _id: acct.user._id }, { $set: {
+      'profile.verificationStatus': 'verified',
+      'profile.tournamentPlayerId': `TP-${new mongoose.Types.ObjectId().toString().slice(-8).toUpperCase()}`,
+      'profile.identityKey': key,
+      'profile.verificationSubmittedAt': new Date(),
+      'profile.verificationDecidedAt': new Date(),
+    } });
     acct.profile = res.body.data;
     acct.user = await models.users.findById(acct.user._id);
     return acct;
@@ -2109,8 +2136,8 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
 
     const detail = await organizer.agent.get(`/api/organizer/registrations/${entry._id}`).expect(200);
     const [reviewed] = detail.body.data.players;
-    assert.equal(reviewed.documents.length, 1);
-    assert.equal(reviewed.documents[0].kind, 'valid_id');
+    assert.equal(reviewed.documents.length, 2);
+    assert.deepEqual(reviewed.documents.map(document => document.kind).sort(), ['birth_certificate', 'valid_id']);
     assert.equal(reviewed.documents[0].id === undefined, false);
     assert.equal(reviewed.documents[0].fileId, undefined);
     assert.deepEqual(reviewed.missingDocuments, []);
@@ -2177,7 +2204,7 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
       userId: organizer.user._id, type: 'tournament', title: 'Entry cancelled',
     }), 1);
 
-    const paid = await reviewFixture();
+    const paid = await reviewFixture({ player: { firstName: 'Paid' } });
     await paid.organizer.agent.patch(`/api/organizer/registrations/${paid.entry._id}`).send({ action: 'approve' }).expect(200);
     await models.tournament_registrations.updateOne({ _id: paid.entry._id }, { $set: { paymentStatus: 'paid' } });
     const blocked = await paid.player.agent.patch(`/api/entries/${paid.entry._id}/cancel`)
