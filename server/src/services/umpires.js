@@ -267,8 +267,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     const names = await getPlayerNames(models, entries);
     const entryMap = new Map(entries.map(entry => [String(entry._id), entry]));
     const categories = await models.tournament_categories.find({ _id: { $in: matches.map(match => match.categoryId) } })
-      .select('type gender ageGroup levelLabel').lean();
+      .select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean();
     const categoryNames = new Map(categories.map(category => [String(category._id), categoryLabel(category)]));
+    const categoryById = new Map(categories.map(category => [String(category._id), category]));
     return {
       assignment: serializeAssignment(assignment, court),
       tournament: tournament.name,
@@ -276,6 +277,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         id: match._id, round: match.round, matchNumber: match.matchNumber,
         scheduledAt: match.scheduledAt, status: match.status, court: court.name,
         category: categoryNames.get(String(match.categoryId)), group: match.groupKey,
+        gamesPerMatch: stageRules(categoryById.get(String(match.categoryId)), tournament ?? {}, match).gamesPerMatch,
         scores: match.score?.sets ?? [], outcomeType: match.outcomeType ?? null,
         winnerSide: match.winnerRegistrationId
           ? [match.entryA, match.entryB].findIndex(entryId => sameId(entryId, match.winnerRegistrationId)) : null,
@@ -1098,8 +1100,7 @@ async function correctionWindowOk(models, match, at) {
   if (match.scheduledAt && match.courtId) {
     const nextStarted = await models.matches.exists({
       tournamentId: match.tournamentId, courtId: match.courtId, _id: { $ne: match._id },
-      scheduledAt: { $gt: match.scheduledAt },
-      $or: [{ status: { $in: ['live', 'completed', 'walkover'] } }, { status: 'scheduled', scheduledAt: { $lte: at } }],
+      scheduledAt: { $gt: match.scheduledAt }, status: { $in: ['live', 'completed', 'walkover'] },
     });
     if (nextStarted) fail(409, 'CORRECTION_WINDOW_CLOSED', finalMessage);
   }
