@@ -10,13 +10,13 @@
   --arena-court-line: rgb(255 255 255 / 85%);
   color-scheme: light;
   /* Landing-only fonts; see docs/landing-fonts-migration.md before rolling them out app-wide. */
-  --font-display: 'Vidaloka', Georgia, serif;
+  --font-display: 'Libre Bodoni', Georgia, serif;
   --font-sans: 'Geist', system-ui, 'Segoe UI', Roboto, sans-serif;
   /* body sets font-family outside this wrapper, so re-apply it here for the new token to take effect. */
   font-family: var(--font-sans);
 }
-/* Vidaloka ships one weight; 400 avoids browser-faked bold. */
-.arena-landing :is(h1, h2, h3) { font-weight: 400; }
+/* Libre Bodoni is variable 400-700; 600 keeps its hairlines readable without going heavy. */
+.arena-landing :is(h1, h2, h3) { font-weight: 600; }
 .arena-landing[data-theme="dark"] {
   --color-brand-bg: #101a13;
   --color-brand-card: #27372b;
