@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { date, id, text } from './common.js';
 import { DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS } from '../services/entries.js';
+import { SPORTS } from '../services/sports.js';
 
 export const publicStatuses = ['open', 'closed', 'ongoing', 'completed'];
-export const sports = ['badminton', 'pickleball'];
+export const sports = SPORTS;
+
+const pickleballRules = z.object({
+  rallyScoring:    z.boolean().optional(),
+  timeoutsPerGame: z.number().int().min(0).max(5).optional(),
+}).strict().optional();
 
 export const transitions = {
   draft:     ['open', 'cancelled'],
@@ -47,6 +53,7 @@ const contactPersonInput = blankObjectToUndefined(z.object({
 export const tournamentInput = z.object({
   name:                   text.max(255),
   sport:                  z.enum(sports).default('badminton'),
+  pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
   rules:                  text.optional(),
@@ -67,6 +74,7 @@ export const tournamentInput = z.object({
 export const tournamentPatch = z.object({
   name:                   text.max(255).optional(),
   sport:                  z.enum(sports).optional(),
+  pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
   rules:                  text.optional(),

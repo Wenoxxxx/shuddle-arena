@@ -1,5 +1,6 @@
 import { manilaDateTime, manilaDayKey } from './manila-time.js';
 import { oneGame, stageRules } from './category-formats.js';
+import { sportOf } from './sports.js';
 import { planSchedule } from './schedule-plan.js';
 
 const dayMs = 86400000;
@@ -84,7 +85,8 @@ export function fitOptions(input) {
       dayOption('day-' + date, 'Add tournament day ' + date, { ...source, date, count: source.count || 1 });
     }
     for (const c of input.categories) {
-      if (input.tournament.schedulePublishedAt || input.started?.has(String(c._id))) continue;
+      // One game to 31 is a badminton format; pickleball keeps its 11/15/21 games.
+      if (input.tournament.schedulePublishedAt || input.started?.has(String(c._id)) || sportOf(input.tournament) === 'pickleball') continue;
       const formats = { bracket: oneGame, knockout: stageRules(c,input.tournament,{stage:'knockout'}) };
       check('format-' + c._id, 'Switch ' + [c.gender,c.type,c.levelLabel,c.ageGroup].filter(Boolean).join(' ') + ' bracket to One game to 31 (20 min)',{ categoryId: String(c._id), formats },
         { ...input,categories: input.categories.map(item => item === c ? { ...c,legacyRoundFormats:[],stageFormats: formats } : item) });

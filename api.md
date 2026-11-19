@@ -335,7 +335,7 @@ check-in/out merely by holding the owner role.
 | `POST /tournaments/:id/postpone` | Linked organizer/admin | `{startsAt,endsAt,reason?}`; dedicated action releases schedule blocks and notifies players |
 | `POST /tournaments/:id/cancel` | Linked organizer/admin | `{reason,confirm?}`; dedicated action queues eligible refunds; may require confirmation |
 | `GET /tournaments/:id/categories` | Signed in | Categories for visible tournaments; draft categories require linked organizer/admin |
-| `POST /tournaments/:id/categories` | Linked organizer/admin | Create category on a draft tournament |
+| `POST /tournaments/:id/categories` | Linked organizer/admin | Create category on a draft tournament. Pickleball tournaments default `stageFormats` to one game to 11, win by 2; pickleball `pointsPerGame` must be 11, 15 or 21 (also on PATCH) → 422 `VALIDATION_ERROR` |
 | `PATCH /tournaments/:id/categories/:catId` | Linked organizer/admin | Any category field (partial). Allowed while the tournament is `draft`, `open`, `closed` or `postponed` and the category draw is not locked (409 otherwise). On a published tournament: `type`, `gender`, `ageGroup` and `requiresBirthCert` cannot change once the category has a live entry (409 `CATEGORY_HAS_ENTRIES`); `slotLimit` cannot drop below the entries holding a slot (409); a new `entryFee` applies to new entries only. Returns `meta {changed, regenerateDraw}`; `regenerateDraw` is true when format/bracket fields changed and a draft draw exists. Published edits are audited as `category_settings_changed` |
 | `DELETE /tournaments/:id/categories/:catId` | Linked organizer/admin | Delete draft category before draw lock |
 | `GET /tournaments/:id/organizers` | Linked main organizer/admin | Active main/co-organizer assignments |
@@ -372,7 +372,7 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/payments/:paymentId/proof/content?token=` | Signed link holder who is still a linked organizer | Streams the proof inline, `Cache-Control: private, no-store`; every view is audited as `payment_proof_viewed` |
 | `GET /tournaments/:id/official-players` | Any signed-in user | Names, category and team only (no IDs, documents, contacts, or payment data). Hidden (`data: []`, `meta.visible: false`) until the tournament's `officialPlayersFrom` time; managers of the tournament always see it. Query: `paid=true` (active entries only), `categoryId`, `q` |
 
-Tournament fields: `sport` (`badminton` or `pickleball`; defaults to `badminton` on create; draft only, so it is fixed once published, which means a PATCH on a published tournament → 409 `CONFLICT`; picks the scoring rules), `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
+Tournament fields: `sport` (`badminton` or `pickleball`; defaults to `badminton` on create; draft only, so it is fixed once published, which means a PATCH on a published tournament → 409 `CONFLICT`; picks the scoring rules), `pickleballRules` (pickleball only: `{rallyScoring?: boolean, timeoutsPerGame?: 0–5}`, defaults side-out scoring and 2 timeouts; draft only), `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
 
 Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline, sends one payment reminder per entry inside the lead window, and applies account-recovery transfers whose 48-hour hold has passed. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, organizer approval, and the Super Admin recovery queue, so slots are released and transfers applied even without the job.
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |
@@ -441,10 +441,11 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
 | `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP |
-| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`) |
+| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`). Also `sport`, and `pickleballRules` for pickleball |
 | `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/coin-toss` | Assigned player after unlock | Serving/receiving players and court ends |
-| `POST /umpire/matches/:matchId/point` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}` |
+| `POST /umpire/matches/:matchId/point` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}`. Pickleball: `side` is the rally winner. In side-out scoring only the serving side scores; a lost serve moves to server 2 or sides out |
+| `POST /umpire/matches/:matchId/timeout` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}`. Pickleball only (409 `CONFLICT` for badminton); 422 when the side has no timeouts left this game. Undo reverses the latest point or timeout |
 | `POST /umpire/matches/:matchId/undo` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/prompt` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
@@ -452,8 +453,8 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both"}` |
 | `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
-| `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only |
-| `GET /matches/:matchId/live` | Player | Live score view; signed-in only |
+| `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only. Each row has `sport` and, for pickleball, `serve {side, serverNumber, call, timeoutsUsed}` (no player ids) |
+| `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport` and the pickleball `serve` block |
 
 ### History, reports, exports, audit and editions
 
