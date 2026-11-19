@@ -41,7 +41,7 @@ const saveIntegration = (key, body) => ({
 })[key](body);
 
 /** Provider-keyed integrations the global reset restores; library-only ones (Leaflet) keep their settings. */
-const resettableKeys = ['google', 'recaptcha', 'resend'];
+const resettableKeys = ['google', 'recaptcha', 'resend', 'leaflet'];
 
 const isCustomized = (key, integration) => credentialFields[key].some(field => integration[field.name]?.overridden);
 
@@ -233,7 +233,7 @@ export default function SettingsPage() {
           <CardDescription>Changes take effect immediately. Disabled features remain visible with a maintenance notice.</CardDescription>
           <CardAction>
             <Button type="button" variant="outline" size="sm" onClick={resetToDefaults} disabled={busy || !customizedKeys.length}
-              title={customizedKeys.length ? 'Restore the server default keys for Google sign-in, reCAPTCHA and Brevo' : 'All integrations already use the server defaults'}>
+              title={customizedKeys.length ? 'Restore the server default keys for Google sign-in, reCAPTCHA and Brevo, and the default map location' : 'All integrations already use the server defaults'}>
               <RotateCcw size={14} aria-hidden="true" /> Reset to default
             </Button>
           </CardAction>
