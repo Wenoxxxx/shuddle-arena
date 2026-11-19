@@ -27,18 +27,6 @@ export function assertStageFormatsForSport(tournament, stageFormats) {
   }
 }
 
-const badmintonEngine = Object.freeze({
-  sport: 'badminton',
-  undoableActions: ['point'],
-  createInitialScoreState: badminton.createInitialScoreState,
-  awardPoint: badminton.awardPoint,
-  acknowledgePrompt: badminton.acknowledgePrompt,
-  undoPointState: badminton.undoPointState,
-  validateNormalResult: badminton.validateNormalResult,
-  buildMatchResult: badminton.buildMatchResult,
-  callTimeout: () => fail(409, 'CONFLICT', 'Timeouts are tracked for pickleball matches only'),
-});
-
 // The pure engine throws plain Errors for broken rules; surface them as 422s instead of 500s.
 const asRuleErrors = engine => Object.freeze(Object.fromEntries(Object.entries(engine).map(([name, value]) => [
   name,
@@ -77,10 +65,10 @@ function createPickleballEngine(tournament) {
   });
 }
 
-/** Scoring engine for a tournament: same call shape for every sport so the umpire flow stays sport-agnostic. */
-export const scoringEngine = tournament => sportOf(tournament) === 'pickleball'
+/** Pickleball scoring engine with the badminton engine's call shape, or null for badminton tournaments. */
+export const pickleballEngine = tournament => sportOf(tournament) === 'pickleball'
   ? createPickleballEngine(tournament)
-  : badmintonEngine;
+  : null;
 
 /** Public serve details for live views: no player ids, only side, server number and the called score. */
 export function liveServe(tournament, scoreState) {
