@@ -1,17 +1,16 @@
-import InitialsAvatar from '../../components/profile/InitialsAvatar';
-import { ArrowLeft, CalendarDays, Search, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
-import { entryApi, tournamentApi, verificationApi } from '../../lib/api';
+import EntryForm from '../../components/entry/EntryForm';
+import { tournamentApi, verificationApi } from '../../lib/api';
 import VerificationStatus from '../../components/verification/VerificationStatus';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -43,12 +42,6 @@ export function PlayerTournamentDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [entryCategory, setEntryCategory] = useState(null);
-  const [teamName, setTeamName] = useState('');
-  const [partnerQuery, setPartnerQuery] = useState('');
-  const [partnerResults, setPartnerResults] = useState([]);
-  const [partner, setPartner] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState('');
   const [verification, setVerification] = useState(null);
 
   useEffect(() => {
@@ -65,17 +58,6 @@ export function PlayerTournamentDetail() {
     return () => { active = false; };
   }, [id]);
 
-  useEffect(() => {
-    if (entryCategory?.type !== 'doubles' || partnerQuery.trim().length < 2) return undefined;
-    let active = true;
-    const timer = setTimeout(() => {
-      entryApi.partnerSearch(partnerQuery.trim())
-        .then(({ data }) => { if (active) setPartnerResults(data ?? []); })
-        .catch(failure => { if (active) toast.error(failure.message); });
-    }, 300);
-    return () => { active = false; clearTimeout(timer); };
-  }, [entryCategory, partnerQuery]);
-
   if (loading) return <Page><p className="text-sm text-muted-foreground">Loading…</p></Page>;
   if (error) return <Page><p className="text-sm text-destructive">{error}</p></Page>;
   if (!tournament) return <Page><p className="text-sm text-muted-foreground">Tournament not found.</p></Page>;
@@ -85,39 +67,10 @@ export function PlayerTournamentDetail() {
 
   const startEntry = category => {
     setEntryCategory(category);
-    setTeamName('');
-    setPartner(null);
-    setPartnerQuery('');
-    setPartnerResults([]);
-    setFormError('');
   };
 
   const closeEntry = () => {
     setEntryCategory(null);
-    setFormError('');
-  };
-
-  const submitEntry = async event => {
-    event.preventDefault();
-    setFormError('');
-    if (entryCategory.type === 'doubles' && !partner) {
-      setFormError('Select a partner account for doubles.');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      await entryApi.create(t._id, {
-        categoryId: entryCategory._id,
-        ...(teamName.trim() ? { teamName: teamName.trim() } : {}),
-        ...(entryCategory.type === 'doubles' ? { partnerId: partner.id } : {}),
-      });
-      toast.success(entryCategory.type === 'doubles' ? 'Invite sent to your partner' : 'Entry submitted for review');
-      navigate('/player/entries');
-    } catch (failure) {
-      setFormError(failure.message);
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   return (
@@ -254,18 +207,17 @@ export function PlayerTournamentDetail() {
       </Card>
 
       {entryCategory && (
-        <Card className="border-brand-accent/30 bg-card shadow-sm">
-          <CardHeader>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <CardTitle className="font-display text-lg text-foreground">Enter {catLabel(entryCategory)}</CardTitle>
-                <CardDescription>Your profile, eligibility, and required documents are checked before submission.</CardDescription>
+        verification && verification.status !== 'verified' ? (
+          <Card className="border-brand-accent/30 bg-card shadow-sm">
+            <CardHeader>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="font-display text-lg text-foreground">Enter {catLabel(entryCategory)}</CardTitle>
+                </div>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label="Close entry form" onClick={closeEntry}><X size={16} /></Button>
               </div>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Close entry form" onClick={closeEntry}><X size={16} /></Button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {verification && verification.status !== 'verified' ? (
+            </CardHeader>
+            <CardContent>
               <div className="space-y-2">
                 <VerificationStatus status={verification.status} tournamentPlayerId={verification.tournamentPlayerId} />
                 <p className="text-sm text-muted-foreground">
@@ -277,61 +229,17 @@ export function PlayerTournamentDetail() {
                 </p>
                 <Button type="button" size="sm" variant="outline" onClick={() => navigate('/player/profile')}>Open tournament profile</Button>
               </div>
-            ) : (
-            <form className="space-y-4" onSubmit={submitEntry}>
-              <Label className="grid gap-1.5 text-sm font-medium text-foreground">
-                Team or club (optional)
-                <Input value={teamName} onChange={event => setTeamName(event.target.value)} placeholder="Defaults to your profile team" maxLength={120} />
-              </Label>
-
-              {entryCategory.type === 'doubles' && (
-                <div className="space-y-2">
-                  <Label className="grid gap-1.5 text-sm font-medium text-foreground">
-                    Partner
-                    {partner ? (
-                      <span className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3 text-sm font-normal">
-                        <span className="flex items-center gap-2"><InitialsAvatar name={partner.name} profile={partner} /> {partner.name}</span>
-                        <Button type="button" variant="ghost" size="xs" onClick={() => { setPartner(null); setPartnerQuery(''); }}>Change</Button>
-                      </span>
-                    ) : (
-                      <span className="relative">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-                        <Input className="pl-10" value={partnerQuery} onChange={event => setPartnerQuery(event.target.value)} placeholder="Search a player by name" />
-                      </span>
-                    )}
-                  </Label>
-                  {!partner && partnerQuery.trim().length >= 2 && (
-                    <div className="overflow-hidden rounded-lg border border-border">
-                      {partnerResults.length === 0
-                        ? <p className="p-3 text-sm text-muted-foreground">No player accounts found.</p>
-                        : partnerResults.map(player => (
-                          <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPartner(player); setPartnerResults([]); }}>
-                            <span className="flex min-w-0 items-center gap-2"><InitialsAvatar name={player.name} profile={player} /> <span className="truncate">{player.name}</span></span>
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {player.tournamentPlayerId || 'Verified'}
-                            </span>
-                          </button>
-                        ))}
-                    </div>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    Your partner must accept the invite from My entries before the entry goes to review.
-                  </p>
-                </div>
-              )}
-
-              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
-
-              <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-                <Button type="submit" size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={submitting}>
-                  {submitting ? 'Submitting…' : entryCategory.type === 'doubles' ? 'Send partner invite' : 'Submit entry'}
-                </Button>
-                <Button type="button" size="sm" variant="outline" disabled={submitting} onClick={closeEntry}>Cancel</Button>
-              </div>
-            </form>
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ) : (
+          <EntryForm
+            key={entryCategory._id}
+            tournament={tournament}
+            category={entryCategory}
+            onClose={closeEntry}
+            onSubmitted={() => { closeEntry(); navigate('/player/entries'); }}
+          />
+        )
       )}
     </Page>
   );
