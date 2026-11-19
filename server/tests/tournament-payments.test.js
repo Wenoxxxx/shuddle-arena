@@ -355,6 +355,7 @@ describe('tournament payments — official players list', () => {
     const { organizer, tournament, category } = await openTournament();
     const viewer = await readyPlayer({ firstName: 'Viewer' });
     const alpha = await readyPlayer({ firstName: 'Alpha', team: '' });
+    await alpha.agent.patch('/api/profile').send({ lastName: 'Zulu', suffix: 'Jr.' }).expect(200);
     await entryWith({ tournament, category, players: [alpha], amount: 500, teamName: '' });
     await entryWith({ tournament, category, players: [await readyPlayer({ firstName: 'Beta' })], status: 'active', amount: 500 });
 
@@ -376,7 +377,8 @@ describe('tournament payments — official players list', () => {
     for (const row of shown.body.data) {
       assert.deepEqual(Object.keys(row).sort(), ['category', 'names', 'players', 'team']);
     }
-    assert.ok(shown.body.data.some(row => row.names === 'Alpha Player' && row.team === 'None'));
+    assert.deepEqual(shown.body.data.map(row => row.names), ['Beta Player', 'Alpha Zulu Jr.']);
+    assert.equal(shown.body.data[1].players[0].suffix, 'Jr.');
     const serialized = JSON.stringify(shown.body);
     assert.doesNotMatch(serialized, /@example\.com|ENT-|GC-|_id|passwordHash/);
 

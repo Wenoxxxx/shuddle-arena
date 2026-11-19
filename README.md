@@ -11,6 +11,18 @@ demo data. See
 boundaries, and [backend structure](server/README.md) for the code organization.
 Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### 3.1 Registration and profile fields
+
+Accounts and managed players can have an optional profile picture. Use **My profile** to upload, replace, or remove your own picture. A representative manages pictures for their players in **My players**. Upload a JPG, PNG, or WebP of up to 5 MB. Profiles without a picture show initials.
+
+The optional name suffix must match the player's ID. Choose Jr., Sr., II, III, IV, or V, or leave it blank. Tournament displays, letters, and exports include the suffix. Match cards show surname first, followed by given name, middle initial when available, and suffix. Lists sort by surname and given name. Both duplicate checks ignore the suffix when comparing names and birthdates.
+
+### 3.2 Verification and private storage
+
+Profile pictures are optional and have no effect on ID verification, required documents, or eligibility. The server checks the file contents, applies orientation, crops the center to a square, and stores clean 512 px and 96 px JPEGs in a private GridFS bucket. It discards the original and its metadata, including EXIF and GPS. Replacing or removing a picture deletes both previous sizes.
+
+The default viewing policy allows the player, their representative, a manager reviewing an entry that includes the player in a tournament they manage, and the Super Admin. Signed links expire within five minutes, require the viewer's session, and recheck access on use. The policy lives in `server/src/services/profile-pictures.js`.
+
 ### 4.1 Tournament courts and scheduling
 
 Use the tournament’s Courts tab to plan each Manila day, including its court count, hours, break and optional booking links. Review the fit and confirm a suggested change, or schedule what fits. The generator shares courts across brackets, reserves a full preceding slot of rest by default, and places feeder matches first. Schedule remaining preserves existing placements.
@@ -19,11 +31,19 @@ Use the tournament’s Courts tab to plan each Manila day, including its court c
 
 Choose a bracket format and a knockout format when adding or editing a category. One game to 31 takes 20 minutes. Best of three to 21, cap 30, takes 30 minutes. Custom slots include briefing, warm-up, games and intervals. Scoring and slots lock when a category match starts or the schedule is published.
 
+### 6.2 Registration screening and letters
+
+Registration review shows each entrant's picture or initials beside their name. Managers can use the picture as a visual reference while checking the required ID. The server records manager picture views in the audit log. Letters, emails, and exports contain names without profile pictures or picture links.
+
 ### 11. Player schedule
 
 After publication, players see **Time to be announced** for matches awaiting a slot. Standings and live scoring use the category’s stage rules.
 
 For an existing installation, stop the API and run `npm.cmd --prefix server run db:setup` before starting the updated server. This backfills category formats, preserves historical round rules, and updates the booking block index for daily windows.
+
+### 12. Spectator and player-facing views
+
+Official player lists, partner search, brackets, match cards, and history use initials avatars. These views never request private pictures. Existing sign-in and tournament publication rules still apply.
 
 ## System Features
 

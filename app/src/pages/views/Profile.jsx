@@ -7,7 +7,7 @@ import {
   AlertTriangle, Circle, CircleCheck, ClipboardCheck, ExternalLink, FileCheck2, FileText, HardDrive, Mail, MapPin, Phone, Save,
   ShieldCheck, Swords, Upload, UserRound, Users,
 } from 'lucide-react';
-import { Avatar, AvatarFallback } from '../../components/ui/avatar';
+import PrivatePicture from '../../components/profile/PrivatePicture';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/card';
@@ -276,7 +276,6 @@ export default function Profile({ role = 'User' }) {
   const isPlayer = role === 'Player';
   const details = profile?.profile ?? {};
   const fullName = playerName(form);
-  const initials = `${form.firstName.slice(0, 1)}${form.lastName.slice(0, 1)}`.toUpperCase() || (profile?.email ?? 'U').slice(0, 1).toUpperCase();
   const documentsByKind = Object.fromEntries(documents.map(document => [document.kind, document]));
   const idStatus = details.idStatus ?? 'unverified';
   const nameOf = (list, code) => list.find(option => option.code === code)?.name;
@@ -361,9 +360,7 @@ export default function Profile({ role = 'User' }) {
       <Card className="pt-0">
         <div aria-hidden="true" className="h-28 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.18),transparent_45%),linear-gradient(120deg,#0c6017,#17842a_55%,#6fbf73)]" />
         <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Avatar className="-mt-14 size-24 ring-4 ring-card after:hidden">
-            <AvatarFallback className="bg-brand-accent text-2xl font-bold text-white">{initials}</AvatarFallback>
-          </Avatar>
+          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="break-words font-display text-2xl font-semibold text-foreground">{fullName || 'Your profile'}</h2>

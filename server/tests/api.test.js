@@ -1,6 +1,8 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
+import sharp from 'sharp';
+import { signedDocumentToken } from '../src/services/documents.js';
 import bcrypt from 'bcrypt';
 import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -1780,7 +1782,7 @@ describe('tournament module — slice 2', () => {
 
   it('invites a partner, lets them accept, and only the submitter can cancel', async () => {
     const { tournament, category } = await openTournament({ type: 'doubles', gender: 'mixed', slotLimit: 8 });
-    const submitter = await readyPlayer({ firstName: 'Mika', sex: 'female' });
+    const submitter = await readyPlayer({ firstName: 'Mika', suffix: 'III', sex: 'female' });
     const partner = await readyPlayer({ firstName: 'Paolo', sex: 'male' });
 
     const self = await submitter.agent.post(entryPath(tournament))
@@ -1795,12 +1797,14 @@ describe('tournament module — slice 2', () => {
 
     const notices = await partner.agent.get('/api/notifications').expect(200);
     const notice = notices.body.data.find(item => item.title === 'Doubles partner invite');
+    assert.match(notice.message, /Mika Player III/);
     assert.equal(notice.actionUrl, '/player/entries');
     assert.equal(notice.related.registrationId, created.body.data._id);
     const invite = await partner.agent.get('/api/entries/mine').query({ entryId: notice.related.registrationId }).expect(200);
     const missing = await partner.agent.get('/api/entries/mine').query({ entryId: '000000000000000000000000' }).expect(200);
     assert.deepEqual(missing.body.data, []);
     const pending = invite.body.data.find(entry => entry._id === created.body.data._id);
+    assert.ok(pending.players.some(p => p.name === 'Mika Player III'));
     assert.equal(pending.canRespond, true);
     assert.equal(pending.canCancel, false);
 
@@ -1928,8 +1932,56 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     return { organizer, tournament, category, player, entry };
   }
 
+  it('limits private picture links to the viewer and current registration access and audits reads', async () => {
+    const { organizer, player, entry, tournament } = await reviewFixture({ player: { suffix: 'III' } });
+    const stranger = await account(['player', 'tournament_organizer']);
+    const admin = await account(['superadmin']);
+    const base = `/api/profile/pictures/${player.user._id}`;
+    const picture = await sharp({ create: { width: 100, height: 50, channels: 3, background: 'red' } })
+      .jpeg().withExif({ IFD0: { Artist: 'Private Artist' }, IFD3: { GPSLatitudeRef: 'N' } }).toBuffer();
+    assert.ok((await sharp(picture).metadata()).exif);
+    assert.equal((await player.agent.get(base + '/url').expect(200)).body.data, null);
+    await player.agent.post(base).attach('file', picture, 'private.jpg').expect(204);
+    const own = (await player.agent.get(base + '/url?size=full').expect(200)).body.data;
+    assert.ok(new Date(own.expiresAt) - Date.now() <= 300000);
+    const storedPicture = await models.users.findById(player.user._id).select('+profilePicture').lean();
+    const expired = signedDocumentToken(config, {
+      userId: `picture:${player.user._id}:${player.user._id}::full`, documentId: storedPicture.profilePicture.full, ttlSeconds: -1,
+    });
+    await player.agent.get(base + '/content?size=full&token=' + expired.token).expect(403);
+    const image = await player.agent.get('/api' + own.path).expect(200).expect('Cache-Control', 'private, no-store');
+    const meta = await sharp(image.body).metadata();
+    assert.deepEqual([meta.width, meta.height, meta.format, meta.exif, meta.xmp], [512, 512, 'jpeg', undefined, undefined]);
+    const review = base + '/url?entryId=' + entry._id;
+    await stranger.agent.get(review).expect(403);
+    await models.tournament_registrations.updateOne({ _id: entry._id }, { $set: { partnerId: player.user._id, partnerStatus: 'pending' } });
+    await organizer.agent.get(review).expect(403);
+    await models.tournament_registrations.updateOne({ _id: entry._id }, { $unset: { partnerId: 1, partnerStatus: 1 } });
+    await stranger.agent.get('/api' + own.path).expect(403);
+    await organizer.agent.get(base + '/url').expect(403);
+    const link = (await organizer.agent.get(review).expect(200)).body.data.path;
+    await organizer.agent.get('/api' + link.replace('size=thumb', 'size=full')).expect(403);
+    await organizer.agent.get('/api' + link.replace('token=', 'token=0.')).expect(403);
+    await admin.agent.get('/api' + link).expect(403);
+    const thumb = await organizer.agent.get('/api' + link).expect(200);
+    assert.equal((await sharp(thumb.body).metadata()).width, 96);
+    assert.equal(await models.admin_audit.countDocuments({ action: 'profile_picture_viewed', actorId: organizer.user._id, targetId: player.user._id }), 1);
+    const adminLink = (await admin.agent.get(base + '/url').expect(200)).body.data.path;
+    await admin.agent.get('/api' + adminLink).expect(200);
+    await admin.agent.delete(base).send({}).expect(403);
+    const details = await organizer.agent.get(`/api/organizer/registrations/${entry._id}`).expect(200);
+    assert.equal(details.body.data.players[0].name, 'Review Player III');
+    assert.equal(details.body.data.players[0].idStatus, 'unverified');
+    const results = await stranger.agent.get('/api/players/partner-search?q=Review').expect(200);
+    assert.doesNotMatch(JSON.stringify(results.body), /profilePicture|pictureUrl|avatarUrl|\/content\?|private\.jpg/i);
+    await models.tournament_organizers.updateOne({ tournamentId: tournament._id, userId: organizer.user._id }, { $set: { status: 'revoked' } });
+    await organizer.agent.get('/api' + link).expect(403);
+    await player.agent.delete(base).send({}).expect(204);
+    await player.agent.get('/api' + own.path).expect(403);
+  });
+
   it('approve issues a code, snapshots the deadline, and emails the letter; reject needs a preset reason', async () => {
-    const { organizer, entry, player, tournament } = await reviewFixture();
+    const { organizer, entry, player, tournament } = await reviewFixture({ player: { suffix: 'IV' } });
     devOutbox.length = 0;
 
     const approved = await organizer.agent.patch(`/api/organizer/registrations/${entry._id}`)
@@ -1940,6 +1992,8 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     const letter = devOutbox.find(mail => mail.to === player.user.email);
     assert.ok(letter, 'approval letter should be queued in dev mode');
     assert.match(letter.subject, /Entry approved/);
+    assert.match(letter.textContent, /Review Player IV/);
+    assert.doesNotMatch(JSON.stringify(letter), /profile.pictures|avatarUrl|data:image/i);
     assert.match(letter.textContent, new RegExp(approved.body.data.entryCode));
     assert.match(letter.textContent, /GCash QR: https:\/\/example\.com\/gcash\.png/);
     assert.match(letter.textContent, /Refund policy: Refunds only before the withdrawal cutoff/);
@@ -2271,6 +2325,40 @@ describe('managed player profiles', () => {
     }).expect(200);
     return rep;
   }
+
+  it('lets only the representative manage the picture and deletes replaced and removed GridFS bytes', async () => {
+    const rep = await representative();
+    const other = await representative();
+    const { body } = await rep.agent.post('/api/profile/players').send(managedBody()).expect(201);
+    const base = '/api/profile/pictures/' + body.data.id;
+    const files = connection.db.collection('profile_pictures.files');
+    const chunks = connection.db.collection('profile_pictures.chunks');
+    const filter = { 'metadata.subjectId': body.data.id };
+    const source = sharp({ create: { width: 150, height: 70, channels: 3, background: 'blue' } });
+    const png = await source.png().toBuffer();
+    await other.agent.post(base).attach('file', png, 'p.png').expect(403);
+    await rep.agent.post(base).attach('file', Buffer.from('%PDF-1.7'), 'fake.jpg').expect(422);
+    await rep.agent.post(base).attach('file', png.subarray(0, 24), 'truncated.png').expect(422);
+    await rep.agent.post(base).attach('file', Buffer.alloc(5 * 1024 * 1024 + 1), 'large.jpg').expect(413);
+    await rep.agent.post(base).attach('file', png, 'p.png').expect(204);
+    const original = await files.find(filter).toArray();
+    assert.equal(original.length, 2);
+    assert.ok(original.every(file => String(file.metadata.uploadedBy) === String(rep.user._id)));
+    const link = (await rep.agent.get(base + '/url').expect(200)).body.data.path;
+    await rep.agent.get('/api' + link).expect(200);
+    await other.agent.get('/api' + link).expect(403);
+    await other.agent.delete(base).send({}).expect(403);
+    await rep.agent.post(base).attach('file', await source.webp().toBuffer(), 'p.webp').expect(204);
+    await rep.agent.get('/api' + link).expect(403);
+    assert.equal(await files.countDocuments(filter), 2);
+    assert.equal(await chunks.countDocuments({ files_id: { $in: original.map(f => f._id) } }), 0);
+    const replacement = await files.find(filter).toArray();
+    await rep.agent.delete(base).send({}).expect(204);
+    assert.equal(await files.countDocuments(filter), 0);
+    assert.equal(await chunks.countDocuments({ files_id: { $in: replacement.map(f => f._id) } }), 0);
+    assert.equal((await rep.agent.get(base + '/url').expect(200)).body.data, null);
+    assert.equal(await models.player_documents.countDocuments({ userId: body.data.id }), 0);
+  });
 
   it('creates, lists and removes a managed player owned by the representative', async () => {
     const rep = await representative();

@@ -1,3 +1,4 @@
+import InitialsAvatar from '../profile/InitialsAvatar';
 /* eslint-disable react-refresh/only-export-components */
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -170,6 +171,7 @@ export function MatchDetail({ match, onClose, liveLink = false }) {
         {match.sides.map((side, index) => (
           <div key={index} className={`flex min-w-0 items-center justify-between gap-3 rounded-lg px-3 py-2 ${side.mine ? 'bg-brand-accent/10' : 'bg-muted/40'}`}>
             <span className="min-w-0">
+              {side.name && <InitialsAvatar name={side.name} />}
               <span className={`${truncate} max-w-full text-sm ${side.winner ? 'font-semibold' : ''}`} title={side.label}>{side.label}</span>
               {side.team && side.team !== 'None' && <span className={`${truncate} max-w-full text-xs text-muted-foreground`} title={side.team}>{side.team}</span>}
             </span>

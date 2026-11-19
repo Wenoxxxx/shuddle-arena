@@ -70,7 +70,7 @@ export async function createAuthController(models, config) {
             sub: profile.sub, email: profile.email.toLowerCase(), role,
             firstName: profile.given_name || String(profile.name || '').trim().split(/\s+/)[0] || 'Google',
             lastName: profile.family_name || String(profile.name || '').trim().split(/\s+/).slice(1).join(' ') || 'User',
-            picture: profile.picture || '', expiresAt: Date.now() + 10 * 60 * 1000,
+            expiresAt: Date.now() + 10 * 60 * 1000,
           };
           await sessionCall(req.session, 'save');
           return res.redirect(`${frontend}/auth/signup?google=complete`);
@@ -100,8 +100,7 @@ export async function createAuthController(models, config) {
       const user = await models.users.create({ email: pending.email, googleId: pending.sub,
         passwordHash: await bcrypt.hash(req.input.password, config.BCRYPT_ROUNDS), passwordSetAt: new Date(),
         roles: [req.input.role], profile: { firstName: pending.firstName, lastName: pending.lastName,
-          ...(req.input.suffix && { suffix: req.input.suffix }),
-          ...(pending.picture ? { avatarUrl: pending.picture } : {}) }, status: 'active', emailVerifiedAt: new Date() });
+          ...(req.input.suffix && { suffix: req.input.suffix }) }, status: 'active', emailVerifiedAt: new Date() });
       await rotateSession(req, user._id);
       await models.users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
       recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_up' });

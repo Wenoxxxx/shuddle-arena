@@ -60,6 +60,10 @@ const collections = {
       },
       currentTournamentId: { bsonType: ['objectId', 'null'], description: 'Organizer current tournament; client never decides access' },
       googleId: { bsonType: 'string' },
+      profilePicture: {
+        bsonType: 'object', required: ['full', 'thumb'],
+        properties: { full: { bsonType: 'objectId' }, thumb: { bsonType: 'objectId' } }
+      },
       passwordSetAt: { bsonType: 'date', description: 'Google account has a usable password after verified reset' },
       roles: {
         bsonType: 'array',

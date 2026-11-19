@@ -1,7 +1,8 @@
+import PrivatePicture from './PrivatePicture';
 import SuffixField from './SuffixField';
 import { playerName } from '../../../../shared/player-name.mjs';
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, FileCheck2, FileText, Plus, Trash2, Upload, UserRound } from 'lucide-react';
+import { ExternalLink, FileCheck2, FileText, Plus, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
@@ -303,8 +304,9 @@ export default function ManagedPlayers() {
               const name = playerName(player.profile);
               return <div key={player.id} className="space-y-3 rounded-xl border border-border p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 font-semibold text-foreground"><UserRound size={16} /> {name}</p>
+                  <div className="min-w-0 space-y-2">
+                    <PrivatePicture subjectId={player.id} profile={player.profile} editable />
+                    <p className="break-words font-semibold text-foreground">{name}</p>
                     <p className="mt-1 break-words text-xs text-muted-foreground">
                       {player.relationship} · {player.profile?.team || 'No team'} · {player.profile?.cityName || player.profile?.address?.cityCode || 'No address'}
                     </p>

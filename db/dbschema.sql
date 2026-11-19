@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   `managed_consent_accepted_by` CHAR(24) NULL,
   `current_tournament_id` CHAR(24) NULL COMMENT 'Organizer current tournament; client never decides access',
   `google_id` VARCHAR(255) NULL,
+  `profile_picture_full` CHAR(24) NULL,
+  `profile_picture_thumb` CHAR(24) NULL,
   `password_set_at` DATETIME(3) NULL COMMENT 'Google account has a usable password after verified reset',
   `roles` JSON NOT NULL COMMENT 'Player / Staff (owner-created) / Court Owner / Organizer (player upgrade) / Superadmin (provisioned).',
   `profile_first_name` TEXT NOT NULL,
