@@ -5,6 +5,7 @@ import { validate } from '../middleware/validate.js';
 import { text } from '../validators/common.js';
 import { roles } from '../middleware/require-role.js';
 import { tournamentInput, tournamentPatch, categoryInput, categoryPatch, registrationDecision } from '../validators/tournaments.js';
+import { guestPatchInput } from '../validators/entries.js';
 import { createTournamentsController } from '../controllers/tournaments.js';
 
 export function tournamentRouter(models, connection, config, auth, inviteLimit) {
@@ -54,6 +55,8 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
     validate(z.object({}).strict()), respectLock(models, 'registration'), c.archiveOrganizerRegistration);
   router.patch('/organizer/registrations/:id', auth, roles('tournament_organizer'),
     validate(registrationDecision), respectLock(models, 'registration'), c.decideOrganizerRegistration);
+  router.patch('/organizer/registrations/:id/guests/:index', auth, roles('tournament_organizer'),
+    validate(guestPatchInput), respectLock(models, 'registration'), c.patchOrganizerRegistrationGuest);
   router.get('/organizer/registrations/:id/documents/:documentId/url', auth, roles('tournament_organizer'),
     c.getOrganizerRegistrationDocumentUrl);
   router.get('/organizer/registrations/:id/documents/:documentId/content', auth, roles('tournament_organizer'),

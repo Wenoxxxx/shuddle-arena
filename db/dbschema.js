@@ -152,6 +152,23 @@ const collections = {
     }
   },
 
+  guest_documents: {
+    required: ['entryId', 'tournamentId', 'guestIndex', 'kind', 'fileId', 'contentType', 'size', 'uploadedAt', 'createdAt', 'updatedAt'],
+    properties: {
+      entryId: { bsonType: 'objectId', description: 'Tournament entry the guest belongs to' },
+      tournamentId: { bsonType: 'objectId' },
+      guestIndex: { bsonType: 'int', description: 'Position of the guest in the entry guests array' },
+      kind: { enum: ['valid_id', 'guardian_id', 'birth_certificate'] },
+      fileId: { bsonType: 'objectId', description: 'GridFS file id; never exposed as a public URL' },
+      contentType: { bsonType: 'string' },
+      size: { bsonType: 'int' },
+      originalName: { bsonType: 'string' },
+      uploadedAt: { bsonType: 'date' },
+      createdAt: { bsonType: 'date' },
+      updatedAt: { bsonType: 'date' }
+    }
+  },
+
   verification_change_requests: {
     required: ['userId', 'status', 'reason', 'createdAt', 'updatedAt'],
     properties: {
@@ -564,9 +581,8 @@ const collections = {
       categoryId: { bsonType: 'objectId', description: 'Required for entries submitted through the player entry form' },
       playerIds: {
         bsonType: 'array',
-        minItems: 1,
         items: { bsonType: 'objectId' },
-        description: '1=singles, 2=doubles (with partner); each player may hold only one live entry per category'
+        description: 'Account players (empty for guest-only entries); each player may hold only one live entry per category'
       },
       registeredBy: { bsonType: 'objectId' },
       submittedBy: { bsonType: 'objectId', description: 'Player who submitted this entry form' },
@@ -597,6 +613,28 @@ const collections = {
       currency: { bsonType: 'string', description: 'Currency snapshot, currently PHP' },
       teamName: { bsonType: 'string', description: 'One team/club per entry; defaults to submitter profile team' },
       teamKey: { bsonType: ['string', 'null'], description: 'Normalized team key; null when no team ("None" is never a team)' },
+      guests: {
+        bsonType: 'array',
+        description: 'Tournament-scoped guest players, stored on the entry only (no accounts, no history)',
+        items: {
+          bsonType: 'object',
+          properties: {
+            firstName: { bsonType: 'string' },
+            lastName: { bsonType: 'string' },
+            middleName: { bsonType: 'string' },
+            suffix: { enum: ['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'] },
+            birthdate: { bsonType: 'date' },
+            sex: { enum: ['male', 'female'] },
+            cityCode: { bsonType: 'string', description: 'PSGC city/municipality code, for place separation' },
+            cityName: { bsonType: 'string' },
+            teamName: { bsonType: 'string' },
+            teamKey: { bsonType: ['string', 'null'] },
+            relationship: { enum: ['parent', 'guardian', 'coach', 'relative', 'other', null] },
+            consentAt: { bsonType: ['date', 'null'] },
+            warningAcknowledged: { bsonType: 'bool' }
+          }
+        }
+      },
       seed: { bsonType: ['int', 'null'], description: '1,2,3... null until organizer seeds' },
       status: { enum: [
         'pending', 'confirmed', 'waitlisted', 'withdrawn',
@@ -982,6 +1020,8 @@ const indexes = [
   },
   { collection: 'verification_change_requests', keys: { userId: 1, status: 1, createdAt: -1 }, options: {} },
   { collection: 'verification_change_requests', keys: { status: 1, createdAt: 1 }, options: {} },
+  { collection: 'guest_documents', keys: { entryId: 1, guestIndex: 1, kind: 1 }, options: { unique: true } },
+  { collection: 'guest_documents', keys: { tournamentId: 1 }, options: {} },
   { collection: 'player_documents', keys: { userId: 1, kind: 1 }, options: { unique: true } },
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
   { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },

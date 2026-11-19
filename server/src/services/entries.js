@@ -23,10 +23,13 @@ export const REJECTION_REASONS = {
   category_full: 'Category full or registration closed',
   partner_not_confirmed: 'Partner not confirmed',
   incomplete_or_duplicate: 'Incomplete information, or duplicate entry',
+  guest_id_unclear: 'Guest ID unclear or does not match the name',
+  guest_birth_certificate_invalid: 'Guest birth certificate missing or invalid',
   other: 'Other',
 };
 
 export const DOCUMENT_REJECTION_REASONS = ['id_unclear', 'guardian_id_missing', 'birth_certificate_invalid'];
+export const GUEST_DOCUMENT_REJECTION_REASONS = ['guest_id_unclear', 'guest_birth_certificate_invalid'];
 
 const ENTRY_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -54,6 +57,26 @@ export function slotCount(models, categoryId, session) {
 }
 
 const displayName = player => playerName(player.profile) || 'This player';
+
+/** Tournament-scoped guest display name (names and team only, never IDs or documents). */
+export function guestDisplayName(guest) {
+  const middle = guest?.middleName ? ` ${guest.middleName}` : '';
+  const suffix = guest?.suffix ? ` ${guest.suffix}` : '';
+  return `${guest?.firstName ?? ''}${middle} ${guest?.lastName ?? ''}${suffix}`.trim().replace(/\s+/g, ' ');
+}
+
+/** Entry display names and team, including tournament-scoped guests. */
+export function entryDisplayParts(entry, usersById) {
+  const accounts = (entry?.playerIds ?? []).map(playerId => usersById?.get(String(playerId))).filter(Boolean);
+  const names = accounts.map(user => playerName(user.profile)).filter(Boolean);
+  const guestNames = (entry?.guests ?? []).map(guestDisplayName).filter(Boolean);
+  return {
+    names: [...names, ...guestNames],
+    name: [...names, ...guestNames].join(' / ') || 'Player',
+    team: String(entry?.teamName ?? accounts[0]?.profile?.team ?? '').trim() || 'None',
+    hasGuests: (entry?.guests ?? []).length > 0,
+  };
+}
 
 /** Profile fields every entrant must have on file before an entry is accepted (FR 3.1). */
 export function requiredProfileBlock(players) {
