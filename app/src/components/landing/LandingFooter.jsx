@@ -13,7 +13,7 @@ export default function LandingFooter() {
           <span>&copy; {new Date().getFullYear()} AAGO Systems</span>
           <nav aria-label="Footer">
             <Link to="/auth/login" id="footer-login-link">Sign in</Link>
-            <a href="#locations">Location</a>
+            <a href="/#locations">Location</a>
             <a href="#home">Back to top</a>
           </nav>
         </div>
