@@ -572,19 +572,27 @@ export function createResultsService(models, connection, { now = () => new Date(
 
     const sideView = (match, side) => {
       const entry = entryById.get(idString(match[`entry${side}`]));
-      const feeder = match.roundNo > 1
+      // Double elimination names its feeders; other knockouts are fed by bracket position.
+      const sourceMatch = idString(match[`sourceMatch${side}`]);
+      const take = match[`sourceTake${side}`] === 'loser' ? 'Loser' : 'Winner';
+      const feeder = sourceMatch ? stored.find(item => String(item._id) === sourceMatch) : match.roundNo > 1
         ? at.get(`${match.roundNo - 1}:${side === 'A' ? match.position * 2 - 1 : match.position * 2}`)
         : null;
       let placeholder = null;
       let bye = false;
       if (!entry) {
         const source = parseSource(match, side);
-        if (feeder?.status === 'bye') {
+        if (feeder?.status === 'bye' && sourceMatch) {
+          // A double-elimination bye passes on its one pending side (e.g. "Loser of G2"); none left means a real bye.
+          const pending = take === 'Winner' && [feeder.labelA, feeder.labelB].find(label => label && !['TBD', 'BYE'].includes(label));
+          if (pending) placeholder = pending;
+          else bye = true;
+        } else if (feeder?.status === 'bye') {
           const feederSide = SIDES.find(item => feeder[`entry${item}`] || parseSource(feeder, item));
           const feederSource = feederSide ? parseSource(feeder, feederSide) : null;
           placeholder = feederSource ? qualifierLabel(feederSource.group, feederSource.rank) : feederSide ? feeder[`label${feederSide}`] : 'BYE';
         } else if (feeder) {
-          placeholder = feeder.outcomeType === 'DOUBLE_DEFAULT' ? 'No entry (double default)' : `Winner of G${numbers.get(String(feeder._id)) ?? '?'}`;
+          placeholder = feeder.outcomeType === 'DOUBLE_DEFAULT' ? 'No entry (double default)' : `${take} of G${numbers.get(String(feeder._id)) ?? '?'}`;
         } else if (source) {
           placeholder = qualifierLabel(source.group, source.rank);
         } else {
@@ -605,7 +613,7 @@ export function createResultsService(models, connection, { now = () => new Date(
     const rounds = [];
     for (const match of stored) {
       let round = rounds.find(item => item.roundNo === match.roundNo);
-      if (!round) rounds.push(round = { roundNo: match.roundNo, name: match.round, matches: [] });
+      if (!round) rounds.push(round = { roundNo: match.roundNo, name: match.round, ...(match.bracket ? { bracket: match.bracket } : {}), matches: [] });
       round.matches.push({
         id: String(match._id), position: match.position, gameNumber: numbers.get(String(match._id)) ?? null,
         status: match.status, outcomeType: match.outcomeType ?? null,

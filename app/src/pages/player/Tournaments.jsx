@@ -154,6 +154,9 @@ export function PlayerTournamentDetail() {
             {t.schedulePublishedAt && <Link to={`/player/tournaments/${t._id}/schedule`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
               Tournament schedule →
             </Link>}
+            {t.sport === 'pickleball' && <Link to="/player/pickleball-rules" className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+              Pickleball rules →
+            </Link>}
           </div>
 
           {categories.length > 0 && (
