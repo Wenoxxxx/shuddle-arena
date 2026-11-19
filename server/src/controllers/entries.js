@@ -36,6 +36,8 @@ function userSummary(user) {
     lastName: user.profile?.lastName ?? '',
     name: playerName(user.profile),
     idStatus: user.profile?.idStatus ?? 'unverified',
+    verificationStatus: user.profile?.verificationStatus ?? 'none',
+    tournamentPlayerId: user.profile?.tournamentPlayerId ?? '',
   };
 }
 
@@ -139,6 +141,19 @@ export function createEntriesController(models, connection, config) {
       if (!category) fail(404, 'NOT_FOUND', 'Category not found');
 
       const entrant = req.user;
+      const entrantStatus = entrant.profile?.verificationStatus ?? 'none';
+      if (entrantStatus !== 'verified') {
+        const message = entrantStatus === 'pending'
+          ? 'Your Tournament Player verification is pending review. New entries are blocked until it is decided.'
+          : entrantStatus === 'rejected'
+            ? 'Your Tournament Player verification was rejected. Resubmit it before entering tournaments.'
+            : 'Complete Tournament Player verification before entering tournaments.';
+        fail(403, 'VERIFICATION_REQUIRED', message);
+      }
+      const pendingChange = await models.verification_change_requests.findOne({ userId: entrant._id, status: 'pending' }).select('_id').lean();
+      if (pendingChange) {
+        fail(409, 'CHANGE_REQUEST_PENDING', 'You have a pending name/sex change request. New entries are blocked until it is decided.');
+      }
 
       const players = [entrant];
       let partner = null;
@@ -150,6 +165,13 @@ export function createEntriesController(models, connection, config) {
           _id: id.parse(req.input.partnerId), status: 'active', roles: 'player',
         });
         if (!partner) fail(404, 'NOT_FOUND', 'Partner player account not found');
+        if ((partner.profile?.verificationStatus ?? 'none') !== 'verified') {
+          fail(409, 'PARTNER_NOT_VERIFIED', 'Your partner must be a verified Tournament Player before you can invite them.');
+        }
+        const partnerPendingChange = await models.verification_change_requests.findOne({ userId: partner._id, status: 'pending' }).select('_id').lean();
+        if (partnerPendingChange) {
+          fail(409, 'PARTNER_CHANGE_PENDING', 'Your partner has a pending name/sex change request. Entries are blocked until it is decided.');
+        }
         players.push(partner);
         partnerNeedsInvite = true;
       } else if (req.input.partnerId) {
@@ -380,10 +402,13 @@ export function createEntriesController(models, connection, config) {
       const players = await models.users.find({
         _id: { $ne: req.user._id },
         status: 'active', roles: 'player',
+        'profile.verificationStatus': 'verified',
         $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }] })),
       }).select('profile').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(20).lean();
       res.json({ data: players.map(player => ({
         ...userSummary(player),
+        verificationStatus: player.profile?.verificationStatus ?? 'none',
+        tournamentPlayerId: player.profile?.tournamentPlayerId ?? '',
         age: ageOn(player.profile?.birthdate),
         ageGroup: null,
       })) });

@@ -90,6 +90,8 @@ function playerReviewSummary(user) {
     team: profile.team ?? '',
     idStatus: profile.idStatus ?? 'unverified',
     duplicateFlag: Boolean(profile.duplicateFlag),
+    verificationStatus: profile.verificationStatus ?? 'none',
+    tournamentPlayerId: profile.tournamentPlayerId ?? '',
   };
 }
 
@@ -777,6 +779,10 @@ export function createTournamentsController(models, connection, config) {
         const playerId = req.input.playerId;
         if (!playerId || !entry.playerIds.some(value => String(value) === playerId)) {
           fail(422, 'VALIDATION_ERROR', 'Choose which player needs to fix their document');
+        }
+        const allVerified = orderedUsers.length > 0 && orderedUsers.every(player => (player.profile?.verificationStatus ?? 'none') === 'verified');
+        if (allVerified) {
+          fail(422, 'DOCUMENT_VERIFIED', 'These players are verified Tournament Players. Use an eligibility reason (age group, level, limit or partner) instead of an ID or birth-certificate reason.');
         }
       }
 
