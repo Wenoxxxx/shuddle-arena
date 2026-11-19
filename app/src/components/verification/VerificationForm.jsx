@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
@@ -163,6 +164,9 @@ export default function VerificationForm({ profile, onSubmitted }) {
             I confirm my birthdate is correct. It cannot be changed.
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error.includes("can't access") && (
+          <p className="text-sm"><Link to="/player/recovery" className="text-brand-accent hover:underline">I can&apos;t access my old account</Link></p>
+        )}
           <Button type="submit" size="sm" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit verification'}</Button>
         </form>
       </CardContent>

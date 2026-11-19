@@ -211,6 +211,16 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments` |
 | `POST /auth/logout` | Any | `{}`; destroys session, clears cookie; 204 |
 | `POST /auth/forgot-password` | Public | `{email}`; currently 503 `NOT_CONFIGURED` |
+| `POST /auth/reset-password` | Public | `{token,password}`; accepts the 6-digit emailed code or a 64-hex link token (recovery set-password links); single use, 400 when invalid or expired |
+| `GET /auth/recovery/objection/:id?token=` | Public, logged out OK | One-time objection link from the old-address email; cancels the transfer and flags the request for review. 409 once decided |
+| `POST /profile/recovery` | Signed in (new account), multipart | `{firstName,lastName,middleName?,suffix?,birthdate,note}` + ID photo under `file`. Max 3 requests per email per day (429). Matches the name and birthdate against verified accounts; the requester only ever sees their own status |
+| `GET /profile/recovery` | Signed in | Own recovery requests (no old-account data is ever returned here) |
+| `GET /profile/recovery/:id/id/url` | Own request | Short-lived signed content URL for the requester's own ID photo; views are audited |
+| `GET /profile/recovery/:id/id/content?token=` | Own request with signed link | Streams the requester's own ID photo; views are audited |
+| `GET /admin/recovery-requests?status=` | Superadmin | Oldest-first queue (`pending\|approved_hold\|applied\|declined\|objected\|cancelled\|all`) with the matched old account and both sides' document metadata; lazy hold application included in `meta.holdsApplied` |
+| `POST /admin/recovery-requests/:id/decision` | Superadmin | `{action:"approve"\|"decline",reason?,note?}`. Approve starts a 48-hour hold and emails the old address a one-time objection link. Decline needs a preset reason and notifies the requester |
+| `GET /admin/recovery-requests/:id/id/url`, `GET /admin/recovery-requests/:id/id/content?token=` | Superadmin | Signed access to the new ID photo; views are audited |
+| `GET /admin/recovery-requests/:id/old-documents/:kind/url`, `GET /admin/recovery-requests/:id/old-documents/:docId/content?token=` | Superadmin | Signed access to the old account's stored documents for side-by-side comparison; views are audited |
 
 Signup, Google sign-up completion and password reset require a password of
 at least 8 characters with an uppercase letter, a lowercase letter, a number
@@ -364,7 +374,7 @@ check-in/out merely by holding the owner role.
 
 Tournament fields: `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
 
-Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline and sends one payment reminder per entry inside the lead window. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, and organizer approval, so slots are released even without the job.
+Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline, sends one payment reminder per entry inside the lead window, and applies account-recovery transfers whose 48-hour hold has passed. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, organizer approval, and the Super Admin recovery queue, so slots are released and transfers applied even without the job.
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |
 | `POST /tournaments/:id/registrations` | Signed-in player/organizer/admin | Legacy placeholder; returns 501 `NOT_IMPLEMENTED`. Use `POST /tournaments/:id/entries` |
 | `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |

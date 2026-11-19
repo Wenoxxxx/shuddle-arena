@@ -15,6 +15,8 @@ Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Accounts have an optional profile picture. Use **My profile** to upload, replace, or remove your own picture. Upload a JPG, PNG, or WebP of up to 5 MB. Profiles without a picture show initials.
 
+Locked out of an old account? Use the "I can't access my old account" link on the sign-in page (or the duplicate-identity notice). From a new signed-in account, submit the old name and birthdate, a note, and a photo of your valid ID (max 3 requests per email per day). A Super Admin compares the new ID against the old account's stored documents, then approves with a 48-hour hold: the old address gets a one-time objection link, and the transfer applies only if nobody objects. Approval moves the old account to the new verified email, clears its sessions and password, sends a set-password link, and removes the new duplicate account. Entries and history stay. The requester only ever sees their own request status.
+
 There are two tiers: a **general account** (email + password, for court booking) and a **Tournament Player** (a general account that passed tournament verification). Only Tournament Players can enter tournaments, be invited as partners, or register others. Minors sign up for their own accounts; under-18 verification requires a guardian ID.
 
 The optional name suffix must match the player's ID. Choose Jr., Sr., II, III, IV, or V, or leave it blank. Tournament displays, letters, and exports include the suffix. Match cards show surname first, followed by given name, middle initial when available, and suffix. Lists sort by surname and given name. Identity checks ignore the middle name and suffix.
@@ -109,6 +111,7 @@ Official player lists, partner search, brackets, match cards, and history use in
 - Tournament Player verification under Profile > Tournament; only verified players can enter, be invited as partners, or be registered by another player
 - Register another player (singles) and doubles partner invites: searchable by name (min 3 letters), exact Tournament Player ID, or exact email; in-app plus email invites with one-time signed Accept/Decline links, 48-hour expiry, and a 24-hour reminder
 - Guest players (no account): tournament-scoped entries with a guest check, organizer-validated documents, and a 30-day document retention after completion
+- "I can't access my old account": claim a verified identity from a new account with a 48-hour hold, old-address objection link, and set-password link
 - Submitter-only payment proof; a doubles partner sees a read-only payment notice; the submitter always pays the full fee
 - Tournament history and signed-in public completed-player records
 - Court reviews and settings
@@ -319,6 +322,7 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - Cancelled entries can be hidden from organizer lists without deleting records or history.
 - Admin rankings and the platform-wide player masterlist are not implemented.
 - Part 2 assumptions: the 24-hour invite reminder is sent once per invite when expiry is within 24 hours (checked lazily on entry reads); guest city is free text used for place separation (PSGC cascading for guests is future work); "None" is never a team and never matches another team in separation.
+- Part 3 assumptions: the new email must equal the signed-in new account's email (verified at signup); the 48-hour hold starts at approval and the objection link is single-use via status change; the set-password link is a 64-hex token valid 24 hours and consumable through the existing reset-password endpoint; unmatched identities can only be declined, never approved.
 - Other demo-data screens and backend limits are listed in [api.md](api.md#implementation-boundaries).
 - Part 1 assumptions: pre-existing `idStatus: verified` rows do not auto-become Tournament Players (everyone starts at `verificationStatus: none`); the 3-per-month change-request limit uses a rolling 30 days; a rejected verification can be resubmitted but the birthdate still cannot change.
 
