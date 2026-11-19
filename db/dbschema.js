@@ -956,6 +956,7 @@ const collections = {
         }
       },
       winnerRegistrationId: { bsonType: ['objectId', 'null'], description: 'Bracket winner highlight (W badge)' },
+      completedAt: { bsonType: ['date', 'null'], description: 'When the umpire completed the match; bounds the correction window' },
       liveUpdatedAt: { bsonType: ['date', 'null'], description: 'LiveScores freshness' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: ['date', 'null'] }
