@@ -385,7 +385,7 @@ export function createSchedulingService(models, connection) {
       const tournament = await managerAccess(models, user, tournamentId);
       const [courts, categories] = await Promise.all([
         models.tournament_courts.find({ tournamentId }).sort({ name: 1 }).lean(),
-        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel drawStatus').lean(),
+        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel drawStatus stageFormats legacyRoundFormats').lean(),
       ]);
       const lockedIds = categories.filter(category => category.drawStatus === 'locked').map(category => category._id);
       const categoryIds = query.categoryId
@@ -404,11 +404,55 @@ export function createSchedulingService(models, connection) {
           .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
         models.matches.countDocuments(matchFilter),
       ]);
+      const managerEntries = await entryPlayers(models, visibleMatches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean));
+      const managerUserIds = [...new Set([...managerEntries.values()].flatMap(entry => entry.playerIds.map(String)))];
+      const [managerUsers, managerAssignments] = await Promise.all([
+        models.users.find({ _id: { $in: managerUserIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean(),
+        models.umpire_assignments.find({
+          tournamentId, status: { $in: ['invited', 'accepted', 'active'] },
+          day: { $in: [...new Set(visibleMatches.filter(match => match.scheduledAt).map(match => manilaDayKey(match.scheduledAt)))] },
+        }).select('playerId status day tournamentCourtId unlockedAt').lean(),
+      ]);
+      const managerNameById = new Map(managerUsers.map(item => [String(item._id), playerName(item.profile)]));
+      const managerRosterById = new Map(managerUsers.map(item => [String(item._id), rosterName(item.profile)]));
+      const managerCourtNameById = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court]));
+      const managerUmpireBySlot = new Map();
+      for (const assignment of managerAssignments) {
+        const owner = managerUsers.find(item => String(item._id) === String(assignment.playerId));
+        managerUmpireBySlot.set(`${assignment.tournamentCourtId}:${assignment.day}`, owner ? playerName(owner.profile) : 'Umpire');
+      }
+      const managerCategoryById = new Map(categories.map(category => [String(category._id), category]));
       const page = query.page;
       const pagedConflicts = conflicts.slice((page - 1) * query.limit, page * query.limit);
+      const categoryLabelOf = category => [
+        { mens: "Men's", womens: "Women's", mixed: 'Mixed' }[category.gender],
+        category.type === 'doubles' ? 'Doubles' : 'Singles', category.ageGroup, category.levelLabel,
+      ].filter(Boolean).join(' · ');
       return {
         tournament: { _id: tournament._id, name: tournament.name, scheduleRevision: tournament.scheduleRevision ?? 0, schedulePublishedAt: tournament.schedulePublishedAt ?? null, scoringSettings: settingsFor(tournament) },
-        matches: visibleMatches,
+        matches: visibleMatches.map(match => {
+          const court = managerCourtNameById.get(String(match.courtId));
+          return {
+            ...match,
+            category: categoryLabelOf(managerCategoryById.get(String(match.categoryId)) ?? {}),
+            gamesPerMatch: stageRules(managerCategoryById.get(String(match.categoryId)), tournament, match).gamesPerMatch,
+            court: court?.name ?? 'Court',
+            scores: match.score?.sets ?? [],
+            group: match.groupKey ?? null,
+            umpire: match.scheduledAt && court
+              ? managerUmpireBySlot.get(`${court._id}:${manilaDayKey(match.scheduledAt)}`) ?? null
+              : null,
+            sides: [match.entryA, match.entryB].map(entryId => {
+              const entry = managerEntries.get(String(entryId));
+              if (!entry) return 'TBD';
+              return {
+                names: entry.playerIds.map(id => managerNameById.get(String(id))).filter(Boolean),
+                rosterNames: entry.playerIds.map(id => managerRosterById.get(String(id))).filter(Boolean),
+                team: entry.teamName || 'None',
+              };
+            }),
+          };
+        }),
         courts, categories, conflicts: pagedConflicts,
         meta: { page, limit: query.limit, total: visibleTotal, conflictTotal: conflicts.length },
       };
@@ -761,7 +805,7 @@ export function createSchedulingService(models, connection) {
         .skip((query.page - 1) * query.limit).limit(query.limit).lean();
       const [total, courts, categories, entries, unscheduledCount] = await Promise.all([
         models.matches.countDocuments(filter),
-        models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean(),
+        models.tournament_courts.find({ tournamentId }).select('_id courtListingId name windows').lean(),
         models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean(),
         entryPlayers(models, matches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean)),
         models.matches.countDocuments({ tournamentId, categoryId: { $in: categoryIds }, status: 'scheduled', scheduledAt: null }),
