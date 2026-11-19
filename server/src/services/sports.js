@@ -27,6 +27,14 @@ export function assertStageFormatsForSport(tournament, stageFormats) {
   }
 }
 
+/** Category checks by sport: pickleball point targets, and double elimination for pickleball only. */
+export function assertCategoryForSport(tournament, input) {
+  if (input.format === 'double_elimination' && sportOf(tournament) !== 'pickleball') {
+    fail(422, 'VALIDATION_ERROR', 'Double elimination is available for pickleball tournaments');
+  }
+  assertStageFormatsForSport(tournament, input.stageFormats);
+}
+
 // The pure engine throws plain Errors for broken rules; surface them as 422s instead of 500s.
 const asRuleErrors = engine => Object.freeze(Object.fromEntries(Object.entries(engine).map(([name, value]) => [
   name,

@@ -1334,6 +1334,10 @@ describe('tournament module — slice 1', () => {
       .send({ ...base, stageFormats: { bracket: format(31), knockout: format(31) } }).expect(422);
     await agent.patch(`/api/tournaments/${tournament._id}/categories/${category._id}`)
       .send({ stageFormats: { bracket: format(15), knockout: format(12) } }).expect(422);
+
+    await agent.post(`/api/tournaments/${tournament._id}/categories`).send({ ...base, format: 'double_elimination' }).expect(201);
+    const badminton = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    await agent.post(`/api/tournaments/${badminton._id}/categories`).send({ ...base, format: 'double_elimination' }).expect(422);
   });
 
   it('accepts blank contact and payment objects from the create form', async () => {
