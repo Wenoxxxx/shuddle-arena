@@ -2,14 +2,16 @@ import { playerName } from '../../../shared/player-name.mjs';
 import { randomInt } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { ageEligibility, isUnder18 } from './age.js';
+import { signInviteToken } from './invites.js';
+import { buildInviteEmail, buildInviteNoticeEmail, deliverTournamentEmail } from './tournament-mail.js';
 
 /** README 6.1: an entry holds a slot only after approval. */
 export const SLOT_STATUSES = ['active', 'approved', 'payment_submitted', 'confirmed'];
 export const LIVE_ENTRY_STATUSES = [
-  'pending', 'confirmed', 'waitlisted', 'submitted', 'pending_partner',
+  'pending', 'confirmed', 'waitlisted', 'submitted', 'pending_partner', 'pending_invitee',
   'under_review', 'approved', 'payment_submitted', 'active',
 ];
-export const CANCELLABLE_STATUSES = ['submitted', 'pending_partner', 'under_review', 'approved'];
+export const CANCELLABLE_STATUSES = ['submitted', 'pending_partner', 'pending_invitee', 'under_review', 'approved'];
 
 export const REJECTION_REASONS = {
   id_unclear: 'ID unclear or does not match the name',
@@ -137,7 +139,7 @@ export function assertNoBlock(message, code = 'ENTRY_BLOCKED') {
 }
 
 /** Every account receives its own notices. */
-export async function notificationRecipients(models, userIds, session) {
+export async function notificationRecipients(models, userIds, _session) {
   const ids = [...new Set(userIds.filter(Boolean).map(String))];
   return ids;
 }
@@ -181,13 +183,18 @@ export async function notifyManagers(models, {
   })));
 }
 
-/** Expiry is evaluated lazily whenever entries are read or a partner responds. */
-export async function expirePartnerInvites(models, filter = {}) {
+/** Expiry is evaluated lazily whenever entries are read or an invite is answered. */
+export async function expirePartnerInvites(models, config, filter = {}) {
   const now = new Date();
-  const expired = await models.tournament_registrations.find({
-    status: 'pending_partner', partnerExpiresAt: { $lte: now }, ...filter,
-  }).limit(100).lean();
-  for (const entry of expired) {
+  const [partnerExpired, inviteeExpired] = await Promise.all([
+    models.tournament_registrations.find({
+      status: 'pending_partner', partnerExpiresAt: { $lte: now }, ...filter,
+    }).limit(100).lean(),
+    models.tournament_registrations.find({
+      status: 'pending_invitee', inviteExpiresAt: { $lte: now }, ...filter,
+    }).limit(100).lean(),
+  ]);
+  for (const entry of partnerExpired) {
     const updated = await models.tournament_registrations.findOneAndUpdate(
       { _id: entry._id, status: 'pending_partner' },
       {
@@ -198,15 +205,138 @@ export async function expirePartnerInvites(models, filter = {}) {
       },
       { new: true },
     );
-    if (updated) {
-      await notifyPlayer(models, {
-        userId: updated.submittedBy,
-        title: 'Partner invite expired',
-        message: 'Your doubles entry was cancelled because your partner did not respond in time.',
-        registrationId: updated._id,
-        tournamentId: updated.tournamentId,
-      });
-    }
+    if (updated) await notifyInviteSides(models, config, updated, 'expired');
   }
-  return expired.length;
+  for (const entry of inviteeExpired) {
+    const updated = await models.tournament_registrations.findOneAndUpdate(
+      { _id: entry._id, status: 'pending_invitee' },
+      {
+        $set: {
+          status: 'cancelled', inviteStatus: 'expired',
+          cancelledAt: now, cancelReason: 'Invite expired',
+        },
+      },
+      { new: true },
+    );
+    if (updated) await notifyInviteSides(models, config, updated, 'expired');
+  }
+  return partnerExpired.length + inviteeExpired.length;
+}
+
+function inviteLinks(config, entry, userId, nonce, expiresAt, kind) {
+  const base = `${config.CORS_ORIGIN ?? ''}/invite/${entry._id}`;
+  const link = action => `${base}?action=${action}&token=${encodeURIComponent(signInviteToken(config, {
+    entryId: String(entry._id), userId: String(userId), action, nonce, expiresAt,
+  }))}`;
+  return { acceptUrl: link('accept'), declineUrl: link('decline'), kind };
+}
+
+/** Email an invite with one-time Accept/Decline links; also used for the 24-hour reminder. */
+export async function sendInviteEmail(models, config, entry, { kind, invitee, submitter, tournament, category }) {
+  const isPartner = kind === 'partner';
+  const nonce = isPartner ? entry.partnerInviteNonce : entry.inviteNonce;
+  const expiresAt = isPartner ? entry.partnerExpiresAt : entry.inviteExpiresAt;
+  if (!nonce || !expiresAt) return null;
+  const { acceptUrl, declineUrl } = inviteLinks(config, entry, invitee._id, nonce, expiresAt, kind);
+  const email = buildInviteEmail({
+    kind,
+    inviterName: playerName(submitter.profile) || submitter.email,
+    inviterTeam: submitter.profile?.team ?? '',
+    inviterCity: submitter.profile?.address?.cityName ?? '',
+    inviteeName: playerName(invitee.profile) || invitee.email,
+    tournamentName: tournament.name,
+    category,
+    amount: entry.amount,
+    currency: entry.currency,
+    expiryText: new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt)),
+    acceptUrl,
+    declineUrl,
+  });
+  await notifyPlayer(models, {
+    userId: invitee._id,
+    title: isPartner ? 'Doubles partner invite' : 'Tournament entry invite',
+    message: `${playerName(submitter.profile)} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
+    registrationId: entry._id,
+    tournamentId: entry.tournamentId,
+  });
+  await deliverTournamentEmail(models, config, { to: invitee.email, ...email });
+  return email;
+}
+
+async function inviteContext(models, entry) {
+  const [tournament, category, users] = await Promise.all([
+    models.tournaments.findById(entry.tournamentId).select('name').lean(),
+    entry.categoryId ? models.tournament_categories.findById(entry.categoryId).select('type gender ageGroup levelLabel entryFee').lean() : null,
+    models.users.find({ _id: { $in: [entry.submittedBy, entry.partnerId, entry.registrantId].filter(Boolean) } })
+      .select('email profile').lean(),
+  ]);
+  const byId = new Map(users.map(user => [String(user._id), user]));
+  return { tournament, category, byId };
+}
+
+/** Notice to both sides of an invite on accept, decline, expiry or cancellation. */
+export async function notifyInviteSides(models, config, entry, event, note) {
+  const otherId = entry.registrantId && (entry.status === 'pending_invitee' || entry.inviteStatus)
+    ? entry.registrantId
+    : entry.partnerId;
+  const { tournament, category, byId } = await inviteContext(models, entry);
+  if (!tournament) return;
+  const submitter = byId.get(String(entry.submittedBy));
+  const other = byId.get(String(otherId));
+  const names = [submitter, other].filter(Boolean).map(user => playerName(user.profile) || user.email).join(' / ');
+  const email = buildInviteNoticeEmail({
+    kind: entry.partnerId ? 'partner' : 'registrant', event, tournamentName: tournament.name,
+    playerNames: names, category, entryCode: entry.entryCode ?? '', note,
+  });
+  const messages = {
+    accepted: 'The invite was accepted. The entry is now under review.',
+    declined: 'The invite was declined. The entry was cancelled and the slot released.',
+    expired: 'The invite expired without an answer. The entry was cancelled and the slot released.',
+    cancelled: 'The entry was cancelled by the submitter.',
+  };
+  for (const user of [submitter, other].filter(Boolean)) {
+    await notifyPlayer(models, {
+      userId: user._id,
+      title: email.subject.split('·')[0].trim(),
+      message: messages[event] ?? event,
+      registrationId: entry._id,
+      tournamentId: entry.tournamentId,
+    });
+    if (user.email) await deliverTournamentEmail(models, config, { to: user.email, ...email });
+  }
+}
+
+/** One reminder email per invite, sent when expiry is within 24 hours. Call lazily on entry reads. */
+export async function sendInviteReminders(models, config, now = new Date()) {
+  const soon = new Date(now.getTime() + 24 * 3600000);
+  const [partners, invitees] = await Promise.all([
+    models.tournament_registrations.find({
+      status: 'pending_partner', partnerExpiresAt: { $gt: now, $lte: soon }, partnerInviteReminderSentAt: { $exists: false },
+    }).limit(50).lean(),
+    models.tournament_registrations.find({
+      status: 'pending_invitee', inviteExpiresAt: { $gt: now, $lte: soon }, inviteReminderSentAt: { $exists: false },
+    }).limit(50).lean(),
+  ]);
+  let sent = 0;
+  for (const entry of partners) {
+    const { tournament, category, byId } = await inviteContext(models, entry);
+    if (!tournament) continue;
+    const invitee = byId.get(String(entry.partnerId));
+    const submitter = byId.get(String(entry.submittedBy));
+    if (!invitee || !submitter) continue;
+    await sendInviteEmail(models, config, entry, { kind: 'partner', invitee, submitter, tournament, category });
+    await models.tournament_registrations.updateOne({ _id: entry._id }, { $set: { partnerInviteReminderSentAt: now } });
+    sent += 1;
+  }
+  for (const entry of invitees) {
+    const { tournament, category, byId } = await inviteContext(models, entry);
+    if (!tournament) continue;
+    const invitee = byId.get(String(entry.registrantId));
+    const submitter = byId.get(String(entry.submittedBy));
+    if (!invitee || !submitter) continue;
+    await sendInviteEmail(models, config, entry, { kind: 'registrant', invitee, submitter, tournament, category });
+    await models.tournament_registrations.updateOne({ _id: entry._id }, { $set: { inviteReminderSentAt: now } });
+    sent += 1;
+  }
+  return sent;
 }

@@ -3,12 +3,18 @@ import { id, text } from './common.js';
 
 export const entryInput = z.object({
   categoryId: id,
+  registrantId: id.optional(),
   teamName: z.string().trim().max(120).optional(),
   partnerId: id.optional(),
-}).strict();
+}).strict().superRefine((value, ctx) => {
+  if (value.registrantId && value.partnerId) {
+    ctx.addIssue({ code: 'custom', path: ['registrantId'], message: 'Registering another player is for singles only' });
+  }
+});
 
 export const partnerResponse = z.object({
   action: z.enum(['accept', 'decline']),
+  token: z.string().trim().max(500).optional(),
 }).strict();
 
 export const CANCEL_REASONS = {

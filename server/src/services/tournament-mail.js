@@ -172,6 +172,61 @@ export function buildNoticeEmail({
 export const formatMoney = money;
 export const formatManilaDate = date;
 
+/** Doubles partner or register-another-player invite email with one-time Accept/Decline links. Never includes documents or birthdates. */
+export function buildInviteEmail({
+  kind, inviterName, inviterTeam, inviterCity, inviteeName, tournamentName, category,
+  amount, currency, expiryText, acceptUrl, declineUrl,
+}) {
+  const pair = kind === 'partner' ? 'doubles partner' : 'tournament entry';
+  const subject = kind === 'partner'
+    ? `Doubles partner invite · ${tournamentName}`
+    : `Tournament entry invite · ${tournamentName}`;
+  const lines = [
+    `Hi ${inviteeName || 'player'}, ${inviterName} invited you as their ${pair} for ${tournamentName}.`,
+    '',
+    `Invited by: ${inviterName}${inviterTeam && inviterTeam !== 'None' ? ` (${inviterTeam})` : ''}${inviterCity ? ` · ${inviterCity}` : ''}`,
+    `Category: ${categoryName(category)}`,
+    amount != null ? `Entry fee: ${money(amount, currency)}` : '',
+    `${inviterName} pays the full fee.`,
+    `This invite expires: ${expiryText}. If there is no answer in time, the entry is cancelled and the slot released.`,
+    '',
+    'One reminder is sent 24 hours before expiry. Use the buttons below (each link works once and requires sign-in):',
+    `Accept: ${acceptUrl}`,
+    `Decline: ${declineUrl}`,
+    '',
+    'Or answer from My entries: /player/entries',
+  ].filter(Boolean);
+  return { subject, textContent: lines.join('\n') };
+}
+
+/** Accept / decline / expiry / cancellation notices to both sides of an invite. */
+export function buildInviteNoticeEmail({ kind, event, tournamentName, playerNames, category, entryCode, note }) {
+  const subjects = {
+    accepted: `Partner invite accepted · ${tournamentName}`,
+    declined: `Partner invite declined · ${tournamentName}`,
+    expired: `Partner invite expired · ${tournamentName}`,
+    cancelled: `Doubles entry cancelled · ${tournamentName}`,
+  };
+  const intros = {
+    accepted: 'The invite was accepted. The entry is now under review.',
+    declined: 'The invite was declined. The entry was cancelled and the slot released.',
+    expired: 'The invite expired without an answer. The entry was cancelled and the slot released.',
+    cancelled: 'The entry was cancelled by the submitter before the invite was answered.',
+  };
+  const lines = [
+    intros[event] ?? event,
+    '',
+    `Tournament: ${tournamentName}`,
+    playerNames ? `Players: ${playerNames}` : '',
+    category ? `Category: ${categoryName(category)}` : '',
+    entryCode ? `Entry code: ${entryCode}` : '',
+    note ? `Note: ${note}` : '',
+    '',
+    'View My entries: /player/entries',
+  ].filter(Boolean);
+  return { subject: subjects[event] ?? `${kind} invite update · ${tournamentName}`, textContent: lines.join('\n') };
+}
+
 /** Tournament Player verification letters: approval with TP ID, rejection, overdue reminder. Never includes documents. */
 export function buildVerificationEmail({ kind, name, tournamentPlayerId, reasonLabel, note, count, oldestSubmittedAt, hours }) {
   if (kind === 'approved') {
