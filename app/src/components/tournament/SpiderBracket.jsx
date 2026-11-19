@@ -1,3 +1,4 @@
+import { playerInitials } from '../../lib/initials';
 import { useMemo, useRef, useState } from 'react';
 import { Download, Minus, Plus, Trophy } from 'lucide-react';
 import { Button } from '../ui/Button';
@@ -35,7 +36,7 @@ function layout(rounds, championWidth) {
     const width = round.matches.reduce((widest, match) => {
       const scoreWidth = (match.games?.length ?? 0) * 24;
       const nameWidth = Math.max(...match.sides.map(side => (side.label?.length ?? 0) * 8));
-      return Math.max(widest, nameWidth + scoreWidth + 16);
+      return Math.max(widest, nameWidth + scoreWidth + 40);
     }, MIN_BOX_WIDTH);
     const column = { ...round, x: nextX, width, boxes: [] };
     nextX += width + COL_GAP;
@@ -66,17 +67,21 @@ function SideRow({ side, games, index, y, x, width, mineHighlight }) {
   const name = side.bye ? 'BYE' : side.label ?? 'TBD';
   const full = side.team && side.team !== 'None' ? `${name} · ${side.team}` : name;
   const scoreWidth = scores.length * 24;
-  const maxChars = Math.floor((width - 16 - scoreWidth) / 7);
+  const initials = side.name ? playerInitials(side.name) : '';
+  const textX = x + (initials ? 31 : 8);
+  const maxChars = Math.floor((width - (textX - x) - 8 - scoreWidth) / 7);
   return (
     <g>
       <title>{full}</title>
       {side.mine && mineHighlight && <rect x={x + 1} y={rowY} width={width - 2} height={ROW_H} className="fill-brand-accent/10" />}
-      <text x={x + 8} y={rowY + (side.team && side.team !== 'None' ? 13 : 19)}
+      {initials && <g aria-hidden="true"><circle cx={x + 17} cy={rowY + 15} r={10} className="fill-muted" />
+        <text x={x + 17} y={rowY + 18} textAnchor="middle" className="fill-foreground text-[8px]">{initials}</text></g>}
+      <text x={textX} y={rowY + (side.team && side.team !== 'None' ? 13 : 19)}
         className={`text-[12px] ${side.placeholder || side.bye ? 'fill-muted-foreground italic' : 'fill-foreground'} ${side.winner ? 'font-semibold' : ''}`}>
         {name}
       </text>
       {side.team && side.team !== 'None' && (
-        <text x={x + 8} y={rowY + 26} className="fill-muted-foreground text-[10px]">{clip(side.team, maxChars + 3)}</text>
+        <text x={textX} y={rowY + 26} className="fill-muted-foreground text-[10px]">{clip(side.team, maxChars + 3)}</text>
       )}
       {scores.map((score, scoreIndex) => (
         <text key={scoreIndex} x={x + width - 8 - (scores.length - 1 - scoreIndex) * 24} y={rowY + 19} textAnchor="end"

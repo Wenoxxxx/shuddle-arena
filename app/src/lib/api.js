@@ -270,6 +270,17 @@ export const registrationApi = {
 };
 
 export const profileApi = {
+  pictureUrl: async (id, size, entryId) => {
+    const params = new URLSearchParams({ size, ...(entryId && { entryId }) });
+    const { data } = await apiRequest(`/profile/pictures/${encodeURIComponent(id)}/url?${params}`);
+    return data ? `${API_URL}${data.path}` : '';
+  },
+  uploadPicture: (id, file) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiRequest(`/profile/pictures/${encodeURIComponent(id)}`, { method: 'POST', body });
+  },
+  removePicture: id => apiRequest(`/profile/pictures/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   get: () => apiRequest('/profile'),
   update: body => apiRequest('/profile', { method: 'PATCH', body }),
   teams: q => apiRequest(`/profile/teams?${new URLSearchParams({ ...(q ? { q } : {}) })}`),

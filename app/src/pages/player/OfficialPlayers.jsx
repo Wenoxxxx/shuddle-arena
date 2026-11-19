@@ -1,3 +1,4 @@
+import InitialsAvatar from '../../components/profile/InitialsAvatar';
 import { comparePlayerNames, playerName } from '../../../../shared/player-name.mjs';
 import { ArrowLeft, ChevronDown, Shield, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -61,6 +62,7 @@ function PlayerCard({ player, expanded, onToggle, onOpen }) {
       className="flex cursor-pointer flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition hover:border-brand-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
     >
       <div className="flex flex-col gap-2 border-b border-border pb-4">
+        <InitialsAvatar name={player.name} profile={player} className="size-10 text-sm" />
         <h2 className="font-display text-lg font-bold uppercase leading-tight text-foreground break-words">{player.name}</h2>
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground break-words">
           <Shield size={14} className="shrink-0 text-brand-accent" aria-hidden="true" />

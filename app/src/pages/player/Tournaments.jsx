@@ -1,5 +1,6 @@
+import InitialsAvatar from '../../components/profile/InitialsAvatar';
 import { playerName } from '../../../../shared/player-name.mjs';
-import { ArrowLeft, CalendarDays, Search, UserRound, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -298,7 +299,7 @@ export function PlayerTournamentDetail() {
                     Partner
                     {partner ? (
                       <span className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 p-3 text-sm font-normal">
-                        <span className="flex items-center gap-2"><UserRound size={15} /> {partner.name}</span>
+                        <span className="flex items-center gap-2"><InitialsAvatar name={partner.name} profile={partner} /> {partner.name}</span>
                         <Button type="button" variant="ghost" size="xs" onClick={() => { setPartner(null); setPartnerQuery(''); }}>Change</Button>
                       </span>
                     ) : (
@@ -314,7 +315,7 @@ export function PlayerTournamentDetail() {
                         ? <p className="p-3 text-sm text-muted-foreground">No player accounts found.</p>
                         : partnerResults.map(player => (
                           <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPartner(player); setPartnerResults([]); }}>
-                            <span className="flex min-w-0 items-center gap-2"><UserRound size={15} /> <span className="truncate">{player.name}</span></span>
+                            <span className="flex min-w-0 items-center gap-2"><InitialsAvatar name={player.name} profile={player} /> <span className="truncate">{player.name}</span></span>
                             <span className="shrink-0 text-xs text-muted-foreground">
                               {player.managed
                                 ? `${player.ownedByMe ? 'Your managed player' : 'Managed player'}${player.age != null ? ` · ${player.age}` : ''}`

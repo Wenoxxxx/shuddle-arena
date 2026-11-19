@@ -11,6 +11,7 @@ import {
   signedDocumentToken, verifyDocumentToken, openDocumentStream,
 } from '../services/documents.js';
 import { recordActivity } from '../services/activity.js';
+import { deletePictureFiles } from '../services/profile-pictures.js';
 
 const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -268,7 +269,11 @@ export function createProfileController(models, connection, config) {
       if (active > 0) {
         fail(409, 'PLAYER_HAS_ENTRIES', 'This player still has active entries. Withdraw or cancel them before removing the player.');
       }
-      await models.users.updateOne({ _id: player._id }, { $set: { status: 'deleted' } });
+      await connection.transaction(async session => {
+        const previous = await models.users.findOneAndUpdate({ _id: player._id, managedBy: req.user._id },
+          { $set: { status: 'deleted' }, $unset: { profilePicture: 1 } }, { session, new: false }).select('+profilePicture');
+        await deletePictureFiles(connection, previous?.profilePicture, session);
+      });
       recordActivity(models, {
         actorId: req.user._id, targetId: player._id, targetType: 'user', action: 'managed_player_removed',
       });

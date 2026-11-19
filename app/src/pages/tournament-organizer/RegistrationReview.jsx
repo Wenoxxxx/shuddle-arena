@@ -1,4 +1,5 @@
-import { ArrowLeft, Check, FileText, ShieldAlert, UserRound, X } from 'lucide-react';
+import PrivatePicture from '../../components/profile/PrivatePicture';
+import { ArrowLeft, Check, FileText, ShieldAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -28,14 +29,14 @@ function fmtDateTime(value) {
   });
 }
 
-function PlayerCard({ player, onView, viewing }) {
+function PlayerCard({ entryId, player, onView, viewing }) {
   return (
     <Card className="border-0 bg-card shadow-sm">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
-              <UserRound size={18} /> {player.name}
+              <PrivatePicture subjectId={player.id} entryId={entryId} profile={player} size="full" /><span className="min-w-0 break-words">{player.name}</span>
             </CardTitle>
             <CardDescription>
               {[player.age != null ? `${player.age} years old` : null, player.sex, player.team]
@@ -260,7 +261,7 @@ export default function RegistrationReviewPage() {
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {entry.players.map(player => <PlayerCard key={player.id} player={player} onView={openDocument} viewing={viewing} />)}
+        {entry.players.map(player => <PlayerCard key={`${entry._id}-${player.id}`} entryId={entry._id} player={player} onView={openDocument} viewing={viewing} />)}
       </div>
 
       <Card className="border-0 bg-card shadow-sm">

@@ -245,6 +245,15 @@ revocation takes effect immediately. Identity never includes password hashes.
 
 Managed players are normal `users` rows with `managed: true` and `managedBy` set to the representative. They have no password and cannot sign in or umpire. Their contact falls back to the representative when `contactEmail` and `phone` are blank. A representative must be 18 or older with a birthdate on their own profile.
 
+Profile pictures use a separate private GridFS bucket. All operations require a session.
+
+| Method and path | Access and response |
+| --- | --- |
+| `POST /profile/pictures/:subjectId` | Account owner or the managed player's representative. Send one multipart `file` (JPG, PNG or WebP, up to 5 MB). Creates or replaces the square portrait and thumbnail. Returns 204. |
+| `DELETE /profile/pictures/:subjectId` | Same ownership rule. Deletes both stored files and returns 204. |
+| `GET /profile/pictures/:subjectId/url` | Owner, representative, or Super Admin. A tournament manager supplies `entryId` for a registration containing the subject. Optional `size=thumb` (default) or `size=full`. Returns `data: null` for an empty picture, otherwise an API-relative signed `path` and `expiresAt`. |
+| `GET /profile/pictures/:subjectId/content` | Use the issued path with the same signed-in account. A link expires within five minutes and stops working after replacement, removal, or loss of access. Manager and Super Admin reads are logged. |
+
 ### Courts and staff (single arena, no facilities collection)
 
 | Method/path | Access | Body/filter |

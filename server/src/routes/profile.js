@@ -5,10 +5,12 @@ import { id } from '../validators/common.js';
 import { profileUpdate, documentKind, managedPlayerInput, managedPlayerPatch } from '../validators/profile.js';
 import { ApiError } from '../utils/http.js';
 import { createProfileController } from '../controllers/profile.js';
+import { pictureRouter } from './profile-pictures.js';
 import { ALLOWED_DOCUMENT_MIMES as ALLOWED_MIMES } from '../services/documents.js';
 
 export function profileRouter(models, connection, config, auth) {
   const router = Router();
+  router.use(pictureRouter(models, connection, config, auth));
   const controller = createProfileController(models, connection, config);
   const upload = multer({
     storage: multer.memoryStorage(),
