@@ -52,6 +52,11 @@ export const scheduleQuery = z.object({
 export const myMatchesQuery = pageQuery => pageQuery.extend({
   section: z.enum(['upcoming', 'past']).default('upcoming'),
 }).strict();
+const flag = z.enum(['true', 'false']).default(false).transform(value => value === 'true' || value === true);
+export const playerScheduleQuery = scheduleQuery.extend({
+  status: z.enum(['scheduled', 'live', 'completed', 'walkover']).optional(),
+  mine: flag, tba: flag,
+}).strict();
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const dayPlan = z.object({

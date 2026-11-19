@@ -728,14 +728,20 @@ export function createSchedulingService(models, connection) {
         : lockedCategoryIds;
       const filter = {
         tournamentId, categoryId: { $in: categoryIds },
-        status: { $in: ['scheduled', 'live', 'completed', 'walkover'] },
+        status: query.status ?? { $in: ['scheduled', 'live', 'completed', 'walkover'] },
       };
       if (query.courtId) filter.courtId = query.courtId;
-      if (query.date) {
+      if (query.tba) {
+        filter.status = 'scheduled';
+        filter.scheduledAt = null;
+      } else if (query.date) {
         const start = manilaDateTime(query.date, '00:00');
         const end = new Date(+start + 86400000);
         filter.scheduledAt = { $gte: start, $lt: end };
       }
+      const myEntryIds = (await models.tournament_registrations.find({ tournamentId, playerIds: user._id }).select('_id').lean())
+        .map(entry => entry._id);
+      if (query.mine) filter.registrationIds = { $in: myEntryIds };
       if (query.q) {
         const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const terms = query.q.trim().split(/[\s,]+/).filter(Boolean).map(term => new RegExp(escape(term), 'i'));
@@ -751,13 +757,14 @@ export function createSchedulingService(models, connection) {
         }).select('_id').lean();
         filter.registrationIds = { $in: entries.map(item => item._id) };
       }
-      const matches = await models.matches.find(filter).sort({ scheduledAt: 1, _id: 1 })
+      const matches = await models.matches.find(filter).sort({ scheduledAt: 1, courtId: 1, _id: 1 })
         .skip((query.page - 1) * query.limit).limit(query.limit).lean();
-      const [total, courts, categories, entries] = await Promise.all([
+      const [total, courts, categories, entries, unscheduledCount] = await Promise.all([
         models.matches.countDocuments(filter),
         models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean(),
-        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel').lean(),
+        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean(),
         entryPlayers(models, matches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean)),
+        models.matches.countDocuments({ tournamentId, categoryId: { $in: categoryIds }, status: 'scheduled', scheduledAt: null }),
       ]);
       const userIds = [...new Set([...entries.values()].flatMap(entry => entry.playerIds.map(String)))];
       const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
@@ -767,8 +774,21 @@ export function createSchedulingService(models, connection) {
       const courtIds = courts.map(court => ({
         id: court.courtListingId ?? court._id, name: court.name,
       }));
+      const categoryById = new Map(categories.map(category => [String(category._id), category]));
+      const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const dayKeys = [...new Set(courts.flatMap(court => (court.windows ?? []).map(window => manilaDayKey(window.startAt))))].sort();
+      const days = dayKeys.map((date, index) => {
+        const parts = manilaParts(manilaDateTime(date, '00:00'));
+        return { date, label: `Day ${index + 1} - ${MONTHS[Number(parts.month) - 1]} ${Number(parts.day)}` };
+      });
+      const sideEntries = match => [match.entryA, match.entryB].map(entryId => entries.get(String(entryId)));
+      const mySideOf = match => {
+        const index = sideEntries(match).findIndex(entry => entry?.playerIds.some(playerId => String(playerId) === String(user._id)));
+        return index < 0 ? null : index;
+      };
       return {
-        tournament: tournament.name,
+        tournament: { id: tournament._id, name: tournament.name, startsAt: tournament.startsAt ?? null, endsAt: tournament.endsAt ?? null },
+        days, hasEntry: myEntryIds.length > 0, unscheduledCount,
         filters: {
           categories: categories.map(category => ({
             id: category._id,
@@ -781,14 +801,15 @@ export function createSchedulingService(models, connection) {
         },
         data: matches.map(match => ({
           id: match._id, scheduledAt: match.scheduledAt, categoryId: match.categoryId,
-          round: match.round, group: match.groupKey, status: match.status, outcomeType: match.outcomeType,
+          round: match.round, matchNumber: match.matchNumber, group: match.groupKey, status: match.status, outcomeType: match.outcomeType,
           scores: (match.score?.sets ?? []).map(({ a, b }) => ({ a, b })),
+          gamesPerMatch: stageRules(categoryById.get(String(match.categoryId)), tournament, match).gamesPerMatch,
+          mySide: mySideOf(match),
           winnerSide: match.winnerRegistrationId
             ? [match.entryA, match.entryB].findIndex(entry => String(entry) === String(match.winnerRegistrationId))
             : null,
           court: courtNameById.get(String(match.courtId)) ?? 'Court',
-          sides: [match.entryA, match.entryB].map(entryId => {
-            const entry = entries.get(String(entryId));
+          sides: sideEntries(match).map(entry => {
             if (!entry) return 'TBD';
             const names = entry.playerIds.map(id => nameById.get(String(id))).filter(Boolean);
             const rosterNames = entry.playerIds.map(id => rosterNameById.get(String(id))).filter(Boolean);
@@ -828,17 +849,18 @@ export function createSchedulingService(models, connection) {
       const [entryRows, playerIds, tournaments, courts, tournamentCourts] = await Promise.all([
         models.tournament_registrations.find({ _id: { $in: allEntryIds } }).select('_id playerIds teamName').lean(),
         models.tournament_registrations.find({ _id: { $in: allEntryIds } }).distinct('playerIds'),
-        models.tournaments.find({ _id: { $in: allMatches.map(match => match.tournamentId) } }).select('name').lean(),
+        models.tournaments.find({ _id: { $in: allMatches.map(match => match.tournamentId) } }).select('name scoringSettings').lean(),
         models.courts.find({}).select('name').lean(),
         models.tournament_courts.find({ tournamentId: { $in: allMatches.map(match => match.tournamentId) } }).select('_id courtListingId name').lean(),
       ]);
       const users = await models.users.find({ _id: { $in: playerIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
       const entryById = new Map(entryRows.map(entry => [String(entry._id), entry]));
       const nameById = new Map(users.map(item => [String(item._id), playerName(item.profile)]));
-      const tournamentById = new Map(tournaments.map(item => [String(item._id), item.name]));
+      const tournamentById = new Map(tournaments.map(item => [String(item._id), item]));
       const courtNames = new Map(courts.map(item => [String(item._id), item.name]));
       for (const item of tournamentCourts) courtNames.set(String(item.courtListingId ?? item._id), item.name);
-      const categories = await models.tournament_categories.find({_id:{$in:allMatches.map(m=>m.categoryId)}}).select('type gender ageGroup levelLabel').lean();
+      const categories = await models.tournament_categories.find({_id:{$in:allMatches.map(m=>m.categoryId)}}).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean();
+      const categoryById = new Map(categories.map(c => [String(c._id), c]));
       const categoryNames = new Map(categories.map(c=>[String(c._id),[c.levelLabel,c.ageGroup,
         {mens:"Men's",womens:"Women's",mixed:"Mixed"}[c.gender],c.type].filter(Boolean).join(' ')]));
       const rosterNames = new Map(users.map(user => [String(user._id), rosterName(user.profile)]));
@@ -854,9 +876,12 @@ export function createSchedulingService(models, connection) {
           };
         });
         return {
-          id:match._id, tournament: tournamentById.get(String(match.tournamentId)) ?? 'Tournament',
+          id:match._id, tournament: tournamentById.get(String(match.tournamentId))?.name ?? 'Tournament',
           scheduledAt: match.scheduledAt, court: courtNames.get(String(match.courtId)) ?? 'Court',
           sides, category:categoryNames.get(String(match.categoryId)), group:match.groupKey, round:match.round,
+          matchNumber: match.matchNumber,
+          gamesPerMatch: stageRules(categoryById.get(String(match.categoryId)), tournamentById.get(String(match.tournamentId)) ?? {}, match).gamesPerMatch,
+          mySide: mySideIndex < 0 ? null : mySideIndex,
           scores:match.score?.sets ?? [], outcomeType:match.outcomeType,
           winnerSide:match.winnerRegistrationId ? [match.entryA,match.entryB].findIndex(id=>String(id)===String(match.winnerRegistrationId)) : null,
           team: sides[mySideIndex]?.team ?? 'None',
