@@ -1,3 +1,5 @@
+import { entryDisplayParts } from './entries.js';
+import { runGuestRetentionJobs } from './guest-documents.js';
 import { stageRules } from './category-formats.js';
 // Standings, knockout advancement, placements and tournament completion.
 //
@@ -271,19 +273,19 @@ async function loadEntries(models, entryIds, session) {
   const ids = [...new Set(entryIds.filter(Boolean).map(String))];
   if (!ids.length) return [];
   const registrations = await models.tournament_registrations.find({ _id: { $in: ids } })
-    .select('_id playerIds teamName seed createdAt status categoryId withdrawal').session(session ?? null).lean();
+    .select('_id playerIds guests teamName seed createdAt status categoryId withdrawal').session(session ?? null).lean();
   const playerIds = [...new Set(registrations.flatMap(entry => entry.playerIds.map(String)))];
   const users = await models.users.find({ _id: { $in: playerIds } })
-    .select('_id profile.firstName profile.lastName profile.team').session(session ?? null).lean();
+    .select('_id profile.firstName profile.lastName profile.suffix profile.team').session(session ?? null).lean();
   const usersById = new Map(users.map(user => [String(user._id), user]));
   return registrations.map(entry => {
-    const players = entry.playerIds.map(playerId => usersById.get(String(playerId))).filter(Boolean);
-    const names = players.map(user => [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ')).filter(Boolean);
+    const display = entryDisplayParts(entry, usersById);
     return {
       _id: entry._id, playerIds: entry.playerIds.map(String), createdAt: entry.createdAt, seed: entry.seed ?? null,
       status: entry.status, categoryId: entry.categoryId, withdrawal: entry.withdrawal ?? null,
-      name: names.join(' / ') || 'Player',
-      team: String(entry.teamName ?? players[0]?.profile?.team ?? '').trim() || 'None',
+      name: display.name,
+      team: display.team,
+      hasGuests: display.hasGuests,
     };
   });
 }
@@ -704,8 +706,13 @@ export function createResultsService(models, connection, { now = () => new Date(
           after: JSON.stringify({ status: 'completed', completedAt: at, unfinished }), createdAt: at,
         }], { session });
       });
+      await runGuestRetentionJobs({ models, connection, now: at });
       return { status: 'completed', completedAt: at, resultsLockedAt: at, unfinished };
     },
+
+    /** Delete guest documents past the retention window. Runs on every completion. */
+    guestRetention: async ({ now: at, config } = {}) =>
+      runGuestRetentionJobs({ models, connection, config, now: at }),
 
     disqualify: async (user, tournamentId, categoryId, entryId, { confirm = false, reason = '' } = {}) => {
       const tournament = await tournamentAccess(models, user, tournamentId);

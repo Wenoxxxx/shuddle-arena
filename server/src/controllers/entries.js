@@ -1,14 +1,20 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { fail, get, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import {
   registrationWindow, slotCount, requiredProfileBlock, sexBlock, ageBlock, documentBlock,
-  duplicateBlock, assertNoBlock, notifyPlayer, notifyManagers, expirePartnerInvites,
+  duplicateBlock, assertNoBlock, notifyPlayer, notifyManagers, expirePartnerInvites, sendInviteReminders, sendInviteEmail, notifyInviteSides,
   LIVE_ENTRY_STATUSES, CANCELLABLE_STATUSES,
 } from '../services/entries.js';
+import { newInviteNonce, verifyInviteToken } from '../services/invites.js';
+import { storeGuestDocument, listGuestDocuments as listGuestDocs, guestDocumentSummary, assertGuestDocumentScope } from '../services/guest-documents.js';
 import { recordActivity } from '../services/activity.js';
-import { ageOn } from '../services/age.js';
+import { resolveTeam, normalizeTeamKey } from '../services/teams.js';
+import { cleanProfileFields } from '../services/profile.js';
+import { identityKey } from '../services/verification.js';
+import { ageOn, isUnder18 } from '../services/age.js';
 import { CANCEL_REASONS } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
@@ -27,19 +33,16 @@ function objectIds(values) {
   return [...new Set(values.filter(value => value && mongoose.isValidObjectId(String(value))).map(String))];
 }
 
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim()
-  || user?.email || 'Player';
-
 function userSummary(user) {
   if (!user) return null;
   return {
     id: String(user._id),
     firstName: user.profile?.firstName ?? '',
     lastName: user.profile?.lastName ?? '',
-    name: `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim(),
+    name: playerName(user.profile),
     idStatus: user.profile?.idStatus ?? 'unverified',
-    managed: user.managed === true,
-    managedRelationship: user.managedRelationship ?? null,
+    verificationStatus: user.profile?.verificationStatus ?? 'none',
+    tournamentPlayerId: user.profile?.tournamentPlayerId ?? '',
   };
 }
 
@@ -65,12 +68,13 @@ async function presentEntries(models, entries, viewerId) {
     ...(entry.playerIds ?? []),
     entry.partnerId,
     entry.submittedBy,
+    entry.registrantId,
   ]));
 
   const [categories, tournaments, users, counts] = await Promise.all([
     models.tournament_categories.find({ _id: { $in: categoryIds } }).select(CATEGORY_FIELDS).lean(),
     models.tournaments.find({ _id: { $in: tournamentIds } }).select(TOURNAMENT_FIELDS).lean(),
-    models.users.find({ _id: { $in: userIds } }).select('profile managed managedBy managedRelationship').lean(),
+    models.users.find({ _id: { $in: userIds } }).select('profile').lean(),
     enteredCategoryCounts(models, viewerId, tournamentIds),
   ]);
   const categoryById = new Map(categories.map(category => [String(category._id), category]));
@@ -92,7 +96,8 @@ async function presentEntries(models, entries, viewerId) {
     const submitter = entry.submittedBy ? usersById.get(String(entry.submittedBy)) : null;
     const latest = latestPayment.get(String(entry._id));
     const isSubmitter = sameId(entry.submittedBy, viewerId);
-    const partnerOwned = Boolean(partner?.managed && sameId(partner.managedBy, viewerId));
+    const isPartner = entry.partnerId ? sameId(entry.partnerId, viewerId) : false;
+    const registrant = entry.registrantId ? usersById.get(String(entry.registrantId)) : null;
     return {
       ...entry,
       category,
@@ -102,15 +107,21 @@ async function presentEntries(models, entries, viewerId) {
       } : null,
       players: (entry.playerIds ?? []).map(playerId => userSummary(usersById.get(String(playerId)))).filter(Boolean),
       submitter: userSummary(submitter),
+      registrant: registrant ? {
+        ...userSummary(registrant),
+        status: entry.inviteStatus,
+        expiresAt: entry.inviteExpiresAt,
+      } : null,
       partner: partner ? {
         ...userSummary(partner),
         status: entry.partnerStatus,
         expiresAt: entry.partnerExpiresAt,
       } : null,
-      canCancel: isSubmitter
+      canCancel: (isSubmitter || (isPartner && entry.status !== 'pending_partner'))
         && CANCELLABLE_STATUSES.includes(entry.status)
         && !(entry.status === 'approved' && entry.paymentStatus !== 'unpaid'),
-      canRespond: (sameId(entry.partnerId, viewerId) || partnerOwned) && entry.status === 'pending_partner',
+      canRespond: (sameId(entry.partnerId, viewerId) && entry.status === 'pending_partner')
+        || (sameId(entry.registrantId, viewerId) && entry.status === 'pending_invitee'),
       canWithdraw: isSubmitter
         && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending',
       canPay: isSubmitter && !paymentWindowBlock(entry),
@@ -143,57 +154,152 @@ export function createEntriesController(models, connection, config) {
       });
       if (!category) fail(404, 'NOT_FOUND', 'Category not found');
 
-      let entrant = req.user;
-      if (req.input.playerId && !sameId(req.input.playerId, req.user._id)) {
-        entrant = await models.users.findOne({
-          _id: id.parse(req.input.playerId), managed: true, managedBy: req.user._id, status: 'active',
-        });
-        if (!entrant) fail(403, 'FORBIDDEN', 'You can only register yourself or a player you manage');
+      const entrant = req.user;
+      const entrantStatus = entrant.profile?.verificationStatus ?? 'none';
+      if (entrantStatus !== 'verified') {
+        const message = entrantStatus === 'pending'
+          ? 'Your Tournament Player verification is pending review. New entries are blocked until it is decided.'
+          : entrantStatus === 'rejected'
+            ? 'Your Tournament Player verification was rejected. Resubmit it before entering tournaments.'
+            : 'Complete Tournament Player verification before entering tournaments.';
+        fail(403, 'VERIFICATION_REQUIRED', message);
+      }
+      const pendingChange = await models.verification_change_requests.findOne({ userId: entrant._id, status: 'pending' }).select('_id').lean();
+      if (pendingChange) {
+        fail(409, 'CHANGE_REQUEST_PENDING', 'You have a pending name/sex change request. New entries are blocked until it is decided.');
       }
 
-      const players = [entrant];
+      // Singles may register another player; doubles always pairs the submitter with a partner.
+      let registrant = entrant;
+      let inviteeNeedsInvite = false;
+      if (category.type === 'singles' && req.input.registrantId && !sameId(req.input.registrantId, entrant._id)) {
+        if (await models.verification_change_requests.findOne({ userId: id.parse(req.input.registrantId), status: 'pending' }).select('_id').lean()) {
+          fail(409, 'REGISTRANT_CHANGE_PENDING', 'The player you want to register has a pending name/sex change request. Entries are blocked until it is decided.');
+        }
+        registrant = await models.users.findOne({ _id: id.parse(req.input.registrantId), status: 'active', roles: 'player' });
+        if (!registrant) fail(404, 'NOT_FOUND', 'Registrant player account not found');
+        if ((registrant.profile?.verificationStatus ?? 'none') !== 'verified') {
+          fail(409, 'REGISTRANT_NOT_VERIFIED', 'The player you want to register must be a verified Tournament Player.');
+        }
+        inviteeNeedsInvite = true;
+      }
+
+      const players = [registrant];
       let partner = null;
       let partnerNeedsInvite = false;
-      let partnerCoveredBySubmitter = false;
+      let guest = null;
       if (category.type === 'doubles') {
+        if (req.input.guests?.length) fail(422, 'VALIDATION_ERROR', 'Guest players can only be registered for singles');
         if (!req.input.partnerId) fail(422, 'VALIDATION_ERROR', 'Select a partner account for doubles');
         if (sameId(req.input.partnerId, entrant._id)) fail(409, 'ENTRY_BLOCKED', 'You cannot be your own partner');
+        if (await models.verification_change_requests.findOne({ userId: id.parse(req.input.partnerId), status: 'pending' }).select('_id').lean()) {
+          fail(409, 'PARTNER_CHANGE_PENDING', 'Your partner has a pending name/sex change request. Entries are blocked until it is decided.');
+        }
         partner = await models.users.findOne({
           _id: id.parse(req.input.partnerId), status: 'active', roles: 'player',
         });
         if (!partner) fail(404, 'NOT_FOUND', 'Partner player account not found');
+        if ((partner.profile?.verificationStatus ?? 'none') !== 'verified') {
+          fail(409, 'PARTNER_NOT_VERIFIED', 'Your partner must be a verified Tournament Player before you can invite them.');
+        }
         players.push(partner);
-        partnerCoveredBySubmitter = Boolean(partner.managed && sameId(partner.managedBy, req.user._id));
-        // A managed player run by the same representative needs no invite; anyone else must accept.
-        partnerNeedsInvite = !partnerCoveredBySubmitter;
+        partnerNeedsInvite = true;
       } else if (req.input.partnerId) {
         fail(422, 'VALIDATION_ERROR', 'Singles entries do not take a partner');
+      } else if (req.input.guests?.length) {
+        // Tournament-scoped guest: no account, no history, no notifications.
+        const raw = req.input.guests[0];
+        const { set: cleanedGuest } = cleanProfileFields({
+          firstName: raw.firstName, lastName: raw.lastName, middleName: raw.middleName ?? '', team: raw.team ?? '',
+        });
+        const birthdate = raw.birthdate instanceof Date ? raw.birthdate : new Date(raw.birthdate);
+        const key = identityKey({ firstName: cleanedGuest.firstName ?? raw.firstName, lastName: cleanedGuest.lastName ?? raw.lastName, birthdate });
+        if (!key) fail(422, 'VALIDATION_ERROR', 'Enter the guest name and birthdate');
+        if (isUnder18(birthdate) && !raw.relationship) {
+          fail(422, 'VALIDATION_ERROR', 'Choose your relationship to the minor guest');
+        }
+        const clash = await models.users.findOne({
+          $or: [
+            { 'profile.verificationStatus': 'verified', 'profile.identityKey': key },
+            { 'profile.verificationStatus': 'pending', 'profile.identityKey': key },
+          ],
+        }).select('_id').lean();
+        if (clash) {
+          fail(409, 'GUEST_MATCHES_ACCOUNT',
+            'A player with this name and birthdate already has an account. Ask them to enter or accept the invite instead of registering as a guest.');
+        }
+        const sameTournamentGuest = await models.tournament_registrations.findOne({
+          tournamentId: tournament._id,
+          guests: { $elemMatch: { firstName: cleanedGuest.firstName ?? raw.firstName, lastName: cleanedGuest.lastName ?? raw.lastName } },
+        }).select('guests').lean();
+        if (sameTournamentGuest?.guests?.some(candidate =>
+          identityKey({ firstName: candidate.firstName, lastName: candidate.lastName, birthdate: candidate.birthdate }) === key)) {
+          fail(409, 'GUEST_ALREADY_ENTERED',
+            'This guest is already entered in this tournament. Ask them to use their account, or pick another player.');
+        }
+        const resolvedGuestTeam = await resolveTeam(models, raw.team ?? '');
+        guest = {
+          firstName: cleanedGuest.firstName ?? raw.firstName,
+          lastName: cleanedGuest.lastName ?? raw.lastName,
+          middleName: cleanedGuest.middleName ?? '',
+          suffix: raw.suffix ?? '',
+          birthdate,
+          sex: raw.sex,
+          cityCode: raw.cityCode,
+          cityName: (raw.cityName ?? '').trim(),
+          teamName: resolvedGuestTeam.team,
+          teamKey: resolvedGuestTeam.teamKey,
+          relationship: raw.relationship ?? null,
+          consentAt: new Date(),
+          warningAcknowledged: true,
+        };
       }
 
-      const profileProblem = requiredProfileBlock(players);
+      const profileProblem = players.length ? requiredProfileBlock(players) : null;
       assertNoBlock(profileProblem, 'PROFILE_INCOMPLETE');
-      assertNoBlock(sexBlock(category, players), 'INELIGIBLE');
-      assertNoBlock(ageBlock(category, players), 'INELIGIBLE');
+      const eligibilitySubjects = guest
+        ? [{ profile: { firstName: guest.firstName, lastName: guest.lastName, sex: guest.sex, birthdate: guest.birthdate } }]
+        : players;
+      assertNoBlock(sexBlock(category, eligibilitySubjects), 'INELIGIBLE');
+      assertNoBlock(ageBlock(category, eligibilitySubjects), 'INELIGIBLE');
       assertNoBlock(await documentBlock(models, category, players), 'MISSING_DOCUMENT');
-      assertNoBlock(await duplicateBlock(models, category, players), 'DUPLICATE_ENTRY');
+      if (!guest) {
+        assertNoBlock(await duplicateBlock(models, category, players), 'DUPLICATE_ENTRY');
+      }
 
       const now = new Date();
       const ttlHours = config.PARTNER_INVITE_TTL_HOURS ?? 48;
+      if (category.type === 'doubles' && req.input.registrantId) {
+        fail(422, 'VALIDATION_ERROR', 'Registering another player is for singles only');
+      }
+      const resolvedEntryTeam = guest
+        ? { team: guest.teamName || entrant.profile?.team || 'None', teamKey: guest.teamKey ?? normalizeTeamKey(guest.teamName || entrant.profile?.team || '') }
+        : await resolveTeam(models, req.input.teamName ?? registrant.profile?.team ?? '');
       const entryFields = {
         tournamentId: tournament._id, categoryId: category._id,
-        playerIds: players.map(player => player._id),
+        playerIds: guest ? [] : players.map(player => player._id),
         registeredBy: req.user._id, submittedBy: req.user._id,
+        registrantId: guest ? null : registrant._id,
         amount: category.entryFee, currency: 'PHP', paymentStatus: 'unpaid',
-        teamName: (req.input.teamName ?? entrant.profile?.team ?? '').trim() || 'None',
-        status: category.type === 'doubles' && partnerNeedsInvite ? 'pending_partner' : 'submitted',
+        teamName: resolvedEntryTeam.team || 'None',
+        teamKey: resolvedEntryTeam.teamKey,
+        status: inviteeNeedsInvite ? 'pending_invitee' : (category.type === 'doubles' && partnerNeedsInvite ? 'pending_partner' : 'submitted'),
         submittedAt: now,
       };
+      if (guest) entryFields.guests = [guest];
+      if (inviteeNeedsInvite) {
+        entryFields.inviteStatus = 'pending';
+        entryFields.inviteInvitedAt = now;
+        entryFields.inviteExpiresAt = new Date(now.getTime() + ttlHours * 3600000);
+        entryFields.inviteNonce = newInviteNonce();
+      }
       if (category.type === 'doubles') {
         entryFields.partnerId = partner._id;
         entryFields.partnerStatus = partnerNeedsInvite ? 'pending' : 'accepted';
         if (partnerNeedsInvite) {
           entryFields.partnerInvitedAt = now;
           entryFields.partnerExpiresAt = new Date(now.getTime() + ttlHours * 3600000);
+          entryFields.partnerInviteNonce = newInviteNonce();
         }
       }
 
@@ -202,7 +308,7 @@ export function createEntriesController(models, connection, config) {
           fail(409, 'CATEGORY_FULL', 'This category is already full');
         }
         const [created] = await models.tournament_registrations.create([entryFields], { session });
-        if (category.type === 'singles' || partnerCoveredBySubmitter) {
+        if (category.type === 'singles' && !inviteeNeedsInvite) {
           return models.tournament_registrations.findOneAndUpdate(
             { _id: created._id },
             { $set: { status: 'under_review' } },
@@ -212,14 +318,14 @@ export function createEntriesController(models, connection, config) {
         return created;
       });
 
+      if (inviteeNeedsInvite) {
+        await sendInviteEmail(models, config, saved, {
+          kind: 'registrant', invitee: registrant, submitter: entrant, tournament, category,
+        });
+      }
       if (partnerNeedsInvite && partner) {
-        await notifyPlayer(models, {
-          userId: partner._id,
-          title: 'Doubles partner invite',
-          message: partner.managed
-            ? `${req.user.profile.firstName} ${req.user.profile.lastName} registered ${displayName(entrant)} with ${displayName(partner)} for ${tournament.name}. Accept or decline from My entries.`
-            : `${req.user.profile.firstName} ${req.user.profile.lastName} invited you to enter ${tournament.name}. Accept or decline from My entries.`,
-          registrationId: saved._id, tournamentId: tournament._id,
+        await sendInviteEmail(models, config, saved, {
+          kind: 'partner', invitee: partner, submitter: entrant, tournament, category,
         });
       }
       recordActivity(models, {
@@ -236,12 +342,10 @@ export function createEntriesController(models, connection, config) {
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
-      const managedIds = await models.users.distinct('_id', {
-        managed: true, managedBy: req.user._id, status: 'active',
-      });
-      const involved = [req.user._id, ...managedIds];
-      await expirePartnerInvites(models, { $or: [{ submittedBy: { $in: involved } }, { partnerId: { $in: involved } }] });
+      const involved = [req.user._id];
+      await expirePartnerInvites(models, config, { $or: [{ submittedBy: { $in: involved } }, { partnerId: { $in: involved } }, { registrantId: { $in: involved } }] });
       await runDuePaymentJobs({ models, config });
+      await sendInviteReminders(models, config);
 
       const filter = {
         $or: [{ submittedBy: { $in: involved } }, { playerIds: { $in: involved } }],
@@ -261,20 +365,17 @@ export function createEntriesController(models, connection, config) {
     },
 
     respondPartner: async (req, res) => {
-      const managedIds = await models.users.distinct('_id', {
-        managed: true, managedBy: req.user._id, status: 'active',
-      });
-      const involved = [req.user._id, ...managedIds];
-      await expirePartnerInvites(models, { _id: req.params.id, partnerId: { $in: involved } });
+      await expirePartnerInvites(models, config, { _id: req.params.id, $or: [{ partnerId: req.user._id }, { registrantId: req.user._id }] });
       const entry = await models.tournament_registrations.findOne({
-        _id: id.parse(req.params.id), partnerId: { $in: involved }, status: 'pending_partner',
+        _id: id.parse(req.params.id), partnerId: req.user._id,
       });
-      if (!entry) fail(404, 'NOT_FOUND', 'Partner invite not found or no longer pending');
-      if (!sameId(entry.partnerId, req.user._id)) {
-        const partner = await models.users.findById(entry.partnerId).select('managed managedBy').lean();
-        if (!partner?.managed || !sameId(partner.managedBy, req.user._id)) {
-          fail(403, 'FORBIDDEN', 'This partner invite belongs to another account');
-        }
+      if (!entry) fail(404, 'NOT_FOUND', 'Partner invite not found');
+      if (entry.status !== 'pending_partner') fail(409, 'INVITE_DECIDED', 'This invite was already answered or expired');
+      if (req.input.token && !verifyInviteToken(config, {
+        entryId: String(entry._id), userId: String(req.user._id), action: req.input.action,
+        nonce: entry.partnerInviteNonce, expiresAt: entry.partnerExpiresAt, token: req.input.token,
+      })) {
+        fail(403, 'FORBIDDEN', 'This invite link is invalid, expired, or already used. Answer from My entries instead.');
       }
 
       const now = new Date();
@@ -296,19 +397,13 @@ export function createEntriesController(models, connection, config) {
           status: accepting ? 'under_review' : 'cancelled',
           partnerStatus: accepting ? 'accepted' : 'declined',
           partnerRespondedAt: now,
+          partnerInviteNonce: null,
           ...(accepting ? {} : { cancelledAt: now, cancelReason: 'Partner declined the invite' }),
         } },
         { new: true },
       );
       if (!updated) fail(409, 'CONFLICT', 'The invite changed; reload and try again');
-      await notifyPlayer(models, {
-        userId: updated.submittedBy,
-        title: accepting ? 'Partner accepted your entry' : 'Partner declined your entry',
-        message: accepting
-          ? 'Your doubles entry is now under review.'
-          : 'Your doubles entry was cancelled because your partner declined.',
-        registrationId: updated._id, tournamentId: updated.tournamentId,
-      });
+      await notifyInviteSides(models, config, updated, accepting ? 'accepted' : 'declined');
       recordActivity(models, {
         actorId: req.user._id, targetId: updated._id,
         targetType: 'registration', action: accepting ? 'partner_accepted' : 'partner_declined',
@@ -317,9 +412,58 @@ export function createEntriesController(models, connection, config) {
       res.json({ data: view });
     },
 
+    respondInvite: async (req, res) => {
+      await expirePartnerInvites(models, config, { _id: req.params.id, $or: [{ partnerId: req.user._id }, { registrantId: req.user._id }] });
+      const entry = await models.tournament_registrations.findOne({
+        _id: id.parse(req.params.id), registrantId: req.user._id,
+      });
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry invite not found');
+      if (entry.status !== 'pending_invitee') fail(409, 'INVITE_DECIDED', 'This invite was already answered or expired');
+      if (req.input.token && !verifyInviteToken(config, {
+        entryId: String(entry._id), userId: String(req.user._id), action: req.input.action,
+        nonce: entry.inviteNonce, expiresAt: entry.inviteExpiresAt, token: req.input.token,
+      })) {
+        fail(403, 'FORBIDDEN', 'This invite link is invalid, expired, or already used. Answer from My entries instead.');
+      }
+
+      const now = new Date();
+      if (entry.inviteExpiresAt && entry.inviteExpiresAt <= now) {
+        await models.tournament_registrations.updateOne(
+          { _id: entry._id, status: 'pending_invitee' },
+          { $set: {
+            status: 'cancelled', inviteStatus: 'expired', cancelledAt: now,
+            cancelReason: 'Invite expired',
+          } },
+        );
+        fail(409, 'INVITE_EXPIRED', 'This invite has expired');
+      }
+
+      const accepting = req.input.action === 'accept';
+      const updated = await models.tournament_registrations.findOneAndUpdate(
+        { _id: entry._id, status: 'pending_invitee' },
+        { $set: {
+          status: accepting ? 'under_review' : 'cancelled',
+          inviteStatus: accepting ? 'accepted' : 'declined',
+          inviteRespondedAt: now,
+          inviteNonce: null,
+          ...(accepting ? {} : { cancelledAt: now, cancelReason: 'Registrant declined the invite' }),
+        } },
+        { new: true },
+      );
+      if (!updated) fail(409, 'CONFLICT', 'The invite changed; reload and try again');
+      await notifyInviteSides(models, config, updated, accepting ? 'accepted' : 'declined');
+      recordActivity(models, {
+        actorId: req.user._id, targetId: updated._id,
+        targetType: 'registration', action: accepting ? 'invite_accepted' : 'invite_declined',
+      });
+      const [view] = await presentEntries(models, [updated], req.user._id);
+      res.json({ data: view });
+    },
+
     cancelEntry: async (req, res) => {
       const entry = await models.tournament_registrations.findOne({
-        _id: id.parse(req.params.id), submittedBy: req.user._id,
+        _id: id.parse(req.params.id),
+        $or: [{ submittedBy: req.user._id }, { partnerId: req.user._id }],
       });
       if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
       if (!CANCELLABLE_STATUSES.includes(entry.status)) {
@@ -342,18 +486,14 @@ export function createEntriesController(models, connection, config) {
         { $set: {
           status: 'cancelled', cancelledAt: now, cancelReason: reasonText,
           ...(entry.status === 'pending_partner' ? { partnerStatus: 'cancelled' } : {}),
+          ...(entry.status === 'pending_invitee' ? { inviteStatus: 'cancelled' } : {}),
         } },
         { new: true },
       );
       if (!updated) fail(409, 'CONFLICT', 'The entry changed; reload and try again');
 
-      if (entry.status === 'pending_partner' && entry.partnerId) {
-        await notifyPlayer(models, {
-          userId: entry.partnerId,
-          title: 'Partner invite cancelled',
-          message: 'The player who invited you cancelled the doubles entry.',
-          registrationId: updated._id, tournamentId: updated.tournamentId,
-        });
+      if (entry.status === 'pending_partner' || entry.status === 'pending_invitee') {
+        await notifyInviteSides(models, config, updated, 'cancelled', reasonText);
       } else if (entry.partnerId) {
         await notifyPlayer(models, {
           userId: entry.partnerId,
@@ -362,12 +502,12 @@ export function createEntriesController(models, connection, config) {
           registrationId: updated._id, tournamentId: updated.tournamentId,
         });
       }
-      const playerName = `${req.user.profile?.firstName ?? ''} ${req.user.profile?.lastName ?? ''}`.trim()
+      const cancellingPlayer = playerName(req.user.profile)
         || req.user.email;
       await notifyManagers(models, {
         tournamentId: entry.tournamentId,
         title: 'Entry cancelled',
-        message: `${playerName} cancelled their entry for ${tournament.name}. Reason: ${reasonText}. The slot is released.`,
+        message: `${cancellingPlayer} cancelled their entry for ${tournament.name}. Reason: ${reasonText}. The slot is released.`,
         registrationId: updated._id,
       });
       recordActivity(models, {
@@ -405,36 +545,98 @@ export function createEntriesController(models, connection, config) {
 
     partnerSearch: async (req, res) => {
       const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
-      const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-      const managedIds = await models.users.distinct('_id', {
-        managed: true, managedBy: req.user._id, status: 'active',
-      });
-      const players = await models.users.find({
-        _id: { $ne: req.user._id },
-        status: 'active', roles: 'player',
-        $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }],
-      }).select('profile managed managedBy').limit(20).lean();
-      res.json({ data: players.map(player => {
-        const owned = managedIds.some(value => sameId(value, player._id));
-        if (player.managed && !owned) {
-          // Another account's managed player: first name, last initial and age only.
-          const last = String(player.profile?.lastName ?? '').trim();
-          return {
-            id: String(player._id),
-            name: `${player.profile?.firstName ?? ''}${last ? ` ${last[0]}.` : ''}`.trim(),
-            managed: true,
-            ownedByMe: false,
-            age: ageOn(player.profile?.birthdate),
-            ageGroup: null,
-          };
-        }
+      const trimmed = q.trim();
+      const exactTpId = /^TP-[A-Za-z2-9]{8}$/.test(trimmed) ? trimmed.toUpperCase() : null;
+      const exactEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? trimmed.toLowerCase() : null;
+      if (!exactTpId && !exactEmail && trimmed.length < 3) {
+        fail(422, 'VALIDATION_ERROR', 'Type at least 3 characters to search by name');
+      }
+      const base = { _id: { $ne: req.user._id }, status: 'active', roles: 'player', 'profile.verificationStatus': 'verified' };
+      let players;
+      if (exactTpId) {
+        players = await models.users.find({ ...base, 'profile.tournamentPlayerId': exactTpId }).select('profile email').limit(5).lean();
+      } else if (exactEmail) {
+        players = await models.users.find({ ...base, email: exactEmail }).select('profile email').limit(5).lean();
+      } else {
+        const terms = trimmed.split(/\s+/).map(term => ({ $regex: term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }));
+        players = await models.users.find({
+          ...base,
+          $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.middleName': regex }, { 'profile.suffix': regex }] })),
+        }).select('profile email').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(20).lean();
+      }
+      const data = players.map(player => {
+        const profile = player.profile ?? {};
+        const middle = profile.middleName ? ` ${profile.middleName}` : '';
+        const suffix = profile.suffix ? ` ${profile.suffix}` : '';
         return {
-          ...userSummary(player),
-          ownedByMe: owned,
-          age: ageOn(player.profile?.birthdate),
-          ageGroup: null,
+          id: String(player._id),
+          name: `${profile.firstName ?? ''}${middle} ${profile.lastName ?? ''}${suffix}`.trim().replace(/\s+/g, ' '),
+          age: ageOn(profile.birthdate),
+          city: profile.address?.cityName ?? '',
+          team: profile.team ?? '',
+          verificationStatus: profile.verificationStatus ?? 'none',
+          tournamentPlayerId: profile.tournamentPlayerId ?? '',
         };
-      }) });
+      });
+      const nameCounts = new Map();
+      for (const player of data) nameCounts.set(player.name.toLowerCase(), (nameCounts.get(player.name.toLowerCase()) ?? 0) + 1);
+      const notices = [...nameCounts.entries()]
+        .filter(([, count]) => count > 1)
+        .map(([name, count]) => `${count} players share the name "${name}". Check age, city and team.`);
+      res.json({ data, meta: { notices } });
+    },
+
+    guestCheck: async (req, res) => {
+      const tournament = await get(models.tournaments, req.params.id);
+      assertNoBlock(registrationWindow(tournament), 'REGISTRATION_CLOSED');
+      const birthdate = req.input.birthdate instanceof Date ? req.input.birthdate : new Date(req.input.birthdate);
+      const key = identityKey({ firstName: req.input.firstName, lastName: req.input.lastName, birthdate });
+      if (!key) fail(422, 'VALIDATION_ERROR', 'Enter the name and birthdate');
+      const clash = await models.users.findOne({
+        $or: [
+          { 'profile.verificationStatus': 'verified', 'profile.identityKey': key },
+          { 'profile.verificationStatus': 'pending', 'profile.identityKey': key },
+        ],
+      }).select('_id').lean();
+      if (clash) {
+        fail(409, 'GUEST_MATCHES_ACCOUNT',
+          'A player with this name and birthdate already has an account. Ask them to enter or accept the invite instead of registering as a guest.');
+      }
+      const sameTournamentGuest = await models.tournament_registrations.findOne({
+        tournamentId: tournament._id,
+        guests: { $elemMatch: { firstName: req.input.firstName.trim(), lastName: req.input.lastName.trim() } },
+      }).select('guests').lean();
+      if (sameTournamentGuest?.guests?.some(candidate =>
+        identityKey({ firstName: candidate.firstName, lastName: candidate.lastName, birthdate: candidate.birthdate }) === key)) {
+        fail(409, 'GUEST_ALREADY_ENTERED',
+          'This guest is already entered in this tournament. Ask them to use their account, or pick another player.');
+      }
+      res.json({ data: { match: false } });
+    },
+
+    listGuestDocuments: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id)).lean();
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
+      if (!sameId(entry.submittedBy, req.user._id)) await assertGuestDocumentScope(models, req.user, entry);
+      const documents = await listGuestDocs(models, entry._id);
+      res.json({ data: documents.map(guestDocumentSummary) });
+    },
+
+    uploadGuestDocument: async (req, res) => {
+      const entry = await models.tournament_registrations.findById(id.parse(req.params.id));
+      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
+      if (!sameId(entry.submittedBy, req.user._id)) fail(403, 'FORBIDDEN', 'Only the submitter can upload guest documents');
+      const guestIndex = Number(req.params.index);
+      if (!entry.guests?.[guestIndex]) fail(404, 'NOT_FOUND', 'Guest not found on this entry');
+      if (['approved', 'active'].includes(entry.status)) fail(409, 'CONFLICT', 'Guest details are frozen once the entry is approved');
+      if (!req.file) fail(422, 'VALIDATION_ERROR', 'Choose a file to upload');
+      const kind = z.enum(['valid_id', 'guardian_id', 'birth_certificate']).parse(req.params.kind);
+      const document = await storeGuestDocument({ models, connection, entry, guestIndex, kind, file: req.file });
+      recordActivity(models, {
+        actorId: req.user._id, targetId: entry._id, targetType: 'registration', action: 'guest_document_uploaded',
+        reason: `guest ${guestIndex} ${kind}`,
+      });
+      res.status(201).json({ data: guestDocumentSummary(document.toObject ? document.toObject() : document) });
     },
   };
 }

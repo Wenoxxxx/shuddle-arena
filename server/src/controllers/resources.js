@@ -108,7 +108,7 @@ export function createResourcesController(models, connection) {
       await facilityAccess(models, req.user);
       // shortcut: newest 100 staff only, add paging once an arena outgrows that
       const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
-        .select('email status profile.firstName profile.lastName staff createdAt').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
+        .select('email status profile.firstName profile.lastName profile.suffix staff createdAt').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
       res.json({ data: users.map(user => staffRow(user)) });
     },
     postStaff: async (req, res) => {

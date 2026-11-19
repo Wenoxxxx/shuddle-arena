@@ -1,3 +1,5 @@
+import SuffixField from '../../components/profile/SuffixField';
+import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -5,7 +7,7 @@ import {
   AlertTriangle, Circle, CircleCheck, ClipboardCheck, ExternalLink, FileCheck2, FileText, HardDrive, Mail, MapPin, Phone, Save,
   ShieldCheck, Swords, Upload, UserRound, Users,
 } from 'lucide-react';
-import { Avatar, AvatarFallback } from '../../components/ui/avatar';
+import PrivatePicture from '../../components/profile/PrivatePicture';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/card';
@@ -19,9 +21,11 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import DatePicker from '../../components/shared/DatePicker';
 import DriveFolderButton from '../../components/shared/DriveFolderButton';
-import { driveApi, profileApi } from '../../lib/api';
+import { driveApi, profileApi, verificationApi } from '../../lib/api';
 import PlayerRecord from '../../components/tournament/PlayerRecord';
-import ManagedPlayers from '../../components/profile/ManagedPlayers';
+import VerificationStatus from '../../components/verification/VerificationStatus';
+import VerificationForm from '../../components/verification/VerificationForm';
+import ChangeRequestPanel from '../../components/verification/ChangeRequestPanel';
 import { dateKey } from '../../lib/calendar-date';
 
 const DOCUMENT_KINDS = [
@@ -31,7 +35,7 @@ const DOCUMENT_KINDS = [
 ];
 
 const blankForm = {
-  firstName: '', lastName: '', middleInitial: '', birthdate: '', sex: '',
+  firstName: '', lastName: '', middleInitial: '', suffix: '', birthdate: '', sex: '',
   phone: '', team: '',
   regionCode: '', provinceCode: '', cityCode: '', barangayCode: '',
 };
@@ -44,6 +48,7 @@ function formFromProfile(profile) {
     ...blankForm,
     firstName: profile?.firstName ?? '',
     lastName: profile?.lastName ?? '',
+    suffix: profile?.suffix ?? '',
     middleInitial: profile?.middleInitial ?? '',
     birthdate: dateValue(profile?.birthdate),
     sex: profile?.sex ?? '',
@@ -144,6 +149,7 @@ export default function Profile({ role = 'User' }) {
   const [teams, setTeams] = useState([]);
   const [options, setOptions] = useState({ regions: [], provinces: [], cities: [], barangays: [] });
   const [documents, setDocuments] = useState([]);
+  const [verification, setVerification] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState('');
@@ -152,14 +158,15 @@ export default function Profile({ role = 'User' }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([profileApi.get(), profileApi.documents(), profileApi.teams(), profileApi.regions()])
-      .then(([account, docs, teamNames, regions]) => {
+    Promise.all([profileApi.get(), profileApi.documents(), profileApi.teams(), profileApi.regions(), verificationApi.status().catch(() => ({ data: null }))])
+      .then(([account, docs, teamNames, regions, verificationStatus]) => {
         if (!active) return;
         setProfile(account.data);
         setForm(formFromProfile(account.data.profile));
         setDocuments(docs.data ?? []);
         setTeams(teamNames.data ?? []);
         setOptions(current => ({ ...current, regions: regions.data ?? [] }));
+        setVerification(verificationStatus.data ?? null);
       })
       .catch(failure => { if (active) setError(failure.message); })
       .finally(() => { if (active) setLoading(false); });
@@ -215,6 +222,7 @@ export default function Profile({ role = 'User' }) {
     const body = {
       firstName: form.firstName,
       lastName: form.lastName,
+      suffix: form.suffix,
       middleInitial: form.middleInitial,
       phone: form.phone,
       team: form.team,
@@ -271,8 +279,7 @@ export default function Profile({ role = 'User' }) {
 
   const isPlayer = role === 'Player';
   const details = profile?.profile ?? {};
-  const fullName = `${form.firstName} ${form.lastName}`.trim();
-  const initials = `${form.firstName.slice(0, 1)}${form.lastName.slice(0, 1)}`.toUpperCase() || (profile?.email ?? 'U').slice(0, 1).toUpperCase();
+  const fullName = playerName(form);
   const documentsByKind = Object.fromEntries(documents.map(document => [document.kind, document]));
   const idStatus = details.idStatus ?? 'unverified';
   const nameOf = (list, code) => list.find(option => option.code === code)?.name;
@@ -290,9 +297,13 @@ export default function Profile({ role = 'User' }) {
   const percent = Math.round((completed / checklist.length) * 100);
   const tabs = [
     { value: 'details', label: 'Details', icon: UserRound },
-    { value: 'players', label: 'My players', icon: Users },
-    ...(isPlayer ? [{ value: 'documents', label: 'Documents', icon: FileText, count: documents.length }, { value: 'matches', label: 'Matches', icon: Swords }] : []),
+    ...(isPlayer ? [
+      { value: 'tournament', label: 'Tournament', icon: ShieldCheck },
+      { value: 'documents', label: 'Documents', icon: FileText, count: documents.length },
+      { value: 'matches', label: 'Matches', icon: Swords },
+    ] : []),
   ];
+  const identityLocked = verification && ['pending', 'verified'].includes(verification.status);
 
   const detailsForm = <Card>
     <CardHeader className="border-b">
@@ -303,14 +314,15 @@ export default function Profile({ role = 'User' }) {
       <CardContent className="space-y-6">
         <section className="space-y-4" aria-labelledby="personal-heading">
           <SectionTitle id="personal-heading" icon={UserRound} title="Personal" description="How your name appears on brackets and receipts." />
-          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_110px]">
-            <Field id="profile-first-name" label="First name"><Input id="profile-first-name" required autoComplete="given-name" value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Field>
-            <Field id="profile-last-name" label="Last name"><Input id="profile-last-name" required autoComplete="family-name" value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Field>
-            <Field id="profile-middle-initial" label="M.I."><Input id="profile-middle-initial" maxLength={5} value={form.middleInitial} onChange={event => update('middleInitial', event.target.value)} /></Field>
+          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_5rem_7rem]">
+            <Field id="profile-first-name" label="First name" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><Input id="profile-first-name" required autoComplete="given-name" value={form.firstName} disabled={identityLocked} onChange={event => update('firstName', event.target.value)} /></Field>
+            <Field id="profile-last-name" label="Last name" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><Input id="profile-last-name" required autoComplete="family-name" value={form.lastName} disabled={identityLocked} onChange={event => update('lastName', event.target.value)} /></Field>
+            <Field id="profile-middle-initial" label="M.I." hint={identityLocked ? 'Locked after verification.' : undefined}><Input id="profile-middle-initial" maxLength={5} value={form.middleInitial} disabled={identityLocked} onChange={event => update('middleInitial', event.target.value)} /></Field>
+            <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} disabled={identityLocked} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="profile-birthdate" label="Birthdate"><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
-            <Field label="Sex"><FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
+            <Field id="profile-birthdate" label="Birthdate" hint="Birthdate can never be changed."><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
+            <Field label="Sex" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
           </div>
         </section>
         <Separator />
@@ -356,13 +368,12 @@ export default function Profile({ role = 'User' }) {
       <Card className="pt-0">
         <div aria-hidden="true" className="h-28 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.18),transparent_45%),linear-gradient(120deg,#0c6017,#17842a_55%,#6fbf73)]" />
         <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <Avatar className="-mt-14 size-24 ring-4 ring-card after:hidden">
-            <AvatarFallback className="bg-brand-accent text-2xl font-bold text-white">{initials}</AvatarFallback>
-          </Avatar>
+          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="break-words font-display text-2xl font-semibold text-foreground">{fullName || 'Your profile'}</h2>
               <Badge className="bg-brand-accent/10 text-brand-accent">{role}</Badge>
+              {isPlayer && <VerificationStatus status={verification?.status ?? 'none'} tournamentPlayerId={verification?.tournamentPlayerId} compact />}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span className="inline-flex min-w-0 items-center gap-1.5"><Mail size={14} aria-hidden="true" /><span className="truncate">{profile?.email}</span></span>
@@ -384,7 +395,25 @@ export default function Profile({ role = 'User' }) {
             {tabs.map(({ value, label, icon: Icon, count }) => <TabsTrigger key={value} value={value} className="flex-none px-1"><Icon aria-hidden="true" /> {label}{count != null && <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-[10px]">{count}</Badge>}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="details">{detailsForm}</TabsContent>
-          <TabsContent value="players"><ManagedPlayers /></TabsContent>
+          <TabsContent value="tournament">
+            <div className="space-y-4">
+              <Card>
+                <CardHeader className="border-b">
+                  <CardTitle>Tournament Player status</CardTitle>
+                  <CardDescription>Only Tournament Players can enter tournaments, be invited as partners, or register others. Requests are usually confirmed within 24 hours.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2 pt-4 text-sm">
+                  <VerificationStatus status={verification?.status ?? 'none'} tournamentPlayerId={verification?.tournamentPlayerId} />
+                  {verification?.status === 'pending' && verification?.overdue && <p className="text-xs text-destructive">Overdue: waiting over 24 hours.</p>}
+                  {verification?.status === 'rejected' && <p className="text-xs text-muted-foreground">Reason: {verification.reasonLabel}{verification.note ? ` — ${verification.note}` : ''}. Correct the issue and resubmit below.</p>}
+                </CardContent>
+              </Card>
+              {(!verification || verification.status === 'none' || verification.status === 'rejected') && (
+                <VerificationForm profile={details} onSubmitted={data => setVerification(data)} />
+              )}
+              {verification?.status === 'verified' && <ChangeRequestPanel profile={details} />}
+            </div>
+          </TabsContent>
           <TabsContent value="documents">
             <Card>
               <CardHeader className="border-b">

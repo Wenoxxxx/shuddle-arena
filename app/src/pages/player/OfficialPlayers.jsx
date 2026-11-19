@@ -1,3 +1,5 @@
+import InitialsAvatar from '../../components/profile/InitialsAvatar';
+import { comparePlayerNames, playerName } from '../../../../shared/player-name.mjs';
 import { ArrowLeft, ChevronDown, Shield, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -14,20 +16,20 @@ const fmt = value => new Date(value).toLocaleString('en-PH', {
   month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila',
 });
 
-// shortcut: players grouped by display name, since the API returns entries without ids, when a player endpoint with match records is added, switch to it
 function buildPlayers(rows) {
   const players = new Map();
   for (const row of rows) {
-    const names = row.names.split(' & ').map(name => name.trim()).filter(Boolean);
+    const names = row.players.map(playerName);
     const team = row.team && row.team !== 'None' ? row.team : 'Independent';
-    for (const name of names) {
-      if (!players.has(name)) players.set(name, { name, team, events: [] });
+    for (const profile of row.players) {
+      const name = playerName(profile);
+      if (!players.has(name)) players.set(name, { ...profile, name, team, events: [] });
       const player = players.get(name);
       if (player.team === 'Independent') player.team = team;
       player.events.push({ category: row.category, partners: names.filter(other => other !== name) });
     }
   }
-  return [...players.values()].sort((left, right) => left.name.localeCompare(right.name));
+  return [...players.values()].sort(comparePlayerNames);
 }
 
 function EventList({ events }) {
@@ -60,6 +62,7 @@ function PlayerCard({ player, expanded, onToggle, onOpen }) {
       className="flex cursor-pointer flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition hover:border-brand-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent"
     >
       <div className="flex flex-col gap-2 border-b border-border pb-4">
+        <InitialsAvatar name={player.name} profile={player} className="size-10 text-sm" />
         <h2 className="font-display text-lg font-bold uppercase leading-tight text-foreground break-words">{player.name}</h2>
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground break-words">
           <Shield size={14} className="shrink-0 text-brand-accent" aria-hidden="true" />

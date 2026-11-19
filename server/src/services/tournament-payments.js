@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import mongoose from 'mongoose';
 import { fail, sameId } from '../utils/http.js';
 import { notifyPlayer, notifyManagers, notificationRecipients, contactEmail } from './entries.js';
@@ -20,7 +21,7 @@ export const DEFAULT_REMINDER_HOURS = 24;
 
 const HOUR = 3600000;
 const toCents = value => Math.round(Number(value) * 100);
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || user?.email || 'Player';
+const displayName = user => playerName(user?.profile) || user?.email || 'Player';
 
 /** Why an entry cannot take a payment right now (null when it can). */
 export function paymentWindowBlock(entry, now = new Date()) {

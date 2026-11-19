@@ -149,6 +149,8 @@ non-localhost URI and needs a bcrypt hash of a local demo password passed as
 `SEED_PASSWORD_HASH` (see the file header). Never run it against real data.
 For a real deployment, provision an administrator instead.
 
+Player names accept an optional ID suffix of `Jr.`, `Sr.`, `II`, `III`, `IV`, or `V`. An omitted or empty suffix displays as blank. Duplicate checks compare given name, surname, and birthdate regardless of suffix.
+
 ## Calling the API
 
 Base URL: `http://localhost:4000/api`.
@@ -203,12 +205,22 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | --- | --- | --- |
 | `GET /health` | Public | `{data:{status:"ok"}}`; 503 if disconnected |
 | `POST /auth/signup/request-code` | Public | `{email}`; emails a 6-digit signup code valid 15 minutes; 200 `{data:{required:true}}`, or `{required:false}` while Brevo email is off; 409 `CONFLICT` if registered; 429 `TOO_SOON` within 60s of the last code; 503 `DELIVERY_FAILED`; 10 requests per 15 minutes/IP; reCAPTCHA when enabled |
-| `POST /auth/signup` | Public | `{firstName,lastName,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
+| `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
 | `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments` |
 | `POST /auth/logout` | Any | `{}`; destroys session, clears cookie; 204 |
 | `POST /auth/forgot-password` | Public | `{email}`; currently 503 `NOT_CONFIGURED` |
+| `POST /auth/reset-password` | Public | `{token,password}`; accepts the 6-digit emailed code or a 64-hex link token (recovery set-password links); single use, 400 when invalid or expired |
+| `GET /auth/recovery/objection/:id?token=` | Public, logged out OK | One-time objection link from the old-address email; cancels the transfer and flags the request for review. 409 once decided |
+| `POST /profile/recovery` | Signed in (new account), multipart | `{firstName,lastName,middleName?,suffix?,birthdate,note}` + ID photo under `file`. Max 3 requests per email per day (429). Matches the name and birthdate against verified accounts; the requester only ever sees their own status |
+| `GET /profile/recovery` | Signed in | Own recovery requests (no old-account data is ever returned here) |
+| `GET /profile/recovery/:id/id/url` | Own request | Short-lived signed content URL for the requester's own ID photo; views are audited |
+| `GET /profile/recovery/:id/id/content?token=` | Own request with signed link | Streams the requester's own ID photo; views are audited |
+| `GET /admin/recovery-requests?status=` | Superadmin | Oldest-first queue (`pending\|approved_hold\|applied\|declined\|objected\|cancelled\|all`) with the matched old account and both sides' document metadata; lazy hold application included in `meta.holdsApplied` |
+| `POST /admin/recovery-requests/:id/decision` | Superadmin | `{action:"approve"\|"decline",reason?,note?}`. Approve starts a 48-hour hold and emails the old address a one-time objection link. Decline needs a preset reason and notifies the requester |
+| `GET /admin/recovery-requests/:id/id/url`, `GET /admin/recovery-requests/:id/id/content?token=` | Superadmin | Signed access to the new ID photo; views are audited |
+| `GET /admin/recovery-requests/:id/old-documents/:kind/url`, `GET /admin/recovery-requests/:id/old-documents/:docId/content?token=` | Superadmin | Signed access to the old account's stored documents for side-by-side comparison; views are audited |
 
 Signup, Google sign-up completion and password reset require a password of
 at least 8 characters with an uppercase letter, a lowercase letter, a number
@@ -222,26 +234,36 @@ Signup does not automatically log in. Login errors are generic. Every
 authenticated request reloads account status and roles, so suspension or role
 revocation takes effect immediately. Identity never includes password hashes.
 
-### Profile and managed players
+### Profile and Tournament Player verification
 
 | Method/path | Access | Body/result |
 | --- | --- | --- |
 | `GET /profile` | Signed in | Own profile, documents and completeness flags |
-| `PATCH /profile` | Signed in | Partial `firstName,lastName,middleInitial,birthdate,sex,address,phone,team` |
+| `PATCH /profile` | Signed in | Partial `firstName,lastName,middleName,middleInitial,suffix,birthdate,sex,address,phone,team`. Identity fields (`firstName,lastName,middleName,middleInitial,suffix,sex,birthdate`) are locked while verification is `pending`/`verified` (409 `FIELD_LOCKED`); `birthdate` can never change once set (409 `BIRTHDATE_LOCKED`) |
 | `GET /profile/documents` | Signed in | Own document metadata (no file IDs) |
-| `POST /profile/documents/:kind` | Signed in, multipart | `kind` is `valid_id`, `guardian_id`, `birth_certificate` or `school_id`; file under `file` |
+| `POST /profile/documents/:kind` | Signed in, multipart | `kind` is `valid_id`, `guardian_id`, `birth_certificate`, `school_id`, `marriage_certificate`, `court_order`, `corrected_birth_certificate` or `new_valid_id`; file under `file`. Identity documents are locked while verification is `pending`/`verified` (409 `DOCUMENT_LOCKED`) |
 | `GET /profile/documents/:kind/url` | Signed in | Short-lived signed content URL |
 | `GET /profile/documents/:id/content?token=` | Signed link holder | Streams the private file; every view is audited |
-| `GET /profile/players` | Signed in | Managed players owned by the account |
-| `POST /profile/players` | Signed in, 18+ | `{firstName,lastName,middleInitial?,birthdate,sex,address,team?,phone?,contactEmail?,relationship,consent:true}`; `relationship` is `parent`, `guardian`, `coach`, `relative` or `other`. 409 `DUPLICATE_PLAYER` on matching name and birthdate across accounts, 409 `MANAGED_LIMIT` at the configured maximum (default 10) |
-| `PATCH /profile/players/:playerId` | Owner | Partial managed-player fields |
-| `DELETE /profile/players/:playerId` | Owner | 204; 409 `PLAYER_HAS_ENTRIES` while an active entry exists |
-| `GET /profile/players/:playerId/documents` | Owner | Document metadata |
-| `POST /profile/players/:playerId/documents/:kind` | Owner, multipart | Upload a managed player's document |
-| `GET /profile/players/:playerId/documents/:kind/url` | Owner | Short-lived signed content URL |
-| `GET /profile/players/:playerId/documents/:id/content?token=` | Owner with signed link | Streams the private file; every view is audited |
+| `GET /profile/verification` | Signed in | `{status, tournamentPlayerId, submittedAt, decidedAt, reason, reasonLabel, note, overdue}` |
+| `POST /profile/verification` | Signed in | `{firstName,lastName,middleName?,suffix?,birthdate,sex,address,phone,team?,birthdateConfirmed:true}`; requires `valid_id` + `birth_certificate` (+ `guardian_id` if under 18). 409 `IDENTITY_TAKEN` with a non-revealing message when a verified player already has the name and birthdate |
+| `GET /profile/verification/change-requests` | Verified player | Own name/sex change requests |
+| `POST /profile/verification/change-requests` | Verified player | `{reason: marriage\|legal_name_change\|correction\|other, explanation, requestedFirstName, requestedLastName, requestedMiddleName?, requestedSuffix?, requestedSex}`; proofs required by reason plus `new_valid_id` on name changes. One open request, max 3 per 30 days |
+| `GET /admin/verifications?status=` | Superadmin | Oldest-first queue with pending collisions, `overdueCount`, and one-time overdue reminders; `status` is `pending\|verified\|rejected\|all` |
+| `POST /admin/verifications/:id/decision` | Superadmin | `{action: approve\|reject, reason?, note?}`; approve assigns `TP-XXXXXXXX` atomically with a verified-identity recheck |
+| `GET /admin/verifications/:id/documents` | Superadmin | Document metadata for the request; all views are audited |
+| `GET /admin/verifications/:id/documents/:kind/url` | Superadmin | Short-lived signed content URL |
+| `GET /admin/verifications/:id/documents/:docId/content?token=` | Superadmin with signed link | Streams the private file; every view is audited |
+| `GET /admin/change-requests?status=` | Superadmin | Oldest-first change-request queue with current vs requested values |
+| `POST /admin/change-requests/:id/decision` | Superadmin | `{action: approve\|reject, reason?, note?}`; approval is atomic with a verified-identity recheck, applies names/sex, swaps changed identity documents, and archives replaced files in the request |
 
-Managed players are normal `users` rows with `managed: true` and `managedBy` set to the representative. They have no password and cannot sign in or umpire. Their contact falls back to the representative when `contactEmail` and `phone` are blank. A representative must be 18 or older with a birthdate on their own profile.
+Profile pictures use a separate private GridFS bucket. All operations require a session.
+
+| Method and path | Access and response |
+| --- | --- |
+| `POST /profile/pictures/:subjectId` | Account owner only. Send one multipart `file` (JPG, PNG or WebP, up to 5 MB). Creates or replaces the square portrait and thumbnail. Returns 204. |
+| `DELETE /profile/pictures/:subjectId` | Account owner only. Deletes both stored files and returns 204. |
+| `GET /profile/pictures/:subjectId/url` | Owner or Super Admin. A tournament manager supplies `entryId` for a registration containing the subject. Optional `size=thumb` (default) or `size=full`. Returns `data: null` for an empty picture, otherwise an API-relative signed `path` and `expiresAt`. |
+| `GET /profile/pictures/:subjectId/content` | Use the issued path with the same signed-in account. A link expires within five minutes and stops working after replacement, removal, or loss of access. Manager and Super Admin reads are logged. |
 
 ### Courts and staff (single arena, no facilities collection)
 
@@ -320,16 +342,23 @@ check-in/out merely by holding the owner role.
 | `POST /tournaments/:id/co-managers` | Linked main organizer/admin | `{userId}`; add a co-manager |
 | `PATCH /tournaments/:id/organizers/:userId/revoke` | Linked main organizer/admin | `{}`; revoke co-manager access |
 | `GET /users/search` | Organizer/admin | Player name, team and email search for co-manager selection |
-| `GET /entries/mine` | Player | Paginated own entries. Optional `entryId` limits results to one visible entry. |
-| `POST /tournaments/:id/entries` | Player | `{categoryId,teamName?,playerId?,partnerId?}`; `playerId` registers a managed player owned by the signed-in representative. Creates an entry for review; a doubles partner from another account waits for acceptance, while the same representative's managed partner is confirmed immediately. The representative is the submitter and the only payer |
-| `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline"}` |
-| `PATCH /entries/:id/cancel` | Submitting player | `{reason,note?}`; only eligible pending/unpaid entries |
+| `GET /entries/mine` | Player | Paginated own entries. Optional `entryId` limits results to one visible entry. Also triggers invite expiry and 24-hour invite reminders |
+| `POST /tournaments/:id/entries` | Verified Tournament Player | Singles: `{categoryId,teamName?,registrantId?}` — register yourself or another verified player (who must accept within 48 hours, otherwise the entry is cancelled and the slot released), or `{categoryId,teamName?,guests:[guest]}` for a tournament-scoped guest (see below). Doubles: `{categoryId,teamName?,partnerId}`; the verified partner accepts within 48 hours. The submitter is always verified, pays the full fee, and is the only payer |
+| `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline",token?}`; `token` is the one-time email-link token (requires sign-in; single use, expires with the invite). Decided invites answer 409 |
+| `PATCH /entries/:id/invite` | Invited registrant | Same shape as partner response, for register-another-player singles entries |
+| `POST /tournaments/:id/guests/check` | Verified Tournament Player | `{firstName,lastName,birthdate}`; 200 `{match:false}` when no verified/pending account and no same-tournament guest shares the name and birthdate, otherwise 409 with a non-revealing message. Rate-limited with partner search |
+| `GET /entries/:id/guests/documents` | Submitter, tournament manager, or Super Admin | Guest document metadata for the entry (no file IDs) |
+| `POST /entries/:id/guests/:index/documents/:kind` | Entry submitter, multipart | `kind` is `valid_id`, `guardian_id` or `birth_certificate`; file under `file`. Blocked once the entry is approved |
+| `GET /guest-documents/:docId/url` | Tournament manager or Super Admin | Short-lived signed content URL for a guest document; every view is audited |
+| `GET /guest-documents/:docId/content?token=` | Signed link holder who still manages the tournament (or Super Admin) | Streams the guest document inline (`Cache-Control: private, no-store`); every view is audited. Guest documents are deleted 30 days after the tournament is completed (`GUEST_DOCUMENT_RETENTION_DAYS`, default 30) |
+| `PATCH /organizer/registrations/:id/guests/:index` | Linked organizer/admin | Edit guest details (name, birthdate, sex, city, team, relationship) until the entry is approved; frozen after (409). Every edit is audited |
+| `PATCH /entries/:id/cancel` | Submitting player, or the doubles partner | `{reason,note?}`; only eligible pending/unpaid entries. Cancelling a pending invite notifies both sides |
 | `PATCH /entries/:id/archive` | Either player on the entry | `{}`; remove a `cancelled` or `withdrawn` entry from this player's `GET /entries/mine` only (the partner and organizers still see it; the record is kept). `canArchive` on each entry says when it is allowed. Errors: 404 not your entry, 409 `CONFLICT` other statuses, 409 `REFUND_PENDING` while a refund is pending |
-| `GET /players/partner-search` | Player | Search active players for doubles partner; hides current player |
+| `GET /players/partner-search` | Verified Tournament Player | Min 3 characters for name search (or an exact Tournament Player ID like `TP-XXXXXXXX`, or an exact email). Verified players only, max 20 results. Returns full name with middle name and suffix, age, city/municipality, team, and namesake notices — never birthdates or barangays. Rate-limited (30/min) |
 | `GET /registrations` | Signed-in player | Legacy own-registration listing |
 | `GET /organizer/registrations` | Organizer/admin | Every entry across managed tournaments (admin sees all); hides `pending_partner` entries and returns `meta.pendingPartnerCount`; supports `page`, `limit`, `status`, `tournamentId` |
 | `GET /organizer/registrations/:id` | Linked organizer/admin | Review payload: player details (age, sex, address, contact, team, ID status), partner, category and fee, tournament payment and contact, document metadata (no file IDs), screening `flags`, and read-only `decision` once decided |
-| `PATCH /organizer/registrations/:id` | Linked organizer/admin | `{action:"approve"}` or `{action:"reject", rejectionReason, note?, playerId?}`. Only `under_review` entries can be decided (409 otherwise). Approve issues a unique `ENT-XXXXXX` code, snapshots the tournament payment deadline, verifies both players' IDs, and enforces category capacity. Reject requires a preset reason; document reasons (`id_unclear`, `guardian_id_missing`, `birth_certificate_invalid`) require `playerId` and mark that player's ID rejected. `other` requires a note. Each decision sends in-app and email letters and writes an audit entry with before/after |
+| `PATCH /organizer/registrations/:id` | Linked organizer/admin | `{action:"approve"}` or `{action:"reject", rejectionReason, note?, playerId?, guestIndex?}`. Only `under_review` entries can be decided (409 otherwise). Approve issues a unique `ENT-XXXXXX` code and snapshots the tournament payment deadline; it never sets identity status. The review shows the Verified badge and Tournament Player ID plus the Guest badge with guest documents, and documents stay viewable with signed access. Reject requires a preset reason; account document reasons (`id_unclear`, `guardian_id_missing`, `birth_certificate_invalid`) require `playerId` and are rejected with `DOCUMENT_VERIFIED` when every player in the entry is verified — use an eligibility reason instead; guest document reasons (`guest_id_unclear`, `guest_birth_certificate_invalid`) require `guestIndex`. `other` requires a note. Each decision sends in-app and email letters and writes an audit entry with before/after |
 | `PATCH /organizer/registrations/:id/archive` | Linked organizer/admin | `{}`; hide a cancelled entry from organizer lists while retaining its record, history and audit |
 | `GET /organizer/registrations/:id/documents/:documentId/url` | Linked organizer/admin | Short-lived manager-scoped signed content URL (`DOCUMENT_URL_TTL_SECONDS`, default 300) for a document belonging to a player on this entry |
 | `GET /organizer/registrations/:id/documents/:documentId/content?token=` | Signed link holder who is still a linked organizer | Streams the private document inline with `Cache-Control: private, no-store`; every view is audited as `document_viewed` |
@@ -345,7 +374,7 @@ check-in/out merely by holding the owner role.
 
 Tournament fields: `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
 
-Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline and sends one payment reminder per entry inside the lead window. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, and organizer approval, so slots are released even without the job.
+Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline, sends one payment reminder per entry inside the lead window, and applies account-recovery transfers whose 48-hour hold has passed. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, organizer approval, and the Super Admin recovery queue, so slots are released and transfers applied even without the job.
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |
 | `POST /tournaments/:id/registrations` | Signed-in player/organizer/admin | Legacy placeholder; returns 501 `NOT_IMPLEMENTED`. Use `POST /tournaments/:id/entries` |
 | `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |
@@ -363,7 +392,9 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
 | `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |
 | `POST /tournaments/:id/schedule/swap` | Linked tournament organizer | `{scheduleRevision,firstMatchId,secondMatchId}` |
-| `GET /tournaments/:id/schedule/conflicts` | Linked tournament organizer | Paginated conflict list |
+| `GET /tournaments/:id/schedule/conflicts` | Linked tournament organizer | Paginated conflict list with plain-word `message` per conflict (no raw codes) |
+| `GET /tournaments/:id/schedule/:matchId/earliest` | Linked tournament organizer | Preview the first slot satisfying all hard rules (feeder buffer, player overlap, court window, breaks) |
+| `POST /tournaments/:id/schedule/:matchId/earliest` | Linked tournament organizer | `{scheduleRevision}`; moves the match to that slot and audits the change; 409 when locked or no slot fits |
 | `POST /tournaments/:id/schedule/publish` | Linked tournament organizer | `{scheduleRevision}`; severe conflicts or existing bookings → 409 |
 | `POST /tournaments/:id/schedule/courts/:courtId/cancel` | Linked tournament organizer | `{scheduleRevision}`; returns affected matches and releases blocks |
 | `GET /tournaments/:id/schedule/player` | Signed-in player | Published schedule only; paginated filters: category, court, Manila date, player/team |

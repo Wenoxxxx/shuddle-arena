@@ -1,3 +1,4 @@
+import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useState } from 'react';
 import { CalendarDays, Shield, UserRound, Users, Volleyball } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -54,7 +55,7 @@ export default function UsersPage() {
   const visibleUsers = users.filter(user => {
     const matchesStatus = filter === 'all' || user.status === filter;
     const matchesRole = roleFilter === 'all' || user.roles.includes(roleFilter);
-    const name = `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`;
+    const name = playerName(user.profile);
     return matchesStatus && matchesRole && `${name} ${user.email} ${user.roles.join(' ')}`.toLowerCase().includes(query.trim().toLowerCase());
   });
 
@@ -140,7 +141,7 @@ export default function UsersPage() {
             <TableCell className="px-3"><div className="flex items-center gap-3"><Skeleton className="size-9 rounded-full" /><div className="space-y-1.5"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-44" /></div></div></TableCell>
             <TableCell className="px-3"><Skeleton className="h-3 w-24" /></TableCell><TableCell className="px-3"><Skeleton className="h-6 w-16 rounded-full" /></TableCell><TableCell className="px-3"><Skeleton className="h-3 w-20" /></TableCell><TableCell className="px-3"><Skeleton className="ml-auto h-8 w-20 rounded-full" /></TableCell>
           </TableRow>) : visibleUsers.map(user => {
-            const fullName = `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.trim();
+            const fullName = playerName(user.profile);
             return <TableRow key={user._id} className="hover:bg-brand-accent/5">
               <TableCell className="px-3"><div className="flex items-center gap-3">
                 <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-accent/10 text-xs font-semibold uppercase text-brand-accent">{(fullName || user.email).slice(0, 2)}</span>
