@@ -1,3 +1,5 @@
+import { normalizeTeamKey } from './teams.js';
+
 export const nextPowerOfTwo = count => count <= 2 ? 2 : 2 ** Math.ceil(Math.log2(count));
 
 export function seedPositions(size) {
@@ -17,8 +19,8 @@ export function roundName(size) {
   return `Round of ${size}`;
 }
 
-const valueKey = value => String(value ?? '').trim().toLowerCase();
-const meaningful = value => valueKey(value) && valueKey(value) !== 'none';
+const valueKey = value => normalizeTeamKey(value) ?? '';
+const meaningful = value => Boolean(valueKey(value));
 
 export function distributeGroups(entries, groupCount, { citySeparation = false } = {}) {
   if (!Number.isInteger(groupCount) || groupCount < 1 || groupCount > entries.length) {

@@ -1,4 +1,5 @@
-import { ArrowLeft, Check, FileText, ShieldAlert, UserRound, X } from 'lucide-react';
+import PrivatePicture from '../../components/profile/PrivatePicture';
+import { ArrowLeft, Check, FileText, ShieldAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -8,11 +9,11 @@ import { FormSelect } from '../../components/ui/FormSelect';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
-import { registrationApi } from '../../lib/api';
+import { registrationApi, entryApi, organizerGuestApi } from '../../lib/api';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 import {
-  DOCUMENT_REJECTION_REASONS, ENTRY_STATUS_TONES, PAYMENT_TONES, REJECTION_REASONS,
+  DOCUMENT_REJECTION_REASONS, ENTRY_STATUS_TONES, PAYMENT_TONES, REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS,
   categoryLabel, entryName, statusLabel,
 } from '../../lib/registrations';
 
@@ -28,23 +29,30 @@ function fmtDateTime(value) {
   });
 }
 
-function PlayerCard({ player, onView, viewing }) {
+function PlayerCard({ entryId, player, onView, viewing }) {
   return (
     <Card className="border-0 bg-card shadow-sm">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
-              <UserRound size={18} /> {player.name}
+              <PrivatePicture subjectId={player.id} entryId={entryId} profile={player} size="full" /><span className="min-w-0 break-words">{player.name}</span>
             </CardTitle>
             <CardDescription>
               {[player.age != null ? `${player.age} years old` : null, player.sex, player.team]
                 .filter(Boolean).join(' · ')}
             </CardDescription>
           </div>
-          <StatusPill tone={player.idStatus === 'verified' ? 'success' : player.idStatus === 'rejected' ? 'danger' : 'warning'} className="capitalize">
-            ID {player.idStatus}
-          </StatusPill>
+          <div className="flex flex-wrap items-center gap-2">
+            {player.verificationStatus === 'verified' ? (
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <StatusPill tone="success">Verified</StatusPill>
+                {player.tournamentPlayerId && <span className="font-mono text-xs text-muted-foreground">{player.tournamentPlayerId}</span>}
+              </span>
+            ) : (
+              <StatusPill tone="warning" className="capitalize">Verification {player.verificationStatus ?? 'none'}</StatusPill>
+            )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -87,6 +95,77 @@ function PlayerCard({ player, onView, viewing }) {
   );
 }
 
+function GuestCard({ guest, onViewGuest, viewing, onEdit, frozen }) {
+  const [editing, setEditing] = useState(false);
+  const [team, setTeam] = useState(guest.teamName ?? guest.team ?? '');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      await onEdit(guest.index, { team });
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Card className="border-0 bg-card shadow-sm">
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
+              <span className="min-w-0 break-words">{guest.name}</span>
+            </CardTitle>
+            <CardDescription>
+              {[guest.age != null ? `${guest.age} years old` : null, guest.sex, guest.city, guest.team]
+                .filter(Boolean).join(' · ')}
+              {guest.relationship ? ` · ${guest.relationship}` : ''}
+            </CardDescription>
+          </div>
+          <StatusPill tone="info">Guest</StatusPill>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <div className="space-y-2 rounded-xl border border-border bg-muted/10 p-3">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Documents</p>
+          {guest.requiredDocuments.map(required => {
+            const document = guest.documents.find(item => item.kind === required.kind);
+            return (
+              <div key={required.kind} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-foreground">
+                  <FileText size={14} className="text-muted-foreground" /> {required.label}
+                </span>
+                {document ? (
+                  <Button size="xs" variant="link" className="h-auto p-0 text-brand-accent"
+                    disabled={viewing === document.id} onClick={() => onViewGuest(document)}>
+                    {viewing === document.id ? 'Opening…' : 'View document'}
+                  </Button>
+                ) : (
+                  <StatusPill tone="danger">Missing</StatusPill>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {!frozen && (
+          editing ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1 text-xs">Team
+                <input className="h-9 rounded-lg border border-border bg-background px-3 text-sm" value={team} maxLength={120} onChange={event => setTeam(event.target.value)} />
+              </label>
+              <Button size="xs" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
+              <Button size="xs" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+            </div>
+          ) : (
+            <Button size="xs" variant="outline" onClick={() => setEditing(true)}>Edit guest details</Button>
+          )
+        )}
+        {frozen && <p className="text-xs text-muted-foreground">Guest details freeze once the entry is approved.</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function RegistrationReviewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -95,6 +174,7 @@ export default function RegistrationReviewPage() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [note, setNote] = useState('');
   const [documentPlayer, setDocumentPlayer] = useState('');
+  const [documentGuest, setDocumentGuest] = useState('');
   const [busy, setBusy] = useState('');
   const [viewing, setViewing] = useState('');
   const [cancelReason, setCancelReason] = useState('');
@@ -133,11 +213,40 @@ export default function RegistrationReviewPage() {
     }
   }
 
+  async function openGuestDocument(document) {
+    const popup = window.open('', '_blank');
+    setViewing(document.id);
+    try {
+      const { data } = await entryApi.guestDocumentUrl(document.id);
+      if (popup) popup.location = data.url;
+      else window.location = data.url;
+    } catch (failure) {
+      popup?.close();
+      toast.error(failure.message);
+    } finally {
+      setViewing('');
+    }
+  }
+
+  async function editGuest(index, body) {
+    try {
+      const { data } = await organizerGuestApi.update(entry._id, index, body);
+      setEntry(data);
+      toast.success('Guest details updated');
+    } catch (failure) {
+      toast.error(failure.message);
+    }
+  }
+
   async function decide(action) {
     if (action === 'reject') {
       if (!rejectionReason) { toast.error('Choose a rejection reason'); return; }
       if (DOCUMENT_REJECTION_REASONS.includes(rejectionReason) && !documentPlayer) {
         toast.error('Choose which player needs to fix their document');
+        return;
+      }
+      if (GUEST_DOCUMENT_REJECTION_REASONS.includes(rejectionReason) && documentGuest === '') {
+        toast.error('Choose which guest needs to fix their document');
         return;
       }
       if (rejectionReason === 'other' && !note.trim()) {
@@ -155,11 +264,13 @@ export default function RegistrationReviewPage() {
           rejectionReason,
           ...(note.trim() ? { note: note.trim() } : {}),
           ...(DOCUMENT_REJECTION_REASONS.includes(rejectionReason) ? { playerId: documentPlayer } : {}),
+          ...(GUEST_DOCUMENT_REJECTION_REASONS.includes(rejectionReason) ? { guestIndex: Number(documentGuest) } : {}),
         });
       toast.success(action === 'approve' ? 'Entry approved' : 'Entry rejected');
       setRejectionReason('');
       setNote('');
       setDocumentPlayer('');
+      setDocumentGuest('');
       await load();
     } catch (failure) {
       toast.error(failure.message);
@@ -216,6 +327,7 @@ export default function RegistrationReviewPage() {
     entry.flags?.paymentDeadlineSet === false ? 'The tournament has no payment deadline set; approval will not set one.' : null,
   ].filter(Boolean);
   const needsPlayerChoice = DOCUMENT_REJECTION_REASONS.includes(rejectionReason);
+  const needsGuestChoice = GUEST_DOCUMENT_REJECTION_REASONS.includes(rejectionReason);
   const canCancel = Boolean(entry.canOrganizerCancel);
 
   return (
@@ -247,20 +359,12 @@ export default function RegistrationReviewPage() {
           <div><p className="text-xs uppercase text-muted-foreground">Entry fee</p><p className="text-foreground">{entry.amount != null ? `₱${Number(entry.amount).toLocaleString()}` : '—'}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Entry code</p><p className="break-all font-mono text-foreground">{entry.entryCode || 'Issued after approval'}</p></div>
           <div><p className="text-xs uppercase text-muted-foreground">Payment deadline</p><p className="text-foreground">{fmt(entry.paymentDeadline ?? entry.tournament?.payment?.paymentDeadline)}</p></div>
-          {entry.registeredBy && (
-            <div className="sm:col-span-2 lg:col-span-4">
-              <p className="text-xs uppercase text-muted-foreground">Registered by</p>
-              <p className="break-words text-foreground">
-                {entry.registeredBy.name}{entry.registeredBy.relationship ? ` (${entry.registeredBy.relationship})` : ''}
-                {entry.registeredBy.email ? ` · ${entry.registeredBy.email}` : ''}
-              </p>
-            </div>
-          )}
         </CardContent>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {entry.players.map(player => <PlayerCard key={player.id} player={player} onView={openDocument} viewing={viewing} />)}
+        {entry.players.map(player => <PlayerCard key={`${entry._id}-${player.id}`} entryId={entry._id} player={player} onView={openDocument} viewing={viewing} />)}
+        {(entry.guests ?? []).map(guest => <GuestCard key={`${entry._id}-guest-${guest.index}`} guest={guest} onViewGuest={openGuestDocument} viewing={viewing} onEdit={editGuest} frozen={['approved', 'active'].includes(entry.status)} />)}
       </div>
 
       <Card className="border-0 bg-card shadow-sm">
@@ -285,7 +389,7 @@ export default function RegistrationReviewPage() {
             <CardHeader>
               <CardTitle className="font-display text-lg text-foreground">Approve entry</CardTitle>
               <CardDescription>
-                Approving holds a slot, issues a unique entry code, starts the payment deadline, and verifies both players' IDs.
+                Approving holds a slot, issues a unique entry code, and starts the payment deadline. Identity is decided by Super Admin verification, not here.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -313,6 +417,14 @@ export default function RegistrationReviewPage() {
                   value={documentPlayer}
                   onValueChange={setDocumentPlayer}
                   options={[{ value: '', label: 'Choose a player' }, ...entry.players.map(player => ({ value: player.id, label: player.name }))]}
+                />
+              )}
+              {needsGuestChoice && (
+                <FormSelect
+                  label="Guest who must fix a document"
+                  value={documentGuest}
+                  onValueChange={setDocumentGuest}
+                  options={[{ value: '', label: 'Choose a guest' }, ...(entry.guests ?? []).map(guest => ({ value: String(guest.index), label: guest.name }))]}
                 />
               )}
               <textarea

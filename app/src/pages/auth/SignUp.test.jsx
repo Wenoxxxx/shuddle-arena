@@ -45,6 +45,9 @@ describe('signup steps', () => {
     render(<MemoryRouter><SignUp /></MemoryRouter>);
     const step1 = within(document.querySelector('.auth-step[aria-hidden="false"]'));
     expect(screen.getByRole('progressbar', { name: 'Signup progress' }).getAttribute('aria-valuenow')).toBe('1');
+    const suffix = step1.getByRole('combobox', { name: /suffix/i });
+    expect(suffix.value).toBe('');
+    expect(Array.from(suffix.options, option => option.value)).toEqual(['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V']);
     expect(step1.getByLabelText('Email address')).toBeTruthy();
     expect(step1.queryByLabelText('Password', { exact: true })).toBeNull();
     expect(step1.getByRole('link', { name: 'Continue with Google' }).getAttribute('href')).toBe('/api/auth/google?role=player');

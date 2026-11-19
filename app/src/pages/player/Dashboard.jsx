@@ -1,3 +1,4 @@
+import { playerName } from '../../../../shared/player-name.mjs';
 import { CalendarDays, ClipboardList, History, Swords, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -39,7 +40,7 @@ export default function Dashboard() {
   return (
     <Page>
       <PageHeader
-        title={`Ready to play, ${currentUser.profile.firstName}?`}
+        title={`Ready to play, ${playerName(currentUser.profile)}?`}
         description="Your next tournament match, entries that need you, and your record."
         actions={<Link to="/player/book"><Button size="sm" className="bg-brand-accent text-white shadow-sm hover:bg-[#094d12]">Book a court</Button></Link>}
       />

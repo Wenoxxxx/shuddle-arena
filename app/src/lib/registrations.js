@@ -1,6 +1,7 @@
 export const ENTRY_STATUS_TONES = {
   submitted: 'info',
   pending_partner: 'warning',
+  pending_invitee: 'warning',
   under_review: 'info',
   approved: 'success',
   payment_submitted: 'warning',
@@ -22,7 +23,7 @@ export const PAYMENT_TONES = {
   refunded: 'neutral',
 };
 
-export const AWAITING_STATUSES = ['submitted', 'pending_partner', 'under_review', 'pending'];
+export const AWAITING_STATUSES = ['submitted', 'pending_partner', 'pending_invitee', 'under_review', 'pending'];
 export const CONFIRMED_STATUSES = ['approved', 'active', 'confirmed'];
 export const DECIDED_STATUSES = ['approved', 'rejected'];
 
@@ -36,11 +37,17 @@ export const REJECTION_REASONS = [
   { value: 'category_full', label: 'Category full or registration closed' },
   { value: 'partner_not_confirmed', label: 'Partner not confirmed' },
   { value: 'incomplete_or_duplicate', label: 'Incomplete information, or duplicate entry' },
+  { value: 'guest_id_unclear', label: 'Guest ID unclear or does not match the name' },
+  { value: 'guest_birth_certificate_invalid', label: 'Guest birth certificate missing or invalid' },
   { value: 'other', label: 'Other' },
 ];
 
 export const DOCUMENT_REJECTION_REASONS = [
   'id_unclear', 'guardian_id_missing', 'birth_certificate_invalid',
+];
+
+export const GUEST_DOCUMENT_REJECTION_REASONS = [
+  'guest_id_unclear', 'guest_birth_certificate_invalid',
 ];
 
 export const CANCEL_REASONS = [

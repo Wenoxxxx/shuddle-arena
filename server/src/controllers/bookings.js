@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 import { z } from 'zod';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
@@ -49,12 +50,12 @@ export function createBookingsController(models, connection, _config) {
       ]);
       const [courts, players] = await Promise.all([
         models.courts.find({ _id: { $in: bookings.map(booking => booking.courtId) } }).select('name').lean(),
-        models.users.find({ _id: { $in: bookings.map(booking => booking.playerId) } }).select('email profile.firstName profile.lastName').lean(),
+        models.users.find({ _id: { $in: bookings.map(booking => booking.playerId) } }).select('email profile.firstName profile.lastName profile.suffix').lean(),
       ]);
       const courtNames = new Map(courts.map(court => [String(court._id), court.name]));
       const playerNames = new Map(players.map(player => [
         String(player._id),
-        [player.profile?.firstName, player.profile?.lastName].filter(Boolean).join(' ') || player.email,
+        playerName(player.profile) || player.email,
       ]));
       res.json({
         data: bookings.map(booking => ({

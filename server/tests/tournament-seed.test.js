@@ -6,6 +6,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
 import { createModels, setupDatabase } from '../src/models/index.js';
+import { generateTournamentPlayerId, identityKey } from '../src/services/verification.js';
 
 const config = {
   SESSION_SECRET: 'test-only-tournament-seed-secret-123456',
@@ -68,6 +69,14 @@ async function readyPlayer(email, firstName, sex, birthdate, team, under18 = fal
   for (const kind of ['valid_id', ...(under18 ? ['guardian_id', 'birth_certificate'] : [])]) {
     await player.agent.post(`/api/profile/documents/${kind}`).attach('file', DOC, PDF).expect(201);
   }
+  // Entries require verified Tournament Players (Part 1); approve via direct DB write like other tests.
+  await models.users.updateOne({ _id: player.user._id }, { $set: {
+    'profile.verificationStatus': 'verified',
+    'profile.tournamentPlayerId': generateTournamentPlayerId(),
+    'profile.identityKey': identityKey({ firstName, lastName: 'TEST DATA', birthdate: new Date(`${birthdate}T00:00:00.000Z`) }),
+    'profile.verificationSubmittedAt': new Date(),
+    'profile.verificationDecidedAt': new Date(),
+  } });
   player.user = await models.users.findById(player.user._id);
   return player;
 }

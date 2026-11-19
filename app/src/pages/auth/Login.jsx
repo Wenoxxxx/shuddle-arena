@@ -128,6 +128,9 @@ export default function Login() {
             </p>
           )}
         </div>
+        <p className="text-center text-xs text-muted-foreground">
+          <Link to="/player/recovery" className="text-brand-accent hover:underline">I can&apos;t access my old account</Link>
+        </p>
       </form>
     </AuthLayout>
   );

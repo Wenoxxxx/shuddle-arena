@@ -1,3 +1,4 @@
+import InitialsAvatar from '../profile/InitialsAvatar';
 const dateFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
 const statusNames = { scheduled: 'Pending', live: 'Live', completed: 'Finished', walkover: 'Walkover', bye: 'Bye', cancelled: 'Cancelled' };
@@ -22,7 +23,7 @@ export default function MatchCard({ match, category, selected = false, children 
       const points = match.scores.map(game => index === 0 ? game.a : game.b);
       return <div key={index} className="flex items-center justify-between gap-3 py-4">
         <div className="min-w-0">
-          {(names.length ? names : ['TBD']).map((name, i) => <p key={i} className="break-words font-display text-base font-semibold uppercase leading-snug">{name}</p>)}
+          {(names.length ? names : ['TBD']).map((name, i) => <p key={i} className="flex min-w-0 items-center gap-2 break-words font-display text-base font-semibold uppercase leading-snug">{name !== 'TBD' && <InitialsAvatar name={name} />}<span className="min-w-0">{name}</span></p>)}
           {side.team && side.team !== 'None' && <p className="mt-1 break-words text-xs font-medium uppercase tracking-wide text-muted-foreground">{side.team}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">

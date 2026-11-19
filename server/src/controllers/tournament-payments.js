@@ -1,3 +1,5 @@
+import { comparePlayerNames, playerName } from '../../../shared/player-name.mjs';
+import { entryDisplayParts } from '../services/entries.js';
 import { z } from 'zod';
 import { fail, isAdmin, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
@@ -16,7 +18,7 @@ const ENTRY_PAYMENT_STATUSES = ['approved', 'payment_submitted', 'active', 'expi
 const BUCKET_TO_STATUS = { unpaid: 'approved', to_verify: 'payment_submitted', paid: 'active', expired: 'expired' };
 const BUCKET_LABELS = { approved: 'unpaid', payment_submitted: 'to_verify', active: 'paid', expired: 'expired' };
 
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || user?.email || 'Player';
+const displayName = user => playerName(user?.profile) || user?.email || 'Player';
 const categoryLabel = category => {
   if (!category) return '—';
   const gender = { mens: "Men's", womens: "Women's", mixed: 'Mixed' }[category.gender] ?? category.gender;
@@ -161,7 +163,7 @@ export function createTournamentPaymentsController(models, connection, config) {
       if (query.q) {
         const regex = { $regex: query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
         const userIds = await models.users.find({
-          $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { email: regex }],
+          $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }, { email: regex }],
         }).limit(200).distinct('_id');
         filter.$or = [{ entryCode: regex }, { playerIds: { $in: userIds } }];
       }
@@ -311,7 +313,7 @@ export function createTournamentPaymentsController(models, connection, config) {
       const filter = { tournamentId, status: query.paid === 'true' ? 'active' : { $in: OFFICIAL_LIST_STATUSES } };
       if (query.categoryId) filter.categoryId = query.categoryId;
       const [entries, categories] = await Promise.all([
-        models.tournament_registrations.find(filter).select('playerIds teamName categoryId').lean(),
+        models.tournament_registrations.find(filter).select('playerIds guests teamName teamKey categoryId').lean(),
         models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel').lean(),
       ]);
       const users = await models.users.find({ _id: { $in: entries.flatMap(entry => entry.playerIds) } })
@@ -319,15 +321,22 @@ export function createTournamentPaymentsController(models, connection, config) {
       const usersById = new Map(users.map(user => [String(user._id), user]));
       const categoryById = new Map(categories.map(category => [String(category._id), category]));
       const needle = query.q?.toLowerCase();
-      const rows = entries.map(entry => ({
-        names: (entry.playerIds ?? []).map(playerId => displayName(usersById.get(String(playerId)))).join(' & '),
-        category: categoryLabel(categoryById.get(String(entry.categoryId))),
-        team: entry.teamName || 'None',
-      })).filter(row => !needle
+      const rows = entries.map(entry => {
+        const display = entryDisplayParts(entry, usersById);
+        const players = (entry.playerIds ?? []).map(id => {
+          const profile = usersById.get(String(id))?.profile;
+          return { firstName: profile?.firstName ?? 'Player', lastName: profile?.lastName ?? '', suffix: profile?.suffix ?? '' };
+        });
+        return {
+          players, names: display.name, hasGuests: display.hasGuests,
+          category: categoryLabel(categoryById.get(String(entry.categoryId))),
+          team: display.team,
+        };
+      }).filter(row => !needle
         || row.names.toLowerCase().includes(needle)
         || row.team.toLowerCase().includes(needle)
         || row.category.toLowerCase().includes(needle));
-      rows.sort((left, right) => left.category.localeCompare(right.category) || left.names.localeCompare(right.names));
+      rows.sort((left, right) => left.category.localeCompare(right.category) || comparePlayerNames(left.players[0], right.players[0]));
       res.json({ data: rows, meta });
     },
   };
