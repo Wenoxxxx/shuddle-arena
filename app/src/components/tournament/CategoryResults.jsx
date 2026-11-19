@@ -7,7 +7,6 @@ import { Button } from '../ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { resultsApi } from '../../lib/api';
 import SpiderBracket from './SpiderBracket';
-import DoubleEliminationBracket from './DoubleEliminationBracket';
 
 const REFRESH_MS = 3000;
 
@@ -194,10 +193,8 @@ export function BracketSection({ data, liveLink = false }) {
   const selected = data?.knockout.rounds.flatMap(round => round.matches).find(match => match.id === selectedId) ?? null;
   return (
     <div className="space-y-3">
-      {data?.category.format === 'double_elimination'
-        ? <DoubleEliminationBracket rounds={data.knockout.rounds} champion={data.knockout.champion} onSelect={match => setSelectedId(match.id)} />
-        : <SpiderBracket rounds={data?.knockout.rounds ?? []} champion={data?.knockout.champion}
-          title={`${data?.tournament.name ?? ''} ${data?.category.label ?? ''}`} onSelect={match => setSelectedId(match.id)} />}
+      <SpiderBracket rounds={data?.knockout.rounds ?? []} champion={data?.knockout.champion}
+        title={`${data?.tournament.name ?? ''} ${data?.category.label ?? ''}`} onSelect={match => setSelectedId(match.id)} />
       <MatchDetail match={selected} onClose={() => setSelectedId(null)} liveLink={liveLink} />
     </div>
   );
