@@ -1,3 +1,4 @@
+import { playerName } from '../../../shared/player-name.mjs';
 // Manual tournament refunds. The manager records the refund (amount, reference,
 // optional proof, note) or denies it. One decision only: the update is conditional
 // on status "pending", so a second manager deciding at the same time gets 409 and
@@ -21,7 +22,7 @@ const SOURCE_LABELS = {
   tournament_cancelled: 'Tournament cancelled',
   organizer_cancelled: 'Cancelled by organizer',
 };
-const displayName = user => `${user?.profile?.firstName ?? ''} ${user?.profile?.lastName ?? ''}`.trim() || 'Player';
+const displayName = user => playerName(user?.profile) || 'Player';
 
 async function storeProof(connection, file) {
   const upload = bucket(connection).openUploadStream(file.originalname || 'refund-proof', { metadata: { source: 'tournament_refund' } });

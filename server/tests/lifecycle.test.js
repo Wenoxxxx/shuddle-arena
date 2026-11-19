@@ -13,6 +13,7 @@ import { createApp } from '../src/app.js';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { createDrawsService } from '../src/services/draws.js';
 import { createUmpiresService } from '../src/services/umpires.js';
+import { identityKey, generateTournamentPlayerId } from '../src/services/verification.js';
 import { manilaDateTime, manilaDayKey } from '../src/services/manila-time.js';
 
 const config = {
@@ -89,9 +90,21 @@ async function signUp(email, firstName) {
 
 async function readyProfile(player, { firstName, sex, team }) {
   await player.agent.patch('/api/profile').send({
-    firstName, lastName: 'TEST DATA', birthdate: '1996-05-10', sex, team, address: ADDRESS,
+    firstName, lastName: 'TEST DATA', middleInitial: 'M', suffix: 'Jr.', birthdate: '1996-05-10', sex, team, address: ADDRESS,
   }).expect(200);
   await player.agent.post('/api/profile/documents/valid_id').attach('file', DOC, PDF).expect(201);
+  await player.agent.post('/api/profile/documents/birth_certificate').attach('file', DOC, PDF).expect(201);
+  await player.agent.post('/api/profile/verification').send({
+    firstName, lastName: 'TEST DATA', middleName: '', suffix: 'Jr.', birthdate: '1996-05-10', sex, address: ADDRESS,
+    phone: '09171234567', team, birthdateConfirmed: true,
+  }).expect(201);
+  await models.users.updateOne({ _id: player.user._id }, { $set: {
+    'profile.verificationStatus': 'verified',
+    'profile.tournamentPlayerId': generateTournamentPlayerId(),
+    'profile.identityKey': identityKey({ firstName, lastName: 'TEST DATA', birthdate: new Date('1996-05-10T00:00:00.000Z') }),
+    'profile.verificationSubmittedAt': new Date(),
+    'profile.verificationDecidedAt': new Date(),
+  } });
   return player;
 }
 
@@ -231,6 +244,7 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     // ── Late entry: paid after the lock, left out of the draw and refunded ──
     await pay(men[9], manager, lateEntryId);
     const drawView = (await manager.agent.get(`/api/tournaments/${tournamentId}/categories/${mens._id}/draw`).expect(200)).body.data;
+    assert.ok(drawView.entries.some(entry => entry.name === 'Man1 TEST DATA Jr.'));
     assert.equal(drawView.lateEntries, 1);
     await manager.agent.post(`/api/organizer/registrations/${lateEntryId}/late-entry`).send({ action: 'refund' }).expect(200);
     assert.equal((await models.tournament_registrations.findById(lateEntryId).lean()).refundStatus, 'refund_pending');
@@ -252,6 +266,12 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     await manager.agent.patch(`/api/tournaments/${tournamentId}`).send({ status: 'ongoing' }).expect(200);
 
     // ── Umpire: invite, accept, unlock with the court code; scoring uses a controlled clock ──
+    const cards = (await men[0].agent.get('/api/my/matches').expect(200)).body.data.data;
+    assert.ok(cards.some(match => match.sides.some(side => side.rosterNames.includes('TEST DATA, Man1 M. Jr.'))));
+    const live = (await men[0].agent.get('/api/matches/' + cards[0].id + '/live').expect(200)).body.data;
+    assert.ok(live.sides.some(side => side.names.includes('Man1 TEST DATA Jr.')));
+    const schedule = (await men[0].agent.get('/api/tournaments/' + tournamentId + '/schedule/player?limit=100').expect(200)).body;
+    assert.match(JSON.stringify(schedule.data), /TEST DATA, Man1 M\. Jr\./);
     const umpire = await account('test-data-umpire@example.test', 'Umpire');
     const court = await models.tournament_courts.findOne({ tournamentId }).lean();
     let clock = manilaDateTime(day, '08:00');
@@ -314,6 +334,7 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     }
     const standings = (await manager.agent.get(`/api/tournaments/${tournamentId}/categories/${mens._id}/results`).expect(200)).body.data;
     for (const bracket of standings.brackets) {
+      assert.ok(bracket.standings.every(row => row.name.endsWith(' Jr.')));
       assert.equal(bracket.complete, true);
       assert.deepEqual(bracket.standings.map(row => row.entryId), expectedOrder[bracket.key], `Bracket ${bracket.key} ranking`);
       assert.ok(bracket.standings.every(row => !row.rankedByRegistration));
@@ -362,11 +383,13 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     const championPlayer = men.find(player => String(player.user._id) === String(champion.playerIds[0]));
     const history = (await championPlayer.agent.get('/api/history/tournaments').expect(200)).body;
     const current = history.data.find(item => item.id === String(tournamentId));
+    assert.match(JSON.stringify(current), /TEST DATA Jr\./);
     assert.equal(current.series.edition, 2);
     assert.equal(current.series.id, String(previous._id));
     const record = (await championPlayer.agent.get('/api/players/me/record').expect(200)).body;
     assert.equal(record.data.find(item => item.tournament.id === String(tournamentId)).placement.label, 'Champion');
     const publicView = (await women[0].agent.get(`/api/tournaments/${tournamentId}/categories/${mens._id}/results`).expect(200)).body.data;
+    assert.match(JSON.stringify(publicView.knockout.rounds), /TEST DATA Jr\./);
     assert.ok(publicView.brackets.every(bracket => bracket.standings.every(row => row.entryId === undefined)));
 
     const report = (await manager.agent.get(`/api/tournaments/${tournamentId}/report`).expect(200)).body.data;
@@ -375,11 +398,14 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     assert.equal(report.totals.collected, 9 * 500 + 3 * 400 + 500);
     assert.equal(report.totals.net, report.totals.collected - 500);
     const masterlist = await manager.agent.get(`/api/tournaments/${tournamentId}/exports/masterlist`).expect(200);
+    assert.match(masterlist.text, /Man1 TEST DATA Jr\./);
+    assert.doesNotMatch(masterlist.text, /profile.pictures|avatarUrl|data:image/i);
     assert.match(masterlist.text, /Entry code/);
     assert.match(masterlist.text, /test-data-man-1@example\.test/);
     assert.doesNotMatch(masterlist.text, /proof|valid_id|\.pdf/i);
     await manager.agent.get(`/api/tournaments/${tournamentId}/exports/payments`).expect(200);
     const results = await manager.agent.get(`/api/tournaments/${tournamentId}/exports/results`).expect(200);
+    assert.match(results.text, /TEST DATA Jr\./);
     assert.match(results.text, /placement/);
     const outsider = await account('test-data-outsider@example.test', 'Outsider', ['player', 'tournament_organizer']);
     await outsider.agent.get(`/api/tournaments/${tournamentId}/exports/masterlist`).expect(403);

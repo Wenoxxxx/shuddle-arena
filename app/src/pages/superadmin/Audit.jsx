@@ -1,3 +1,4 @@
+import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ClipboardCheck, Crown, ShieldCheck, UserRound } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
@@ -13,7 +14,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import { adminApi } from '../../lib/api';
 
 const label = value => String(value ?? '').replaceAll('_', ' ');
-const username = user => [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ');
+const username = user => playerName(user?.profile);
 const roleChips = roles => (roles?.length ? roles : ['unknown']).map(role => `player · ${role}`).join('  ');
 
 const COLUMNS = [

@@ -24,10 +24,13 @@ CREATE TABLE IF NOT EXISTS `users` (
   `managed_consent_accepted_by` CHAR(24) NULL,
   `current_tournament_id` CHAR(24) NULL COMMENT 'Organizer current tournament; client never decides access',
   `google_id` VARCHAR(255) NULL,
+  `profile_picture_full` CHAR(24) NULL,
+  `profile_picture_thumb` CHAR(24) NULL,
   `password_set_at` DATETIME(3) NULL COMMENT 'Google account has a usable password after verified reset',
   `roles` JSON NOT NULL COMMENT 'Player / Staff (owner-created) / Court Owner / Organizer (player upgrade) / Superadmin (provisioned).',
   `profile_first_name` TEXT NOT NULL,
   `profile_last_name` TEXT NOT NULL,
+  `profile_suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
   `profile_middle_initial` TEXT NULL,
   `profile_birthdate` DATETIME(3) NULL,
   `profile_sex` ENUM('male','female') NULL,
@@ -40,6 +43,17 @@ CREATE TABLE IF NOT EXISTS `users` (
   `profile_address_barangay_code` TEXT NULL,
   `profile_address_barangay_name` TEXT NULL,
   `profile_team` TEXT NULL COMMENT 'Team or club; autocomplete from existing names, new names allowed',
+  `profile_team_key` VARCHAR(255) NULL COMMENT 'Normalized team key (lowercase, no accents/punctuation); null when no team',
+  `profile_verification_status` ENUM('none','pending','verified','rejected') NULL COMMENT 'Tournament Player verification: none -> pending -> verified | rejected',
+  `profile_tournament_player_id` TEXT NULL COMMENT 'Unique TP-XXXXXXXX assigned on verification approval; never reused',
+  `profile_identity_key` TEXT NULL COMMENT 'Normalized last|first|birthdate; unique across verified Tournament Players',
+  `profile_verification_submitted_at` DATETIME(3) NULL,
+  `profile_verification_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the overdue reminder to Super Admins is sent',
+  `profile_verification_decided_at` DATETIME(3) NULL,
+  `profile_verification_decided_by` CHAR(24) NULL COMMENT 'Super Admin who last decided the verification',
+  `profile_verification_reason` TEXT NULL COMMENT 'Preset rejection reason code',
+  `profile_verification_note` TEXT NULL,
+  `profile_middle_name` TEXT NULL COMMENT 'Optional middle name collected at verification; display uses its initial',
   `profile_id_status` ENUM('unverified','verified','rejected') NULL,
   `profile_id_verified_by` CHAR(24) NULL COMMENT 'Tournament Manager who last decided the ID documents',
   `profile_id_verified_at` DATETIME(3) NULL,
@@ -63,13 +77,14 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `uq_users_email` (`email`),
   UNIQUE KEY `uq_users_google_id` (`google_id`),
   KEY `idx_users_managed_by_status` (`managed_by`, `status`),
-  KEY `idx_users_staff_status` (`staff_status`)
+  KEY `idx_users_staff_status` (`staff_status`),
+  KEY `idx_users_profile_team_key` (`profile_team_key`)
 );
 
 CREATE TABLE IF NOT EXISTS `player_documents` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `user_id` CHAR(24) NOT NULL COMMENT 'Owner account; only the owner may view the file',
-  `kind` ENUM('valid_id','guardian_id','birth_certificate','school_id') NOT NULL,
+  `kind` ENUM('valid_id','guardian_id','birth_certificate','school_id','marriage_certificate','court_order','corrected_birth_certificate','new_valid_id') NOT NULL,
   `file_id` CHAR(24) NOT NULL COMMENT 'GridFS file id; never exposed as a public URL',
   `content_type` TEXT NOT NULL,
   `size` INT NOT NULL,
@@ -80,11 +95,81 @@ CREATE TABLE IF NOT EXISTS `player_documents` (
   UNIQUE KEY `uq_player_documents_user_id_kind` (`user_id`, `kind`)
 );
 
+CREATE TABLE IF NOT EXISTS `guest_documents` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `entry_id` CHAR(24) NOT NULL COMMENT 'Tournament entry the guest belongs to',
+  `tournament_id` CHAR(24) NOT NULL,
+  `guest_index` INT NOT NULL COMMENT 'Position of the guest in the entry guests array',
+  `kind` ENUM('valid_id','guardian_id','birth_certificate') NOT NULL,
+  `file_id` CHAR(24) NOT NULL COMMENT 'GridFS file id; never exposed as a public URL',
+  `content_type` TEXT NOT NULL,
+  `size` INT NOT NULL,
+  `original_name` TEXT NULL,
+  `uploaded_at` DATETIME(3) NOT NULL,
+  `created_at` DATETIME(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  UNIQUE KEY `uq_guest_documents_entry_id_guest_index_kind` (`entry_id`, `guest_index`, `kind`),
+  KEY `idx_guest_documents_tournament_id` (`tournament_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `account_recovery_requests` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `requester_id` CHAR(24) NOT NULL COMMENT 'New account that filed the request; removed on approval',
+  `new_email` VARCHAR(255) NOT NULL COMMENT 'Verified email of the new account; becomes the old account email on approval',
+  `first_name` TEXT NOT NULL,
+  `last_name` TEXT NOT NULL,
+  `middle_name` TEXT NULL,
+  `suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
+  `birthdate` DATETIME(3) NOT NULL,
+  `note` TEXT NULL,
+  `id_file_id` CHAR(24) NOT NULL COMMENT 'GridFS file id of the valid ID photo; never exposed as a public URL',
+  `id_content_type` TEXT NULL,
+  `id_size` INT NULL,
+  `id_original_name` TEXT NULL,
+  `matched_user_id` CHAR(24) NULL COMMENT 'Old verified account with the same name and birthdate, if any',
+  `status` ENUM('pending','approved_hold','applied','declined','objected','cancelled') NOT NULL,
+  `hold_until` DATETIME(3) NULL COMMENT 'Earliest time an approved request may be applied (48-hour hold)',
+  `decided_by` CHAR(24) NULL,
+  `decided_at` DATETIME(3) NULL,
+  `decision_reason` TEXT NULL COMMENT 'Preset decision reason code',
+  `decision_note` TEXT NULL,
+  `applied_at` DATETIME(3) NULL,
+  `flagged` TINYINT(1) NULL COMMENT 'True when the old-email holder objected; needs human follow-up',
+  `created_at` DATETIME(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  KEY `idx_account_recovery_requests_new_email_created_at` (`new_email`, `created_at` DESC),
+  KEY `idx_account_recovery_requests_status_created_at` (`status`, `created_at`),
+  KEY `idx_account_recovery_requests_requester_id_created_at` (`requester_id`, `created_at` DESC)
+);
+
+CREATE TABLE IF NOT EXISTS `verification_change_requests` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `user_id` CHAR(24) NOT NULL COMMENT 'Tournament Player requesting a name/sex change',
+  `status` ENUM('pending','approved','rejected') NOT NULL,
+  `reason` ENUM('marriage','legal_name_change','correction','other') NOT NULL,
+  `explanation` TEXT NULL,
+  `requested_first_name` TEXT NULL,
+  `requested_last_name` TEXT NULL,
+  `requested_middle_name` TEXT NULL,
+  `requested_suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
+  `requested_sex` ENUM('male','female') NULL,
+  `proof_kinds` JSON NULL COMMENT 'Supporting proof document kinds provided with the request',
+  `archived_documents` JSON NULL COMMENT 'Replaced identity documents, visible only to the Super Admin',
+  `decided_by` CHAR(24) NULL,
+  `decided_at` DATETIME(3) NULL,
+  `decision_reason` TEXT NULL COMMENT 'Preset decision reason code',
+  `decision_note` TEXT NULL,
+  `created_at` DATETIME(3) NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL,
+  KEY `idx_verification_change_requests_user_id_status_created_at` (`user_id`, `status`, `created_at` DESC),
+  KEY `idx_verification_change_requests_status_created_at` (`status`, `created_at`)
+);
+
 CREATE TABLE IF NOT EXISTS `admin_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `actor_id` CHAR(24) NULL COMMENT 'Null for system actions such as automatic payment expiry',
   `target_id` CHAR(24) NOT NULL,
-  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment') NOT NULL,
+  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request','team','account_recovery') NOT NULL,
   `action` TEXT NOT NULL,
   `reason` TEXT NOT NULL,
   `before` TEXT NULL,
@@ -409,7 +494,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `tournament_id` CHAR(24) NOT NULL,
   `category_id` CHAR(24) NULL COMMENT 'Required for entries submitted through the player entry form',
-  `player_ids` JSON NOT NULL COMMENT '1=singles, 2=doubles (with partner); each player may hold only one live entry per category',
+  `player_ids` JSON NOT NULL COMMENT 'Account players (empty for guest-only entries); each player may hold only one live entry per category',
   `registered_by` CHAR(24) NOT NULL,
   `submitted_by` CHAR(24) NULL COMMENT 'Player who submitted this entry form',
   `partner_id` CHAR(24) NULL COMMENT 'Doubles partner account; absent for singles',
@@ -417,6 +502,15 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `partner_invited_at` DATETIME(3) NULL,
   `partner_responded_at` DATETIME(3) NULL,
   `partner_expires_at` DATETIME(3) NULL,
+  `partner_invite_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the 24-hour partner invite reminder is sent',
+  `partner_invite_nonce` TEXT NULL COMMENT 'Rotates on each partner invite; consumed with the one-time email link',
+  `registrant_id` CHAR(24) NULL COMMENT 'Player being registered; differs from the submitter when registering another player',
+  `invite_status` ENUM('pending','accepted','declined','expired','cancelled') NULL COMMENT 'Registrant invite answer for register-another-player singles entries',
+  `invite_invited_at` DATETIME(3) NULL,
+  `invite_responded_at` DATETIME(3) NULL,
+  `invite_expires_at` DATETIME(3) NULL,
+  `invite_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the 24-hour registrant invite reminder is sent',
+  `invite_nonce` TEXT NULL COMMENT 'Rotates on each registrant invite; consumed with the one-time email link',
   `submitted_at` DATETIME(3) NULL,
   `cancelled_at` DATETIME(3) NULL,
   `organizer_hidden_at` DATETIME(3) NULL COMMENT 'Organizer-list archive marker; entry and history are retained',
@@ -425,8 +519,10 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `amount` DECIMAL(18,2) NULL COMMENT 'PHP entry-fee snapshot at registration',
   `currency` TEXT NULL COMMENT 'Currency snapshot, currently PHP',
   `team_name` TEXT NULL COMMENT 'One team/club per entry; defaults to submitter profile team',
+  `team_key` VARCHAR(255) NULL COMMENT 'Normalized team key; null when no team ("None" is never a team)',
+  `guests` JSON NULL COMMENT 'Tournament-scoped guest players, stored on the entry only (no accounts, no history)',
   `seed` INT NULL COMMENT '1,2,3... null until organizer seeds',
-  `status` ENUM('pending','confirmed','waitlisted','withdrawn','submitted','pending_partner','under_review','cancelled','rejected','approved','payment_submitted','active','expired','disqualified') NOT NULL,
+  `status` ENUM('pending','confirmed','waitlisted','withdrawn','submitted','pending_partner','pending_invitee','under_review','cancelled','rejected','approved','payment_submitted','active','expired','disqualified') NOT NULL,
   `entry_code` VARCHAR(255) NULL COMMENT 'Unique ENT-XXXXXX reference issued on approval',
   `payment_deadline` DATETIME(3) NULL COMMENT 'Tournament payment deadline snapshot at approval',
   `payment_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the payment reminder is sent',
@@ -459,13 +555,15 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `withdrawal_request_decision_note` TEXT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NULL,
+  KEY `idx_tournament_registrations_team_key` (`team_key`),
   KEY `idx_tournament_registrations_tournament_id_status` (`tournament_id`, `status`),
   UNIQUE KEY `uq_tournament_registrations_entry_code` (`entry_code`),
   KEY `idx_tournament_registrations_status_payment_deadline` (`status`, `payment_deadline`),
   KEY `idx_tournament_registrations_tournament_id_player_ids` (`tournament_id`, `player_ids`),
   KEY `idx_tournament_registrations_category_id_status` (`category_id`, `status`),
   KEY `idx_tournament_registrations_submitted_by_created_at` (`submitted_by`, `created_at` DESC),
-  KEY `idx_tournament_registrations_partner_id_partner_status` (`partner_id`, `partner_status`)
+  KEY `idx_tournament_registrations_partner_id_partner_status` (`partner_id`, `partner_status`),
+  KEY `idx_tournament_registrations_registrant_id_invite_status` (`registrant_id`, `invite_status`)
 );
 
 CREATE TABLE IF NOT EXISTS `tournament_courts` (
@@ -738,6 +836,10 @@ CREATE TABLE IF NOT EXISTS `drive_connections` (
 -- Foreign keys after every table exists.
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `player_documents` ADD CONSTRAINT `fk_player_documents_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `guest_documents` ADD CONSTRAINT `fk_guest_documents_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `account_recovery_requests` ADD CONSTRAINT `fk_account_recovery_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `verification_change_requests` ADD CONSTRAINT `fk_verification_change_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `admin_audit` ADD CONSTRAINT `fk_admin_audit_actor_id` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `password_resets` ADD CONSTRAINT `fk_password_resets_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `integration_settings` ADD CONSTRAINT `fk_integration_settings_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

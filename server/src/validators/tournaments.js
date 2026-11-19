@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { date, id, text } from './common.js';
-import { DOCUMENT_REJECTION_REASONS, REJECTION_REASONS } from '../services/entries.js';
+import { DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS } from '../services/entries.js';
 
 export const publicStatuses = ['open', 'closed', 'ongoing', 'completed'];
 
@@ -115,6 +115,7 @@ export const registrationDecision = z.object({
   rejectionReason: z.enum(Object.keys(REJECTION_REASONS)).optional(),
   note: text.max(1000).optional(),
   playerId: id.optional(),
+  guestIndex: z.coerce.number().int().min(0).max(10).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.action === 'approve') {
     if (value.rejectionReason) {
@@ -131,6 +132,9 @@ export const registrationDecision = z.object({
   }
   if (DOCUMENT_REJECTION_REASONS.includes(value.rejectionReason) && !value.playerId) {
     ctx.addIssue({ code: 'custom', path: ['playerId'], message: 'Choose which player needs to re-upload a document' });
+  }
+  if (GUEST_DOCUMENT_REJECTION_REASONS.includes(value.rejectionReason) && value.guestIndex === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['guestIndex'], message: 'Choose which guest needs to re-upload a document' });
   }
   if (value.rejectionReason === 'other' && !value.note) {
     ctx.addIssue({ code: 'custom', path: ['note'], message: 'Explain the rejection in a note' });

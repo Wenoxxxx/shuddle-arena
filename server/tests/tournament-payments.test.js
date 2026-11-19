@@ -6,6 +6,7 @@ import request from 'supertest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { createModels, setupDatabase } from '../src/models/index.js';
 import { createApp } from '../src/app.js';
+import { identityKey, generateTournamentPlayerId } from '../src/services/verification.js';
 import { runDuePaymentJobs } from '../src/services/tournament-payments.js';
 import { devOutbox } from '../src/services/tournament-mail.js';
 
@@ -53,18 +54,34 @@ async function account(roles = ['player']) {
 
 async function readyPlayer(options = {}) {
   const acct = await account(['player']);
+  const firstName = options.firstName ?? 'Pay';
+  const lastName = options.lastName ?? 'Player';
+  const suffix = options.suffix ?? '';
   await acct.agent.patch('/api/profile').send({
-    firstName: options.firstName ?? 'Pay', lastName: options.lastName ?? 'Player',
+    firstName, lastName, suffix,
     birthdate: '1995-05-15', sex: 'male', team: options.team ?? 'Smash Club', address: COMPLETE_ADDRESS,
   }).expect(200);
   await acct.agent.post('/api/profile/documents/valid_id')
     .attach('file', Buffer.from('%PDF-1.4 id'), { filename: 'id.pdf', contentType: 'application/pdf' }).expect(201);
+  await acct.agent.post('/api/profile/documents/birth_certificate')
+    .attach('file', Buffer.from('%PDF-1.4 birth'), { filename: 'birth.pdf', contentType: 'application/pdf' }).expect(201);
+  await acct.agent.post('/api/profile/verification').send({
+    firstName, lastName, suffix, birthdate: '1995-05-15', sex: 'male', address: COMPLETE_ADDRESS,
+    phone: '09171234567', team: options.team ?? 'Smash Club', birthdateConfirmed: true,
+  }).expect(201);
+  // Approve directly: the approval flow itself is covered in verification-queue.test.js.
+  await models.users.updateOne({ _id: acct.user._id }, { $set: {
+    'profile.verificationStatus': 'verified',
+    'profile.tournamentPlayerId': generateTournamentPlayerId(),
+    'profile.identityKey': identityKey({ firstName, lastName: options.lastName ?? 'Player', birthdate: new Date('1995-05-15T00:00:00.000Z') }),
+    'profile.verificationSubmittedAt': new Date(),
+    'profile.verificationDecidedAt': new Date(),
+  } });
   acct.user = await models.users.findById(acct.user._id);
   return acct;
 }
 
-/** Open tournament managed by a linked main organizer, with one singles category. */
-async function openTournament(overrides = {}) {
+/** Open tournament managed by a linked main organizer, with one singles category. */async function openTournament(overrides = {}) {
   const organizer = await account(['player', 'tournament_organizer']);
   const now = Date.now();
   const tournament = await models.tournaments.create({
@@ -354,7 +371,7 @@ describe('tournament payments — official players list', () => {
   it('stays hidden until the organizer time, then shows only names, category and team', async () => {
     const { organizer, tournament, category } = await openTournament();
     const viewer = await readyPlayer({ firstName: 'Viewer' });
-    const alpha = await readyPlayer({ firstName: 'Alpha', team: '' });
+    const alpha = await readyPlayer({ firstName: 'Alpha', lastName: 'Zulu', suffix: 'Jr.', team: '' });
     await entryWith({ tournament, category, players: [alpha], amount: 500, teamName: '' });
     await entryWith({ tournament, category, players: [await readyPlayer({ firstName: 'Beta' })], status: 'active', amount: 500 });
 
@@ -374,9 +391,10 @@ describe('tournament payments — official players list', () => {
     assert.equal(shown.body.meta.visible, true);
     assert.equal(shown.body.data.length, 2);
     for (const row of shown.body.data) {
-      assert.deepEqual(Object.keys(row).sort(), ['category', 'names', 'team']);
+      assert.deepEqual(Object.keys(row).sort(), ['category', 'hasGuests', 'names', 'players', 'team']);
     }
-    assert.ok(shown.body.data.some(row => row.names === 'Alpha Player' && row.team === 'None'));
+    assert.deepEqual(shown.body.data.map(row => row.names), ['Beta Player', 'Alpha Zulu Jr.']);
+    assert.equal(shown.body.data[1].players[0].suffix, 'Jr.');
     const serialized = JSON.stringify(shown.body);
     assert.doesNotMatch(serialized, /@example\.com|ENT-|GC-|_id|passwordHash/);
 

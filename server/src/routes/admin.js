@@ -9,6 +9,10 @@ import { courtInput } from '../validators/facilities.js';
 import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
 import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
+import { verificationDecision } from '../validators/verification.js';
+import { recoveryDecision } from '../validators/recovery.js';
+import { createAdminVerificationController } from '../controllers/admin-verifications.js';
+import { createAdminRecoveryController } from '../controllers/admin-recovery.js';
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin']);
@@ -18,9 +22,11 @@ const accountUpdate = z.object({
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined);
 
-export function adminRouter(models, connection, auth) {
+export function adminRouter(models, connection, config, auth) {
   const router = Router();
   router.use(auth, roles('superadmin'));
+  const verifications = createAdminVerificationController(models, connection, config);
+  const recovery = createAdminRecoveryController(models, connection, config);
 
   router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
   router.get('/users/stats', async (_req, res) => {
@@ -90,7 +96,7 @@ export function adminRouter(models, connection, auth) {
       ['user', 'staff'].includes(record.targetType) ? record.targetId : null,
     ]).filter(Boolean);
     const users = userIds.length
-      ? await models.users.find({ _id: { $in: userIds } }).select('email roles profile.firstName profile.lastName').lean()
+      ? await models.users.find({ _id: { $in: userIds } }).select('email roles profile.firstName profile.lastName profile.suffix').lean()
       : [];
     const usersById = new Map(users.map(user => [String(user._id), user]));
     res.json({ data: records.map(record => ({
@@ -220,5 +226,20 @@ export function adminRouter(models, connection, auth) {
     }
     res.json({ data: { bookings: bookings.length, paymentCount: payments.length, paidTotals: Object.entries(paidByCurrency).map(([currency, records]) => ({ currency, amount: records.reduce((sum, payment) => sum + payment.amount, 0) })), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)) } });
   });
+
+  router.get('/verifications', verifications.listVerifications);
+  router.post('/verifications/:id/decision', validate(verificationDecision), verifications.decideVerification);
+  router.get('/verifications/:id/documents', verifications.listVerificationDocuments);
+  router.get('/verifications/:id/documents/:kind/url', verifications.verificationDocumentUrl);
+  router.get('/verifications/:id/documents/:docId/content', verifications.verificationDocumentContent);
+  router.get('/change-requests', verifications.listChangeRequests);
+  router.post('/change-requests/:id/decision', validate(verificationDecision), verifications.decideChangeRequest);
+  router.get('/recovery-requests', recovery.listRecoveryRequests);
+  router.post('/recovery-requests/:id/decision', validate(recoveryDecision), recovery.decideRecoveryRequest);
+  router.get('/recovery-requests/:id/id/url', recovery.recoveryIdUrl);
+  router.get('/recovery-requests/:id/id/content', recovery.recoveryIdContent);
+  router.get('/recovery-requests/:id/old-documents/:kind/url', recovery.oldDocumentUrl);
+  router.get('/recovery-requests/:id/old-documents/:docId/content', recovery.oldDocumentContent);
+
   return router;
 }

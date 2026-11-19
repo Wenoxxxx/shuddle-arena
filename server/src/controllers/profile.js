@@ -1,18 +1,14 @@
-import mongoose from 'mongoose';
 import { z } from 'zod';
 import { fail, sameId } from '../utils/http.js';
-import { id, text } from '../validators/common.js';
+import { text } from '../validators/common.js';
 import { cleanProfileFields, normalizeProfile, findDuplicateProfiles } from '../services/profile.js';
-import { isUnder18 } from '../services/age.js';
-import { LIVE_ENTRY_STATUSES } from '../services/entries.js';
 import { listRegionOptions, listProvinceOptions, listCityOptions, listBarangayOptions, normalizeAddress } from '../services/psgc.js';
+import { resolveTeam, normalizeTeamKey } from '../services/teams.js';
 import {
   storePlayerDocument, listPlayerDocuments, getPlayerDocument,
   signedDocumentToken, verifyDocumentToken, openDocumentStream,
 } from '../services/documents.js';
 import { recordActivity } from '../services/activity.js';
-
-const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function publicDocument(document) {
   return {
@@ -24,60 +20,8 @@ function publicDocument(document) {
   };
 }
 
-function managedPlayerView(player) {
-  const profile = normalizeProfile(player.profile);
-  return {
-    id: String(player._id),
-    managed: true,
-    relationship: player.managedRelationship ?? '',
-    consent: player.managedConsent?.accepted === true ? {
-      acceptedAt: player.managedConsent.acceptedAt ?? null,
-    } : null,
-    profile,
-    contact: {
-      phone: profile.phone ?? '',
-      email: profile.contactEmail ?? '',
-    },
-  };
-}
-
 /** Request handlers for the signed-in user's own profile and documents. */
 export function createProfileController(models, connection, config) {
-  const maxManaged = config.MAX_MANAGED_PLAYERS ?? 10;
-
-  async function ownedManagedPlayer(playerId, userId) {
-    const player = await models.users.findOne({
-      _id: playerId, managed: true, managedBy: userId, status: 'active',
-    }).lean();
-    if (!player) fail(404, 'NOT_FOUND', 'Managed player not found');
-    return player;
-  }
-
-  async function assertNoDuplicate(input, excludeId) {
-    const duplicates = await findDuplicateProfiles(models, excludeId ?? new mongoose.Types.ObjectId(), {
-      firstName: input.firstName,
-      lastName: input.lastName,
-      birthdate: input.birthdate,
-    });
-    if (duplicates.length > 0) {
-      fail(409, 'DUPLICATE_PLAYER', 'A player with this name and birthdate already exists. Contact the tournament organizer to link this person to an existing account.');
-    }
-  }
-
-  function profileFields(input) {
-    return {
-      firstName: input.firstName,
-      lastName: input.lastName,
-      middleInitial: input.middleInitial ?? '',
-      birthdate: input.birthdate,
-      sex: input.sex,
-      address: normalizeAddress(input.address),
-      team: input.team ?? '',
-      phone: input.phone ?? '',
-      contactEmail: input.contactEmail ?? '',
-    };
-  }
-
   return {
     getProfile: (req, res) => res.json({ data: {
       id: String(req.user._id), email: req.user.email, roles: req.user.roles,
@@ -85,14 +29,34 @@ export function createProfileController(models, connection, config) {
     } }),
 
     patchProfile: async (req, res) => {
+      const status = req.user.profile?.verificationStatus ?? 'none';
+      const locked = status === 'pending' || status === 'verified';
+      const LOCKED_FIELDS = ['firstName', 'lastName', 'middleName', 'middleInitial', 'suffix', 'sex', 'birthdate'];
+      // Birthdate can never be changed once set, on any path; other identity fields lock while pending/verified.
+      if ('birthdate' in req.input && req.user.profile?.birthdate) {
+        fail(409, 'BIRTHDATE_LOCKED', 'Birthdate cannot be changed. It is locked after verification review.');
+      }
+      if (locked) {
+        const blocked = LOCKED_FIELDS.filter(field => field in req.input);
+        if (blocked.length) {
+          fail(409, 'FIELD_LOCKED', 'Name, sex and birthdate are locked after verification. Use Request a change for name or sex corrections.');
+        }
+      }
       const { set: cleaned, unset } = cleanProfileFields(req.input);
       const input = { ...req.input, ...cleaned };
       for (const key of unset) delete input[key];
+      // Team names are not case-sensitive: reuse the stored spelling when the key exists.
+      if ('team' in input) {
+        const resolved = await resolveTeam(models, input.team);
+        input.team = resolved.team;
+        input.teamKey = resolved.teamKey;
+      }
       const $set = {};
       for (const [key, value] of Object.entries(input)) {
         if (key === 'address') $set['profile.address'] = normalizeAddress(value);
         else $set[`profile.${key}`] = value;
       }
+      if (unset.includes('team')) $set['profile.teamKey'] = null;
 
       const next = {
         ...normalizeProfile(req.user.profile),
@@ -116,18 +80,22 @@ export function createProfileController(models, connection, config) {
 
     listTeams: async (req, res) => {
       const { q } = z.object({ q: z.string().trim().max(100).optional() }).parse(req.query);
-      const filter = { 'profile.team': { $nin: [null, ''] } };
-      const registrationFilter = { teamName: { $nin: [null, ''] } };
-      if (q) {
-        const regex = { $regex: escapeRegex(q), $options: 'i' };
-        filter['profile.team'] = regex;
-        registrationFilter.teamName = regex;
-      }
       const [profileTeams, registrationTeams] = await Promise.all([
-        models.users.distinct('profile.team', filter),
-        models.tournament_registrations.distinct('teamName', registrationFilter),
+        models.users.distinct('profile.team', { 'profile.teamKey': { $ne: null } }),
+        models.tournament_registrations.distinct('teamName', { teamKey: { $ne: null } }),
       ]);
-      const teams = [...new Set([...profileTeams, ...registrationTeams].map(name => name.trim()).filter(Boolean))]
+      // One entry per normalized key, reusing the most common stored spelling.
+      const byKey = new Map();
+      for (const name of [...profileTeams, ...registrationTeams]) {
+        const key = normalizeTeamKey(name);
+        if (!key) continue;
+        if (q && !name.toLowerCase().includes(q.trim().toLowerCase()) && !key.includes(normalizeTeamKey(q) ?? '')) continue;
+        const slot = byKey.get(key) ?? { spellings: new Map() };
+        slot.spellings.set(name, (slot.spellings.get(name) ?? 0) + 1);
+        byKey.set(key, slot);
+      }
+      const teams = [...byKey.values()]
+        .map(slot => [...slot.spellings.entries()].sort((a, b) => b[1] - a[1])[0][0])
         .sort((left, right) => left.localeCompare(right, 'en'))
         .slice(0, 20);
       res.json({ data: teams });
@@ -154,6 +122,11 @@ export function createProfileController(models, connection, config) {
 
     uploadDocument: async (req, res) => {
       if (!req.file) fail(422, 'VALIDATION_ERROR', 'Choose a file to upload');
+      const status = req.user.profile?.verificationStatus ?? 'none';
+      if ((status === 'pending' || status === 'verified')
+        && ['valid_id', 'birth_certificate', 'guardian_id'].includes(req.params.kind)) {
+        fail(409, 'DOCUMENT_LOCKED', 'Identity documents are locked after verification. Upload change-request proof instead.');
+      }
       const document = await storePlayerDocument({
         models, connection, userId: req.user._id, kind: req.params.kind, file: req.file,
       });
@@ -185,136 +158,6 @@ export function createProfileController(models, connection, config) {
       }
       recordActivity(models, {
         actorId: req.user._id, targetId: req.user._id, targetType: 'user', action: 'document_viewed',
-        reason: document.kind,
-      });
-      res.set({
-        'Content-Type': document.contentType,
-        'Content-Disposition': `inline; filename="${String(document.originalName || document.kind).replace(/["\r\n]/g, '')}"`,
-        'Cache-Control': 'private, no-store',
-      });
-      openDocumentStream(connection, document.fileId).on('error', () => {
-        if (!res.headersSent) res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Document file not found' } });
-        else res.destroy();
-      }).pipe(res);
-    },
-
-    // ── Managed players (representative-owned profiles, no login) ───────────
-
-    listManagedPlayers: async (req, res) => {
-      const players = await models.users.find({
-        managed: true, managedBy: req.user._id, status: 'active',
-      }).sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).lean();
-      res.json({ data: players.map(managedPlayerView) });
-    },
-
-    createManagedPlayer: async (req, res) => {
-      if (!req.user.profile?.birthdate || isUnder18(req.user.profile.birthdate)) {
-        fail(403, 'FORBIDDEN', 'A representative must be 18 or older with a birthdate on their profile');
-      }
-      const count = await models.users.countDocuments({ managed: true, managedBy: req.user._id, status: 'active' });
-      if (count >= maxManaged) {
-        fail(409, 'MANAGED_LIMIT', `You can manage up to ${maxManaged} players`);
-      }
-      await assertNoDuplicate(req.input, null);
-      const playerId = new mongoose.Types.ObjectId();
-      const now = new Date();
-      const player = await models.users.create({
-        _id: playerId,
-        email: `managed+${playerId}@players.invalid`,
-        roles: ['player'],
-        status: 'active',
-        managed: true,
-        managedBy: req.user._id,
-        managedRelationship: req.input.relationship,
-        managedConsent: { accepted: true, acceptedAt: now, acceptedBy: req.user._id },
-        profile: profileFields(req.input),
-      });
-      recordActivity(models, {
-        actorId: req.user._id, targetId: player._id, targetType: 'user', action: 'managed_player_created',
-      });
-      res.status(201).json({ data: managedPlayerView(player.toObject()) });
-    },
-
-    updateManagedPlayer: async (req, res) => {
-      const player = await ownedManagedPlayer(id.parse(req.params.playerId), req.user._id);
-      const next = {
-        firstName: req.input.firstName ?? player.profile?.firstName,
-        lastName: req.input.lastName ?? player.profile?.lastName,
-        birthdate: req.input.birthdate ?? player.profile?.birthdate,
-      };
-      await assertNoDuplicate(next, player._id);
-      const $set = {};
-      for (const [key, value] of Object.entries(req.input)) {
-        if (key === 'relationship') $set.managedRelationship = value;
-        else if (key === 'address') $set['profile.address'] = normalizeAddress(value);
-        else $set[`profile.${key}`] = value;
-      }
-      const updated = await models.users.findOneAndUpdate(
-        { _id: player._id, managed: true, managedBy: req.user._id, status: 'active' },
-        { $set }, { new: true, runValidators: true },
-      );
-      recordActivity(models, {
-        actorId: req.user._id, targetId: player._id, targetType: 'user', action: 'managed_player_updated',
-      });
-      res.json({ data: managedPlayerView(updated.toObject()) });
-    },
-
-    deleteManagedPlayer: async (req, res) => {
-      const player = await ownedManagedPlayer(id.parse(req.params.playerId), req.user._id);
-      const active = await models.tournament_registrations.countDocuments({
-        playerIds: player._id, status: { $in: LIVE_ENTRY_STATUSES },
-      });
-      if (active > 0) {
-        fail(409, 'PLAYER_HAS_ENTRIES', 'This player still has active entries. Withdraw or cancel them before removing the player.');
-      }
-      await models.users.updateOne({ _id: player._id }, { $set: { status: 'deleted' } });
-      recordActivity(models, {
-        actorId: req.user._id, targetId: player._id, targetType: 'user', action: 'managed_player_removed',
-      });
-      res.status(204).end();
-    },
-
-    listManagedPlayerDocuments: async (req, res) => {
-      const player = await ownedManagedPlayer(id.parse(req.params.playerId), req.user._id);
-      const documents = await listPlayerDocuments(models, player._id);
-      res.json({ data: documents.map(publicDocument) });
-    },
-
-    uploadManagedPlayerDocument: async (req, res) => {
-      const player = await ownedManagedPlayer(id.parse(req.params.playerId), req.user._id);
-      if (!req.file) fail(422, 'VALIDATION_ERROR', 'Choose a file to upload');
-      const document = await storePlayerDocument({
-        models, connection, userId: player._id, kind: req.params.kind, file: req.file,
-      });
-      recordActivity(models, {
-        actorId: req.user._id, targetId: player._id, targetType: 'user', action: 'document_uploaded',
-        reason: req.params.kind,
-      });
-      res.status(201).json({ data: publicDocument(document) });
-    },
-
-    managedPlayerDocumentUrl: async (req, res) => {
-      const player = await ownedManagedPlayer(id.parse(req.params.playerId), req.user._id);
-      const document = await models.player_documents.findOne({ userId: player._id, kind: req.params.kind });
-      if (!document) fail(404, 'NOT_FOUND', 'Document not uploaded yet');
-      const { token, expires } = signedDocumentToken(config, {
-        userId: player._id, documentId: document._id,
-      });
-      res.json({ data: {
-        url: `/api/profile/players/${player._id}/documents/${document._id}/content?token=${encodeURIComponent(token)}`,
-        expiresAt: new Date(expires * 1000),
-      } });
-    },
-
-    managedPlayerDocumentContent: async (req, res) => {
-      const player = await ownedManagedPlayer(id.parse(req.params.playerId), req.user._id);
-      const document = await getPlayerDocument(models, player._id, req.params.id);
-      if (!document) fail(404, 'NOT_FOUND', 'Document not found');
-      if (!verifyDocumentToken(config, { userId: player._id, documentId: document._id, token: req.query.token })) {
-        fail(403, 'FORBIDDEN', 'This document link is invalid or expired');
-      }
-      recordActivity(models, {
-        actorId: req.user._id, targetId: player._id, targetType: 'user', action: 'document_viewed',
         reason: document.kind,
       });
       res.set({

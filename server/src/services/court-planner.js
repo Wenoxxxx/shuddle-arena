@@ -12,17 +12,26 @@ export function plannerDays({ courts, tournament }) {
   for (let date = manilaDayKey(tournament.startsAt); date <= manilaDayKey(tournament.endsAt); date = followingDay(date)) {
     const windows = courts.map(c => c.windows.filter(w => manilaDayKey(w.startAt) === date).sort((a,b) => +a.startAt - +b.startAt)).filter(w => w.length);
     const first = windows[0] ?? [];
+    const gaps = first.slice(1).map((w, i) => [first[i].endAt, w.startAt]);
     days.push({ date, count: windows.length, startTime: first.length ? timeOf(first[0].startAt) : '08:00',
       endTime: first.length ? timeOf(first.at(-1).endAt) : '17:00',
-      breakStart: first.length > 1 ? timeOf(first[0].endAt) : '', breakEnd: first.length > 1 ? timeOf(first[1].startAt) : '' });
+      lunchStart: gaps.length > 0 ? timeOf(gaps[0][0]) : '', lunchEnd: gaps.length > 0 ? timeOf(gaps[0][1]) : '',
+      dinnerStart: gaps.length > 1 ? timeOf(gaps.at(-1)[0]) : '', dinnerEnd: gaps.length > 1 ? timeOf(gaps.at(-1)[1]) : '' });
   }
   return days;
 }
 
 export function changeDay(courts, day) {
   const from = time => manilaDateTime(day.date, time);
-  const periods = day.breakStart ? [[day.startTime,day.breakStart],[day.breakEnd,day.endTime]] : [[day.startTime,day.endTime]];
-  const windows = periods.map(([a,b]) => ({ startAt: from(a), endAt: from(b) }));
+  const windows = [{ startAt: from(day.startTime), endAt: from(day.endTime) }];
+  for (const [start, end] of [[day.lunchStart, day.lunchEnd], [day.dinnerStart, day.dinnerEnd]]) {
+    if (!start || !end) continue;
+    const splitAt = windows.findIndex(w => w.startAt < from(start) && from(end) < w.endAt);
+    if (splitAt < 0) continue;
+    const [window] = windows.splice(splitAt, 1);
+    windows.push({ startAt: window.startAt, endAt: from(start) }, { startAt: from(end), endAt: window.endAt });
+  }
+  windows.sort((a, b) => +a.startAt - +b.startAt);
   const hasDay = c => c.windows.some(w => manilaDayKey(w.startAt) === day.date);
   const ordered = [...courts].sort((a,b) => Number(hasDay(b)) - Number(hasDay(a)));
   const result = ordered.map((court,index) => ({ ...court, windows: [
@@ -46,6 +55,8 @@ export function fitOptions(input) {
     });
   };
   if (fit.shortMatches) {
+    const toMin = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    const toClock = mins => String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
     const dayOption = (key,label,day) => check(key,label,{ day },{ ...input,courts: changeDay(input.courts,day) });
     for (const day of days) {
       if (day.count < 100) dayOption('court-' + day.date, 'Add one court on ' + day.date, { ...day,count: day.count+1 });
@@ -54,10 +65,23 @@ export function fitOptions(input) {
         const endTime = String(h+1).padStart(2,'0') + ':' + String(m).padStart(2,'0');
         dayOption('extend-' + day.date, 'Extend ' + day.date + ' to ' + endTime, { ...day,endTime });
       }
+      for (const [prefix, label] of [['lunch', 'lunch'], ['dinner', 'dinner']]) {
+        const start = day[prefix + 'Start'], end = day[prefix + 'End'];
+        if (!start || !end) continue;
+        dayOption(`break-${prefix}-` + day.date, `Remove ${label} break on ` + day.date,
+          { ...day, [prefix + 'Start']: '', [prefix + 'End']: '' });
+        if (toMin(end) - toMin(start) > 30) {
+          const shortEnd = toClock(toMin(start) + 30);
+          dayOption(`shorten-${prefix}-` + day.date, `Shorten ${label} break on ` + day.date + ' to 30 min',
+            { ...day, [prefix + 'End']: shortEnd });
+        }
+      }
     }
     if (days.length) {
+      // New days copy the previous day's settings (last day with courts, else the last day).
+      const source = [...days].reverse().find(d => d.count) ?? days.at(-1);
       const last = days.at(-1), date = followingDay(last.date);
-      dayOption('day-' + date, 'Add tournament day ' + date, { ...last,date,count: last.count || 1 });
+      dayOption('day-' + date, 'Add tournament day ' + date, { ...source, date, count: source.count || 1 });
     }
     for (const c of input.categories) {
       if (input.tournament.schedulePublishedAt || input.started?.has(String(c._id))) continue;

@@ -1,4 +1,5 @@
 import { createTournamentsController } from '../src/controllers/tournaments.js';
+import { createSchedulingController } from '../src/controllers/scheduling.js';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
@@ -240,9 +241,95 @@ describe('schedule list query', () => {
   });
 });
 
+describe('conflict messages and earliest valid time', () => {
+  const RAW_CODES = ['slot_length_changed', 'outside_court_window', 'feeder_not_finished', 'court_double_booked', 'player_overlap', 'insufficient_rest'];
+  async function planned() {
+    const f = await fixture({ startsAt: manilaDateTime('2028-03-01', '10:00') });
+    await models.tournaments.updateOne({ _id: f.tournament._id }, { $set: {
+      status: 'open', startsAt: manilaDateTime('2028-03-01', '08:00'), endsAt: manilaDateTime('2028-03-01', '18:00'),
+    } });
+    const format = { pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 3, slotMinutes: 30 };
+    await models.tournament_categories.updateOne({ _id: f.category._id }, { $set: { stageFormats: { bracket: format, knockout: format } } });
+    await models.matches.updateOne({ _id: f.match._id }, { $set: {
+      stage: 'group', groupKey: 'A', roundNo: 1, position: 1, round: 'Bracket A · Round 1', matchNumber: 'A-1-1',
+      scheduledAt: manilaDateTime('2028-03-01', '10:00'), scheduledEndAt: manilaDateTime('2028-03-01', '10:30'),
+    } });
+    const child = await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 1,
+      round: 'Semifinal 1', matchNumber: 'SF-1', sourceGroupA: 'A', entryA: null, entryB: null,
+      registrationIds: [], status: 'scheduled', courtId: f.tournamentCourt.courtListingId ?? f.tournamentCourt._id,
+      scheduledAt: manilaDateTime('2028-03-01', '10:10'), scheduledEndAt: manilaDateTime('2028-03-01', '10:40'),
+    });
+    return { ...f, child };
+  }
+  it('describes every conflict in plain words without raw codes', async () => {
+    const f = await planned();
+    const tournament = await models.tournaments.findById(f.tournament._id).lean();
+    const courts = await models.tournament_courts.find({ tournamentId: f.tournament._id }).lean();
+    const all = await models.matches.find({ tournamentId: f.tournament._id }).lean();
+    const conflicts = await detectScheduleConflicts(models, f.tournament._id, all, courts, tournament);
+    assert.ok(conflicts.some(item => item.type === 'feeder_not_finished'));
+    assert.ok(conflicts.some(item => item.type === 'court_double_booked'));
+    for (const conflict of conflicts) {
+      assert.equal(typeof conflict.message, 'string');
+      assert.ok(conflict.message.length > 20);
+      for (const code of RAW_CODES) assert.ok(!conflict.message.includes(code), `${code} leaked into "${conflict.message}"`);
+    }
+    const feeder = conflicts.find(item => item.type === 'feeder_not_finished');
+    assert.match(feeder.message, /Semifinal 1/);
+    assert.match(feeder.message, /Bracket A/);
+  });
+  it('hides raw conflict codes from the organiser API', async () => {
+    const f = await planned();
+    const controller = createSchedulingController(models, connection);
+    let body;
+    await controller.conflicts(
+      { user: f.manager, params: { id: String(f.tournament._id) }, queryInput: { page: 1, limit: 20 } },
+      { json: result => { body = result; } },
+    );
+    assert.ok(body.data.length > 0);
+    for (const conflict of body.data) {
+      assert.ok(!('type' in conflict));
+      assert.equal(typeof conflict.message, 'string');
+    }
+    assert.ok(!JSON.stringify(body).match(/feeder_not_finished|court_double_booked|player_overlap|insufficient_rest|outside_court_window|slot_length_changed/));
+  });
+  it('previews and applies the earliest valid time, then audits it', async () => {
+    const f = await planned();
+    const service = createSchedulingService(models, connection);
+    const revision = (await models.tournaments.findById(f.tournament._id).lean()).scheduleRevision ?? 0;
+    const preview = await service.earliest(f.manager, f.tournament._id, f.child._id);
+    assert.ok(+preview.scheduledAt >= +manilaDateTime('2028-03-01', '10:30') + 30 * 60000);
+    assert.equal(+preview.scheduledEndAt - +preview.scheduledAt, 30 * 60000);
+    const moved = await service.moveToEarliest(f.manager, f.tournament._id, f.child._id, revision);
+    assert.equal(moved.scheduleRevision, revision + 1);
+    const after = await models.matches.findById(f.child._id).lean();
+    assert.equal(+after.scheduledAt, +preview.scheduledAt);
+    assert.equal(after.unscheduledReason, null);
+    assert.equal(await models.admin_audit.countDocuments({ targetId: f.tournament._id, action: 'match_moved_earliest' }), 1);
+    const tournament = await models.tournaments.findById(f.tournament._id).lean();
+    const courts = await models.tournament_courts.find({ tournamentId: f.tournament._id }).lean();
+    const remaining = (await detectScheduleConflicts(models, f.tournament._id,
+      await models.matches.find({ tournamentId: f.tournament._id }).lean(), courts, tournament))
+      .filter(item => [item.matchId, item.otherMatchId].some(value => String(value) === String(f.child._id)));
+    assert.equal(remaining.length, 0);
+  });
+  it('refuses locked matches and reports when no slot fits', async () => {
+    const f = await planned();
+    const service = createSchedulingService(models, connection);
+    await models.matches.updateOne({ _id: f.child._id }, { $set: { scheduleLocked: true } });
+    await assert.rejects(service.earliest(f.manager, f.tournament._id, f.child._id), error => error.code === 'CONFLICT');
+    await models.matches.updateOne({ _id: f.child._id }, { $set: { scheduleLocked: false, scheduledAt: null, scheduledEndAt: null, courtId: null } });
+    await models.tournament_courts.updateMany({ tournamentId: f.tournament._id }, { $set: { windows: [{
+      startAt: manilaDateTime('2028-03-01', '10:00'), endAt: manilaDateTime('2028-03-01', '10:10'),
+    }] } });
+    await assert.rejects(service.earliest(f.manager, f.tournament._id, f.child._id), error => error.code === 'NO_SLOT_AVAILABLE');
+  });
+});
+
 describe('daily court planner and configuration fixes', () => {
   const date = '2028-02-01';
-  const day = {date,count:1,startTime:'08:00',endTime:'09:00',breakStart:'',breakEnd:''};
+  const day = {date,count:1,startTime:'08:00',endTime:'09:00',lunchStart:'',lunchEnd:'',dinnerStart:'',dinnerEnd:''};
   async function setup({shared=false}={}) {
     const f = await fixture({startsAt:manilaDateTime(date,'08:00')});
     const id=f.tournament._id;
@@ -288,7 +375,7 @@ describe('daily court planner and configuration fixes', () => {
     const first=await models.matches.findOne({tournamentId:f.id,scheduledAt:{$ne:null}}).lean();
     await models.matches.updateOne({_id:first._id},{$set:{scheduleLocked:true}});
     await f.service.publish(f.manager,f.id,2);
-    await f.service.configure(f.manager,f.id,{scheduleRevision:3,day:{...day,endTime:'11:00',breakStart:'09:00',breakEnd:'10:00'}});
+    await f.service.configure(f.manager,f.id,{scheduleRevision:3,day:{...day,endTime:'11:00',lunchStart:'09:00',lunchEnd:'10:00'}});
     await f.service.generate(f.manager,f.id,4,true);
     const after=await models.matches.findById(first._id).lean();
     assert.equal(+after.scheduledAt,+first.scheduledAt);
