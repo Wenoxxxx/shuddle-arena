@@ -123,7 +123,7 @@ export const adminApi = {
 /** Resolve a workspace from server-issued roles. */
 export const notificationApi = {
   list: () => apiRequest('/notifications?limit=20'),
-  markRead: id => apiRequest(`/notifications/${encodeURIComponent(id)}`, { method: 'PATCH' }),
+  markRead: id => apiRequest(`/notifications/${encodeURIComponent(id)}`, { method: 'PATCH', body: { read: true } }),
 };
 
 export const tournamentApi = {
