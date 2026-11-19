@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest, authApi, dashboardPath } from './api';
+import { apiRequest, authApi, dashboardPath, notificationApi } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('API client contract', () => {
+  it('marks an invite notification as read', async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    vi.stubGlobal('fetch', fetch);
+    await notificationApi.markRead('invite-id');
+    expect(fetch).toHaveBeenCalledWith('/api/notifications/invite-id', expect.objectContaining({
+      method: 'PATCH', body: JSON.stringify({ read: true }),
+    }));
+  });
   it('sends cookies and JSON instead of a client-assigned role on login', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: { roles: ['player'] } }) });
     vi.stubGlobal('fetch', fetch);
