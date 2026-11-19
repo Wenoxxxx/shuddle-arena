@@ -5,6 +5,8 @@ import { Button } from '../../components/ui/Button';
 import AuthLayout from '../../components/auth/AuthLayout';
 import PasswordField from '../../components/auth/PasswordField';
 import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
+import PasswordChecklist from '../../components/auth/PasswordChecklist';
+import { isStrongPassword } from '../../lib/password-rules';
 import { authApi } from '../../lib/api';
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -20,11 +22,12 @@ export default function ResetPassword() {
   const [captchaRequired, setCaptchaRequired] = useState(false);
   const [captchaReset, setCaptchaReset] = useState(0);
   const captchaReady = !captchaRequired || Boolean(captchaToken);
-  const captchaVisible = Boolean(token && password.length >= MIN_PASSWORD_LENGTH && password === confirm);
+  const passwordValid = isStrongPassword(password) && password === confirm;
+  const captchaVisible = Boolean(token && passwordValid);
 
   const submit = async event => {
     event.preventDefault();
-    if (busy || !token || password.length < MIN_PASSWORD_LENGTH || password !== confirm || !captchaReady) return;
+    if (busy || !token || !passwordValid || !captchaReady) return;
     setBusy(true);
     setError('');
     try {
@@ -51,7 +54,10 @@ export default function ResetPassword() {
             value={password}
             onChange={event => setPassword(event.target.value)}
             placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
-          />
+            describedBy="reset-password-rules"
+          >
+            <PasswordChecklist id="reset-password-rules" value={password} />
+          </PasswordField>
           <PasswordField
             id="reset-confirm"
             label="Confirm password"
@@ -66,7 +72,7 @@ export default function ResetPassword() {
             </p>
           </PasswordField>
           <RecaptchaCheckbox onToken={setCaptchaToken} onRequiredChange={setCaptchaRequired} resetSignal={captchaReset} visible={captchaVisible} />
-          <Button type="submit" disabled={busy || password.length < MIN_PASSWORD_LENGTH || password !== confirm || !captchaReady} className="auth-primary">
+          <Button type="submit" disabled={busy || !passwordValid || !captchaReady} className="auth-primary">
             {busy ? <><Loader2 className="animate-spin" aria-hidden="true" />Saving…</> : 'Set password'}
           </Button>
         </form>}

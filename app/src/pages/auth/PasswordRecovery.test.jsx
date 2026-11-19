@@ -19,10 +19,10 @@ describe('password recovery', () => {
     expect(await screen.findByText('Enter your reset code')).toBeTruthy();
     expect(send).toHaveBeenCalledWith('player@example.com', '');
     fireEvent.change(screen.getByLabelText('6-digit code'), { target: { value: '123456' } });
-    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'Court1234' } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Court1234' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'Court1234!' } });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Court1234!' } });
     fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
     expect(await screen.findByText('Your password has been updated.')).toBeTruthy();
-    expect(reset).toHaveBeenCalledWith({ token: '123456', password: 'Court1234' });
+    expect(reset).toHaveBeenCalledWith({ token: '123456', password: 'Court1234!' });
   });
 });

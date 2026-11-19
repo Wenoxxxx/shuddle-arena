@@ -10,10 +10,16 @@ import AuthLayout from '../../components/auth/AuthLayout';
 import GoogleAuthButton from '../../components/auth/GoogleAuthButton';
 import PasswordField from '../../components/auth/PasswordField';
 import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
+import PasswordChecklist from '../../components/auth/PasswordChecklist';
+import OtpInput from '../../components/auth/OtpInput';
+import { isStrongPassword } from '../../lib/password-rules';
+import { useIntegrationStatus } from '../../lib/use-integration-status';
 
 const MIN_PASSWORD_LENGTH = 8;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Everyone signs up as a player; organizer access unlocks later via approval or invite.
 const SIGNUP_ROLE = 'player';
+const RESEND_SECONDS = 60;
 
 /** Render the signup form with API account creation; accepts no props and returns JSX. */
 export default function SignUp() {
@@ -26,6 +32,18 @@ export default function SignUp() {
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaRequired, setCaptchaRequired] = useState(false);
   const [captchaReset, setCaptchaReset] = useState(0);
+  // The server verifies signup emails only while email delivery (Brevo) is on.
+  const verifyEmail = useIntegrationStatus('resend', null) === true;
+  const totalSteps = verifyEmail ? 3 : 2;
+  const [code, setCode] = useState('');
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (step !== 3 || resendAt <= now) return;
+    const timer = setTimeout(() => setNow(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [step, resendAt, now]);
+  const resendWait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const googleReturn = new URLSearchParams(window.location.search).get('google') === 'complete';
   const [pendingGoogle, setPendingGoogle] = useState(null);
   const [checkingGoogle, setCheckingGoogle] = useState(googleReturn);
@@ -47,19 +65,34 @@ export default function SignUp() {
       : oauthError === 'google_role' ? 'Choose a role before continuing with Google.'
         : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
-  const passwordMatches = form.password.length >= MIN_PASSWORD_LENGTH && form.password === form.confirmPassword;
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
-  const detailsValid = Boolean(form.firstName.trim() && form.lastName.trim() && emailValid);
+  const passwordMatches = isStrongPassword(form.password) && form.password === form.confirmPassword;
+  const normalizedEmail = form.email.trim().toLowerCase();
+  const emailValid = EMAIL_PATTERN.test(normalizedEmail);
+  // Result is keyed by the email it answers, so a stale reply never applies to newer input.
+  const [emailCheck, setEmailCheck] = useState({ email: '', available: null });
+  const [emailTouched, setEmailTouched] = useState(false);
+  useEffect(() => {
+    if (!emailValid || pendingGoogle) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      authApi.emailAvailable(normalizedEmail)
+        .then(({ data }) => { if (active) setEmailCheck({ email: normalizedEmail, available: data.available }); })
+        // Rate limit or network failure must not block signup; the server still rejects duplicates.
+        .catch(() => { if (active) setEmailCheck({ email: normalizedEmail, available: true }); });
+    }, 400);
+    return () => { active = false; clearTimeout(timer); };
+  }, [normalizedEmail, emailValid, pendingGoogle]);
+  const emailStatus = !emailValid ? '' : emailCheck.email !== normalizedEmail ? 'checking' : emailCheck.available ? 'available' : 'taken';
+  const emailError = emailTouched && form.email && !emailValid ? 'Enter a valid email address.'
+    : emailStatus === 'taken' ? 'An account with this email already exists.' : '';
+  const detailsValid = Boolean(form.firstName.trim() && form.lastName.trim() && emailStatus === 'available');
   const captchaVisible = Boolean(form.firstName.trim() && form.lastName.trim() && emailValid && passwordMatches);
   const canSubmit = Boolean(
     agreed && !isLoading && form.firstName.trim() && form.lastName.trim()
     && emailValid && passwordMatches
     && (!captchaRequired || Boolean(captchaToken))
   );
-  const googleReady = Boolean(
-    pendingGoogle && agreed && !isLoading
-    && form.password.length >= MIN_PASSWORD_LENGTH && form.password === form.confirmPassword
-  );
+  const googleReady = Boolean(pendingGoogle && agreed && !isLoading && passwordMatches);
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
@@ -82,37 +115,73 @@ export default function SignUp() {
     }
   };
 
+  const showFailure = (failure) => {
+    if (failure.code === 'CONFLICT') {
+      setEmailCheck({ email: normalizedEmail, available: false });
+      setStep(1);
+      setError('An account with this email already exists. Sign in instead.');
+    } else setError(failure.message);
+  };
+
+  const createAccount = async (verificationCode) => {
+    const { firstName, lastName, email, password } = form;
+    await authApi.signup({ firstName, lastName, email, password, role: SIGNUP_ROLE,
+      ...(verificationCode ? { code: verificationCode } : captchaToken ? { recaptchaToken: captchaToken } : {}) });
+    setIsCreated(true);
+  };
+
+  const sendCode = async () => {
+    await authApi.requestSignupCode(normalizedEmail, captchaToken);
+    setCode('');
+    setStep(3);
+    const sentAt = Date.now();
+    setNow(sentAt);
+    setResendAt(sentAt + RESEND_SECONDS * 1000);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!canSubmit) return;
     setIsLoading(true);
     setError('');
     try {
-      const { firstName, lastName, email, password } = form;
-      await authApi.signup({ firstName, lastName, email, password, role: SIGNUP_ROLE,
-        ...(captchaToken ? { recaptchaToken: captchaToken } : {}) });
-      setIsCreated(true);
+      if (verifyEmail) await sendCode();
+      else await createAccount();
     } catch (failure) {
-      setError(failure.message);
+      showFailure(failure);
+    } finally {
+      // Each reCAPTCHA token is single-use, so always ask for a fresh one.
       setCaptchaReset(value => value + 1);
+      setIsLoading(false);
+    }
+  };
+
+  const verifyCode = async (event) => {
+    event.preventDefault();
+    if (code.length !== 6 || isLoading) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      await createAccount(code);
+    } catch (failure) {
+      showFailure(failure);
+      setCode('');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const passwordStrength = (() => {
-    const password = form.password;
-    if (!password) return 0;
-    let score = 0;
-    if (password.length >= MIN_PASSWORD_LENGTH) score++;
-    if (/[A-Z]/.test(password)) score++;
-    if (/[0-9]/.test(password)) score++;
-    if (/[^A-Za-z0-9]/.test(password)) score++;
-    return score;
-  })();
-
-  const strengthLabel = ['', 'Weak', 'Fair', 'Good', 'Strong'];
-  const strengthColor = ['', 'bg-red-400', 'bg-amber-400', 'bg-lime-500', 'bg-brand-accent'];
+  const resendCode = async () => {
+    setError('');
+    // A new code needs a fresh reCAPTCHA, which lives on the password step.
+    if (captchaRequired) {
+      setStep(2);
+      setError('Complete the reCAPTCHA check, then send a new code.');
+      return;
+    }
+    setIsLoading(true);
+    try { await sendCode(); } catch (failure) { showFailure(failure); } finally { setIsLoading(false); }
+  };
 
   const googleSection = (
     <div className="auth-social">
@@ -138,7 +207,7 @@ export default function SignUp() {
         <div>
           <div className="auth-heading">
             <h1 className="auth-title">Finish Google sign-up</h1>
-            <p className="text-brand-text-mute text-sm">
+            <p>
               Create a password for <span className="font-medium text-brand-text">{pendingGoogle.email}</span> to finish your player account.
             </p>
           </div>
@@ -150,7 +219,10 @@ export default function SignUp() {
               onChange={event => setForm(previous => ({ ...previous, password: event.target.value }))}
               minLength={MIN_PASSWORD_LENGTH}
               placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
-            />
+              describedBy="google-signup-rules"
+            >
+              <PasswordChecklist id="google-signup-rules" value={form.password} />
+            </PasswordField>
             <PasswordField
               id="google-signup-confirm"
               label="Confirm password"
@@ -182,7 +254,7 @@ export default function SignUp() {
             <Check size={22} aria-hidden="true" />
           </div>
           <h1 className="auth-title">You're in!</h1>
-          <p id="auth-success-msg" role="status" className="text-brand-text-mute text-sm">
+          <p id="auth-success-msg" role="status" className="auth-muted">
             Account created for <span className="font-medium text-brand-text">{form.email}</span>. Sign in to get started.
           </p>
           <Button nativeButton={false} render={<Link role="link" to="/auth/login" />} id="signup-success-login-link"
@@ -198,14 +270,14 @@ export default function SignUp() {
             role="progressbar"
             aria-label="Signup progress"
             aria-valuemin={1}
-            aria-valuemax={2}
+            aria-valuemax={totalSteps}
             aria-valuenow={step}
           >
             <div className="auth-progress-track">
-              <div className="auth-progress-fill" style={{ width: `${(step / 2) * 100}%` }} />
+              <div className="auth-progress-fill" style={{ width: `${(step / totalSteps) * 100}%` }} />
             </div>
             <p className="auth-progress-label">
-              Step {step} of 2 — {step === 1 ? 'Your details' : 'Create a password'}
+              Step {step} of {totalSteps} — {['Your details', 'Create a password', 'Verify your email'][step - 1]}
             </p>
           </div>
 
@@ -214,7 +286,7 @@ export default function SignUp() {
             <div className="auth-step" aria-hidden={step !== 1} inert={step !== 1}>
               <div className="auth-heading">
                 <h1 className="auth-title">Create account</h1>
-                <p className="text-brand-text-mute text-sm">
+                <p>
                   Start with your name and email address.
                 </p>
               </div>
@@ -268,7 +340,16 @@ export default function SignUp() {
                     value={form.email}
                     onChange={handleChange}
                     placeholder="you@example.com"
+                    onBlur={() => setEmailTouched(true)}
+                    aria-invalid={Boolean(emailError) || undefined}
+                    aria-describedby="signup-email-status"
                   />
+                  <p id="signup-email-status" className={emailError ? 'auth-error' : 'auth-hint'} role={emailError ? 'alert' : 'status'}>
+                    {emailError}
+                    {emailStatus === 'taken' && <> <Link to="/auth/login" className="auth-switch">Sign in instead</Link></>}
+                    {emailStatus === 'checking' && 'Checking email…'}
+                    {emailStatus === 'available' && 'Email is available.'}
+                  </p>
                 </div>
 
                 <div className="auth-actions">
@@ -299,7 +380,7 @@ export default function SignUp() {
                   Back
                 </Button>
                 <h1 className="auth-title">Create a password</h1>
-                <p className="text-brand-text-mute text-sm">
+                <p>
                   Secure your player account to finish signing up.
                 </p>
               </div>
@@ -314,25 +395,10 @@ export default function SignUp() {
                   value={form.password}
                   onChange={handleChange}
                   placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
+                  describedBy="signup-password-rules"
                 >
-                  {/* Strength meter — always rendered to reserve space */}
-                  <div className="auth-strength" aria-live="polite">
-                    <div className="flex gap-1">
-                      {[1, 2, 3, 4].map((i) => (
-                        <div
-                          key={i}
-                          className={`h-1 flex-1 rounded-full transition-all duration-300 ${
-                            form.password && i <= passwordStrength ? strengthColor[passwordStrength] : 'bg-gray-200'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <p className={`text-xs text-brand-text-mute ${form.password ? '' : 'invisible'}`}>
-                      Strength: <span className="font-medium text-brand-text">{strengthLabel[passwordStrength] || '—'}</span>
-                    </p>
-                  </div>
+                  <PasswordChecklist id="signup-password-rules" value={form.password} />
                 </PasswordField>
-
                 {/* Confirm password */}
                 <PasswordField
                   id="signup-confirm-password"
@@ -373,16 +439,46 @@ export default function SignUp() {
                     {isLoading ? (
                       <>
                         <Loader2 className="animate-spin" aria-hidden="true" />
-                        Creating account…
+                        {verifyEmail ? 'Sending code…' : 'Creating account…'}
                       </>
                     ) : (
-                      'Create account'
+                      verifyEmail ? 'Send verification code' : 'Create account'
                     )}
                   </Button>
-                  {googleSection}
                 </div>
               </form>
               {organizerNote}
+            </div>
+
+            <div className="auth-step" aria-hidden={step !== 3} inert={step !== 3}>
+              <div className="auth-heading">
+                <Button id="signup-code-back-btn" variant="ghost" type="button" onClick={() => setStep(2)} className="auth-change-role">
+                  <ArrowLeft aria-hidden="true" />
+                  Back
+                </Button>
+                <h1 className="auth-title">Verify your email</h1>
+                <p>
+                  We sent a 6-digit code to <strong className="break-all font-medium text-brand-text">{normalizedEmail}</strong>. It expires in 15 minutes.
+                </p>
+              </div>
+              <form id="signup-code-form" onSubmit={verifyCode} noValidate className="auth-form">
+                <OtpInput id="signup-code" value={code} onChange={setCode} />
+                <div className="auth-actions">
+                  <Button id="signup-verify-btn" type="submit" disabled={code.length !== 6 || isLoading} className="auth-primary">
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="animate-spin" aria-hidden="true" />
+                        Creating account…
+                      </>
+                    ) : (
+                      'Verify and create account'
+                    )}
+                  </Button>
+                  <Button type="button" variant="ghost" className="auth-resend" disabled={isLoading || resendWait > 0} onClick={resendCode}>
+                    {resendWait > 0 ? `Resend code in ${resendWait}s` : 'Resend code'}
+                  </Button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

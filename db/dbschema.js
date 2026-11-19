@@ -150,6 +150,18 @@ const collections = {
     }
   },
 
+  // Signup OTPs: one live code per email, checked before the account exists.
+  email_verifications: {
+    required: ['email', 'codeHash', 'expiresAt', 'attempts', 'createdAt'],
+    properties: {
+      email: { bsonType: 'string' },
+      codeHash: { bsonType: 'string' },
+      expiresAt: { bsonType: 'date' },
+      attempts: { bsonType: 'int', minimum: 0 },
+      createdAt: { bsonType: 'date' }
+    }
+  },
+
   password_resets: {
     required: ['userId', 'tokenHash', 'expiresAt', 'createdAt'],
     properties: {
@@ -900,6 +912,8 @@ const indexes = [
   { collection: 'admin_audit', keys: { createdAt: -1 }, options: {} },
   { collection: 'admin_audit', keys: { actorId: 1, createdAt: -1 }, options: {} },
   { collection: 'admin_audit', keys: { targetType: 1, createdAt: -1 }, options: {} },
+  { collection: 'email_verifications', keys: { email: 1 }, options: { unique: true } },
+  { collection: 'email_verifications', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: { unique: true } },
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },
