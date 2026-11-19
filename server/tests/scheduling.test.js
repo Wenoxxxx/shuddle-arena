@@ -242,7 +242,7 @@ describe('schedule list query', () => {
 
 describe('daily court planner and configuration fixes', () => {
   const date = '2028-02-01';
-  const day = {date,count:1,startTime:'08:00',endTime:'09:00',breakStart:'',breakEnd:''};
+  const day = {date,count:1,startTime:'08:00',endTime:'09:00',lunchStart:'',lunchEnd:'',dinnerStart:'',dinnerEnd:''};
   async function setup({shared=false}={}) {
     const f = await fixture({startsAt:manilaDateTime(date,'08:00')});
     const id=f.tournament._id;
@@ -288,7 +288,7 @@ describe('daily court planner and configuration fixes', () => {
     const first=await models.matches.findOne({tournamentId:f.id,scheduledAt:{$ne:null}}).lean();
     await models.matches.updateOne({_id:first._id},{$set:{scheduleLocked:true}});
     await f.service.publish(f.manager,f.id,2);
-    await f.service.configure(f.manager,f.id,{scheduleRevision:3,day:{...day,endTime:'11:00',breakStart:'09:00',breakEnd:'10:00'}});
+    await f.service.configure(f.manager,f.id,{scheduleRevision:3,day:{...day,endTime:'11:00',lunchStart:'09:00',lunchEnd:'10:00'}});
     await f.service.generate(f.manager,f.id,4,true);
     const after=await models.matches.findById(first._id).lean();
     assert.equal(+after.scheduledAt,+first.scheduledAt);
