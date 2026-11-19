@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import {
-  dayPlan, plannerInput, scoringSettingsInput, scheduleCourtCancelInput, scheduleEditInput, scheduleGenerateInput,
+  dayPlan, plannerInput, playerScheduleQuery, scoringSettingsInput, scheduleCourtCancelInput, scheduleEditInput, scheduleGenerateInput,
   schedulePublishInput, scheduleQuery, scheduleSwapInput, tournamentCourtInput, myMatchesQuery,
 } from '../validators/scheduling.js';
 import { createSchedulingController } from '../controllers/scheduling.js';
@@ -38,7 +38,7 @@ export function schedulingRouter(models, connection, auth) {
   router.get('/tournaments/:id/schedule/conflicts', ...manager, query(pageQuery), controller.conflicts);
   router.post('/tournaments/:id/schedule/publish', ...manager, validate(schedulePublishInput), controller.publish);
   router.post('/tournaments/:id/schedule/courts/:courtId/cancel', ...manager, validate(scheduleCourtCancelInput), controller.cancelCourt);
-  router.get('/tournaments/:id/schedule/player', ...player, query(scheduleQuery), controller.playerSchedule);
+  router.get('/tournaments/:id/schedule/player', ...player, query(playerScheduleQuery), controller.playerSchedule);
   router.get('/my/matches', ...player, query(myMatchesQuery(pageQuery)), controller.myMatches);
   router.get('/organizer/players', ...manager, query(z.object({
     tournamentId: z.string().regex(/^[a-f\d]{24}$/i),

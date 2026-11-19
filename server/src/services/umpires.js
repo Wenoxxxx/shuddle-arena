@@ -847,11 +847,15 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const entryMap = new Map(entries.map(entry => [String(entry._id), entry]));
       const courts = await models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean();
       const courtNames = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court.name]));
+      const liveCategories = await models.tournament_categories.find({ _id: { $in: matches.map(match => match.categoryId) } })
+        .select('stageFormats legacyRoundFormats').lean();
+      const liveCategoryById = new Map(liveCategories.map(category => [String(category._id), category]));
       return {
         data: matches.map(match => ({
           id: match._id, round: match.round, matchNumber: match.matchNumber,
           status: match.status, scheduledAt: match.scheduledAt,
           score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
+          gamesPerMatch: stageRules(liveCategoryById.get(String(match.categoryId)), tournament, match).gamesPerMatch,
           court: courtNames.get(String(match.courtId)) ?? 'Court',
           sides: [match.entryA, match.entryB].map((entryId, index) => {
             const entry = entryMap.get(String(entryId));
@@ -880,9 +884,14 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         tournamentId: match.tournamentId,
         $or: [{ _id: match.courtId }, { courtListingId: match.courtId }],
       }).select('name').lean();
+      const singleCategory = match.categoryId
+        ? await models.tournament_categories.findById(match.categoryId).select('stageFormats legacyRoundFormats').lean()
+        : null;
+      const singleTournament = await models.tournaments.findById(match.tournamentId).select('scoringSettings').lean();
       return {
         round: match.round, matchNumber: match.matchNumber, status: match.status,
         scheduledAt: match.scheduledAt, court: court?.name ?? 'Court',
+        gamesPerMatch: stageRules(singleCategory, singleTournament ?? {}, match).gamesPerMatch,
         score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
         sides: [match.entryA, match.entryB].map((entryId, index) => {
           const entry = entryMap.get(String(entryId));
@@ -917,8 +926,10 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           day: { $in: [...new Set(matches.filter(match => match.scheduledAt).map(match => manilaDayKey(match.scheduledAt)))] },
         }).select('playerId status day tournamentCourtId unlockedAt').lean(),
         models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean(),
-        models.tournament_categories.find({tournamentId}).select('type gender ageGroup levelLabel').lean(),
+        models.tournament_categories.find({tournamentId}).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean(),
       ]);
+      const tournament = await models.tournaments.findById(tournamentId).select('scoringSettings').lean();
+      const categoryById = new Map(categories.map(c => [String(c._id), c]));
       const categoryNames = new Map(categories.map(c => [String(c._id), categoryLabel(c)]));
       const userIds = [...new Set(assignments.map(item => String(item.playerId)))];
       const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
@@ -941,6 +952,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             id: match._id, round: match.round, matchNumber: match.matchNumber, status: match.status,
             scheduledAt: match.scheduledAt, court: courtsById.get(String(match.courtId)) ?? 'Court',
             category: categoryNames.get(String(match.categoryId)), group: match.groupKey, scores: match.score?.sets ?? [],
+            gamesPerMatch: stageRules(categoryById.get(String(match.categoryId)), tournament ?? {}, match).gamesPerMatch,
             winnerSide: match.winnerRegistrationId ? [match.entryA,match.entryB].findIndex(e=>sameId(e,match.winnerRegistrationId)) : null,
             score: match.score?.sets ?? [], scoreSequence: match.scoreSequence ?? 0,
             defaultDueAt: match.defaultDueAt ?? null, outcomeType: match.outcomeType ?? null,
