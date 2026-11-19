@@ -59,3 +59,13 @@ Desktop.ini
 .vite/
 .local/
 .superdesign
+
+# Local-only: specs, editor config, tests
+context/
+.zed/
+server/tests/
+app/e2e/
+app/test-results/
+**/__tests__/
+*.test.js
+*.test.jsx
