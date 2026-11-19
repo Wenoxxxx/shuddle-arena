@@ -14,11 +14,13 @@ import { verifyIntegrationCredentials } from '../services/integration-verificati
 import { roles } from '../middleware/require-role.js';
 import { recaptchaGuard } from '../middleware/recaptcha.js';
 import { limit } from '../middleware/security.js';
+import { createAdminRecoveryController } from '../controllers/admin-recovery.js';
 
 export async function authRouter(models, config, requireAuth, authLimit) {
   const router = Router();
   const controller = await createAuthController(models, config);
   const recovery = passwordRecovery(models, config);
+  const accountRecovery = createAdminRecoveryController(models, null, config);
   const verification = integrationConfirmation(models, config);
   const recaptcha = recaptchaGuard(models, config);
   const integrationLimit = limit(15 * 60000, 30);
@@ -202,6 +204,8 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/me', requireAuth, controller.getMe);
   router.post('/logout', controller.postLogout);
   router.post('/forgot-password', authLimit, recaptcha, validate(z.object({ email }).strict()), recovery.request);
-  router.post('/reset-password', authLimit, recaptcha, validate(z.object({ token: z.string().regex(/^\d{6}$/), password }).strict()), recovery.reset);
+  router.post('/reset-password', authLimit, recaptcha, validate(z.object({ token: z.string().regex(/^(\d{6}|[a-f\d]{64})$/), password }).strict()), recovery.reset);
+  // Logged-out objection from the old-email holder; the token is single-use and expires with the hold.
+  router.get('/recovery/objection/:id', accountRecovery.objectToRecovery);
   return router;
 }
