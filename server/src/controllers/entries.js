@@ -9,6 +9,7 @@ import {
   LIVE_ENTRY_STATUSES, CANCELLABLE_STATUSES,
 } from '../services/entries.js';
 import { recordActivity } from '../services/activity.js';
+import { resolveTeam } from '../services/teams.js';
 import { ageOn } from '../services/age.js';
 import { CANCEL_REASONS } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
@@ -187,12 +188,14 @@ export function createEntriesController(models, connection, config) {
 
       const now = new Date();
       const ttlHours = config.PARTNER_INVITE_TTL_HOURS ?? 48;
+      const resolvedEntryTeam = await resolveTeam(models, req.input.teamName ?? entrant.profile?.team ?? '');
       const entryFields = {
         tournamentId: tournament._id, categoryId: category._id,
         playerIds: players.map(player => player._id),
         registeredBy: req.user._id, submittedBy: req.user._id,
         amount: category.entryFee, currency: 'PHP', paymentStatus: 'unpaid',
-        teamName: (req.input.teamName ?? entrant.profile?.team ?? '').trim() || 'None',
+        teamName: resolvedEntryTeam.team || 'None',
+        teamKey: resolvedEntryTeam.teamKey,
         status: category.type === 'doubles' && partnerNeedsInvite ? 'pending_partner' : 'submitted',
         submittedAt: now,
       };

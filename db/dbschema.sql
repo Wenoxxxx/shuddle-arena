@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `profile_address_barangay_code` TEXT NULL,
   `profile_address_barangay_name` TEXT NULL,
   `profile_team` TEXT NULL COMMENT 'Team or club; autocomplete from existing names, new names allowed',
+  `profile_team_key` VARCHAR(255) NULL COMMENT 'Normalized team key (lowercase, no accents/punctuation); null when no team',
   `profile_verification_status` ENUM('none','pending','verified','rejected') NULL COMMENT 'Tournament Player verification: none -> pending -> verified | rejected',
   `profile_tournament_player_id` TEXT NULL COMMENT 'Unique TP-XXXXXXXX assigned on verification approval; never reused',
   `profile_identity_key` TEXT NULL COMMENT 'Normalized last|first|birthdate; unique across verified Tournament Players',
@@ -76,7 +77,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `uq_users_email` (`email`),
   UNIQUE KEY `uq_users_google_id` (`google_id`),
   KEY `idx_users_managed_by_status` (`managed_by`, `status`),
-  KEY `idx_users_staff_status` (`staff_status`)
+  KEY `idx_users_staff_status` (`staff_status`),
+  KEY `idx_users_profile_team_key` (`profile_team_key`)
 );
 
 CREATE TABLE IF NOT EXISTS `player_documents` (
@@ -120,7 +122,7 @@ CREATE TABLE IF NOT EXISTS `admin_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `actor_id` CHAR(24) NULL COMMENT 'Null for system actions such as automatic payment expiry',
   `target_id` CHAR(24) NOT NULL,
-  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request') NOT NULL,
+  `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request','team') NOT NULL,
   `action` TEXT NOT NULL,
   `reason` TEXT NOT NULL,
   `before` TEXT NULL,
@@ -461,6 +463,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `amount` DECIMAL(18,2) NULL COMMENT 'PHP entry-fee snapshot at registration',
   `currency` TEXT NULL COMMENT 'Currency snapshot, currently PHP',
   `team_name` TEXT NULL COMMENT 'One team/club per entry; defaults to submitter profile team',
+  `team_key` VARCHAR(255) NULL COMMENT 'Normalized team key; null when no team ("None" is never a team)',
   `seed` INT NULL COMMENT '1,2,3... null until organizer seeds',
   `status` ENUM('pending','confirmed','waitlisted','withdrawn','submitted','pending_partner','under_review','cancelled','rejected','approved','payment_submitted','active','expired','disqualified') NOT NULL,
   `entry_code` VARCHAR(255) NULL COMMENT 'Unique ENT-XXXXXX reference issued on approval',
@@ -495,6 +498,7 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `withdrawal_request_decision_note` TEXT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NULL,
+  KEY `idx_tournament_registrations_team_key` (`team_key`),
   KEY `idx_tournament_registrations_tournament_id_status` (`tournament_id`, `status`),
   UNIQUE KEY `uq_tournament_registrations_entry_code` (`entry_code`),
   KEY `idx_tournament_registrations_status_payment_deadline` (`status`, `payment_deadline`),

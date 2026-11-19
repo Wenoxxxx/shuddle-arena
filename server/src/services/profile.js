@@ -51,6 +51,7 @@ export function normalizeProfile(profile = {}) {
     phone: profile.phone ?? '',
     contactEmail: profile.contactEmail ?? '',
     team: profile.team ?? '',
+    teamKey: profile.teamKey ?? null,
     idStatus: profile.idStatus ?? 'unverified',
     duplicateFlag: profile.duplicateFlag === true,
     verificationStatus: profile.verificationStatus ?? 'none',
