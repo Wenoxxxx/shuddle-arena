@@ -422,6 +422,16 @@ describe('player Matches page data', () => {
     assert.deepEqual(times, [...times].sort((a, b) => a - b));
   });
 
+  it('lists unscheduled matches with reasons for the organizer', async () => {
+    const f = await matchesFixture();
+    const manager = await f.service.getManager(f.manager, f.tournament._id, { page: 1, limit: 20 });
+    assert.equal(manager.meta.unscheduledCount, 1);
+    assert.equal(manager.meta.unscheduled.length, 1);
+    assert.equal(String(manager.meta.unscheduled[0].id), String(f.tba._id));
+    assert.equal(manager.meta.unscheduled[0].round, 'Semifinal 2');
+    assert.ok(manager.meta.unscheduled[0].reason);
+  });
+
   it('marks the signed-in side, slot length, and umpire state for cards', async () => {
     const f = await matchesFixture();
     const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ mine: true }));
