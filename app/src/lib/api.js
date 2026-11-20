@@ -199,6 +199,7 @@ export const umpirePlayerApi = {
   coinToss: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/coin-toss`, { method: 'POST', body }),
   point: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/point`, { method: 'POST', body }),
   undo: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/undo`, { method: 'POST', body }),
+  timeout: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/timeout`, { method: 'POST', body }),
   resolvePrompt: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/prompt`, { method: 'POST', body }),
   withdraw: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/withdraw`, { method: 'POST', body }),
   result: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),

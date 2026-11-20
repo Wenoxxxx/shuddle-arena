@@ -54,6 +54,7 @@ import PlayerHistory from './pages/player/History';
 import PlayerHistoryDetail from './pages/player/HistoryDetail';
 import PlayerProfilePublic from './pages/player/PlayerProfile';
 import PlayerReviews from './pages/player/Reviews';
+import PlayerPickleballRules from './pages/player/PickleballRules';
 import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
 import SuperadminUsers from './pages/superadmin/Users';
@@ -158,6 +159,7 @@ function App() {
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
           <Route path="umpire" element={<PlayerUmpire />} />
+          <Route path="pickleball-rules" element={<PlayerPickleballRules />} />
           <Route path="history" element={<PlayerHistory />} />
           <Route path="history/:id" element={<PlayerHistoryDetail />} />
           <Route path="players/:id" element={<PlayerProfilePublic />} />

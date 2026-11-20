@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import MatchCard from '../../components/tournament/MatchCard';
+import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
 import { umpirePlayerApi } from '../../lib/api';
 
 function CoinToss({ match, assignmentId, onSave, busy }) {
@@ -359,7 +360,9 @@ export default function UmpirePage() {
           {selectedMatch.status === 'live' && !selectedMatch.scoreState && <CoinToss
             match={selectedMatch} assignmentId={assignmentId} busy={busy}
             onSave={values => request('coinToss', values)} />}
-          {selectedMatch.status === 'live' && selectedMatch.scoreState && <>
+          {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport === 'pickleball' && <PickleballScoreboard
+            match={selectedMatch} rules={dashboard.pickleballRules} busy={busy} request={request} />}
+          {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport !== 'pickleball' && <>
             <div className="rounded-xl bg-muted/30 p-4 text-center">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Game {selectedMatch.scoreState.currentGame}</p>
               <p className="my-2 font-display text-5xl font-bold tabular-nums">{score.a} – {score.b}</p>

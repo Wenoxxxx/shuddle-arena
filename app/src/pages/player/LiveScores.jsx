@@ -87,6 +87,9 @@ export default function LiveScoresPage() {
     <PageHeader eyebrow="Compete" title="Live scores" description="Published tournament scores refresh every three seconds." />
     {selectedMatchId ? <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted-foreground">Following one match.</p>
+      {matchDetail?.serve && <p className="w-full text-sm font-semibold" aria-live="polite">
+        Call {matchDetail.serve.call} · Side {matchDetail.serve.side} serving{matchDetail.serve.serverNumber ? ` · Server ${matchDetail.serve.serverNumber}` : ''}
+      </p>}
       <Button size="sm" variant="outline" onClick={() => { setSearchParams({}); setPage(1); }}>Back to tournament</Button>
     </div> : <div className="grid gap-2 sm:grid-cols-2">
       <label className="grid gap-1 text-sm font-medium">Tournament
