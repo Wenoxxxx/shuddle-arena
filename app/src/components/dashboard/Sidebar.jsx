@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Loader2, LogOut, Moon, Sun } from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 
 import { authApi } from '../../lib/api';
 import { cn } from '../../lib/utils';
-import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 import SidebarProfileMenu from './sidebar/SidebarProfileMenu';
 import logoGreen from '../../assets/sa-new-logo-transparent.svg';
 import logoWhite from '../../assets/sa-new-logo-transparent-white.svg';
@@ -18,13 +17,12 @@ function basePathFor(homePath) {
 
 /**
  * Sidebar V1 port: floating card, sliding pill + hover ghost,
- * theme switch, profile popover.
+ * profile popover (the theme switch lives in Header).
  * Keeps dashboard contract: role routes, mobile drawer, collapse, sign-out dialog.
  */
 export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, signOutRequest = 0, userEmail = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { theme, toggleTheme } = useSidebarTheme();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [dismissedSignOutRequest, setDismissedSignOutRequest] = useState(0);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -158,11 +156,10 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
         onClose?.();
         navigate(flatNav[numeric - 1].path);
       }
-      if (key === 't') toggleTheme();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flatNav, navigate, onClose, onToggleCollapse, toggleTheme]);
+  }, [flatNav, navigate, onClose, onToggleCollapse]);
 
   const displayName = roleConfig.displayName || 'Account';
   const profilePath = `${basePath}/profile`;
@@ -173,7 +170,6 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
       {isOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={onClose} />}
 
       <aside
-        data-theme={theme}
         aria-label="Main navigation"
         className={cn(
            'sv1 fixed left-0 top-0 z-50 flex h-[100dvh] w-[264px] shrink-0 flex-col bg-white p-3 shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:mx-3 lg:h-auto lg:min-h-0 lg:self-stretch lg:rounded-2xl lg:border lg:border-border lg:p-2 lg:shadow-[0_18px_40px_-16px_rgba(20,23,28,0.22)] dark:bg-card',
@@ -250,22 +246,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
         </nav>
 
          <div className="mt-auto shrink-0 border-t border-border pt-2">
-          <button
-            type="button"
-            data-tip="Dark mode"
-            role="switch"
-            aria-checked={theme === 'dark'}
-            aria-label="Dark mode"
-            onClick={toggleTheme}
-             className="sv1-tip sv1-item flex h-11 w-full items-center gap-2 rounded-lg px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text lg:px-3"
-          >
-             <Moon size={16} className="sv1-moon shrink-0" />
-             <Sun size={16} className="sv1-sun shrink-0" />
-             <span className="sv1-fade">Dark mode</span>
-             <span aria-hidden="true" className="sv1-fade sv1-switch ml-auto" />
-          </button>
-
-           <div className="mt-2">
+           <div>
             <SidebarProfileMenu
               displayName={displayName}
               roleLabel={roleConfig.label}

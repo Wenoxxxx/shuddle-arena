@@ -1,0 +1,48 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import Header from '../Header';
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  document.documentElement.classList.remove('dark');
+});
+
+const roleConfig = {
+  label: 'Superadmin',
+  displayName: 'Test Admin',
+  homePath: '/superadmin/dashboard',
+  searchPlaceholder: 'Search',
+  navigationGroups: [],
+};
+
+function renderHeader() {
+  render(
+    <MemoryRouter>
+      <Header roleConfig={roleConfig} onMenuClick={vi.fn()} onToggleCollapse={vi.fn()} isSidebarCollapsed={false} onSignOutRequest={vi.fn()} />
+    </MemoryRouter>,
+  );
+}
+
+describe('dashboard header theme switch', () => {
+  it('sits between notifications and the account menu', () => {
+    renderHeader();
+    // DOM order, so the switch (role="switch") is counted alongside plain buttons.
+    const buttons = [...document.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'));
+    const notifications = buttons.indexOf('Notifications');
+    expect(buttons[notifications + 1]).toBe('Dark mode');
+    expect(buttons[notifications + 2]).toBe('Account menu');
+  });
+
+  it('toggles and persists the theme by click and by the T shortcut', () => {
+    renderHeader();
+    const toggle = screen.getByRole('switch', { name: 'Dark mode' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('switch', { name: 'Dark mode' }).getAttribute('aria-checked')).toBe('true');
+    expect(window.localStorage.getItem('shuddle-theme')).toBe('dark');
+    fireEvent.keyDown(window, { key: 't' });
+    expect(screen.getByRole('switch', { name: 'Dark mode' }).getAttribute('aria-checked')).toBe('false');
+  });
+});
