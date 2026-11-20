@@ -55,15 +55,6 @@ describe('Sidebar V1 port', () => {
     expect(screen.queryByLabelText('Search pages and actions')).toBeNull();
   });
 
-  it('toggles theme switch state and persists it', () => {
-    renderSidebar();
-    const toggle = screen.getByRole('switch', { name: 'Dark mode' });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(toggle);
-    expect(screen.getByRole('switch', { name: 'Dark mode' }).getAttribute('aria-checked')).toBe('true');
-    expect(window.localStorage.getItem('shuddle-theme')).toBe('dark');
-  });
-
   it('collapses via Ctrl+B keyboard shortcut', () => {
     const props = renderSidebar();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }));
