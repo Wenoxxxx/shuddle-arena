@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
+import { CalendarX2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -9,13 +10,18 @@ import { apiRequest, bookingApi } from '../../lib/api';
 import { BOOKING_SWATCHES } from '../../lib/booking-colors';
 import { clockMinutes, isBookableCourt } from '../../lib/court-status';
 import { useEditLock } from '../../hooks/use-edit-lock';
+import { useApiQuery } from '../../hooks/use-api-query';
+import { dateKey } from '../../lib/calendar-date';
+import { findBookingConflict } from '../../lib/booking-conflict';
 import EditLockNotice from './EditLockNotice';
 
 const pad = value => String(value).padStart(2, '0');
 const timeOf = value => `${pad(value.getHours())}:${pad(value.getMinutes())}`;
 const times = Array.from({ length: 36 }, (_, index) => timeOf(new Date(2000, 0, 1, 6, index * 30)));
-const durations = Array.from({ length: 16 }, (_, index) => (index + 1) * 30)
-  .map(minutes => ({ value: String(minutes), label: minutes % 60 ? `${minutes} min` : `${minutes / 60} hr` }));
+// h:mm label, e.g. 90 -> "1:30".
+const durationLabel = minutes => `${Math.floor(minutes / 60)}:${pad(minutes % 60)}`;
+// 1:00 to 6:00 in 30-minute steps.
+const DURATION_MINUTES = Array.from({ length: 11 }, (_, index) => 60 + index * 30);
 const statusActions = {
   pending: ['confirm', 'Confirm booking'],
   confirmed: ['check-in', 'Check in'],
@@ -46,6 +52,9 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   const lock = useEditLock(editing ? 'booking' : null, booking?._id);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
   const selectedCourt = courts.find(court => String(court._id) === String(form.courtId));
+  // Keep an existing booking's length selectable even if it falls outside 1:00-6:00.
+  const durations = [...new Set([...DURATION_MINUTES, booking?.durationMinutes].filter(Boolean))]
+    .sort((a, b) => a - b).map(minutes => ({ value: String(minutes), label: durationLabel(minutes) }));
   const startTimes = times.filter(time => time === form.startTime || !selectedCourt || (
     clockMinutes(time) >= clockMinutes(selectedCourt.openTime ?? '08:00')
     && clockMinutes(time) + Number(form.duration) <= clockMinutes(selectedCourt.closeTime ?? '22:00')
@@ -58,6 +67,12 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
     return { startAt: startAt.toISOString(), endAt: new Date(startAt.getTime() + Number(form.duration) * 60000).toISOString() };
   };
 
+  // Fresh copy of the day's bookings so a slot taken since the page loaded is caught too.
+  // The server still rejects overlaps (409); this only warns before submit.
+  const dayBookings = useApiQuery(`/bookings?date=${dateKey(day)}&limit=100`);
+  const conflict = form.courtId ? findBookingConflict(dayBookings.data, { courtId: form.courtId, ...schedule(), ignoreId: booking?._id }) : null;
+  const conflictText = conflict && `${selectedCourt?.name ?? 'This court'} is already booked ${timeOf(new Date(conflict.startAt))}–${timeOf(new Date(conflict.endAt))}${conflict.guestName || conflict.playerName ? ` by ${conflict.guestName || conflict.playerName}` : ''}. Choose another time or court.`;
+
   const run = async action => {
     setBusy(true);
     setError('');
@@ -67,11 +82,14 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
     } catch (failure) {
       setError(failure.message);
       setBusy(false);
+      // Someone else took the slot in the meantime: reload so the slot-taken notice shows who.
+      if (failure.code === 'CONFLICT') dayBookings.reload();
     }
   };
 
   const submit = event => {
     event.preventDefault();
+    if (conflict) return undefined;
     if (editing) return run(() => bookingApi.reschedule(booking._id, { courtId: form.courtId, ...schedule() }));
     if (form.kind === 'member') {
       if (!form.playerEmail.trim()) { setError('Enter the member email.'); return undefined; }
@@ -126,6 +144,11 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
           </div>
           </fieldset>
 
+          {conflictText && <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+            <CalendarX2 size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span><span className="font-semibold">Slot taken.</span> {conflictText}</span>
+          </p>}
+
           {!editing && <fieldset className="space-y-2">
             <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Player</legend>
             <div className="flex gap-2" role="group" aria-label="Booking type">
@@ -150,7 +173,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
 
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Close</Button>
-            <Button type="submit" className=" bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>
+            <Button type="submit" className=" bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit || Boolean(conflict)}>
               {busy ? 'Saving…' : editing ? 'Save changes' : 'Create booking'}
             </Button>
           </div>

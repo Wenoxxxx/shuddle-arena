@@ -17,12 +17,14 @@ export default function BookCourtsPage() {
   const [startAt, setStartAt] = useState('');
   const [endAt, setEndAt] = useState('');
   const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
   const [blockUrl, setBlockUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const reserve = async (event) => {
     event.preventDefault();
     setSaving(true);
     setMessage('');
+    setFailed(false);
     setBlockUrl('');
     try {
       const start = new Date(startAt).toISOString();
@@ -31,7 +33,9 @@ export default function BookCourtsPage() {
       setMessage('Booking requested. View it in My Bookings.');
       setSelected(null);
     } catch (failure) {
-      setMessage(failure.message);
+      setFailed(true);
+      // Other players' bookings are private, so a taken slot is only known once the server answers.
+      setMessage(failure.code === 'CONFLICT' ? `${failure.message}. Pick a different time or court.` : failure.message);
       setBlockUrl(failure.code === 'TOURNAMENT_BLOCKED' ? failure.details?.actionUrl : '');
     } finally {
       setSaving(false);
@@ -42,9 +46,11 @@ export default function BookCourtsPage() {
       <PageHeader eyebrow="Play" title="Book a Court" description="Choose a court and request a session. Times use your local timezone." />
       {loading && <p className="text-sm text-muted-foreground" role="status">Loading courts…</p>}
       {error && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">{error} <Button size="sm" variant="outline" onClick={reload}>Retry</Button></p>}
-      {message && <p className="rounded-lg border border-brand-accent/20 bg-brand-accent/5 px-3 py-2 text-sm text-muted-foreground" role="status">
-        {message}{blockUrl ? <> <Link className="font-medium text-brand-accent hover:underline" to={blockUrl}>View tournament schedule</Link></> : <> <Link className="font-medium text-brand-accent hover:underline" to="/player/bookings">My Bookings</Link></>}
-      </p>}
+      {message && (failed ? <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        {message}{blockUrl ? <> <Link className="font-medium underline" to={blockUrl}>View tournament schedule</Link></> : null}
+      </p> : <p className="rounded-lg border border-brand-accent/20 bg-brand-accent/5 px-3 py-2 text-sm text-muted-foreground" role="status">
+        {message} <Link className="font-medium text-brand-accent hover:underline" to="/player/bookings">My Bookings</Link>
+      </p>)}
       {!loading && !error && courts.length === 0 && <p className="text-sm text-muted-foreground">No courts are available yet.</p>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {courts.map(court => (

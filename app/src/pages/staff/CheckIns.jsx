@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleCheck, TicketX, UserCheck } from 'lucide-react';
+import { CircleCheck, Search, TicketX, UserCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -60,19 +60,15 @@ export function CheckInsBoard({ onChanged }) {
       </div>
 
       <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-      <Card className="min-w-0 border-0 bg-card shadow-sm">
-        <CardHeader className="flex-col items-stretch gap-3 pb-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><CardTitle>Arrival Queue</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{active.length} in queue</p></div>
-            <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => setDialog({})}><UserCheck size={16} /> New check-in</Button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>Page {safeQueuePage + 1} of {queuePages} · {active.length} in queue</span>
-            <Pager page={safeQueuePage} pageCount={queuePages} onPrev={() => setQueuePage(page => page - 1)} onNext={() => setQueuePage(page => page + 1)} />
+      <Card className="min-w-0">
+        <CardHeader className="flex-col items-stretch gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="flex items-baseline gap-2">Arrival queue <span className="font-display text-base font-medium tabular-nums text-muted-foreground">{active.length}</span></CardTitle>
+            <Button className="w-fit" onClick={() => setDialog({})}><UserCheck size={16} /> New check-in</Button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-0 flex-1 basis-48 sm:max-w-[280px]"><span className="sr-only">Search player or court</span><input type="search" value={query} onChange={event => { setQuery(event.target.value); setQueuePage(0); }} placeholder="Search player or court" className="w-full rounded-lg border border-border bg-background py-2.5 pl-10 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
-            <div className="flex flex-wrap items-center gap-2 sm:ml-auto"><span className="text-xs font-medium text-muted-foreground">Status</span><div className="w-44"><FormSelect label="Filter queue by status" value={filter} onValueChange={value => { setFilter(value); setQueuePage(0); }} options={statusOptions} /></div></div>
+            <label className="relative min-w-0 flex-1 basis-48"><span className="sr-only">Search player or court</span><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input type="search" value={query} onChange={event => { setQuery(event.target.value); setQueuePage(0); }} placeholder="Search player or court" className="h-10 w-full border border-border bg-background pl-9 pr-3 text-sm outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
+            <div className="w-full sm:w-44"><FormSelect label="Filter queue by status" value={filter} onValueChange={value => { setFilter(value); setQueuePage(0); }} options={statusOptions} /></div>
           </div>
         </CardHeader>
         <CardContent className="h-[560px] overflow-y-auto">
@@ -80,7 +76,7 @@ export function CheckInsBoard({ onChanged }) {
           <DataTable headers={['Time', 'Player', 'Court', 'Status', 'Payment', { label: 'Manage', align: 'right' }]}>
             {queueShown.map(row => {
               return <tr key={row._id} className="transition-colors hover:bg-brand-accent/5">
-                <td className="px-3 py-3"><p className="font-display text-base font-bold tabular-nums text-foreground">{timeOf(row.startAt)}</p><p className="text-xs text-muted-foreground">{row.durationMinutes ?? ''}{row.durationMinutes ? ' min' : ''}</p></td>
+                <td className="px-3 py-3"><p className="font-display text-base font-medium tabular-nums text-foreground">{timeOf(row.startAt)}</p><p className="text-xs text-muted-foreground">{row.durationMinutes ?? ''}{row.durationMinutes ? ' min' : ''}</p></td>
                 <td className="px-3 py-3 text-sm font-medium text-foreground"><span className="flex items-center gap-2">{BOOKING_SWATCHES.find(swatch => swatch.value === row.color) ? <span className={`size-2.5 shrink-0 rounded-full ${BOOKING_SWATCHES.find(swatch => swatch.value === row.color).dot}`} aria-hidden="true" /> : null}<span className="min-w-0 truncate">{row.playerName}</span></span></td>
                 <td className="px-3 py-3 text-sm text-muted-foreground">{row.courtName}</td>
                 <td className="px-3 py-3"><StatusPill tone={statusTones[row.status] ?? 'neutral'}>{String(row.status).replaceAll('_', ' ')}</StatusPill></td>
@@ -91,32 +87,37 @@ export function CheckInsBoard({ onChanged }) {
           </DataTable>
           </> : <p className="py-8 text-center text-sm text-muted-foreground">Queue is clear. No arrivals match.</p>}
         </CardContent>
+        <div className="flex items-center justify-between gap-2 border-t border-border px-4 pt-3 text-xs tabular-nums text-muted-foreground">
+          <span>Page {safeQueuePage + 1} of {queuePages}</span>
+          <Pager page={safeQueuePage} pageCount={queuePages} onPrev={() => setQueuePage(page => page - 1)} onNext={() => setQueuePage(page => page + 1)} />
+        </div>
       </Card>
 
-      <Card className="min-w-0 border-0 bg-card shadow-sm">
-        <CardHeader className="flex-col items-stretch gap-3 pb-4">
-          <div><CardTitle>Checked Out</CardTitle><p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{closed.length} finished today</p></div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>Page {safeClosedPage + 1} of {closedPages} · {closed.length} finished</span>
-            <Pager page={safeClosedPage} pageCount={closedPages} onPrev={() => setClosedPage(page => page - 1)} onNext={() => setClosedPage(page => page + 1)} />
-          </div>
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle className="flex items-baseline gap-2">Checked out <span className="font-display text-base font-medium tabular-nums text-muted-foreground">{closed.length}</span></CardTitle>
         </CardHeader>
-        <CardContent className="h-[560px] space-y-3 overflow-y-auto">
-          {loading ? <div role="status" aria-label="Loading closed bookings" className="space-y-3">{Array.from({ length: 2 }, (_, index) => <div key={index} className="flex items-center gap-3 rounded-2xl border border-border p-4"><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20 rounded-full" /></div>)}</div> : closed.length ? <>
+        <CardContent className="h-[560px] overflow-y-auto">
+          {loading ? <div role="status" aria-label="Loading closed bookings" className="space-y-2">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center gap-3 rounded-lg border border-border p-3"><Skeleton className="h-8 w-12" /><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20" /></div>)}</div> : closed.length ? <ul className="space-y-2">
           {closedShown.map(row => (
-            <div key={row._id} className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/20 p-4 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
+            <li key={row._id} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:border-brand-accent/40">
+              <span className="w-14 shrink-0 font-display text-sm font-medium tabular-nums text-foreground">{timeOf(row.startAt)}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground">{timeOf(row.startAt)} · {row.courtName} · {row.playerName}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{row.durationMinutes ? `${row.durationMinutes} min · ` : ''}{String(row.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</p>
+                <p className="truncate text-sm font-medium text-foreground">{row.playerName}</p>
+                <p className="truncate text-xs text-muted-foreground">{row.courtName}{row.durationMinutes ? ` · ${row.durationMinutes} min` : ''} · {String(row.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</p>
               </div>
               <span className="inline-flex shrink-0 items-center gap-2">
                 <StatusPill tone={statusTones[row.status] ?? 'neutral'}>{String(row.status).replaceAll('_', ' ')}</StatusPill>
                 {row.status === 'completed' && <Button variant="outline" size="sm" onClick={() => setDialog({ booking: row })}>Manage<span className="sr-only"> {row.playerName}</span></Button>}
               </span>
-            </div>
+            </li>
           ))}
-          </> : <p className="py-6 text-center text-sm text-muted-foreground">Nothing closed out yet today.</p>}
+          </ul> : <p className="py-6 text-center text-sm text-muted-foreground">Nothing checked out yet today.</p>}
         </CardContent>
+        <div className="flex items-center justify-between gap-2 border-t border-border px-4 pt-3 text-xs tabular-nums text-muted-foreground">
+          <span>Page {safeClosedPage + 1} of {closedPages}</span>
+          <Pager page={safeClosedPage} pageCount={closedPages} onPrev={() => setClosedPage(page => page - 1)} onNext={() => setClosedPage(page => page + 1)} />
+        </div>
       </Card>
       </div>
 
