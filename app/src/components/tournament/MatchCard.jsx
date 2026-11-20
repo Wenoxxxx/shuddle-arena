@@ -11,14 +11,37 @@ const statusLabel = match => {
 
 const courtHue = name => [...String(name ?? '')].reduce((hue, char) => (hue * 31 + char.charCodeAt(0)) % 360, 7);
 
+export function formatNextSide(side) {
+  if (typeof side === 'string') return side;
+  if (Array.isArray(side?.rosterNames) && side.rosterNames.length) return side.rosterNames.join(' / ');
+  if (Array.isArray(side?.names) && side.names.length) return side.names.join(' / ');
+  return 'TBD';
+}
+
+export function getNextMatch(allMatches, current) {
+  if (!current?.scheduledAt || !current?.court) return null;
+  const currentTime = +new Date(current.scheduledAt);
+  if (!Number.isFinite(currentTime)) return null;
+  let next = null;
+  for (const candidate of allMatches ?? []) {
+    if (candidate === current) continue;
+    if ((candidate.court ?? '') !== (current.court ?? '')) continue;
+    const time = candidate?.scheduledAt ? +new Date(candidate.scheduledAt) : NaN;
+    if (!Number.isFinite(time) || time <= currentTime) continue;
+    if (!next || time < +new Date(next.scheduledAt)) next = candidate;
+  }
+  return next;
+}
+
 /** Read-only match summary card; `children` renders below the footer for page-specific actions. */
-export default function MatchCard({ match, category, selected = false, compact = false, children = null }) {
+export default function MatchCard({ match, category, selected = false, compact = false, children = null, next = null }) {
   const when = match.scheduledAt && new Date(match.scheduledAt);
   const sides = Array.isArray(match.sides) ? match.sides : [];
   const sets = Array.isArray(match.scores) ? match.scores : [];
   const oneGame = (match.gamesPerMatch ?? (sets.length > 1 ? 3 : 1)) === 1;
   const decided = match.winnerSide === 0 || match.winnerSide === 1;
   const pad = compact ? 'px-3' : 'px-4';
+  const nextText = next ? `Next: ${next.category ?? category ?? ''} - ${formatNextSide(next.sides?.[0])} vs ${formatNextSide(next.sides?.[1])}` : '';
   return <article aria-label={[category, match.round].filter(Boolean).join(' · ')}
     className={`min-w-0 divide-y divide-border rounded-xl border bg-card ${pad} text-foreground shadow-sm ${selected ? 'border-brand-accent ring-2 ring-brand-accent/40' : 'border-border'}`}>
     <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-xs font-semibold uppercase tracking-wide">
@@ -27,7 +50,7 @@ export default function MatchCard({ match, category, selected = false, compact =
           backgroundColor: `hsl(${courtHue(match.court)} 70% 88%)`,
           color: `hsl(${courtHue(match.court)} 45% 26%)`,
         }}>{match.court}</span></>
-        : <span>Time to be announced</span>}
+        : null}
       <span className={`ml-auto inline-flex shrink-0 items-center gap-1.5 ${match.status === 'live' ? 'text-emerald-600' : 'text-muted-foreground'}`}>
         {match.status === 'live' && <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-emerald-400" />}
         {statusLabel(match)}{match.corrected ? ' · Corrected' : ''}
@@ -62,6 +85,11 @@ export default function MatchCard({ match, category, selected = false, compact =
     <footer className="break-words py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
       {(category ?? '').toUpperCase()} [{match.group ? `BRACKET ${match.group}` : (match.round ?? '').toUpperCase()}]
       {match.umpire !== undefined && <p className="mt-1 normal-case">{match.umpire ? `Umpire: ${match.umpire}` : 'No umpire assigned'}</p>}
+      {next && (
+        <p title={nextText} className="mt-1 min-w-0 truncate text-[11px] font-medium normal-case text-muted-foreground">
+          {nextText}
+        </p>
+      )}
     </footer>
     {children && <div className="py-3">{children}</div>}
   </article>;
