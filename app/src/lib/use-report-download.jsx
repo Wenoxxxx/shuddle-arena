@@ -20,8 +20,8 @@ export function useReportDownload() {
         <h2 id="report-download-title" className="font-display text-xl font-bold text-foreground">Save this report?</h2>
         <p id="report-download-description" className="mt-2 text-sm text-brand-text-mute">Download the PDF to this device and save a copy to Google Drive.</p>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" onClick={() => choose('cancel')}>Cancel</Button>
-          <Button type="button" className="w-full rounded-full bg-brand-accent text-white hover:bg-[#094d12] sm:w-auto" onClick={() => choose('both')}>Download and save to Drive</Button>
+          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => choose('cancel')}>Cancel</Button>
+          <Button type="button" className="w-full bg-brand-accent text-white hover:bg-[#094d12] sm:w-auto" onClick={() => choose('both')}>Download and save to Drive</Button>
         </div>
       </div>
     </div>
