@@ -397,6 +397,7 @@ describe('player Matches page data', () => {
 
   it('blocks publishing while matches still need a time', async () => {
     const f = await matchesFixture();
+    await models.tournaments.updateOne({ _id: f.tournament._id }, { $set: { schedulePublishedAt: null } });
     await assert.rejects(
       f.service.publish(f.manager, f.tournament._id, 0),
       error => error.code === 'UNSCHEDULED' && /still need a time/.test(error.message),
@@ -481,6 +482,7 @@ describe('daily court planner and configuration fixes', () => {
   }
   it('keeps published slots while scheduling remaining and aligns booking blocks with the daily break',async()=>{
     const f=await setup();
+    await models.matches.deleteOne({tournamentId:f.id,matchNumber:'B1'});
     await f.service.generate(f.manager,f.id,1);
     const first=await models.matches.findOne({tournamentId:f.id,scheduledAt:{$ne:null}}).lean();
     await models.matches.updateOne({_id:first._id},{$set:{scheduleLocked:true}});
