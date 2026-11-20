@@ -1291,11 +1291,35 @@ describe('tournament module — slice 1', () => {
     assert.equal(res.body.data.name, 'Test Cup 2026');
   });
 
+  const anyCategory = { type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 32, format: 'single_elimination' };
+
   async function pickleballOrganizer() {
     const created = await organizer();
     await models.users.updateOne({ _id: created.user._id }, { $set: { organizerSport: 'pickleball' } });
     return created;
   }
+
+  it('lets an organizer without a saved sport choose it once', async () => {
+    const { agent, user } = await organizer();
+    const before = (await agent.get('/api/auth/me').expect(200)).body.data;
+    assert.equal(before.organizerSport, 'badminton');
+    assert.equal(before.organizerSportChosen, false);
+
+    await agent.patch('/api/organizer/sport').send({ sport: 'tennis' }).expect(400);
+    const chosen = await agent.patch('/api/organizer/sport').send({ sport: 'pickleball' }).expect(200);
+    assert.equal(chosen.body.data.organizerSport, 'pickleball');
+    const after = (await agent.get('/api/auth/me').expect(200)).body.data;
+    assert.equal(after.organizerSport, 'pickleball');
+    assert.equal(after.organizerSportChosen, true);
+    assert.equal((await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data.sport, 'pickleball');
+
+    // Locked once saved: switching goes through staff/admin.
+    await agent.patch('/api/organizer/sport').send({ sport: 'badminton' }).expect(409);
+    assert.equal((await models.users.findById(user._id).lean()).organizerSport, 'pickleball');
+
+    const player = await account(['player']);
+    await player.agent.patch('/api/organizer/sport').send({ sport: 'pickleball' }).expect(403);
+  });
 
   it('creates tournaments only in the organizer sport and filters public lists by sport', async () => {
     const { agent, user } = await organizer();
@@ -1495,6 +1519,25 @@ describe('tournament module — slice 1', () => {
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     const res = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(422);
     assert.ok(res.body.error.message.includes('venue'));
+  });
+
+  it('refuses to publish a pickleball tournament with no categories, but not a badminton one', async () => {
+    const { agent } = await pickleballOrganizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    const empty = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(422);
+    assert.equal(empty.body.error.message, 'Add at least one category before publishing');
+    assert.equal((await models.tournaments.findById(created._id).lean()).status, 'draft');
+
+    await agent.post(`/api/tournaments/${created._id}/categories`).send(anyCategory).expect(201);
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    const { agent: player } = await account(['player']);
+    const visible = (await player.get(`/api/tournaments/${created._id}`).expect(200)).body.data;
+    assert.equal(visible.sport, 'pickleball');
+    assert.equal(visible.categories.length, 1);
+
+    const { agent: badmintonAgent } = await organizer();
+    const badminton = (await badmintonAgent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    await badmintonAgent.patch(`/api/tournaments/${badminton._id}`).send({ status: 'open' }).expect(200);
   });
 
   it('organizer can publish (draft->open) a complete tournament', async () => {

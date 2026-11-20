@@ -378,6 +378,22 @@ export function createTournamentsController(models, connection, config) {
       res.json({ data: { tournament: { ...tournament, id: String(tournament._id) } } });
     },
 
+    /** One-time sport choice for organizers who have none saved; later changes stay with staff/admin. */
+    patchOrganizerSport: async (req, res) => {
+      const { sport } = req.input;
+      // The filter makes the choice atomic: a second request, or an account with a sport already, matches nothing.
+      const { modifiedCount } = await models.users.updateOne(
+        { _id: req.user._id, roles: 'tournament_organizer', organizerSport: null },
+        { $set: { organizerSport: sport } },
+      );
+      if (!modifiedCount) fail(409, 'CONFLICT', 'Your organizer sport is already set. Ask staff to change it');
+      recordActivity(models, {
+        actorId: req.user._id, targetId: req.user._id,
+        targetType: 'user', action: 'organizer_sport_chosen', reason: sport,
+      });
+      res.json({ data: { organizerSport: sport } });
+    },
+
     getTournamentsById: async (req, res) => {
       const tournamentId = id.parse(req.params.id);
       let tournament = null;
@@ -470,6 +486,11 @@ export function createTournamentsController(models, connection, config) {
         if (nextStatus === 'open') {
           // Merge pending edits into current state for publish check
           assertPublishReady({ ...tournament.toObject(), ...fields });
+          // Categories can only be added to drafts, so an empty published pickleball tournament could never take entries.
+          // Pickleball only: badminton publishing keeps its existing behaviour.
+          if (sportOf(tournament) === 'pickleball' && !await models.tournament_categories.exists({ tournamentId: tournament._id })) {
+            fail(422, 'VALIDATION_ERROR', 'Add at least one category before publishing');
+          }
         }
       }
 
