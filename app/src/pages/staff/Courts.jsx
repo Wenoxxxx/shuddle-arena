@@ -73,7 +73,7 @@ export default function CourtsPage() {
                   <td className="px-3 py-3 text-sm tabular-nums text-muted-foreground">{court.openTime ?? '08:00'}–{court.closeTime ?? '22:00'}</td>
                   <td className="px-3 py-3"><StatusPill tone={statusTones[court.status] ?? 'neutral'}>{court.status}</StatusPill></td>
                   <td className="px-3 py-3 text-right">
-                    <Button variant="outline" size="sm" className="rounded-full hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => setManaged(court)}>Manage</Button>
+                    <Button variant="outline" size="sm" className=" hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => setManaged(court)}>Manage</Button>
                   </td>
                 </tr>
               ))}
@@ -162,8 +162,8 @@ function ManageDialog({ court, onClose, onSaved }) {
         </fieldset>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" className="rounded-full" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : 'Save changes'}</Button>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" className=" bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : 'Save changes'}</Button>
         </div>
       </form>
     </div>

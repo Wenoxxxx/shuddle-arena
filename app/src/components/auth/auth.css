@@ -1,4 +1,5 @@
-/* Auth pages — follows theme in index.css + landing.css. */
+/* Auth pages: same sporty standard as the landing page (docs/landing-sporty-style.md):
+   Geist headings, Google Sans text, 4px controls, 6px tiles, small uppercase labels, green palette. */
 
 /* Reserve the page scrollbar so a taller step never reflows the split layout
    (which would re-cover-scale the brand image and shift every element). */
@@ -10,16 +11,22 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   --auth-section-gap: 22px;
   --auth-input-padding: 12px;
   --auth-control-height: 40px;
-  --auth-control-radius: 8px;
+  --auth-control-radius: 4px;
+  --auth-tile-radius: 6px;
   --auth-content-width: 420px;
   /* Theme the shadcn primitives so every auth control shares one look. */
   --input: var(--border);
   --ring: var(--color-brand-accent);
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
   min-height: 100svh;
   background: var(--color-brand-bg);
   color: var(--color-brand-text);
   font-family: var(--font-sans);
 }
+.auth-page :is(h1, h2, h3) { font-family: var(--font-display); font-weight: 500; letter-spacing: -.035em; }
+/* shadcn Input ships rounded-lg; square it to the control radius. */
+.auth-page [data-slot='input'] { border-radius: var(--auth-control-radius); }
 .auth-shell {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -65,26 +72,26 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   gap: 8px;
   margin-bottom: 16px;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  font-weight: 500;
+  letter-spacing: .06em;
   text-transform: uppercase;
   opacity: 0.85;
 }
 
 .auth-brand h2 {
-  font-family: var(--font-display);
-  font-size: clamp(36px, 4vw, 56px);
-  line-height: 1.05;
-  letter-spacing: -0.04em;
-  font-weight: 500;
+  font-size: clamp(40px, 5vw, 72px);
+  line-height: .98;
 }
 
 .auth-brand-copy > p:last-of-type {
   max-width: 36ch;
-  margin-top: 16px;
-  color: #ffffffd9;
-  font-size: 15px;
-  line-height: 1.6;
+  margin-top: 20px;
+  color: #dfe8e0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: .03em;
+  text-transform: uppercase;
 }
 
 /* Form panel */
@@ -110,19 +117,23 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   align-items: center;
   gap: 6px;
   min-height: var(--auth-control-height);
+  border-radius: var(--auth-control-radius);
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: .04em;
+  text-transform: uppercase;
   color: var(--color-brand-accent);
 }
 
-.auth-topbar a:hover { text-decoration: underline; }
+.auth-topbar a:hover { background: var(--color-brand-nav-hover); }
 .auth-topbar .auth-theme-toggle {
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
   margin-left: auto;
-  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
+  border-radius: var(--auth-control-radius);
   color: var(--color-brand-accent);
 }
 .auth-theme-toggle:hover { background: var(--color-brand-nav-hover); }
@@ -163,11 +174,8 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-title {
   grid-column: 1;
   grid-row: 1;
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
+  font-size: 30px;
+  line-height: 1.05;
   color: var(--color-brand-text);
 }
 
@@ -206,32 +214,40 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-stack { gap: 10px; }
 .auth-social { display: grid; gap: var(--auth-field-gap); margin-top: var(--auth-section-gap); }
 .auth-google-wrap { position: relative; }
-.auth-google { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; min-height: var(--auth-control-height); padding: 8px 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--color-brand-text); font-size: 14px; font-weight: 500; line-height: 20px; text-decoration: none; }
+.auth-google { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; min-height: var(--auth-control-height); padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--auth-control-radius); background: #fff; color: var(--color-brand-text); font-size: 14px; font-weight: 500; line-height: 20px; text-decoration: none; }
 .auth-google > svg { justify-self: start; }
 .auth-google > span:last-child { justify-self: end; }
 .auth-google-tooltip { position: absolute; z-index: 10; bottom: calc(100% + 8px); left: 50%; width: max-content; max-width: 100%; transform: translateX(-50%); border-radius: 6px; background: var(--foreground); padding: 6px 10px; color: var(--background); font-size: 12px; line-height: 1.25; opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
 .auth-google-wrap:hover .auth-google-tooltip, .auth-google-wrap:focus-within .auth-google-tooltip { opacity: 1; }
 .auth-google:hover { background: var(--color-brand-nav-hover); }
 .auth-google[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
-.auth-divider { display: flex; align-items: center; gap: 10px; color: var(--color-brand-text-mute); text-align: center; font-size: 11px; }
+.auth-divider { display: flex; align-items: center; gap: 10px; color: var(--color-brand-text-mute); text-align: center; font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
 .auth-divider span { flex: 1; height: 1px; background: var(--border); }
 .auth-form > * { min-width: 0; }
 
 
 .auth-name-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 88px;
   gap: var(--auth-field-gap);
 }
+/* SuffixField's own 4px gap + this margin matches .auth-label spacing, so the three controls line up. */
+.auth-name-row label:has(+ select) { margin-bottom: 4px; }
 
 .auth-label {
   display: block;
   margin-bottom: var(--auth-label-gap);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 16px;
   font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
   color: var(--color-brand-text);
 }
+
+/* Shared SuffixField (profile component) brings its own label and select; match them here only. */
+.auth-content label:has(+ select) { font-size: 11px; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; }
+.auth-content select { height: var(--auth-control-height); border-radius: var(--auth-control-radius); }
 
 .auth-label-row {
   display: flex;
@@ -270,7 +286,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   padding: 8px 12px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
-  border-radius: calc(var(--auth-control-radius) + 2px);
+  border-radius: var(--auth-tile-radius);
   background: color-mix(in srgb, var(--color-brand-bg) 92%, #fff);
   animation: auth-recaptcha-reveal 180ms ease-out;
 }
@@ -342,14 +358,16 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   justify-content: center;
   gap: 8px;
   width: 100%;
-  min-height: var(--auth-control-height);
-  padding: 8px 16px;
-  border-radius: 999px;
+  min-height: 48px;
+  padding: 12px 24px;
+  border-radius: var(--auth-control-radius);
   background: var(--color-brand-accent);
   color: #fff;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
 }
 .auth-primary:hover { background: #094d12; }
 .auth-primary:disabled { opacity: 0.6; }
@@ -372,7 +390,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-progress-track {
   height: 6px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 2px;
   background: color-mix(in srgb, var(--border) 70%, transparent);
 }
 .auth-progress-fill {
@@ -384,6 +402,9 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-progress-label {
   margin: 0;
   font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
   line-height: 16px;
   color: var(--color-brand-text-mute);
 }
@@ -406,7 +427,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   margin-top: 24px;
   padding: 10px var(--auth-input-padding);
   border: 1px solid var(--border);
-  border-radius: var(--auth-control-radius);
+  border-radius: var(--auth-tile-radius);
   background: var(--color-brand-nav-hover);
   text-align: center;
   font-size: 12px;
@@ -421,7 +442,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   margin-top: var(--auth-label-gap);
 }
 .auth-strength-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-.auth-strength-bar span { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--border) 70%, transparent); }
+.auth-strength-bar span { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--border) 70%, transparent); }
 .auth-strength-bar[data-level='1'] span[data-on='true'],
 .auth-strength-bar[data-level='2'] span[data-on='true'] { background: var(--destructive); }
 .auth-strength-bar[data-level='3'] span[data-on='true'] { background: #d97706; }

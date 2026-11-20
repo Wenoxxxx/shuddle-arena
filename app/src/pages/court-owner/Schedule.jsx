@@ -79,11 +79,11 @@ export default function SchedulePage() {
       <PageHeader title="Schedule" description="Daily court grid and monthly occupancy. Staff manage bookings and court hours." />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
-          <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
           <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
             <CalendarDays size={15} className="text-brand-accent" /> {formatScheduleDate(day)}
           </span>
-          <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
         </div>
       </div>
 

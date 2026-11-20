@@ -89,16 +89,16 @@ export default function SchedulePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex w-fit gap-1 rounded-full border border-border bg-card p-1" role="tablist" aria-label="Schedule views">
         {[['check-ins', 'Check-ins'], ['schedule', 'Schedule']].map(([value, label]) => (
-          <Button key={value} type="button" role="tab" aria-selected={tab === value} variant={tab === value ? 'default' : 'ghost'} size="sm" className="rounded-full" onClick={() => { setTab(value); if (value === 'schedule') reload(); }}>{label}</Button>
+          <Button key={value} type="button" role="tab" aria-selected={tab === value} variant={tab === value ? 'default' : 'ghost'} size="sm" onClick={() => { setTab(value); if (value === 'schedule') reload(); }}>{label}</Button>
         ))}
         </div>
         {tab === 'schedule' ? <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
+            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
             <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
               <CalendarDays size={15} className="text-brand-accent" /> {formatScheduleDate(day)}
             </span>
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
+            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
           </div>
           <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => setDialog({})}><CalendarPlus size={16} /> New booking</Button>
         </div> : null}
