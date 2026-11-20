@@ -130,7 +130,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
             <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Player</legend>
             <div className="flex gap-2" role="group" aria-label="Booking type">
               {[['guest', 'Guest'], ['member', 'Member']].map(([value, label]) => (
-                <Button key={value} type="button" variant={form.kind === value ? 'default' : 'outline'} size="sm" className="flex-1 rounded-full" onClick={() => update('kind')(value)}>{label}</Button>
+                <Button key={value} type="button" variant={form.kind === value ? 'default' : 'outline'} size="sm" className="flex-1" onClick={() => update('kind')(value)}>{label}</Button>
               ))}
             </div>
             {form.kind === 'member' ? <div className="space-y-1.5">
@@ -149,8 +149,8 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" className="rounded-full" onClick={onClose} disabled={busy}>Close</Button>
-            <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Close</Button>
+            <Button type="submit" className=" bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>
               {busy ? 'Saving…' : editing ? 'Save changes' : 'Create booking'}
             </Button>
           </div>
@@ -185,7 +185,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
             <Input id="cancel-reason" placeholder="Reason" value={form.reason} onChange={event => update('reason')(event.target.value)} maxLength={2000} />
           </div>
           <div className="flex justify-end">
-            <Button type="button" variant="destructive" className="rounded-full" onClick={cancel} disabled={busy || !lock.canEdit}>{busy ? 'Cancelling…' : 'Cancel booking'}</Button>
+            <Button type="button" variant="destructive" onClick={cancel} disabled={busy || !lock.canEdit}>{busy ? 'Cancelling…' : 'Cancel booking'}</Button>
           </div>
         </div>}
 
@@ -195,7 +195,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
             <p className="text-xs text-muted-foreground">Amount: ₱{Number(booking.amount ?? 0).toLocaleString()}</p>
           </div>
           {['unpaid', 'pending'].includes(paymentStatus) && booking.amount != null && <div className="flex flex-wrap gap-2">
-            {!paymentConfirming ? <Button type="button" variant="outline" className="rounded-full border-brand-accent/30 text-brand-accent hover:bg-brand-accent/5" disabled={busy || !lock.canEdit} onClick={() => setPaymentConfirming(true)}>{paymentStatus === 'pending' ? 'Confirm payment' : 'Record cash'}</Button> : <>
+            {!paymentConfirming ? <Button type="button" variant="outline" className=" border-brand-accent/30 text-brand-accent hover:bg-brand-accent/5" disabled={busy || !lock.canEdit} onClick={() => setPaymentConfirming(true)}>{paymentStatus === 'pending' ? 'Confirm payment' : 'Record cash'}</Button> : <>
               <Button type="button" variant="outline" size="sm" onClick={() => setPaymentConfirming(false)} disabled={busy}>Cancel</Button>
               <Button type="button" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => run(() => bookingApi.confirmPayment(booking._id))} disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : paymentStatus === 'pending' ? 'Confirm as paid' : 'Confirm cash received'}</Button>
             </>}

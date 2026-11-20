@@ -19,7 +19,7 @@ export default function DatePicker({ id, value, min, max, onChange, placeholder 
   const today = dateKey(new Date());
   const pick = next => { onChange(next); setOpen(false); };
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button id={id} type="button" variant="outline" className="h-10 w-full justify-start rounded-lg px-3 font-normal data-[popup-open]:border-brand-accent/60 data-[popup-open]:ring-3 data-[popup-open]:ring-brand-accent/20" />}>
+    <PopoverTrigger render={<Button id={id} type="button" variant="outline" className="h-10 w-full justify-start px-3 font-normal data-[popup-open]:border-brand-accent/60 data-[popup-open]:ring-3 data-[popup-open]:ring-brand-accent/20" />}>
       <CalendarDays aria-hidden="true" className="text-brand-accent" />
       <span className={value ? 'truncate text-foreground' : 'truncate text-muted-foreground'}>{value ? longDay(value) : placeholder}</span>
     </PopoverTrigger>

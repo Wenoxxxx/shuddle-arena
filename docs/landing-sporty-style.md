@@ -87,3 +87,13 @@ Big headings are sentence case and tightly tracked. Small text is uppercase and 
 - **Footer:** a large green CTA heading with a solid button.
 
 Section padding is `clamp(64px, 9vw, 120px)` top and bottom (`clamp(72px, 10vw, 140px)` for the manifesto). The content width is `min(100% - clamp(32px, 6vw, 80px), 1120px)` (`.arena-container`).
+
+## Auth pages
+
+The sign-in, sign-up and password recovery pages (`app/src/components/auth/auth.css`) follow the same standard:
+
+- **Fonts:** `.auth-page` sets Geist for headings and Google Sans for text, the same way `.arena-landing` does.
+- **Radius:** `--auth-control-radius: 4px` for inputs (the shadcn `rounded-lg` is overridden), buttons, the Google button, the theme toggle and the Home link. `--auth-tile-radius: 6px` for the reCAPTCHA box and info notes. The progress and strength bars use `2px` ends instead of pills.
+- **Type:** field labels, the "or continue with" divider, the step label and the brand-panel caption are 11–13px uppercase. The primary button matches the landing CTA: 48px tall, 13px uppercase, `0.04em` tracking.
+- **Brand panel:** a large Geist headline (`clamp(40px, 5vw, 72px)`) over the green-tinted hero photo, like the landing hero.
+- **Shared fields:** `SuffixField` comes from `components/profile`. Its label and select are matched by scoped `.auth-content` rules, so the profile page keeps its own look.

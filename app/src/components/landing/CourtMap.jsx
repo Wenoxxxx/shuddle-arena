@@ -72,7 +72,7 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
             </div>
             {center && mapEnabled && <div className="mt-6">
               <Button nativeButton={false} render={<a role="link" href={buildDirectionsUrl(center)} target="_blank" rel="noreferrer" />}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-accent px-4 py-2.5 text-xs font-bold text-white hover:bg-[#094d12] transition-colors">
+                className="inline-flex items-center justify-center gap-2 bg-brand-accent px-4 py-2.5 text-xs font-bold text-white hover:bg-[#094d12] transition-colors">
                 Get Directions
               </Button>
             </div>}

@@ -1,8 +1,8 @@
 import { Button } from '../ui/Button';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import arenaLogo from '../../assets/sa-logo-transparent.svg';
-import arenaLogoWhite from '../../assets/sa-logo-transparent-white.svg';
+import arenaLogo from '../../assets/sa-new-logo-transparent.svg';
+import arenaLogoWhite from '../../assets/sa-new-logo-transparent-white.svg';
 import { Moon, Sun } from 'lucide-react';
 
 const navItems = [
