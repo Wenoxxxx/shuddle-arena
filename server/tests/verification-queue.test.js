@@ -86,6 +86,7 @@ describe('tournament player verification', () => {
     const clash = await second.agent.post('/api/profile/verification').send(submitBody()).expect(409);
     assert.equal(clash.body.error.code, 'IDENTITY_TAKEN');
     assert.match(clash.body.error.message, /Log in/i);
+    assert.match(clash.body.error.message, /Settings > Recover account/);
     assert.doesNotMatch(clash.body.error.message, new RegExp(first.user.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   });
 

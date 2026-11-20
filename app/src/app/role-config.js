@@ -73,7 +73,6 @@ const playerNavigationGroups = [
     { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
     { name: 'Matches', segment: 'matches', icon: Swords },
-    { name: 'Recover account', segment: 'recovery', icon: ShieldCheck },
     { name: 'My Entries', segment: 'entries', icon: ClipboardList },
     { name: 'Organizer', segment: 'organizer', icon: Crown },
   ] },
