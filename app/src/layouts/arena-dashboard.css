@@ -1,0 +1,180 @@
+/* Arena dashboard theme: the landing/auth "sporty" standard (docs/landing-sporty-style.md)
+   applied to the dashboard shell. Enabled per role through ARENA_DASHBOARD_ROLES in
+   DashboardLayout.jsx, so roles can switch over one at a time.
+   Unlayered on purpose: it must beat Tailwind's layered utilities without !important.
+
+   Radius scale, by size and nesting (a nested corner is never rounder than its parent):
+     4px  control  buttons, inputs, selects, chips, badges, sidebar items
+     6px  inner    list rows, stat tiles, tab bars, alerts, menus and popovers
+     10px surface  cards, tables, dialogs, the sidebar panel
+     50%  round    avatars and status dots only
+   Sidebar and content share the brand background; green marks only the active page,
+   primary buttons and links. */
+
+.arena-dash {
+  --arena-line: color-mix(in srgb, var(--color-brand-accent) 18%, transparent);
+  --arena-tile: color-mix(in srgb, var(--color-brand-accent) 6%, var(--color-brand-bg));
+  --arena-ink: var(--color-brand-accent);
+  --arena-control-radius: 4px;
+  --arena-inner-radius: 6px;
+  --arena-surface-radius: 10px;
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Fallback for radius utilities not mapped in section 6. */
+  --radius: 4px;
+  --background: var(--color-brand-bg);
+  --border: var(--arena-line);
+  --input: color-mix(in srgb, var(--color-brand-accent) 24%, transparent);
+  --ring: var(--color-brand-accent);
+  --muted: var(--arena-tile);
+  font-family: var(--font-sans);
+}
+.dark .arena-dash {
+  --arena-line: rgb(140 215 151 / 20%);
+  --arena-tile: #1a2a1f;
+  --arena-ink: #8cd797;
+  --background: var(--color-brand-bg);
+  --card: #172219;
+  --muted: #1f2f23;
+  --input: rgb(140 215 151 / 26%);
+  --ring: #8cd797;
+}
+/* Dialogs and popovers portal to <body>; give them the same fonts and corners. */
+html:has(.arena-dash) {
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-content']) { border-radius: 10px; }
+html:has(.arena-dash) :is([data-slot='popover-content'], [data-slot='select-content']) { border-radius: 6px; }
+
+/* Sign-out confirm, rendered by the sidebar. */
+.arena-dash .popup-scrim [role='dialog'] { border-radius: var(--arena-surface-radius); }
+.arena-dash .popup-scrim [role='dialog'] :is(button, [role='alert'], div > div) { border-radius: var(--arena-control-radius); }
+
+.arena-dash :is(h1, h2, h3, [data-slot='card-title']) {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -.025em;
+}
+
+/* 1. Shell: flat brand background, no floating frame. */
+.arena-dash,
+.arena-dash .dash-frame,
+.arena-dash .dash-column,
+.arena-dash .dashboard-shell {
+  background: var(--color-brand-bg);
+  box-shadow: none;
+  border-radius: 0;
+}
+.arena-dash .dashboard-shell { padding-block: clamp(20px, 3vw, 36px); }
+
+/* 2. Header: blurred 92% bar with a hairline, like the landing header. */
+.arena-dash header {
+  border-color: var(--arena-line);
+  background: color-mix(in srgb, var(--color-brand-bg) 92%, transparent);
+}
+.arena-dash header input[type='search'] {
+  border-radius: var(--arena-control-radius);
+  border-color: var(--arena-line);
+  background: var(--card);
+}
+.arena-dash header :is(button, button > span:first-child) { border-radius: var(--arena-control-radius); }
+.arena-dash header [aria-label='Notifications'] > span { border-radius: 50%; }
+.arena-dash header [aria-label='Account menu'] { border-color: var(--arena-line); }
+.arena-dash header [aria-label='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
+
+/* 3. Sidebar: same background as the content, one hairline, green only for the active page. */
+.arena-dash .sv1 {
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-surface-radius);
+  background: var(--color-brand-bg);
+  box-shadow: none;
+}
+.arena-dash .sv1-pill { background: var(--color-brand-accent); border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-pill > span { display: none; }
+.arena-dash .sv1-ghost { background: var(--arena-tile); border-radius: var(--arena-control-radius); }
+/* .sv1 prefix keeps these controls at 4px over their rounded-lg classes. */
+.arena-dash .sv1 :is(.sv1-item, .sv1-profile-avatar, [aria-haspopup='menu']) { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-item[aria-current='page'],
+.arena-dash .sv1-item[aria-current='page'] svg { color: #fff; }
+.arena-dash .sv1-group-label { letter-spacing: .06em; }
+.arena-dash .sv1 kbd { border-radius: 3px; }
+.arena-dash .sv1 [data-badge] .rounded-full { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-profile-avatar { background: var(--color-brand-accent); }
+.arena-dash .sv1 [role='menu'] { border-radius: var(--arena-inner-radius); }
+.dark .arena-dash .sv1 [role='menu'] { background: var(--card); }
+.arena-dash .sv1-brand-mark { background: transparent; }
+.arena-dash .sv1-logo-default { display: none; }
+.arena-dash .sv1-logo-light { display: block; }
+.dark .arena-dash .sv1-logo-light { display: none; }
+.dark .arena-dash .sv1-logo-dark { display: block; }
+
+/* 4. Page header: big, tight Geist title; quiet sentence-case lead. */
+.arena-dash .dashboard-shell h1 {
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -.035em;
+}
+.arena-dash .dashboard-shell h1 + p { font-size: 14px; line-height: 1.6; max-width: 60ch; }
+
+/* 5. Surfaces: one hairline, 10px corners, no drop shadows. */
+.arena-dash [data-slot='card'] {
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-surface-radius);
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+.arena-dash [data-slot='card-title'] { font-size: 17px; line-height: 1.25; }
+
+/* Stat tiles read as a scoreboard: tinted, borderless, big numerals. */
+/* [data-slot] raises specificity above the rounded-xl mapping in section 6. */
+.arena-dash [data-slot='card'].stat-card { background: var(--arena-tile); border-color: transparent; border-radius: var(--arena-inner-radius); }
+.arena-dash .stat-card:hover { box-shadow: none; border-color: var(--arena-line); }
+.arena-dash .stat-card-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--color-brand-text-mute);
+}
+.arena-dash .stat-card-icon { color: var(--arena-ink); }
+.arena-dash .stat-card-value {
+  font-size: clamp(28px, 2.6vw, 38px);
+  font-weight: 500;
+  letter-spacing: -.04em;
+  line-height: 1;
+  color: var(--color-brand-text);
+}
+
+/* 6. Radius utilities mapped onto the scale (sm/md control, lg inner, xl and up surface). */
+.arena-dash :is(.rounded, .rounded-sm, .rounded-md) { border-radius: var(--arena-control-radius); }
+.arena-dash .rounded-lg { border-radius: var(--arena-inner-radius); }
+.arena-dash :is(.rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: var(--arena-surface-radius); }
+.arena-dash :is([data-slot='tabs-list'], [role='alert']) { border-radius: var(--arena-inner-radius); }
+
+/* Controls come after the mapping so they beat their own rounded-* classes.
+   Pills (rounded-full with side padding) square up too. */
+.arena-dash :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'], select, textarea, [data-slot='badge'], [data-slot='tabs-trigger']),
+.arena-dash .rounded-full[class*='px-'] {
+  border-radius: var(--arena-control-radius);
+}
+.arena-dash [data-slot='button'][data-variant='default'],
+.arena-dash [data-slot='button'][data-variant='outline'],
+.arena-dash [data-slot='button'][data-variant='secondary'],
+.arena-dash [data-slot='button'][data-variant='destructive'] {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.arena-dash [data-slot='button'][data-variant='default'] { background: var(--color-brand-accent); color: #fff; }
+.arena-dash [data-slot='button'][data-variant='default']:hover { background: #094d12; }
+.arena-dash [data-slot='button'][data-variant='outline'] { border-color: var(--arena-line); }
+
+/* 7. Tables: tinted head with small uppercase labels, quiet row hover. */
+.arena-dash thead { background: var(--arena-tile); }
+.arena-dash th { letter-spacing: .06em; }
+.arena-dash tbody tr:hover { background: color-mix(in srgb, var(--arena-tile) 70%, transparent); }
+
+/* Dark: green text uses the light ink, as on the landing page. */
+.dark .arena-dash :is(.text-brand-accent, .admin-dashboard-link) { color: var(--arena-ink); }
