@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import MatchCard, { getNextMatch } from '../../components/tournament/MatchCard';
+import MatchCard from '../../components/tournament/MatchCard';
+import { getNextMatch } from '../../lib/next-match';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
