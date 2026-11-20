@@ -909,7 +909,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
 
     managerMatches: async (user, tournamentId, query) => {
       await tournamentAccess(models, user, tournamentId);
-      const filter = { tournamentId };
+      const filter = { tournamentId, scheduledAt: { $type: 'date' }, status: query.status ?? { $in: ['scheduled', 'live', 'completed', 'walkover'] } };
       if (query.q) {
         const regex = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
         const words = query.q.split(/[\s,]+/).filter(Boolean);
@@ -920,7 +920,6 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         const entries = await models.tournament_registrations.find({tournamentId,$or:[{playerIds:{$in:people}},{teamName:regex}]}).distinct('_id');
         filter.$or = [{entryA:{$in:entries}},{entryB:{$in:entries}}];
       }
-      if (query.status) filter.status = query.status;
       const [matches, total] = await Promise.all([
         models.matches.find(filter).sort({ scheduledAt: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
         models.matches.countDocuments(filter),
