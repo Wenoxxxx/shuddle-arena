@@ -62,7 +62,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   align-items: center;
   width: fit-content;
 }
-.auth-wordmark img { display: block; width: 112px; height: 56px; object-fit: cover; }
+.auth-wordmark img { display: block; width: 56px; height: 56px; object-fit: contain; }
 
 .auth-brand-copy { align-self: stretch; max-width: 32rem; padding-bottom: clamp(12px, 3vw, 40px); }
 
