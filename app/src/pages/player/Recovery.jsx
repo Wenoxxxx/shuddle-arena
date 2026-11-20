@@ -95,7 +95,7 @@ export default function RecoveryPage({ embedded = false }) {
 
   return (
     <Page>
-      <PageHeader title="I can't access my old account" description="Claim your verified identity from a new account. Limit 3 requests per email per day." />
+      <PageHeader title="Recover account" description="Claim your verified identity from a new account. Limit 3 requests per email per day." />
       {content}
     </Page>
   );

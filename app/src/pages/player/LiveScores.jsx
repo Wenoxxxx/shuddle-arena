@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import MatchCard from '../../components/tournament/MatchCard';
+import MatchCard, { getNextMatch } from '../../components/tournament/MatchCard';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
@@ -106,7 +106,7 @@ export default function LiveScoresPage() {
     {loading && !visibleMatches.length ? <p className="text-sm text-muted-foreground" role="status">Loading scores…</p>
       : visibleMatches.length === 0 ? <p className="text-sm text-muted-foreground">No matches for this filter.</p>
         : <div className="space-y-3">
-          {visibleMatches.map(match => <MatchCard key={match.id} match={{ ...match, scores: match.score ?? [] }} category={match.category}>
+          {visibleMatches.map(match => <MatchCard key={match.id} match={{ ...match, scores: match.score ?? [] }} category={match.category} next={getNextMatch(visibleMatches, match)}>
             <div className="space-y-2">
               <Score games={match.score} currentGame={match.currentGame} status={match.status} />
               {!selectedMatchId && <Link className="text-sm font-medium text-brand-accent hover:underline"

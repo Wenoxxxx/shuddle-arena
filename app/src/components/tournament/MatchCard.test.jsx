@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import MatchCard from './MatchCard';
+import MatchCard, { formatNextSide, getNextMatch } from './MatchCard';
 
 const singles = {
   scheduledAt: '2028-03-01T02:00:00.000Z', court: 'Court 1', status: 'completed',
@@ -43,9 +43,10 @@ it('shows games won with per-game scores and a LOST badge for best-of-3 doubles'
   view.unmount();
 });
 
-it('announces unscheduled matches and missing umpires', () => {
+it('hides the time line for unscheduled matches but still shows umpire state', () => {
   const view = render(<MatchCard match={{ ...singles, scheduledAt: null, umpire: null, winnerSide: null, mySide: null, scores: [] }} category="Men's singles" />);
-  expect(screen.getByText('Time to be announced')).toBeTruthy();
+  expect(screen.queryByText('Time to be announced')).toBeNull();
+  expect(screen.queryByText(/To be announced/i)).toBeNull();
   expect(screen.getByText('No umpire assigned')).toBeTruthy();
   view.unmount();
 });
@@ -57,4 +58,35 @@ it('labels walkovers and retirements without raw codes', () => {
   const retired = render(<MatchCard match={{ ...singles, outcomeType: 'RETIRED', scores: [] }} category="Men's singles" />);
   expect(screen.getByText('RET.')).toBeTruthy();
   retired.unmount();
+});
+
+it('shows the next match teaser on the same court and hides it when none exists', () => {
+  const current = { ...singles, scheduledAt: '2028-03-01T02:00:00.000Z', court: 'Court 1' };
+  const later = {
+    ...singles,
+    id: 'next1',
+    scheduledAt: '2028-03-01T03:00:00.000Z',
+    court: 'Court 1',
+    status: 'scheduled',
+    category: "Mid-Level Men's Doubles",
+    sides: [
+      { rosterNames: ['SANTOS, JUAN', 'REYES, ANA'], names: ['Juan Santos', 'Ana Reyes'], team: 'Club A' },
+      { rosterNames: ['CRUZ, LIM'], names: ['Cruz', 'Lim'], team: 'Club B' },
+    ],
+  };
+  const otherCourt = { ...later, id: 'other', court: 'Court 2', scheduledAt: '2028-03-01T02:30:00.000Z' };
+  expect(getNextMatch([current, later, otherCourt], current)).toBe(later);
+  expect(getNextMatch([current], current)).toBeNull();
+  const view = render(<MatchCard match={current} category="Men's singles" next={later} />);
+  expect(screen.getByText(/^Next:/)).toBeTruthy();
+  expect(screen.getByText(/SANTOS, JUAN \/ REYES, ANA/)).toBeTruthy();
+  view.unmount();
+  const none = render(<MatchCard match={current} category="Men's singles" next={null} />);
+  expect(none.queryByText(/^Next:/)).toBeNull();
+  none.unmount();
+});
+
+it('formats placeholders with their label', () => {
+  expect(formatNextSide('Winner of G3')).toBe('Winner of G3');
+  expect(formatNextSide({ names: ['Bracket A - Top 1'], team: 'None' })).toBe('Bracket A - Top 1');
 });

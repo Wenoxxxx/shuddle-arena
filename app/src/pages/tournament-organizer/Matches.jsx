@@ -1,4 +1,4 @@
-import MatchCard from '../../components/tournament/MatchCard';
+import MatchCard, { getNextMatch } from '../../components/tournament/MatchCard';
 import MatchSearch from '../../components/tournament/MatchSearch';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -191,7 +191,7 @@ export default function MatchesPage() {
           {loading ? <p role="status" className="text-sm text-muted-foreground">Loading matches…</p>
             : matches.length === 0 ? <p className="text-sm text-muted-foreground">No matches in this view.</p>
               : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-                {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} />)}
+                {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} next={getNextMatch(matches, match)} />)}
               </div>}
           {matchMeta && <Paged page={page} total={matchMeta.total} onChange={value => setPage(value)} />}
         </> : <>
