@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import MatchCard, { formatNextSide, getNextMatch } from './MatchCard';
+import MatchCard from './MatchCard';
+import { formatNextSide, getNextMatch } from '../../lib/next-match';
 
 const singles = {
   scheduledAt: '2028-03-01T02:00:00.000Z', court: 'Court 1', status: 'completed',

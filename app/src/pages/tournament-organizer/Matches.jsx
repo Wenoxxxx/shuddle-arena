@@ -1,4 +1,5 @@
-import MatchCard, { getNextMatch } from '../../components/tournament/MatchCard';
+import MatchCard from '../../components/tournament/MatchCard';
+import { getNextMatch } from '../../lib/next-match';
 import MatchSearch from '../../components/tournament/MatchSearch';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';

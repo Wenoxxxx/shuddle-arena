@@ -1,4 +1,5 @@
 import InitialsAvatar from '../profile/InitialsAvatar';
+import { formatNextSide } from '../../lib/next-match';
 
 const dateFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
@@ -10,28 +11,6 @@ const statusLabel = match => {
 };
 
 const courtHue = name => [...String(name ?? '')].reduce((hue, char) => (hue * 31 + char.charCodeAt(0)) % 360, 7);
-
-export function formatNextSide(side) {
-  if (typeof side === 'string') return side;
-  if (Array.isArray(side?.rosterNames) && side.rosterNames.length) return side.rosterNames.join(' / ');
-  if (Array.isArray(side?.names) && side.names.length) return side.names.join(' / ');
-  return 'TBD';
-}
-
-export function getNextMatch(allMatches, current) {
-  if (!current?.scheduledAt || !current?.court) return null;
-  const currentTime = +new Date(current.scheduledAt);
-  if (!Number.isFinite(currentTime)) return null;
-  let next = null;
-  for (const candidate of allMatches ?? []) {
-    if (candidate === current) continue;
-    if ((candidate.court ?? '') !== (current.court ?? '')) continue;
-    const time = candidate?.scheduledAt ? +new Date(candidate.scheduledAt) : NaN;
-    if (!Number.isFinite(time) || time <= currentTime) continue;
-    if (!next || time < +new Date(next.scheduledAt)) next = candidate;
-  }
-  return next;
-}
 
 /** Read-only match summary card; `children` renders below the footer for page-specific actions. */
 export default function MatchCard({ match, category, selected = false, compact = false, children = null, next = null }) {
