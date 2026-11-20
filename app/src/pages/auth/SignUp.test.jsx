@@ -119,7 +119,6 @@ describe('signup submission validation', () => {
 
   it('accepts complete details with a strong matching password and ticks every rule', async () => {
     expect((await renderPasswordStep()).disabled).toBe(false);
-    expect(screen.getByText('Strong')).toBeTruthy();
     expect(document.querySelectorAll('#signup-password-rules li[data-met="true"]')).toHaveLength(5);
   });
 

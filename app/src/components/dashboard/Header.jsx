@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, User } from 'lucide-react';
 import { notificationApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 
 export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest }) {
   const navigate = useNavigate();
   const currentTournament = useCurrentTournament();
+  const { theme, toggleTheme } = useSidebarTheme();
   const [search, setSearch] = useState('');
   const [activeMenu, setActiveMenu] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -26,6 +28,18 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     document.addEventListener('keydown', onKeyDown);
     return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
   }, [activeMenu]);
+
+  // "T" toggles the theme anywhere on the dashboard except while typing.
+  useEffect(() => {
+    const onKey = event => {
+      const tag = event.target?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable;
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() === 't') toggleTheme();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleTheme]);
 
   const toggleNotifications = async () => {
     if (activeMenu === 'notifications') { setActiveMenu(null); return; }
@@ -85,6 +99,10 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
               {loading ? <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Loading notifications…</p> : notifications.length ? <ul className="max-h-72 overflow-y-auto divide-y divide-border">{notifications.map(item => <li key={item._id}><button type="button" onClick={() => openNotification(item)} className="w-full rounded-md px-2 py-3 text-left hover:bg-muted"><span className="flex items-center gap-2 text-sm font-medium">{!item.readAt && <span className="size-2 shrink-0 rounded-full bg-primary" />}{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.message}</span></button></li>)}</ul> : !notificationError && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
             </div>}
           </div>
+          <button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark mode" title={theme === 'dark' ? 'Switch to light mode (T)' : 'Switch to dark mode (T)'} onClick={toggleTheme}
+            className="flex size-9 items-center justify-center rounded-md text-brand-text-mute hover:bg-muted hover:text-brand-text">
+            {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+          </button>
           <div className="h-8 w-px bg-border" />
           <div className="relative">
             <button type="button" onClick={() => setActiveMenu(activeMenu === 'profile' ? null : 'profile')} aria-label="Account menu" aria-expanded={activeMenu === 'profile'} aria-haspopup="true" className="flex items-center gap-1.5 rounded-full border border-border bg-card px-1.5 py-1 text-left hover:bg-muted">

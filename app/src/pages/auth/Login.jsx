@@ -128,9 +128,6 @@ export default function Login() {
             </p>
           )}
         </div>
-        <p className="text-center text-xs text-muted-foreground">
-          Sign in with your verified account. If you lost access, sign in with a new account then open Settings &gt; Recover account.
-        </p>
       </form>
     </AuthLayout>
   );

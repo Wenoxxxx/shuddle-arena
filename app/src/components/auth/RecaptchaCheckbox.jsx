@@ -122,9 +122,14 @@ export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSign
   if (!visible) return null;
   if (!siteKey) return error ? <p role="alert" className="auth-error">{error}</p> : null;
   return (
-    <div className="auth-recaptcha">
-      <div ref={container} />
-      {error && <p role="alert" className="auth-error">{error}</p>}
+    // Outer slot grows from 0 height so only the controls below it slide down.
+    <div className="auth-recaptcha-slot">
+      <div>
+        <div className="auth-recaptcha">
+          <div ref={container} />
+          {error && <p role="alert" className="auth-error">{error}</p>}
+        </div>
+      </div>
     </div>
   );
 }
