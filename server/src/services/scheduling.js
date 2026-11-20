@@ -424,6 +424,12 @@ export function createSchedulingService(models, connection) {
       const managerCategoryById = new Map(categories.map(category => [String(category._id), category]));
       const page = query.page;
       const pagedConflicts = conflicts.slice((page - 1) * query.limit, page * query.limit);
+      const unscheduled = matches
+        .filter(match => !match.scheduledAt || !match.courtId)
+        .map(match => ({
+          id: match._id, round: match.round, number: match.matchNumber,
+          reason: match.unscheduledReason ?? 'Awaiting placement.',
+        }));
       const categoryLabelOf = category => [
         { mens: "Men's", womens: "Women's", mixed: 'Mixed' }[category.gender],
         category.type === 'doubles' ? 'Doubles' : 'Singles', category.ageGroup, category.levelLabel,
@@ -454,7 +460,7 @@ export function createSchedulingService(models, connection) {
           };
         }),
         courts, categories, conflicts: pagedConflicts,
-        meta: { page, limit: query.limit, total: visibleTotal, conflictTotal: conflicts.length, unscheduledCount: matches.filter(m => !m.scheduledAt || !m.courtId).length },
+        meta: { page, limit: query.limit, total: visibleTotal, conflictTotal: conflicts.length, unscheduledCount: unscheduled.length, unscheduled },
       };
     },
 

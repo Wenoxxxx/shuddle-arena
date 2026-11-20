@@ -140,6 +140,8 @@ export default function SchedulePage() {
   const categories = schedule?.categories ?? [];
   const matches = schedule?.matches ?? [];
   const conflictsCount = schedule?.meta?.conflictTotal ?? 0;
+  const unscheduled = schedule?.meta?.unscheduled ?? [];
+  const unscheduledCount = schedule?.meta?.unscheduledCount ?? unscheduled.length ?? 0;
 
   async function moveEarliest(conflict) {
     if (!schedule || !tournamentId || busy) return;
@@ -227,14 +229,20 @@ export default function SchedulePage() {
                   <Button disabled={busy || Boolean(schedule.tournament.schedulePublishedAt) || !categories.some(category => category.drawStatus === 'locked')} onClick={() => act('generate')}>
                     {busy ? 'Working…' : 'Auto-schedule matches'}
                   </Button>
-                  <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || (schedule.meta.unscheduledCount ?? 0) > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
+                  <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || (unscheduledCount ?? 0) > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
                     onClick={() => act('publish')}>{schedule.tournament.schedulePublishedAt ? 'Published' : 'Publish schedule'}</Button>
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {schedule.tournament.schedulePublishedAt ? 'Players can now view this schedule.' : `${schedule.meta.total} matches · ${conflictsCount} conflict warnings.`}
                 </p>
-                {(schedule.meta.unscheduledCount ?? 0) > 0 && !schedule.tournament.schedulePublishedAt && (
-                  <p role="alert" className="text-sm text-destructive">{schedule.meta.unscheduledCount} matches still need a time</p>
+                {(unscheduledCount ?? 0) > 0 && !schedule.tournament.schedulePublishedAt && (
+                  <div role="alert" className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                    <p className="font-semibold text-destructive">{unscheduledCount} match{unscheduledCount === 1 ? '' : 'es'} still need{unscheduledCount === 1 ? 's' : ''} a time — publishing is blocked until every match is placed.</p>
+                    {unscheduled.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-destructive">
+                      {unscheduled.map(item => <li key={String(item.id)} className="break-words">{item.round} · {item.number} — {item.reason}</li>)}
+                    </ul>}
+                    <p className="text-muted-foreground">Press “Schedule remaining” to place them. If some still don’t fit, use the fix options in “Schedule fit” above (add a court, extend hours, add a day), then run “Schedule remaining” again.</p>
+                  </div>
                 )}
                 {conflictsCount > 0 && <Button variant="link" className="h-auto p-0" onClick={() => setTab('conflicts')}>Review conflicts before publishing</Button>}
               </CardContent>
@@ -288,6 +296,19 @@ export default function SchedulePage() {
             </>}
 
             {tab === 'conflicts' && <>
+              {unscheduledCount > 0 && <Card className="border-destructive/40">
+                <CardHeader><CardTitle className="text-base">Matches without a time ({unscheduledCount})</CardTitle></CardHeader>
+                <CardContent className="space-y-2">
+                  <p className="text-sm text-muted-foreground">These are not conflicts — they were never placed on a court. Publishing stays blocked until they all have a time.</p>
+                  {unscheduled.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">
+                    {unscheduled.map(item => <li key={String(item.id)} className="break-words">{item.round} · {item.number} — {item.reason}</li>)}
+                  </ul>}
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" disabled={busy} onClick={() => act('remaining')}>Schedule remaining</Button>
+                    <Button size="sm" variant="outline" onClick={() => setTab('generate')}>Review fit options</Button>
+                  </div>
+                </CardContent>
+              </Card>}
               {conflictsCount === 0 ? <p className="text-sm text-muted-foreground">No schedule conflicts found.</p> : (
                 <div className="space-y-2">
                   {(conflicts ?? []).map((conflict, index) => <Card key={`${String(conflict.matchId)}-${index}`}>
