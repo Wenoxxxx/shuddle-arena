@@ -1,6 +1,5 @@
 /* Arena dashboard theme: the landing/auth "sporty" standard (docs/landing-sporty-style.md)
-   applied to the dashboard shell. Enabled per role through ARENA_DASHBOARD_ROLES in
-   DashboardLayout.jsx, so roles can switch over one at a time.
+   applied to every role's dashboard through the arena-dash class in DashboardLayout.jsx.
    Unlayered on purpose: it must beat Tailwind's layered utilities without !important.
 
    Radius scale, by size and nesting (a nested corner is never rounder than its parent):
@@ -155,6 +154,7 @@ html:has(.arena-dash) :is([data-slot='popover-content'], [data-slot='select-cont
 /* Controls come after the mapping so they beat their own rounded-* classes.
    Pills (rounded-full with side padding) square up too. */
 .arena-dash :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'], select, textarea, [data-slot='badge'], [data-slot='tabs-trigger']),
+.arena-dash input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
 .arena-dash .rounded-full[class*='px-'] {
   border-radius: var(--arena-control-radius);
 }
