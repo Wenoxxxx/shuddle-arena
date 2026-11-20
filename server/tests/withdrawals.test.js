@@ -167,25 +167,23 @@ describe('withdrawals and refunds', () => {
     await assert.rejects(ctx.withdrawals.decideRequest(ctx.manager, entry._id, { action: 'approve' }), error => error.status === 409);
   });
 
-  it('after the lock: walkovers only after confirmation; standings and placements update', async () => {
+  it('after the lock: walkovers are automatic; standings and placements update', async () => {
     const ctx = await setup({ lock: true });
     const [target, ...others] = ctx.entries;
     const player = await ctx.playerOf(target);
     const result = await ctx.withdrawals.withdraw(player, target._id, { reason: 'injury_illness' });
-    assert.equal(result.needsWalkoverConfirmation, true);
+    assert.equal(result.needsWalkoverConfirmation, false);
     assert.equal(result.slotReleased, false);
+    assert.equal(result.walkovers, 2);
+    await assert.rejects(ctx.withdrawals.confirmWalkovers(ctx.outsider, target._id), error => error.status === 403);
+    await assert.rejects(ctx.withdrawals.confirmWalkovers(ctx.manager, target._id), error => error.status === 403);
+    const stored = await models.tournament_registrations.findById(target._id).lean();
+    assert.ok(stored.withdrawal.walkoversConfirmedAt);
     let matches = await models.matches.find({ categoryId: ctx.category._id }).lean();
-    assert.equal(matches.filter(match => match.outcomeType).length, 0, 'nothing changes before confirmation');
-    assert.equal(matches.length, 3, 'entry and history are never deleted');
-    await assert.rejects(ctx.withdrawals.confirmWalkovers(ctx.outsider, target._id, { confirm: true }), error => error.status === 403);
-    await assert.rejects(ctx.withdrawals.confirmWalkovers(ctx.manager, target._id, {}),
-      error => error.code === 'CONFIRMATION_REQUIRED' && error.details.matches.length === 2);
-    await ctx.withdrawals.confirmWalkovers(ctx.manager, target._id, { confirm: true });
-    matches = await models.matches.find({ categoryId: ctx.category._id }).lean();
     const walkovers = matches.filter(match => match.outcomeType === 'WALKOVER');
     assert.equal(walkovers.length, 2);
     assert.ok(walkovers.every(match => String(match.loserRegistrationId) === String(target._id) && match.score.note === 'Opponent withdrew'));
-    await assert.rejects(ctx.withdrawals.confirmWalkovers(ctx.manager, target._id, { confirm: true }), error => error.status === 409);
+    assert.equal(matches.length, 3, 'entry and history are never deleted');
     await record(ctx, matches.find(match => match.status === 'scheduled'));
     const view = await ctx.results.categoryView(ctx.manager, ctx.tournament._id, ctx.category._id);
     assert.equal(view.brackets[0].complete, true);
@@ -194,12 +192,11 @@ describe('withdrawals and refunds', () => {
     assert.ok(view.placements.champion);
   });
 
-  it('knockout advancement continues after a confirmed withdrawal', async () => {
+  it('knockout advancement continues after an automatic withdrawal walkover', async () => {
     const ctx = await setup({ format: 'single_elimination', count: 4, lock: true });
     const semis = await models.matches.find({ categoryId: ctx.category._id, roundNo: 1 }).sort({ position: 1 }).lean();
     const withdrawing = ctx.entries.find(entry => String(entry._id) === String(semis[0].entryA));
     await ctx.withdrawals.withdraw(await ctx.playerOf(withdrawing), withdrawing._id, { reason: 'injury_illness' });
-    await ctx.withdrawals.confirmWalkovers(ctx.manager, withdrawing._id, { confirm: true });
     const final = await models.matches.findOne({ categoryId: ctx.category._id, roundNo: 2 }).lean();
     assert.equal(String(final.entryA), String(semis[0].entryB));
   });

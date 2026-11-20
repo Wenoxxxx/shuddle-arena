@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { text } from '../validators/common.js';
 import { roles } from '../middleware/require-role.js';
-import { tournamentInput, tournamentPatch, categoryInput, categoryPatch, registrationDecision } from '../validators/tournaments.js';
+import { tournamentInput, tournamentPatch, categoryInput, categoryPatch, registrationDecision, sports } from '../validators/tournaments.js';
 import { guestPatchInput } from '../validators/entries.js';
 import { createTournamentsController } from '../controllers/tournaments.js';
 
@@ -68,10 +68,10 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
 
   // Organizer role requests
   router.post('/organizer-requests', auth, roles('player'),
-    validate(z.object({ message: text }).strict()), c.postOrganizerRequests);
+    validate(z.object({ message: text, sport: z.enum(sports).default('badminton') }).strict()), c.postOrganizerRequests);
   router.get('/organizer-requests', auth, c.getOrganizerRequests);
   router.patch('/organizer-requests/:id', auth, roles('staff'),
-    validate(z.object({ status: z.enum(['approved', 'rejected']) }).strict()), respectLock(models, 'organizer_request'), c.patchOrganizerRequestsById);
+    validate(z.object({ status: z.enum(['approved', 'rejected']), reason: text.max(500).optional() }).strict()), respectLock(models, 'organizer_request'), c.patchOrganizerRequestsById);
 
   // Invite redeem
   router.post('/invites/redeem', auth, roles('player'), inviteLimit,

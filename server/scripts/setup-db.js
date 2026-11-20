@@ -23,6 +23,11 @@ try {
     }
   }
   console.log(`Database validators and indexes ready: ${connection.name}`);
+  const verifiedIds = await connection.db.collection('users').updateMany(
+    { 'profile.verificationStatus': 'verified', 'profile.idStatus': { $ne: 'verified' } },
+    { $set: { 'profile.idStatus': 'verified' } },
+  );
+  if (verifiedIds.modifiedCount) console.log(`Marked ${verifiedIds.modifiedCount} verified Tournament Player(s) as ID verified`);
 } finally {
   await connection.close();
 }

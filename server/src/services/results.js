@@ -132,7 +132,7 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
 
   // 1. Group stage: disqualification walkovers, then standings from stored results.
   for (const match of virtual.filter(item => item.stage === 'group')) disqualificationResult(match);
-  const brackets = category.format === 'single_elimination' ? [] : buildStandings({
+  const brackets = ['single_elimination', 'double_elimination'].includes(category.format) ? [] : buildStandings({
     entries, matches: virtual, settings,
   });
   const qualifyPer = category.format === 'group_then_knockout' ? (category.qualifyPerGroup ?? 1) : 0;
@@ -148,11 +148,18 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
   const knockout = virtual.filter(item => item.stage === 'knockout').sort(knockoutOrder);
   const at = new Map(knockout.map(match => [`${match.roundNo}:${match.position}`, match]));
   const outcome = new Map(); // matchId -> { entry, void }
+  const loserOutcome = new Map(); // same, for double-elimination losers-bracket feeds
   for (const match of knockout) {
     const key = String(match._id);
     const isFrozen = frozen.has(key);
     const desired = {};
     for (const side of SIDES) {
+      const sourceMatch = idString(match[`sourceMatch${side}`]);
+      if (sourceMatch) {
+        const taken = match[`sourceTake${side}`] === 'loser' ? loserOutcome : outcome;
+        desired[side] = { ...(taken.get(sourceMatch) ?? { entry: null, void: false }), source: null };
+        continue;
+      }
       const feeder = match.roundNo > 1
         ? at.get(`${match.roundNo - 1}:${side === 'A' ? match.position * 2 - 1 : match.position * 2}`)
         : null;
@@ -209,12 +216,17 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
     if (match.status === 'bye') {
       const live = SIDES.find(side => !desired[side].void);
       outcome.set(key, live ? { entry: idString(match[`entry${live}`]), void: false } : { entry: null, void: true });
+      loserOutcome.set(key, { entry: null, void: true });
     } else if (hasResult(match)) {
       outcome.set(key, match.outcomeType === 'DOUBLE_DEFAULT' || !match.winnerRegistrationId
         ? { entry: null, void: true }
         : { entry: idString(match.winnerRegistrationId), void: false });
+      loserOutcome.set(key, match.loserRegistrationId
+        ? { entry: idString(match.loserRegistrationId), void: false }
+        : { entry: null, void: true });
     } else {
       outcome.set(key, { entry: null, void: false });
+      loserOutcome.set(key, { entry: null, void: false });
     }
   }
 
@@ -250,8 +262,12 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
 
   // 4. Entries that are out (eliminated, disqualified or finished).
   const out = new Set(disqualified);
+  // A double-elimination winners-bracket loss drops to the losers bracket instead of eliminating.
+  const secondChance = new Set(knockout.flatMap(match => SIDES
+    .filter(side => match[`sourceTake${side}`] === 'loser').map(side => idString(match[`sourceMatch${side}`]))));
   for (const match of knockout) {
     if (!hasResult(match)) continue;
+    if (secondChance.has(String(match._id)) && match.outcomeType !== 'DOUBLE_DEFAULT') continue;
     if (match.outcomeType === 'DOUBLE_DEFAULT') {
       for (const side of SIDES) if (match[`entry${side}`]) out.add(idString(match[`entry${side}`]));
     } else if (match.loserRegistrationId) {
@@ -556,19 +572,27 @@ export function createResultsService(models, connection, { now = () => new Date(
 
     const sideView = (match, side) => {
       const entry = entryById.get(idString(match[`entry${side}`]));
-      const feeder = match.roundNo > 1
+      // Double elimination names its feeders; other knockouts are fed by bracket position.
+      const sourceMatch = idString(match[`sourceMatch${side}`]);
+      const take = match[`sourceTake${side}`] === 'loser' ? 'Loser' : 'Winner';
+      const feeder = sourceMatch ? stored.find(item => String(item._id) === sourceMatch) : match.roundNo > 1
         ? at.get(`${match.roundNo - 1}:${side === 'A' ? match.position * 2 - 1 : match.position * 2}`)
         : null;
       let placeholder = null;
       let bye = false;
       if (!entry) {
         const source = parseSource(match, side);
-        if (feeder?.status === 'bye') {
+        if (feeder?.status === 'bye' && sourceMatch) {
+          // A double-elimination bye passes on its one pending side (e.g. "Loser of G2"); none left means a real bye.
+          const pending = take === 'Winner' && [feeder.labelA, feeder.labelB].find(label => label && !['TBD', 'BYE'].includes(label));
+          if (pending) placeholder = pending;
+          else bye = true;
+        } else if (feeder?.status === 'bye') {
           const feederSide = SIDES.find(item => feeder[`entry${item}`] || parseSource(feeder, item));
           const feederSource = feederSide ? parseSource(feeder, feederSide) : null;
           placeholder = feederSource ? qualifierLabel(feederSource.group, feederSource.rank) : feederSide ? feeder[`label${feederSide}`] : 'BYE';
         } else if (feeder) {
-          placeholder = feeder.outcomeType === 'DOUBLE_DEFAULT' ? 'No entry (double default)' : `Winner of G${numbers.get(String(feeder._id)) ?? '?'}`;
+          placeholder = feeder.outcomeType === 'DOUBLE_DEFAULT' ? 'No entry (double default)' : `${take} of G${numbers.get(String(feeder._id)) ?? '?'}`;
         } else if (source) {
           placeholder = qualifierLabel(source.group, source.rank);
         } else {
@@ -589,7 +613,7 @@ export function createResultsService(models, connection, { now = () => new Date(
     const rounds = [];
     for (const match of stored) {
       let round = rounds.find(item => item.roundNo === match.roundNo);
-      if (!round) rounds.push(round = { roundNo: match.roundNo, name: match.round, matches: [] });
+      if (!round) rounds.push(round = { roundNo: match.roundNo, name: match.round, ...(match.bracket ? { bracket: match.bracket } : {}), matches: [] });
       round.matches.push({
         id: String(match._id), position: match.position, gameNumber: numbers.get(String(match._id)) ?? null,
         status: match.status, outcomeType: match.outcomeType ?? null,

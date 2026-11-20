@@ -21,6 +21,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import DataTable from '../../components/shared/DataTable';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import { adminApi, staffApi } from '../../lib/api';
+import { SPORT_OPTIONS } from '../../lib/sports';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
@@ -37,6 +38,7 @@ export default function UsersPage() {
   const [selected, setSelected] = useState(null);
   const lock = useEditLock('user', selected?._id);
   const [status, setStatus] = useState('active');
+  const [organizerSport, setOrganizerSport] = useState('badminton');
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -83,12 +85,13 @@ export default function UsersPage() {
   }, []);
 
   const goPage = next => { setLoading(true); setPage(next); };
-  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setReason(''); setMessage(''); setError(''); setStaffStatus(assignments.get(String(user._id))?.status ?? ''); };
+  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setOrganizerSport(user.organizerSport ?? 'badminton'); setReason(''); setMessage(''); setError(''); setStaffStatus(assignments.get(String(user._id))?.status ?? ''); };
   const submit = async () => {
     setBusy(true);
     try {
       await adminApi.updateUser(selected._id, {
         status, roles: selectedRoles, reason,
+        ...(selectedRoles.includes('tournament_organizer') ? { organizerSport } : {}),
       });
       if (assignment && staffStatus !== assignment.status) await staffApi.update(assignment._id, { status: staffStatus });
       const result = await adminApi.users(page);
@@ -174,6 +177,7 @@ export default function UsersPage() {
                 {roles.map(role => <Label key={role} className="cursor-pointer gap-3 rounded-lg px-2 py-2 font-normal capitalize transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(current => checked ? [...current, role] : current.filter(item => item !== role))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</Label>)}
                 {selectedRoles.includes('superadmin') && <p className="px-2 pt-1 text-xs text-amber-700">Superadmin has full platform access. Saving requires an email code and the admin PIN.</p>}
               </fieldset>
+              {selectedRoles.includes('tournament_organizer') && <div className="grid gap-2"><Label>Organizer sport</Label><FormSelect label="Organizer sport" value={organizerSport} onValueChange={setOrganizerSport} options={SPORT_OPTIONS} /><p className="text-xs text-muted-foreground">The organizer can only create tournaments for this sport.</p></div>}
             </div>
             <div className="grid content-start gap-4">
               {assignment && <div className="grid gap-2"><Label>Staff status</Label><FormSelect label="Staff status" value={staffStatus} onValueChange={setStaffStatus} options={assignment.userId ? staffStatusOptions : staffStatusOptions.filter(option => option.value !== 'active')} /></div>}

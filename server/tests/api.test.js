@@ -1291,6 +1291,105 @@ describe('tournament module — slice 1', () => {
     assert.equal(res.body.data.name, 'Test Cup 2026');
   });
 
+  async function pickleballOrganizer() {
+    const created = await organizer();
+    await models.users.updateOne({ _id: created.user._id }, { $set: { organizerSport: 'pickleball' } });
+    return created;
+  }
+
+  it('creates tournaments only in the organizer sport and filters public lists by sport', async () => {
+    const { agent, user } = await organizer();
+    assert.equal((await agent.get('/api/auth/me').expect(200)).body.data.organizerSport, 'badminton');
+    const badminton = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    assert.equal(badminton.sport, 'badminton');
+    await agent.post('/api/tournaments').send({ ...minTournament, sport: 'pickleball' }).expect(403);
+    await agent.post('/api/tournaments').send({ ...minTournament, pickleballRules: { rallyScoring: true } }).expect(422);
+    await agent.post('/api/tournaments').send({ ...minTournament, sport: 'tennis' }).expect(400);
+    await agent.patch(`/api/tournaments/${badminton._id}`).send({ sport: 'pickleball' }).expect(400);
+    await agent.patch(`/api/tournaments/${badminton._id}`).send({ pickleballRules: { rallyScoring: true } }).expect(422);
+
+    const pickleballAgent = (await pickleballOrganizer()).agent;
+    assert.equal((await pickleballAgent.get('/api/auth/me').expect(200)).body.data.organizerSport, 'pickleball');
+    const pickleball = (await pickleballAgent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    assert.equal(pickleball.sport, 'pickleball');
+    await pickleballAgent.post('/api/tournaments').send({ ...minTournament, sport: 'badminton' }).expect(403);
+
+    await models.tournaments.updateMany({ _id: { $in: [badminton._id, pickleball._id] } }, { $set: { status: 'open' } });
+    const legacy = await models.tournaments.create({ organizerId: user._id, name: 'Legacy Cup', status: 'open' });
+
+    const pickleballList = await agent.get('/api/tournaments?sport=pickleball').expect(200);
+    assert.deepEqual(pickleballList.body.data.map(row => String(row._id)), [String(pickleball._id)]);
+    const badmintonIds = (await agent.get('/api/tournaments?sport=badminton').expect(200)).body.data.map(row => String(row._id));
+    assert.ok(badmintonIds.includes(String(badminton._id)));
+    assert.ok(badmintonIds.includes(String(legacy._id)), 'documents without a sport count as badminton');
+    assert.ok(!badmintonIds.includes(String(pickleball._id)));
+  });
+
+  it('gives pickleball categories 11-point defaults and only accepts 11, 15 or 21 point games', async () => {
+    const { agent } = await pickleballOrganizer();
+    const tournament = (await agent.post('/api/tournaments')
+      .send({ ...minTournament, sport: 'pickleball', pickleballRules: { rallyScoring: true, timeoutsPerGame: 2 } }).expect(201)).body.data;
+    assert.equal(tournament.pickleballRules.rallyScoring, true);
+    await agent.post('/api/tournaments').send({ ...minTournament, pickleballRules: { timeoutsPerGame: 9 } }).expect(400);
+
+    const base = { type: 'doubles', gender: 'mixed', entryFee: 500, slotLimit: 8, format: 'single_elimination' };
+    const category = (await agent.post(`/api/tournaments/${tournament._id}/categories`).send(base).expect(201)).body.data;
+    assert.equal(category.stageFormats.knockout.pointsPerGame, 11);
+    assert.equal(category.stageFormats.knockout.gamesPerMatch, 1);
+
+    const format = points => ({ pointsPerGame: points, winBy: 2, cap: 99, gamesPerMatch: 3, slotMinutes: 45 });
+    await agent.post(`/api/tournaments/${tournament._id}/categories`)
+      .send({ ...base, stageFormats: { bracket: format(21), knockout: format(21) } }).expect(201);
+    await agent.post(`/api/tournaments/${tournament._id}/categories`)
+      .send({ ...base, stageFormats: { bracket: format(31), knockout: format(31) } }).expect(422);
+    await agent.patch(`/api/tournaments/${tournament._id}/categories/${category._id}`)
+      .send({ stageFormats: { bracket: format(15), knockout: format(12) } }).expect(422);
+
+    await agent.post(`/api/tournaments/${tournament._id}/categories`).send({ ...base, format: 'double_elimination' }).expect(201);
+    const badmintonAgent = (await organizer()).agent;
+    const badminton = (await badmintonAgent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    await badmintonAgent.post(`/api/tournaments/${badminton._id}/categories`).send({ ...base, format: 'double_elimination' }).expect(422);
+  });
+
+  it('gives organizers the sport from their approved request or the superadmin grant', async () => {
+    const { agent: playerAgent, user: player } = await account(['player']);
+    const request = (await playerAgent.post('/api/organizer-requests')
+      .send({ message: 'I run the local pickleball league', sport: 'pickleball' }).expect(201)).body.data;
+    assert.equal(request.sport, 'pickleball');
+    const { agent: staffAgent } = await account(['staff']);
+    await staffAgent.patch(`/api/organizer-requests/${request._id}`).send({ status: 'approved' }).expect(200);
+    const approved = await models.users.findById(player._id).lean();
+    assert.ok(approved.roles.includes('tournament_organizer'));
+    assert.equal(approved.organizerSport, 'pickleball');
+    const notice = await models.notifications.findOne({ userId: player._id, title: 'Organizer request approved' }).lean();
+    assert.equal(notice.actionUrl, '/player/organizer');
+    assert.match(notice.message, /pickleball organizer/);
+    assert.equal((await playerAgent.post('/api/tournaments').send(minTournament).expect(201)).body.data.sport, 'pickleball');
+
+    const { agent: otherAgent } = await account(['player']);
+    const plain = (await otherAgent.post('/api/organizer-requests').send({ message: 'Badminton club captain' }).expect(201)).body.data;
+    assert.equal(plain.sport, 'badminton', 'requests without a sport are for badminton');
+    await otherAgent.post('/api/organizer-requests').send({ message: 'Tennis please', sport: 'tennis' }).expect(400);
+    const rejected = (await staffAgent.patch(`/api/organizer-requests/${plain._id}`)
+      .send({ status: 'rejected', reason: 'Please add your club details' }).expect(200)).body.data;
+    assert.equal(rejected.rejectionReason, 'Please add your club details');
+    const rejectedUser = await models.users.findById(plain.playerId).lean();
+    assert.ok(!rejectedUser.roles.includes('tournament_organizer'), 'rejection grants no role');
+    const rejectNotice = await models.notifications.findOne({ userId: plain.playerId, title: 'Organizer request not approved' }).lean();
+    assert.match(rejectNotice.message, /Reason: Please add your club details/);
+    assert.equal(rejectNotice.actionUrl, '/player/organizer');
+
+    const admin = await account(['superadmin']);
+    const granted = await account(['player']);
+    const grant = await admin.agent.patch(`/api/admin/users/${granted.user._id}`)
+      .send({ roles: ['player', 'tournament_organizer'], organizerSport: 'pickleball', reason: 'Runs the pickleball league' }).expect(200);
+    assert.equal(grant.body.data.organizerSport, 'pickleball');
+    assert.equal((await models.organizer_requests.findOne({ playerId: granted.user._id }).lean()).sport, 'pickleball');
+    await admin.agent.patch(`/api/admin/users/${granted.user._id}`)
+      .send({ organizerSport: 'badminton', reason: 'Moved to the badminton events' }).expect(200);
+    assert.equal((await granted.agent.post('/api/tournaments').send(minTournament).expect(201)).body.data.sport, 'badminton');
+  });
+
   it('accepts blank contact and payment objects from the create form', async () => {
     const { agent } = await organizer();
     const res = await agent.post('/api/tournaments')
