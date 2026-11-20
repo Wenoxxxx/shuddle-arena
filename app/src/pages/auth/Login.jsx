@@ -129,7 +129,7 @@ export default function Login() {
           )}
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          <Link to="/player/recovery" className="text-brand-accent hover:underline">I can&apos;t access my old account</Link>
+          Sign in with your verified account. If you lost access, sign in with a new account then open Settings &gt; Recover account.
         </p>
       </form>
     </AuthLayout>
