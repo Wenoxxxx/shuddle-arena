@@ -156,13 +156,17 @@ function countWins(games, settings, round) {
 
 export const DEFAULT_WALKOVER_CREDIT = Object.freeze({ winnerPoints: 21, loserPoints: 0 });
 
+/** Walkover points per game: the saved credit, else a full game at the round's target for pickleball, else 21-0. */
+export const walkoverCredit = (settings, rules) => settings.walkoverPointCredit
+  ?? (settings.sport === 'pickleball' ? { winnerPoints: rules.pointsPerGame, loserPoints: 0 } : DEFAULT_WALKOVER_CREDIT);
+
 /**
  * Result snapshot stored on the match. WALKOVER credits the configured points for
  * each game needed to win (default 21-0 per game). DOUBLE_DEFAULT has no winner and no points.
  */
 export function buildMatchResult({ match, outcomeType, winnerSide = null, scoreState = null, settings, round, reason = '' }) {
   const creditOutcome = outcomeType === 'WALKOVER'; // DISQUALIFIED keeps the real scores played
-  const credit = settings.walkoverPointCredit ?? DEFAULT_WALKOVER_CREDIT;
+  const credit = walkoverCredit(settings, rulesFor(settings, round));
   const needed = gamesToWin(rulesFor(settings, round).gamesPerMatch);
   let scoreGames = outcomeType === 'WALKOVER' || outcomeType === 'DOUBLE_DEFAULT'
     ? []

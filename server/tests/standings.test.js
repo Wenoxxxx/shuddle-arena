@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   buildStandings, matchTotals, rankTied, RANKED_BY_REGISTRATION_NOTE,
 } from '../src/services/standings.js';
+import { resultSettings } from '../src/services/results.js';
+import { buildMatchResult } from '../src/services/scoring.js';
 
 const settings = {
   pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 3, roundOverrides: [],
@@ -125,5 +127,36 @@ describe('standings — deterministic ranking chain', () => {
     }, settings);
     assert.deepEqual(doubleDefault.A, { games: 0, points: 0 });
     assert.deepEqual(doubleDefault.B, { games: 0, points: 0 });
+  });
+
+  describe('pickleball walkover credit', () => {
+    const walkoverMatch = { _id: 'w', entryA: 'A', entryB: 'B', outcomeType: 'WALKOVER', status: 'completed', round: 'Final', winnerRegistrationId: 'A', score: { sets: [] } };
+    const pickleball = (stage, credit) => ({
+      ...resultSettings({ sport: 'pickleball', scoringSettings: credit === undefined ? {} : { walkoverPointCredit: credit } }),
+      roundOverrides: [{ round: 'Final', ...stage }],
+    });
+
+    it('defaults to one full game at the round target instead of 21-0', () => {
+      assert.equal(resultSettings({ sport: 'pickleball' }).walkoverPointCredit, null);
+      assert.deepEqual(resultSettings({}).walkoverPointCredit, { winnerPoints: 21, loserPoints: 0 });
+      const totals = matchTotals(walkoverMatch, pickleball({ pointsPerGame: 11, winBy: 2, cap: 99, gamesPerMatch: 1 }));
+      assert.deepEqual(totals.A, { games: 1, points: 11 });
+      assert.deepEqual(totals.B, { games: 0, points: 0 });
+      const bestOfThree = matchTotals(walkoverMatch, pickleball({ pointsPerGame: 15, winBy: 2, cap: 99, gamesPerMatch: 3 }));
+      assert.deepEqual(bestOfThree.A, { games: 2, points: 30 });
+    });
+
+    it('stores the same full-game score on the match result', () => {
+      const result = buildMatchResult({
+        match: walkoverMatch, outcomeType: 'WALKOVER', winnerSide: 'B', round: 'Final',
+        settings: pickleball({ pointsPerGame: 21, winBy: 2, cap: 99, gamesPerMatch: 1 }),
+      });
+      assert.deepEqual(result.resultStats.sideB, { gamesFor: 1, gamesAgainst: 0, pointsFor: 21, pointsAgainst: 0 });
+    });
+
+    it('keeps a credit the organizer saved', () => {
+      const totals = matchTotals(walkoverMatch, pickleball({ pointsPerGame: 11, winBy: 2, cap: 99, gamesPerMatch: 1 }, { winnerPoints: 7, loserPoints: 0 }));
+      assert.deepEqual(totals.A, { games: 1, points: 7 });
+    });
   });
 });
