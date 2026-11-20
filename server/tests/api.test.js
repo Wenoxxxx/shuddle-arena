@@ -53,7 +53,8 @@ async function confirmIntegration(agent, target = config) {
     return Response.json({ id: 'confirmation-email' });
   };
   try {
-if (!body.data.unlocked) await agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
+    const { body } = await agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
+    if (!body.data.unlocked) await agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
     await agent.post('/api/auth/integrations/verify-pin').send({ pin: target.SU_PIN }).expect(200);
   } finally {
     target.BREVO_API_KEY = originalApiKey;
