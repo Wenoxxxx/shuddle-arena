@@ -67,6 +67,18 @@ it('keeps a one-slot buffer between a feeder and the knockout match it feeds',()
   assert.ok(semi.scheduledAt && final.scheduledAt);
   assert.ok(+final.scheduledAt>=+semi.scheduledEndAt+20*60000);
 });
+it('schedules a bye-fed match right after its feeder plus one slot',()=>{
+  const categories=[{_id:'k',stageFormats:{bracket:oneGame,knockout:bestOfThree}}];
+  const matches=[
+    {_id:'feeder',categoryId:'k',stage:'group',groupKey:'A',entryA:'e1',entryB:'e2',roundNo:1,position:1},
+    {_id:'byeFed',categoryId:'k',stage:'knockout',roundNo:1,position:1,entryA:'byeEntry',entryB:null,sourceGroupA:'A',sourceGroupB:null},
+  ];
+  const courts=changeDay([],{...day,endTime:'18:00'});
+  const fit=planSchedule({tournament:{...tournament,scoringSettings:{restRequired:false}},categories,matches,courts,players:new Map([['feeder',['p1','p2']],['byeFed',['byePlayer']]])});
+  const feeder=fit.assignments.find(m=>m._id==='feeder'), child=fit.assignments.find(m=>m._id==='byeFed');
+  assert.ok(feeder.scheduledAt && child.scheduledAt);
+  assert.ok(+child.scheduledAt>=+feeder.scheduledEndAt+20*60000);
+});
 it('offers lunch and dinner removal and copies breaks to added days',()=>{
   const busyDay={...day,date:'2028-04-01',count:1,startTime:'08:00',endTime:'10:00',lunchStart:'09:00',lunchEnd:'09:40',dinnerStart:'',dinnerEnd:''};
   const courts=changeDay([],busyDay);

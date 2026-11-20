@@ -377,17 +377,17 @@ describe('player Matches page data', () => {
   }
   const query = (overrides = {}) => ({ page: 1, limit: 20, ...overrides });
 
-  it('lists day tabs, filters by day and status, and flags TBA matches', async () => {
+  it('lists day tabs and filters by day and status, and never shows unscheduled matches', async () => {
     const f = await matchesFixture();
     const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({}));
     assert.deepEqual(schedule.days.map(day => day.date), ['2028-05-01', '2028-05-02']);
     assert.match(schedule.days[0].label, /^Day 1 - /);
-    assert.equal(schedule.unscheduledCount, 1);
+    assert.equal(schedule.unscheduledCount, 0);
     assert.equal(schedule.hasEntry, true);
+    assert.ok(schedule.data.every(match => match.scheduledAt));
+    assert.ok(!schedule.data.some(match => String(match.id) === String(f.tba._id)));
     const dayOne = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ date: '2028-05-01' }));
     assert.deepEqual(dayOne.data.map(match => String(match.id)), [String(f.mine._id)]);
-    const announced = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ tba: true }));
-    assert.deepEqual(announced.data.map(match => String(match.id)), [String(f.tba._id)]);
     const pending = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ status: 'live' }));
     assert.equal(pending.data.length, 0);
     const stranger = await f.service.getPlayerSchedule(f.stranger, f.tournament._id, query({}));
@@ -395,10 +395,36 @@ describe('player Matches page data', () => {
     assert.equal((await f.service.getPlayerSchedule(f.manager, f.tournament._id, query({}))).hasEntry, false);
   });
 
+  it('blocks publishing while matches still need a time', async () => {
+    const f = await matchesFixture();
+    await assert.rejects(
+      f.service.publish(f.manager, f.tournament._id, 0),
+      error => error.code === 'UNSCHEDULED' && /still need a time/.test(error.message),
+    );
+    await models.matches.updateOne(
+      { _id: f.tba._id },
+      { $set: { courtId: f.court._id, scheduledAt: manilaDateTime('2028-05-01', '11:00'), scheduledEndAt: manilaDateTime('2028-05-01', '11:30'), unscheduledReason: null } },
+    );
+    const revision = (await models.tournaments.findById(f.tournament._id).lean()).scheduleRevision ?? 0;
+    const published = await f.service.publish(f.manager, f.tournament._id, revision);
+    assert.equal(published.matchCount, 2);
+  });
+
+  it('sorts player matches by scheduled time', async () => {
+    const f = await matchesFixture();
+    await models.matches.updateOne(
+      { _id: f.tba._id },
+      { $set: { courtId: f.court._id, scheduledAt: manilaDateTime('2028-05-01', '09:00'), scheduledEndAt: manilaDateTime('2028-05-01', '09:30'), unscheduledReason: null } },
+    );
+    const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({}));
+    const times = schedule.data.map(match => +new Date(match.scheduledAt));
+    assert.deepEqual(times, [...times].sort((a, b) => a - b));
+  });
+
   it('marks the signed-in side, slot length, and umpire state for cards', async () => {
     const f = await matchesFixture();
     const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ mine: true }));
-    assert.equal(schedule.data.length, 2);
+    assert.equal(schedule.data.length, 1);
     const mine = schedule.data.find(match => String(match.id) === String(f.mine._id));
     assert.equal(mine.mySide, 0);
     assert.equal(mine.gamesPerMatch, 3);

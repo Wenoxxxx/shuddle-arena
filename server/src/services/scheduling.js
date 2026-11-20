@@ -454,7 +454,7 @@ export function createSchedulingService(models, connection) {
           };
         }),
         courts, categories, conflicts: pagedConflicts,
-        meta: { page, limit: query.limit, total: visibleTotal, conflictTotal: conflicts.length },
+        meta: { page, limit: query.limit, total: visibleTotal, conflictTotal: conflicts.length, unscheduledCount: matches.filter(m => !m.scheduledAt || !m.courtId).length },
       };
     },
 
@@ -682,6 +682,8 @@ export function createSchedulingService(models, connection) {
         ]);
         if (!matches.length) fail(409, 'CONFLICT', 'No played matches are ready to publish');
         if (!matches.some(match => match.scheduledAt && match.courtId)) fail(409, 'CONFLICT', 'Place at least one match before publishing');
+        const unscheduled = matches.filter(match => !match.scheduledAt || !match.courtId);
+        if (unscheduled.length) fail(409, 'UNSCHEDULED', `${unscheduled.length} matches still need a time`);
         const conflicts = await detectScheduleConflicts(models, tournamentId, matches, courts, nextTournament);
         if (conflicts.length) fail(409, 'SCHEDULE_CONFLICTS', `Resolve ${conflicts.length} schedule conflict(s) before publishing`);
         await syncDayBlocks(models,nextTournament,courts,session);
@@ -773,12 +775,10 @@ export function createSchedulingService(models, connection) {
       const filter = {
         tournamentId, categoryId: { $in: categoryIds },
         status: query.status ?? { $in: ['scheduled', 'live', 'completed', 'walkover'] },
+        scheduledAt: { $type: 'date' },
       };
       if (query.courtId) filter.courtId = query.courtId;
-      if (query.tba) {
-        filter.status = 'scheduled';
-        filter.scheduledAt = null;
-      } else if (query.date) {
+      if (query.date) {
         const start = manilaDateTime(query.date, '00:00');
         const end = new Date(+start + 86400000);
         filter.scheduledAt = { $gte: start, $lt: end };
@@ -803,13 +803,13 @@ export function createSchedulingService(models, connection) {
       }
       const matches = await models.matches.find(filter).sort({ scheduledAt: 1, courtId: 1, _id: 1 })
         .skip((query.page - 1) * query.limit).limit(query.limit).lean();
-      const [total, courts, categories, entries, unscheduledCount] = await Promise.all([
+      const [total, courts, categories, entries] = await Promise.all([
         models.matches.countDocuments(filter),
         models.tournament_courts.find({ tournamentId }).select('_id courtListingId name windows').lean(),
         models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean(),
         entryPlayers(models, matches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean)),
-        models.matches.countDocuments({ tournamentId, categoryId: { $in: categoryIds }, status: 'scheduled', scheduledAt: null }),
       ]);
+      const unscheduledCount = 0;
       const userIds = [...new Set([...entries.values()].flatMap(entry => entry.playerIds.map(String)))];
       const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
       const nameById = new Map(users.map(item => [String(item._id), playerName(item.profile)]));
@@ -878,7 +878,7 @@ export function createSchedulingService(models, connection) {
         registrationIds: { $in: entryIds },
         status: { $in: ['scheduled', 'live', 'completed', 'walkover'] },
       };
-      if (query.section === 'upcoming') filter.$or = [{ scheduledAt:{ $gte:new Date() } },{scheduledAt:null,status:'scheduled'}];
+      if (query.section === 'upcoming') filter.scheduledAt = { $gte: new Date() };
       else filter.scheduledAt = { $lt: new Date() };
       const [matches, total] = await Promise.all([
         models.matches.find(filter).sort({ scheduledAt: query.section === 'upcoming' ? 1 : -1 })

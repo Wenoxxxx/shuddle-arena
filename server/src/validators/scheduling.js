@@ -55,7 +55,7 @@ export const myMatchesQuery = pageQuery => pageQuery.extend({
 const flag = z.enum(['true', 'false']).default(false).transform(value => value === 'true' || value === true);
 export const playerScheduleQuery = scheduleQuery.extend({
   status: z.enum(['scheduled', 'live', 'completed', 'walkover']).optional(),
-  mine: flag, tba: flag,
+  mine: flag,
 }).strict();
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
