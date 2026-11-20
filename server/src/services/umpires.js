@@ -192,7 +192,7 @@ function buildSideSummaries(entries, names) {
     team: entry?.teamName || 'None',
   }));
 }
-const publicSide = side => ({ names: side.names, team: side.team });
+const publicSide = side => ({ names: side.names, rosterNames: side.rosterNames ?? side.names, team: side.team });
 
 export function createUmpiresService(models, connection, { now = () => new Date() } = {}) {
   async function getAssignmentForUser(user, assignmentId, { requireUnlocked = false, session } = {}) {
@@ -850,14 +850,17 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const courts = await models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean();
       const courtNames = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court.name]));
       const liveCategories = await models.tournament_categories.find({ _id: { $in: matches.map(match => match.categoryId) } })
-        .select('stageFormats legacyRoundFormats').lean();
+        .select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean();
       const liveCategoryById = new Map(liveCategories.map(category => [String(category._id), category]));
+      const liveCategoryNames = new Map(liveCategories.map(c => [String(c._id), [c.levelLabel, c.ageGroup,
+        { mens: "Men's", womens: "Women's", mixed: 'Mixed' }[c.gender]].filter(Boolean).join(' ')]));
       return {
         data: matches.map(match => ({
           id: match._id, round: match.round, matchNumber: match.matchNumber,
           status: match.status, scheduledAt: match.scheduledAt,
           score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
           gamesPerMatch: stageRules(liveCategoryById.get(String(match.categoryId)), tournament, match).gamesPerMatch,
+          category: liveCategoryNames.get(String(match.categoryId)) ?? 'Category',
           court: courtNames.get(String(match.courtId)) ?? 'Court',
           sides: [match.entryA, match.entryB].map((entryId, index) => {
             const entry = entryMap.get(String(entryId));
