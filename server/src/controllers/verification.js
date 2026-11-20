@@ -65,7 +65,7 @@ export function createVerificationController(models) {
       }).select('_id').lean();
       if (clash) {
         fail(409, 'IDENTITY_TAKEN',
-          'An account with this name and birthdate already exists. Log in to that account, reset its password, or choose "I can\'t access my old account" from the login page.');
+          'An account with this name and birthdate already exists. Log in to that account, reset its password, or open Settings > Recover account from a new signed-in account.');
       }
 
       const documents = await models.player_documents.find({ userId: req.user._id }).select('kind').lean();

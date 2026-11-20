@@ -9,6 +9,7 @@ import { courtInput } from '../validators/facilities.js';
 import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
 import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
+import { SPORTS, organizerSportOf } from '../services/sports.js';
 import { verificationDecision } from '../validators/verification.js';
 import { recoveryDecision } from '../validators/recovery.js';
 import { createAdminVerificationController } from '../controllers/admin-verifications.js';
@@ -19,8 +20,9 @@ const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', '
 const accountUpdate = z.object({
   status: z.enum(['active', 'suspended', 'deleted']).optional(),
   roles: z.array(role).min(1).optional(),
+  organizerSport: z.enum(SPORTS).optional(),
   reason,
-}).strict().refine(value => value.status !== undefined || value.roles !== undefined);
+}).strict().refine(value => value.status !== undefined || value.roles !== undefined || value.organizerSport !== undefined);
 
 export function adminRouter(models, connection, config, auth) {
   const router = Router();
@@ -55,11 +57,13 @@ export function adminRouter(models, connection, config, auth) {
         // Organizer access is granted through an approved request, as the staff approval path does.
         if (req.input.roles?.includes('tournament_organizer') && !user.roles.includes('tournament_organizer')) {
           await models.organizer_requests.create([{
-            playerId: targetId, message: req.input.reason, status: 'approved', reviewedBy: req.user._id, resolvedAt: new Date(),
+            playerId: targetId, message: req.input.reason, sport: req.input.organizerSport ?? 'badminton',
+            status: 'approved', reviewedBy: req.user._id, resolvedAt: new Date(),
           }], { session });
         }
-        const before = { status: user.status, roles: [...user.roles] };
+        const before = { status: user.status, roles: [...user.roles], organizerSport: organizerSportOf(user) };
         if (req.input.status !== undefined) user.status = req.input.status;
+        if (req.input.organizerSport !== undefined) user.organizerSport = req.input.organizerSport;
         if (req.input.roles !== undefined) {
           user.roles = req.input.roles;
           // Granting or removing the staff role moves users.staff with it.
@@ -67,9 +71,9 @@ export function adminRouter(models, connection, config, auth) {
           else if (user.staff?.status === 'active') setStaffStatus(user, 'inactive');
         }
         await user.save({ session });
-        const after = { status: user.status, roles: user.roles };
+        const after = { status: user.status, roles: user.roles, organizerSport: organizerSportOf(user) };
         await models.admin_audit.create([{ actorId: req.user._id, targetId, targetType: 'user', action: 'account_updated', reason: req.input.reason, before: JSON.stringify(before), after: JSON.stringify(after) }], { session });
-        updated = { _id: user._id, email: user.email, profile: user.profile, status: user.status, roles: user.roles };
+        updated = { _id: user._id, email: user.email, profile: user.profile, status: user.status, roles: user.roles, organizerSport: user.organizerSport };
       });
       res.json({ data: updated });
     } finally { await session.endSession(); }

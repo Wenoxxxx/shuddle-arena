@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import MatchCard from '../../components/tournament/MatchCard';
+import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
 import { umpirePlayerApi } from '../../lib/api';
 
 function CoinToss({ match, assignmentId, onSave, busy }) {
@@ -100,8 +101,9 @@ function ResultEditor({ match, correction, busy, onSave, onCancel }) {
           onClick={() => setGames(current => current.slice(0, -1))}>Remove last game</Button>
       </div>
     </div>}
-    <Input aria-label="Result note" placeholder="Optional note" maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
-    {correction && <p className="text-sm text-amber-700">Standings and later knockout matches are recalculated. If a later match already started, you will be asked to confirm a reset.</p>}
+    <Input aria-label="Result note" placeholder={['RETIRED', 'DISQUALIFIED'].includes(outcomeType) ? 'Reason (required)' : 'Optional note'} maxLength={500}
+      required={['RETIRED', 'DISQUALIFIED'].includes(outcomeType)} value={reason} onChange={event => setReason(event.target.value)} />
+    {correction && <p className="text-sm text-amber-700">Corrections are allowed within 10 minutes and before the next match on the court or the fed match starts.</p>}
     <div className="flex flex-wrap gap-2">
       <Button size="sm" disabled={busy}>{busy ? 'Saving…' : correction ? 'Save correction' : 'Record result'}</Button>
       <Button size="sm" type="button" variant="outline" onClick={onCancel}>Cancel</Button>
@@ -318,7 +320,7 @@ export default function UmpirePage() {
         : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           {dashboard.matches.map(match => {
             const selected = String(match.id) === String(matchId);
-            return <MatchCard key={match.id} match={match} category={match.category} selected={selected}>
+            return <MatchCard key={match.id} match={match} category={match.category} selected={selected} compact>
               <Button size="sm" className="w-full" variant={selected ? 'default' : 'outline'} aria-pressed={selected}
                 onClick={() => { setMatchId(String(match.id)); setEditing(false); }}>
                 {selected ? 'Selected' : match.status === 'completed' ? 'Review result' : 'Score this match'}
@@ -359,7 +361,9 @@ export default function UmpirePage() {
           {selectedMatch.status === 'live' && !selectedMatch.scoreState && <CoinToss
             match={selectedMatch} assignmentId={assignmentId} busy={busy}
             onSave={values => request('coinToss', values)} />}
-          {selectedMatch.status === 'live' && selectedMatch.scoreState && <>
+          {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport === 'pickleball' && <PickleballScoreboard
+            match={selectedMatch} rules={dashboard.pickleballRules} busy={busy} request={request} />}
+          {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport !== 'pickleball' && <>
             <div className="rounded-xl bg-muted/30 p-4 text-center">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Game {selectedMatch.scoreState.currentGame}</p>
               <p className="my-2 font-display text-5xl font-bold tabular-nums">{score.a} – {score.b}</p>
@@ -391,8 +395,12 @@ export default function UmpirePage() {
                 onClick={() => request('complete', {})}>Confirm completion</Button>}
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => request('retire', { losingSide: 'A' })}>Retire side A</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => request('retire', { losingSide: 'B' })}>Retire side B</Button>
+              {['A', 'B'].map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => {
+                const reason = window.prompt(`Reason for retiring side ${side} (required)`);
+                if (reason === null) return;
+                if (!reason.trim()) { toast.error('Retirement needs a reason'); return; }
+                request('retire', { losingSide: side, reason: reason.trim() });
+              }}>Retire side {side}</Button>)}
               <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'A' })}>Side A absent</Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'B' })}>Side B absent</Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'both' })}>Both absent</Button>

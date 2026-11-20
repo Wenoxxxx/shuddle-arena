@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import {
   BracketSection, Placements, ResultsState, StandingsTables, useCategoryResults,
 } from '../../components/tournament/CategoryResults';
@@ -9,60 +8,7 @@ import { resultsApi } from '../../lib/api';
 
 const listLines = items => items.map(item => `• ${item}`).join('\n');
 
-function DisqualifyEntry({ tournamentId, data, onDone }) {
-  const [entryId, setEntryId] = useState('');
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const entries = (data?.brackets ?? []).flatMap(bracket => bracket.standings)
-    .concat((data?.knockout.rounds ?? []).flatMap(round => round.matches.flatMap(match => match.sides)))
-    .filter(item => item.entryId)
-    .filter((item, index, all) => all.findIndex(other => other.entryId === item.entryId) === index);
-  if (!entries.length || data?.tournament.resultsLockedAt) return null;
-
-  async function submit() {
-    if (!entryId) return;
-    setBusy(true);
-    try {
-      try {
-        await resultsApi.disqualify(tournamentId, data.category.id, entryId, { reason: reason || undefined });
-      } catch (error) {
-        if (error.code !== 'CONFIRMATION_REQUIRED') throw error;
-        const matches = error.details?.matches ?? [];
-        const message = `${error.message}\n\nMatches that become walkovers now:\n${matches.length ? listLines(matches.map(match => `${match.round}: ${match.labelA} vs ${match.labelB}`)) : '• none yet'}`;
-        if (!window.confirm(message)) return;
-        await resultsApi.disqualify(tournamentId, data.category.id, entryId, { reason: reason || undefined, confirm: true });
-      }
-      toast.success('Entry disqualified. Standings and bracket recalculated.');
-      setEntryId('');
-      setReason('');
-      onDone();
-    } catch (error) {
-      toast.error(error.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card className="border-0 bg-card shadow-sm">
-      <CardHeader className="pb-2">
-        <CardTitle className="font-display text-base">Disqualify an entry</CardTitle>
-        <CardDescription>Played results stand. Unplayed matches become walkovers for the opponents after you confirm.</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-        <select aria-label="Entry to disqualify" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm" value={entryId} onChange={event => setEntryId(event.target.value)}>
-          <option value="">Choose entry…</option>
-          {entries.map(item => <option key={item.entryId} value={item.entryId}>{item.name}</option>)}
-        </select>
-        <input aria-label="Reason" placeholder="Reason (optional)" maxLength={500} className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm"
-          value={reason} onChange={event => setReason(event.target.value)} />
-        <Button variant="outline" disabled={!entryId || busy} onClick={submit}>Disqualify</Button>
-      </CardContent>
-    </Card>
-  );
-}
-
-function CategoryPanel({ tournamentId, categoryId, onChanged }) {
+function CategoryPanel({ tournamentId, categoryId }) {
   const { data, error, loading, reload } = useCategoryResults(tournamentId, categoryId);
   return (
     <ResultsState loading={loading && !data} error={!data ? error : ''} onRetry={reload}>
@@ -78,8 +24,8 @@ function CategoryPanel({ tournamentId, categoryId, onChanged }) {
         {data.knockout.rounds.length > 0 && <section className="space-y-2">
           <h3 className="text-sm font-semibold text-foreground">Knockout bracket</h3>
           <BracketSection data={data} />
+          <p className="text-sm text-muted-foreground">Only the assigned umpire records disqualifications at the court.</p>
         </section>}
-        <DisqualifyEntry tournamentId={tournamentId} data={data} onDone={() => { reload(); onChanged(); }} />
       </div>}
     </ResultsState>
   );
@@ -160,7 +106,7 @@ export default function ResultsPanel({ tournament, onMutate }) {
               </button>
             ))}
           </div>
-          {categoryId && <CategoryPanel key={categoryId} tournamentId={tournament._id} categoryId={categoryId} onChanged={load} />}
+          {categoryId && <CategoryPanel key={categoryId} tournamentId={tournament._id} categoryId={categoryId} />}
         </>}
     </div>
   );

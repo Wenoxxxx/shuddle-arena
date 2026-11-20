@@ -1,5 +1,6 @@
 import { createResultsService } from '../services/results.js';
 import { id } from '../validators/common.js';
+import { fail } from '../utils/http.js';
 
 export function createResultsController(models, connection) {
   const service = createResultsService(models, connection);
@@ -16,12 +17,8 @@ export function createResultsController(models, connection) {
     complete: async (req, res) => {
       res.json({ data: await service.complete(req.user, id.parse(req.params.id), req.input) });
     },
-    disqualify: async (req, res) => {
-      res.json({
-        data: await service.disqualify(
-          req.user, id.parse(req.params.id), id.parse(req.params.catId), id.parse(req.params.entryId), req.input,
-        ),
-      });
+    disqualify: async (_req, _res) => {
+      fail(403, 'FORBIDDEN', 'Only the assigned umpire records a disqualification at the court.');
     },
   };
 }

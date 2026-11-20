@@ -1,4 +1,5 @@
 import CourtPlanner from './CourtPlanner';
+import MatchCard from '../../components/tournament/MatchCard';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import Page from '../../components/shared/Page';
@@ -139,6 +140,8 @@ export default function SchedulePage() {
   const categories = schedule?.categories ?? [];
   const matches = schedule?.matches ?? [];
   const conflictsCount = schedule?.meta?.conflictTotal ?? 0;
+  const unscheduled = schedule?.meta?.unscheduled ?? [];
+  const unscheduledCount = schedule?.meta?.unscheduledCount ?? unscheduled.length ?? 0;
 
   async function moveEarliest(conflict) {
     if (!schedule || !tournamentId || busy) return;
@@ -226,12 +229,21 @@ export default function SchedulePage() {
                   <Button disabled={busy || Boolean(schedule.tournament.schedulePublishedAt) || !categories.some(category => category.drawStatus === 'locked')} onClick={() => act('generate')}>
                     {busy ? 'Working…' : 'Auto-schedule matches'}
                   </Button>
-                  <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
+                  <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || (unscheduledCount ?? 0) > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
                     onClick={() => act('publish')}>{schedule.tournament.schedulePublishedAt ? 'Published' : 'Publish schedule'}</Button>
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {schedule.tournament.schedulePublishedAt ? 'Players can now view this schedule.' : `${schedule.meta.total} matches · ${conflictsCount} conflict warnings.`}
                 </p>
+                {(unscheduledCount ?? 0) > 0 && !schedule.tournament.schedulePublishedAt && (
+                  <div role="alert" className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+                    <p className="font-semibold text-destructive">{unscheduledCount} match{unscheduledCount === 1 ? '' : 'es'} still need{unscheduledCount === 1 ? 's' : ''} a time — publishing is blocked until every match is placed.</p>
+                    {unscheduled.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-destructive">
+                      {unscheduled.map(item => <li key={String(item.id)} className="break-words">{item.round} · {item.number} — {item.reason}</li>)}
+                    </ul>}
+                    <p className="text-muted-foreground">Press “Schedule remaining” to place them. If some still don’t fit, use the fix options in “Schedule fit” above (add a court, extend hours, add a day), then run “Schedule remaining” again.</p>
+                  </div>
+                )}
                 {conflictsCount > 0 && <Button variant="link" className="h-auto p-0" onClick={() => setTab('conflicts')}>Review conflicts before publishing</Button>}
               </CardContent>
             </Card>}
@@ -244,24 +256,17 @@ export default function SchedulePage() {
               {matches.length === 0 ? <p className="text-sm text-muted-foreground">No drawn matches on this page.</p> : (
                 <div className="space-y-2">
                   {matches.map(match => {
-                    const court = courtMap.get(String(match.courtId));
-                    const time = match.scheduledAt ? manilaParts(match.scheduledAt) : null;
                     const checked = selectedMatches.includes(String(match._id));
-                    return <Card key={match._id}>
-                      <CardContent className="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between sm:p-4">
-                        <div className="flex min-w-0 gap-2">
-                          {match.status === 'scheduled' && <input aria-label={`Select ${match.matchNumber} for swap`} type="checkbox" checked={checked}
+                    return <MatchCard key={match._id} match={{ ...match, mySide: null }} category={match.category} selected={checked}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {match.status === 'scheduled' && <label className="flex items-center gap-1 text-sm">
+                          <input aria-label={`Select ${match.matchNumber} for swap`} type="checkbox" checked={checked}
                             onChange={event => setSelectedMatches(current => event.target.checked
                               ? [...current.slice(-1), String(match._id)]
-                              : current.filter(id => id !== String(match._id)))} />}
-                          <div className="min-w-0">
-                            <p className="break-words font-semibold text-foreground">{match.round} · {match.matchNumber}</p>
-                            <p className="break-words text-sm text-muted-foreground">{match.labelA || 'TBD'} vs {match.labelB || 'TBD'}</p>
-                            <p className="text-sm text-muted-foreground">{court?.name ?? (match.scheduledAt ? 'Court unavailable' : match.unscheduledReason || 'Unscheduled')}
-                              {time && ` · ${time.year}-${time.month}-${time.day} ${time.hour}:${time.minute} (Manila)`}</p>
-                          </div>
-                        </div>
+                              : current.filter(id => id !== String(match._id)))} /> Select for swap
+                        </label>}
                         {match.status === 'scheduled' && <Button size="sm" variant="outline" onClick={() => startEdit(match)}>Move / lock</Button>}
+                      </div>
                         {editing === String(match._id) && (
                           <form className="grid min-w-0 gap-2 sm:max-w-sm sm:grid-cols-2" onSubmit={event => {
                             event.preventDefault();
@@ -283,8 +288,7 @@ export default function SchedulePage() {
                             </div>
                           </form>
                         )}
-                      </CardContent>
-                    </Card>;
+                    </MatchCard>;
                   })}
                 </div>
               )}
@@ -292,6 +296,19 @@ export default function SchedulePage() {
             </>}
 
             {tab === 'conflicts' && <>
+              {unscheduledCount > 0 && <Card className="border-destructive/40">
+                <CardHeader><CardTitle className="text-base">Matches without a time ({unscheduledCount})</CardTitle></CardHeader>
+                <CardContent className="space-y-2">
+                  <p className="text-sm text-muted-foreground">These are not conflicts — they were never placed on a court. Publishing stays blocked until they all have a time.</p>
+                  {unscheduled.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">
+                    {unscheduled.map(item => <li key={String(item.id)} className="break-words">{item.round} · {item.number} — {item.reason}</li>)}
+                  </ul>}
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" disabled={busy} onClick={() => act('remaining')}>Schedule remaining</Button>
+                    <Button size="sm" variant="outline" onClick={() => setTab('generate')}>Review fit options</Button>
+                  </div>
+                </CardContent>
+              </Card>}
               {conflictsCount === 0 ? <p className="text-sm text-muted-foreground">No schedule conflicts found.</p> : (
                 <div className="space-y-2">
                   {(conflicts ?? []).map((conflict, index) => <Card key={`${String(conflict.matchId)}-${index}`}>

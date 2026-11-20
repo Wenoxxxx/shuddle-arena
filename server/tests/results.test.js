@@ -286,7 +286,7 @@ describe('results flow (database)', () => {
     assert.equal(stillIn.requiresEliminationConfirmation, true);
   });
 
-  it('blocks corrections that change a started downstream match unless reset is confirmed, then records placements', async () => {
+  it('corrects within the window before the fed match starts, then treats played fed matches as final', async () => {
     const ctx = await setup({ format: 'single_elimination', count: 4 });
     let ko = await knockout(ctx.category._id);
     const [semi1, semi2] = ko.filter(match => match.roundNo === 1);
@@ -303,41 +303,31 @@ describe('results flow (database)', () => {
     }, { correction: true });
     assert.deepEqual(scoreOnly.resetMatches, []);
 
+    // Flip semifinal 1 while the final is still unplayed: slots update, no reset needed.
+    const latest = await reload(semi1._id);
+    const flipped = await ctx.umpireResult(semi1._id, {
+      expectedSequence: latest.scoreSequence, outcomeType: 'NORMAL', games: [{ a: 10, b: 21 }],
+    }, { correction: true });
+    assert.deepEqual(flipped.resetMatches, []);
+    final = await reload(final._id);
+    assert.equal(String(final.entryA), String(semi1.entryB), 'fed slot follows the corrected winner');
+    assert.ok(await models.score_events.exists({ matchId: semi1._id, action: 'correction' }));
+
     await record(ctx, final, 'A');
     final = await reload(final._id);
     let category = await models.tournament_categories.findById(ctx.category._id).lean();
-    assert.equal(String(category.results.championRegistrationId), String(semi1.entryA));
+    assert.equal(String(category.results.championRegistrationId), String(semi1.entryB));
     assert.equal(String(category.results.runnerUpRegistrationId), String(semi2.entryA));
-    assert.deepEqual(category.results.thirdRegistrationIds.map(String).sort(), [semi1.entryB, semi2.entryB].map(String).sort());
+    assert.deepEqual(category.results.thirdRegistrationIds.map(String).sort(), [semi1.entryA, semi2.entryB].map(String).sort());
     assert.equal(category.results.championPlayerIds.length, 1);
     assert.ok(category.results.completedAt);
 
-    // Flip semifinal 1: the completed final would change, so it is blocked with a list.
-    const latest = await reload(semi1._id);
+    // Flip again after the final was played: the fed match has started, so the result is final.
+    const decided = await reload(semi1._id);
     await assert.rejects(ctx.umpireResult(semi1._id, {
-      expectedSequence: latest.scoreSequence, outcomeType: 'NORMAL', games: [{ a: 10, b: 21 }],
-    }, { correction: true }), error => error.code === 'DOWNSTREAM_STARTED'
-      && error.details.matches.length === 1 && String(error.details.matches[0].matchId) === String(final._id));
-    assert.equal(String((await reload(semi1._id)).winnerRegistrationId), String(semi1.entryA), 'blocked correction rolled back');
-
-    const confirmed = await ctx.umpireResult(semi1._id, {
-      expectedSequence: latest.scoreSequence, outcomeType: 'NORMAL', games: [{ a: 10, b: 21 }], resetDownstream: true,
-    }, { correction: true });
-    assert.equal(confirmed.resetMatches.length, 1);
-    final = await reload(final._id);
-    assert.equal(final.status, 'scheduled');
-    assert.equal(final.outcomeType, null);
-    assert.equal(String(final.entryA), String(semi1.entryB));
-    assert.ok(await models.admin_audit.exists({ targetId: final._id, action: 'match_reset_downstream' }));
-    assert.ok(await models.score_events.exists({ matchId: final._id, action: 'correction' }));
-    category = await models.tournament_categories.findById(ctx.category._id).lean();
-    assert.equal(category.results, undefined, 'placements cleared until the final is replayed');
-
-    await record(ctx, final, 'B');
-    category = await models.tournament_categories.findById(ctx.category._id).lean();
-    assert.equal(String(category.results.championRegistrationId), String(semi2.entryA));
-    const champions = await ctx.results.champions(ctx.manager, ctx.tournament._id);
-    assert.equal(champions[0].championPlayerIds[0], String(ctx.entries.find(item => String(item._id) === String(semi2.entryA)).playerIds[0]));
+      expectedSequence: decided.scoreSequence, outcomeType: 'NORMAL', games: [{ a: 21, b: 10 }],
+    }, { correction: true }), error => error.code === 'CORRECTION_WINDOW_CLOSED');
+    assert.equal(String((await reload(semi1._id)).winnerRegistrationId), String(semi1.entryB), 'blocked correction rolled back');
 
     // Complete the tournament: results become read-only.
     const done = await ctx.results.complete(ctx.manager, ctx.tournament._id, {});

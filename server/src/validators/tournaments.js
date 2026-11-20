@@ -1,8 +1,15 @@
 import { z } from 'zod';
 import { date, id, text } from './common.js';
 import { DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS } from '../services/entries.js';
+import { SPORTS } from '../services/sports.js';
 
 export const publicStatuses = ['open', 'closed', 'ongoing', 'completed'];
+export const sports = SPORTS;
+
+const pickleballRules = z.object({
+  rallyScoring:    z.boolean().optional(),
+  timeoutsPerGame: z.number().int().min(0).max(5).optional(),
+}).strict().optional();
 
 export const transitions = {
   draft:     ['open', 'cancelled'],
@@ -45,6 +52,9 @@ const contactPersonInput = blankObjectToUndefined(z.object({
 
 export const tournamentInput = z.object({
   name:                   text.max(255),
+  // Optional echo only: the server takes the sport from the organizer account.
+  sport:                  z.enum(sports).optional(),
+  pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
   rules:                  text.optional(),
@@ -64,6 +74,7 @@ export const tournamentInput = z.object({
 
 export const tournamentPatch = z.object({
   name:                   text.max(255).optional(),
+  pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
   rules:                  text.optional(),
@@ -98,7 +109,7 @@ export const categoryInput = z.object({
   levelLabel:       text.max(100).optional(),
   entryFee:         z.number().min(0).max(1000000),
   slotLimit:        z.number().int().min(2).max(10000),
-  format:           z.enum(['group_then_knockout', 'round_robin', 'single_elimination']),
+  format:           z.enum(['group_then_knockout', 'round_robin', 'single_elimination', 'double_elimination']),
   numGroups:        z.number().int().min(2).max(64).optional(),
   groupSize:        z.number().int().min(2).max(64).optional(),
   qualifyPerGroup:  z.number().int().min(1).max(2).optional(),

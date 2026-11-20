@@ -6,6 +6,7 @@ const id = String;
 export function feeders(match, matches) {
   return matches.filter(other => other.status !== 'bye' && (
     (other.nextMatchId && id(other.nextMatchId) === id(match._id)) ||
+    [match.sourceMatchA, match.sourceMatchB].some(source => source && id(source) === id(other._id)) ||
     (other.stage === 'group' && id(other.categoryId) === id(match.categoryId) &&
       [match.sourceGroupA, match.sourceGroupB].filter(Boolean).includes(other.groupKey))
   ));
