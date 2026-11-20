@@ -165,7 +165,7 @@ export default function VerificationForm({ profile, onSubmitted }) {
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {error.includes("can't access") && (
-          <p className="text-sm"><Link to="/player/recovery" className="text-brand-accent hover:underline">I can&apos;t access my old account</Link></p>
+          <p className="text-sm"><Link to="/player/settings?tab=recovery" className="text-brand-accent hover:underline">Go to Settings &gt; Recover account</Link></p>
         )}
           <Button type="submit" size="sm" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit verification'}</Button>
         </form>

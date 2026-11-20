@@ -776,6 +776,7 @@ CREATE TABLE IF NOT EXISTS `matches` (
   `score_walkover` TINYINT(1) NULL,
   `score_note` TEXT NULL,
   `winner_registration_id` CHAR(24) NULL COMMENT 'Bracket winner highlight (W badge)',
+  `completed_at` DATETIME(3) NULL COMMENT 'When the umpire completed the match; bounds the correction window',
   `live_updated_at` DATETIME(3) NULL COMMENT 'LiveScores freshness',
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NULL,

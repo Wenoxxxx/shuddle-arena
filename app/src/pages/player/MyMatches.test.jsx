@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+const api = vi.hoisted(() => ({
+  tournamentList: vi.fn(),
+  schedulePlayer: vi.fn(),
+}));
+
+vi.mock('../../lib/api', () => ({
+  tournamentApi: { list: api.tournamentList },
+  schedulingApi: { player: api.schedulePlayer },
+}));
+
+import MatchesPage from './MyMatches';
+
+const match = {
+  id: 'm1', scheduledAt: '2028-05-01T02:00:00.000Z', court: 'Court 1', status: 'scheduled',
+  round: 'Semifinal 1', matchNumber: 'SF1', group: null, gamesPerMatch: 1,
+  mySide: 0, winnerSide: null, scores: [], outcomeType: null, categoryId: 'c1',
+  sides: [
+    { names: ['Mine Player'], rosterNames: ['PLAYER, Mine'], team: 'Club A' },
+    { names: ['Other Player'], rosterNames: ['PLAYER, Other'], team: 'Club B' },
+  ],
+};
+
+const schedule = {
+  days: [
+    { date: '2028-05-01', label: 'Day 1 - May 1' },
+    { date: '2028-05-02', label: 'Day 2 - May 2' },
+  ],
+  hasEntry: true,
+  unscheduledCount: 0,
+  filters: {
+    categories: [{ id: 'c1', name: "Men's Singles" }],
+    courts: [{ id: 'court1', name: 'Court 1' }],
+  },
+  data: [match],
+  meta: { page: 1, limit: 20, total: 1 },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.tournamentList.mockResolvedValue({ data: [{ _id: 't1', name: 'Matches Cup', schedulePublishedAt: '2028-04-01T00:00:00.000Z' }] });
+  api.schedulePlayer.mockResolvedValue(schedule);
+});
+
+afterEach(() => cleanup());
+
+describe('player Matches page', () => {
+  it('renders day tabs without a TBA tab, and checks My matches when the player has an entry', async () => {
+    render(<MemoryRouter><MatchesPage /></MemoryRouter>);
+    expect(await screen.findByRole('tab', { name: 'Day 1 - May 1' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /To be announced/i })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /My matches/ }).checked).toBe(true);
+    expect(await screen.findByText('PLAYER, Mine')).toBeTruthy();
+    const calls = api.schedulePlayer.mock.calls.map(call => call[1]);
+    expect(calls.some(query => query.mine === 'true')).toBe(true);
+    expect(calls.some(query => query.date === '2028-05-01')).toBe(true);
+    expect(calls.every(query => !('tba' in query))).toBe(true);
+  });
+
+  it('unchecking My matches reloads without the filter and paginates', async () => {
+    api.schedulePlayer.mockResolvedValue({ ...schedule, data: [], meta: { page: 1, limit: 20, total: 25 } });
+    render(<MemoryRouter><MatchesPage /></MemoryRouter>);
+    expect(await screen.findByText('No matches for these filters.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /My matches/ }));
+    await screen.findByText('No matches for these filters.');
+    const queries = api.schedulePlayer.mock.calls.map(call => call[1]);
+    expect(queries.some(query => !('mine' in query))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('No matches for these filters.')).toBeTruthy();
+    expect(api.schedulePlayer.mock.calls.at(-1)[1].page).toBe(2);
+  });
+});

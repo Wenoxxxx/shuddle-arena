@@ -15,7 +15,7 @@ Contribution and PR title conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Accounts have an optional profile picture. Use **My profile** to upload, replace, or remove your own picture. Upload a JPG, PNG, or WebP of up to 5 MB. Profiles without a picture show initials.
 
-Locked out of an old account? Use the "I can't access my old account" link on the sign-in page (or the duplicate-identity notice). From a new signed-in account, submit the old name and birthdate, a note, and a photo of your valid ID (max 3 requests per email per day). A Super Admin compares the new ID against the old account's stored documents, then approves with a 48-hour hold: the old address gets a one-time objection link, and the transfer applies only if nobody objects. Approval moves the old account to the new verified email, clears its sessions and password, sends a set-password link, and removes the new duplicate account. Entries and history stay. The requester only ever sees their own request status.
+Locked out of an old account? From a new signed-in account, open Settings > Recover account and submit the old name and birthdate, a note, and a photo of your valid ID (max 3 requests per email per day). A Super Admin compares the new ID against the old account's stored documents, then approves with a 48-hour hold: the old address gets a one-time objection link, and the transfer applies only if nobody objects. Approval moves the old account to the new verified email, clears its sessions and password, sends a set-password link, and removes the new duplicate account. Entries and history stay. The requester only ever sees their own request status.
 
 There are two tiers: a **general account** (email + password, for court booking) and a **Tournament Player** (a general account that passed tournament verification). Only Tournament Players can enter tournaments, be invited as partners, or register others. Minors sign up for their own accounts; under-18 verification requires a guardian ID.
 
@@ -27,7 +27,7 @@ Tournament verification is decided by the Super Admin, never by entry approval. 
 
 After verification, first name, last name, middle name, suffix, sex, birthdate, and the identity documents are locked. The birthdate can never be changed on any path. Contact number, address, team, profile picture, and account security stay editable. Name and sex corrections go through "Request a change" with preset reasons and proof documents; one open request per user, up to 3 per month, and new entries are blocked while a request is pending.
 
-The identity key is normalized last name | first name | birthdate (lowercase, accents, punctuation, and extra spaces removed; middle name and suffix ignored), unique across verified Tournament Players only. A verified clash blocks submission with a non-revealing message pointing at login, password reset, and account recovery.
+The identity key is normalized last name | first name | birthdate (lowercase, accents, punctuation, and extra spaces removed; middle name and suffix ignored), unique across verified Tournament Players only. A verified clash blocks submission with a non-revealing message pointing at login, password reset, and Settings > Recover account.
 
 ### 3.3 Profile pictures and private storage
 
@@ -47,13 +47,25 @@ Choose a bracket format and a knockout format when adding or editing a category.
 
 Registration review shows each entrant's picture or initials beside their name. Managers can use the picture as a visual reference while checking the required ID. The server records manager picture views in the audit log. Letters, emails, and exports contain names without profile pictures or picture links.
 
-### 11. Player schedule
+### 11. Matches
 
-After publication, players see **Time to be announced** for matches awaiting a slot. Standings and live scoring use the category’s stage rules.
+The player tab is **Matches** (the old "My matches" name and the separate tournament schedule page are gone; old schedule links redirect). One page per tournament: a tournament picker, inner day tabs generated from the court-planner days ("Day 1 - Aug 22", …; today by default while running, else Day 1). A filter bar searches player, team, category and court, filters by category, court and status, and toggles "My matches" (on by default when the player has an entry in the tournament). Pages hold 20 matches sorted by scheduled time then court, and refresh every few seconds. Matches involving the signed-in player carry WON/LOST badges. Only published schedules are visible. Players never see unscheduled matches; the organizer-only Unscheduled list holds what did not fit, and publishing is blocked until it is empty ("N matches still need a time").
 
-For an existing installation, stop the API and run `npm.cmd --prefix server run db:setup` before starting the updated server. This backfills category formats, preserves historical round rules, and updates the booking block index for daily windows.
+Every match has a scheduled time, including knockout matches with placeholder sides and bye-fed matches (scheduled right after their feeder plus one slot). Standings and live scoring use the category’s stage rules.
+
+### Scoring is done only by the umpire
+
+Organizers cannot enter or edit results: score entry, correction, manual completion, walkovers, retirements and disqualifications return 403 on organizer endpoints. The organizer keeps read-only live monitoring (with a "No umpire assigned" warning on matches without one), umpire assignment, code issuing, regeneration and reassignment.
+
+At the court the assigned umpire records points and undo, retirement (reason required), withdrawal/no-show (five-minute default timer, then walkover; double default when both sides are absent), and disqualification (reason required). When an entry withdraws before its match, the system records the walkover automatically.
+
+Correction window: the umpire may reopen a match they just completed until the next match on that court starts or 10 minutes pass, and only if the match it feeds has not started; otherwise the result is final and there is no other correction path. Reopening recomputes standings and downstream slots and is audited.
+
+For an existing installation, stop the API and run `npm.cmd --prefix server run db:setup` before starting the updated server. This backfills category formats, preserves historical round rules, records match completion times, and updates the booking block index for daily windows.
 
 ### 12. Spectator and player-facing views
+
+Every match list uses the same match card: date and time (Asia/Manila) with a colored court pill and the status (PENDING, LIVE, COMPLETED, W.O., RET.) in the header; two side rows with player names as "SURNAME, GIVEN NAME M. SUFFIX", team below, and the score on the right (points for one-game matches; games won with per-game scores for best-of-3); and a footer with the category and stage (for example "MID-LEVEL MEN'S DOUBLES [BRACKET G]"). The winner's row is emphasized, WON/LOST badges mark the signed-in player's decided matches. Live cards show a muted one-line "Next: <category> - <names> vs <names>" teaser for the next match on the same court, truncated with a tooltip. The umpire's court list uses a compact form.
 
 Official player lists, partner search, brackets, match cards, and history use initials avatars. These views never request private pictures. Existing sign-in and tournament publication rules still apply.
 
@@ -111,7 +123,7 @@ Official player lists, partner search, brackets, match cards, and history use in
 - Tournament Player verification under Profile > Tournament; only verified players can enter, be invited as partners, or be registered by another player
 - Register another player (singles) and doubles partner invites: searchable by name (min 3 letters), exact Tournament Player ID, or exact email; in-app plus email invites with one-time signed Accept/Decline links, 48-hour expiry, and a 24-hour reminder
 - Guest players (no account): tournament-scoped entries with a guest check, organizer-validated documents, and a 30-day document retention after completion
-- "I can't access my old account": claim a verified identity from a new account with a 48-hour hold, old-address objection link, and set-password link
+- Settings > Recover account: claim a verified identity from a new account with a 48-hour hold, old-address objection link, and set-password link
 - Submitter-only payment proof; a doubles partner sees a read-only payment notice; the submitter always pays the full fee
 - Tournament history and signed-in public completed-player records
 - Court reviews and settings
@@ -343,6 +355,8 @@ These are deliberately not decided in code:
 - Refund policy calculation, treatment of unverified submitted payments on cancellation, and missing-cutoff behavior.
 - Spectator/public access.
 - Admin rankings ownership and platform-wide masterlist timing.
+- Whether umpires should record disqualifications: currently yes — only the assigned umpire records them at the court, with a required reason; organizers cannot.
+- Admin score corrections: none — a completed match can only be reopened by its umpire inside the correction window; there is no other correction path.
 
 ## Design References
 

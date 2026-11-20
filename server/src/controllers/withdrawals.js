@@ -1,4 +1,5 @@
 import { id } from '../validators/common.js';
+import { fail } from '../utils/http.js';
 import { refundDecisionInput } from '../validators/withdrawals.js';
 import { createWithdrawalsService } from '../services/withdrawals.js';
 import { createRefundsService } from '../services/refunds.js';
@@ -13,7 +14,9 @@ export function createWithdrawalsController(models, connection, config) {
     withdraw: send(req => withdrawals.withdraw(req.user, id.parse(req.params.id), req.input)),
     list: async (req, res) => res.json(await withdrawals.list(req.user, req.queryInput)),
     decideRequest: send(req => withdrawals.decideRequest(req.user, id.parse(req.params.id), req.input)),
-    confirmWalkovers: send(req => withdrawals.confirmWalkovers(req.user, id.parse(req.params.id), req.input)),
+    confirmWalkovers: send(() => {
+      fail(403, 'FORBIDDEN', 'Walkovers are recorded automatically when an entry withdraws. No manual confirmation is needed.');
+    }),
     organizerCancel: send(req => withdrawals.organizerCancel(req.user, id.parse(req.params.id), req.input)),
     lateEntry: send(req => withdrawals.lateEntry(req.user, id.parse(req.params.id), req.input)),
     postpone: send(req => withdrawals.postpone(req.user, id.parse(req.params.id), req.input)),

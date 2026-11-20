@@ -397,7 +397,7 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `POST /tournaments/:id/schedule/:matchId/earliest` | Linked tournament organizer | `{scheduleRevision}`; moves the match to that slot and audits the change; 409 when locked or no slot fits |
 | `POST /tournaments/:id/schedule/publish` | Linked tournament organizer | `{scheduleRevision}`; severe conflicts or existing bookings → 409 |
 | `POST /tournaments/:id/schedule/courts/:courtId/cancel` | Linked tournament organizer | `{scheduleRevision}`; returns affected matches and releases blocks |
-| `GET /tournaments/:id/schedule/player` | Signed-in player | Published schedule only; paginated filters: category, court, Manila date, player/team |
+| `GET /tournaments/:id/schedule/player` | Signed-in player | Published schedule only; day tabs from court days, `date`, `tba`, `status`, `mine`, paginated filters: category, court, player/team; `mySide` and `gamesPerMatch` per match |
 | `GET /my/matches` | Signed-in player | Paginated upcoming/past matches and next-match highlight |
 | `GET /organizer/players` | Linked tournament organizer | Required `tournamentId`; active, paid entries only; paginated category/search filters |
 
@@ -414,7 +414,7 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /entries/:id/withdraw` | Either player on the entry | `{reason,note?}`; withdraw before cutoff or submit a request after it |
 | `GET /organizer/withdrawals` | Linked organizer/admin | `view=requests|withdrawn`, optional `tournamentId,page,limit` |
 | `PATCH /organizer/withdrawals/:id/request` | Linked organizer/admin | `{action:"approve"|"deny",note?}` |
-| `POST /organizer/withdrawals/:id/walkovers` | Linked organizer/admin | `{confirm?}`; review and confirm unplayed match walkovers after draw lock |
+| `POST /organizer/withdrawals/:id/walkovers` | — | Removed: walkovers are recorded automatically on withdrawal (`403`) |
 | `POST /organizer/registrations/:id/late-entry` | Linked organizer/admin | `{action:"refund"|"reset_draw",confirm?,reason?,note?}`; reset only when existing matches have no scores |
 | `POST /organizer/registrations/:id/cancel` | Linked organizer/admin | `{reason (3–500 chars), confirm?}`; cancel an `approved`, `payment_submitted` or `active` entry before the tournament day (Manila midnight). Without `confirm` → 409 `CONFIRMATION_REQUIRED` with `details {refund, paid, drawLocked, walkovers, amount}`. Paid entries go to the refund queue (source `organizer_cancelled`) only while the category draw is unlocked; once the draw is locked there is no refund, and the entry's unplayed matches become walkovers immediately. A draft draw that lists the entry must be regenerated (`regenerateDraw: true`). Players are notified in-app and by email. Errors: 403 not your tournament, 409 `CONFLICT` wrong status, live match or closed tournament, 409 `CANCELLATION_CLOSED` on or after the tournament day |
 | `GET /organizer/refunds` | Linked organizer/admin | Optional `tournamentId,status,q,page,limit`; queue totals |
@@ -435,8 +435,8 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/revoke` | Linked organizer/admin | `{}` |
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/code-sent` | Linked organizer/admin | `{}`; records manual code delivery |
 | `GET /organizer/matches` | Linked organizer/admin | Read-only monitor. Required `tournamentId`; optional `status`, `q` (player or team) and pagination. Organizers cannot enter or change scores |
-| `POST /umpire/matches/:matchId/result` | Assigned, unlocked umpire | `{assignmentId,expectedSequence,outcomeType,winnerSide?,games?,reason?}`; `403` if another umpire owns the match |
-| `PATCH /umpire/matches/:matchId/correction` | Assigned, unlocked umpire | Correct a result; `resetDownstream` required if played downstream matches change |
+| `POST /umpire/matches/:matchId/result` | Assigned, unlocked umpire | `{assignmentId,expectedSequence,outcomeType,winnerSide?,games?,reason?}` (reason required for retirement and disqualification); `403` if another umpire owns the match |
+| `PATCH /umpire/matches/:matchId/correction` | Assigned, unlocked umpire | Correct a result within 10 minutes and before the next court match or fed match starts; `COMPLETED` matches otherwise final |
 | `GET /umpire/assignments` | Player | Own invitations and active assignments |
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
@@ -449,7 +449,7 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /umpire/matches/:matchId/undo` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/prompt` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
-| `POST /umpire/matches/:matchId/retire` | Assigned player after unlock | Losing side and optional reason |
+| `POST /umpire/matches/:matchId/retire` | Assigned player after unlock | Losing side and required reason |
 | `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both"}` |
 | `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
@@ -553,7 +553,7 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | `GET /tournaments/:id/results` | Signed in | Per-category completion, champion, runner-up and joint third |
 | `GET /tournaments/:id/champions` | Linked organizer/admin | Champion player IDs and names, readable by the next edition for defending-champion seeding |
 | `POST /tournaments/:id/complete` | Linked organizer/admin | `{confirm}`; 409 `CONFIRMATION_REQUIRED` lists unfinished categories. Sets completed, publishes and locks results |
-| `POST /tournaments/:id/categories/:catId/entries/:entryId/disqualify` | Linked organizer/admin | `{confirm,reason?}`; played results stand, unplayed matches become walkovers after confirmation |
+| `POST /tournaments/:id/categories/:catId/entries/:entryId/disqualify` | — | Removed: only the assigned umpire records disqualifications at the court (`403`) |
 
 Standings are recomputed from stored matches on every read; there is no standings collection. Ranking is fixed: match wins, then head-to-head when exactly two entries are tied, then game difference, point difference and total points for three or more, then defending champion and earlier registration. There is no organizer setting and no random source.
 

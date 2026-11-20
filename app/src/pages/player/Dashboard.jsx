@@ -58,7 +58,7 @@ export default function Dashboard() {
               <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="text-base font-semibold text-foreground">Next match</CardTitle>
-                  <Link to="/player/matches" className="text-sm font-medium text-brand-accent hover:underline">My matches</Link>
+                  <Link to="/player/matches" className="text-sm font-medium text-brand-accent hover:underline">Matches</Link>
                 </div>
               </CardHeader>
               <CardContent>

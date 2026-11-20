@@ -59,7 +59,7 @@ export const defaultTimerInput = z.object({
 }).strict();
 export const retirementInput = scoreActionInput.extend({
   losingSide: z.enum(['A', 'B']),
-  reason: z.string().trim().max(500).optional(),
+  reason: z.string().trim().min(1).max(500),
 }).strict();
 export const managerMatchesQuery = pageQuery.extend({
   q: z.string().trim().min(1).max(100).optional(),
@@ -90,5 +90,11 @@ export const resultInput = z.object({
   }
   if (['WALKOVER', 'RETIRED', 'DISQUALIFIED'].includes(value.outcomeType) && !value.winnerSide) {
     context.addIssue({ code: 'custom', path: ['winnerSide'], message: 'Choose the winning side' });
+  }
+  if (value.outcomeType === 'DISQUALIFIED' && !value.reason?.trim()) {
+    context.addIssue({ code: 'custom', path: ['reason'], message: 'Disqualification needs a reason' });
+  }
+  if (value.outcomeType === 'RETIRED' && !value.reason?.trim()) {
+    context.addIssue({ code: 'custom', path: ['reason'], message: 'Retirement needs a reason' });
   }
 });

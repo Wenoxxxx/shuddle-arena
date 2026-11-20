@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import MatchCard from '../../components/tournament/MatchCard';
+import { getNextMatch } from '../../lib/next-match';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent } from '../../components/ui/card';
 import { tournamentApi, liveScoreApi } from '../../lib/api';
 
 const PAGE_SIZE = 20;
-const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', {
-  timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short',
-}).format(new Date(value)) : '—';
 
 function Score({ games, currentGame, status }) {
   return <div className="flex flex-wrap items-center gap-2">
@@ -112,21 +110,13 @@ export default function LiveScoresPage() {
     {loading && !visibleMatches.length ? <p className="text-sm text-muted-foreground" role="status">Loading scores…</p>
       : visibleMatches.length === 0 ? <p className="text-sm text-muted-foreground">No matches for this filter.</p>
         : <div className="space-y-3">
-          {visibleMatches.map(match => <Card key={match.id}>
-            <CardContent className="space-y-3 p-3 sm:p-4">
-              <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <p className="break-words font-semibold text-foreground">{match.round} · {match.matchNumber}</p>
-                  <p className="break-words text-sm text-muted-foreground">{match.sides.map(side => side.names.join(' / ') || 'TBD').join(' vs ')}</p>
-                  <p className="break-words text-xs text-muted-foreground">{match.sides.map(side => side.team).join(' · ')} · {match.court} · {manilaTime(match.scheduledAt)} (Manila)</p>
-                </div>
-                <span className="text-xs font-semibold uppercase text-muted-foreground">{match.status}</span>
-              </div>
+          {visibleMatches.map(match => <MatchCard key={match.id} match={{ ...match, scores: match.score ?? [] }} category={match.category} next={getNextMatch(visibleMatches, match)}>
+            <div className="space-y-2">
               <Score games={match.score} currentGame={match.currentGame} status={match.status} />
               {!selectedMatchId && <Link className="text-sm font-medium text-brand-accent hover:underline"
                 to={`/player/live?match=${encodeURIComponent(match.id)}`}>Follow match</Link>}
-            </CardContent>
-          </Card>)}
+            </div>
+          </MatchCard>)}
         </div>}
     {!selectedMatchId && meta && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
       <span>Page {page} of {pages} · {meta.total} matches</span>

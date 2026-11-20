@@ -387,7 +387,7 @@ export function createSchedulingService(models, connection) {
       const tournament = await managerAccess(models, user, tournamentId);
       const [courts, categories] = await Promise.all([
         models.tournament_courts.find({ tournamentId }).sort({ name: 1 }).lean(),
-        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel drawStatus').lean(),
+        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel drawStatus stageFormats legacyRoundFormats').lean(),
       ]);
       const lockedIds = categories.filter(category => category.drawStatus === 'locked').map(category => category._id);
       const categoryIds = query.categoryId
@@ -401,18 +401,75 @@ export function createSchedulingService(models, connection) {
       }
       const matches = await models.matches.find(matchFilter).lean();
       const conflicts = await detectScheduleConflicts(models, tournament._id, matches, courts, tournament);
-      const [visibleMatches, visibleTotal] = await Promise.all([
-        models.matches.find(matchFilter).sort({ scheduledAt: 1, stage: 1, roundNo: 1, position: 1 })
-          .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
-        models.matches.countDocuments(matchFilter),
+      // Timed matches first (by time), then unscheduled playable matches, then BYE/cancelled.
+      // MongoDB sorts null scheduledAt first, which buried real matches under TBD cards.
+      const rank = match => (match.scheduledAt && match.courtId ? 0
+        : (match.status === 'bye' || match.status === 'cancelled' ? 2 : 1));
+      const timeOf = match => (match.scheduledAt ? +new Date(match.scheduledAt) : 0);
+      const ordered = [...matches].sort((left, right) =>
+        rank(left) - rank(right) || timeOf(left) - timeOf(right) ||
+        String(left.stage ?? '').localeCompare(String(right.stage ?? '')) ||
+        (left.roundNo ?? 0) - (right.roundNo ?? 0) || (left.position ?? 0) - (right.position ?? 0) ||
+        String(left._id).localeCompare(String(right._id)));
+      const visibleTotal = ordered.length;
+      const visibleMatches = ordered.slice((query.page - 1) * query.limit, query.page * query.limit);
+      const managerEntries = await entryPlayers(models, visibleMatches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean));
+      const managerUserIds = [...new Set([...managerEntries.values()].flatMap(entry => entry.playerIds.map(String)))];
+      const [managerUsers, managerAssignments] = await Promise.all([
+        models.users.find({ _id: { $in: managerUserIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean(),
+        models.umpire_assignments.find({
+          tournamentId, status: { $in: ['invited', 'accepted', 'active'] },
+          day: { $in: [...new Set(visibleMatches.filter(match => match.scheduledAt).map(match => manilaDayKey(match.scheduledAt)))] },
+        }).select('playerId status day tournamentCourtId unlockedAt').lean(),
       ]);
+      const managerNameById = new Map(managerUsers.map(item => [String(item._id), playerName(item.profile)]));
+      const managerRosterById = new Map(managerUsers.map(item => [String(item._id), rosterName(item.profile)]));
+      const managerCourtNameById = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court]));
+      const managerUmpireBySlot = new Map();
+      for (const assignment of managerAssignments) {
+        const owner = managerUsers.find(item => String(item._id) === String(assignment.playerId));
+        managerUmpireBySlot.set(`${assignment.tournamentCourtId}:${assignment.day}`, owner ? playerName(owner.profile) : 'Umpire');
+      }
+      const managerCategoryById = new Map(categories.map(category => [String(category._id), category]));
       const page = query.page;
       const pagedConflicts = conflicts.slice((page - 1) * query.limit, page * query.limit);
+      const unscheduled = matches
+        .filter(match => match.status !== 'bye' && match.status !== 'cancelled' && (!match.scheduledAt || !match.courtId))
+        .map(match => ({
+          id: match._id, round: match.round, number: match.matchNumber,
+          reason: match.unscheduledReason ?? 'Awaiting placement.',
+        }));
+      const categoryLabelOf = category => [
+        { mens: "Men's", womens: "Women's", mixed: 'Mixed' }[category.gender],
+        category.type === 'doubles' ? 'Doubles' : 'Singles', category.ageGroup, category.levelLabel,
+      ].filter(Boolean).join(' · ');
       return {
         tournament: { _id: tournament._id, name: tournament.name, scheduleRevision: tournament.scheduleRevision ?? 0, schedulePublishedAt: tournament.schedulePublishedAt ?? null, scoringSettings: settingsFor(tournament) },
-        matches: visibleMatches,
+        matches: visibleMatches.map(match => {
+          const court = managerCourtNameById.get(String(match.courtId));
+          return {
+            ...match,
+            category: categoryLabelOf(managerCategoryById.get(String(match.categoryId)) ?? {}),
+            gamesPerMatch: stageRules(managerCategoryById.get(String(match.categoryId)), tournament, match).gamesPerMatch,
+            court: court?.name ?? 'Court',
+            scores: match.score?.sets ?? [],
+            group: match.groupKey ?? null,
+            umpire: match.scheduledAt && court
+              ? managerUmpireBySlot.get(`${court._id}:${manilaDayKey(match.scheduledAt)}`) ?? null
+              : null,
+            sides: [match.entryA, match.entryB].map(entryId => {
+              const entry = managerEntries.get(String(entryId));
+              if (!entry) return 'TBD';
+              return {
+                names: entry.playerIds.map(id => managerNameById.get(String(id))).filter(Boolean),
+                rosterNames: entry.playerIds.map(id => managerRosterById.get(String(id))).filter(Boolean),
+                team: entry.teamName || 'None',
+              };
+            }),
+          };
+        }),
         courts, categories, conflicts: pagedConflicts,
-        meta: { page, limit: query.limit, total: visibleTotal, conflictTotal: conflicts.length },
+        meta: { page, limit: query.limit, total: visibleTotal, conflictTotal: conflicts.length, unscheduledCount: unscheduled.length, unscheduled },
       };
     },
 
@@ -505,7 +562,7 @@ export function createSchedulingService(models, connection) {
           const entries = await entryPlayers(models, [updated.entryA, updated.entryB].filter(Boolean), session);
           await notifyEntries(models, [...entries.values()], nextTournament, {
             title: 'Schedule changed', message: `${updated.round} has a new time or court.`,
-            actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+            actionUrl: `/player/matches?tournament=${tournamentId}`,
           }, session);
         }
         return { match: updated, previous };
@@ -551,7 +608,7 @@ export function createSchedulingService(models, connection) {
           const entries = await entryPlayers(models, [updated.entryA, updated.entryB].filter(Boolean), session);
           await notifyEntries(models, [...entries.values()], nextTournament, {
             title: 'Schedule changed', message: `${updated.round} has a new time or court.`,
-            actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+            actionUrl: `/player/matches?tournament=${tournamentId}`,
           }, session);
         }
         return { match: updated, previous };
@@ -607,7 +664,7 @@ export function createSchedulingService(models, connection) {
             const entries = await entryPlayers(models, [match.entryA, match.entryB].filter(Boolean), session);
             await notifyEntries(models, [...entries.values()], nextTournament, {
               title: 'Schedule changed', message: `${match.round} was moved to a different court or time.`,
-              actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+              actionUrl: `/player/matches?tournament=${tournamentId}`,
             }, session);
           }
         }
@@ -635,11 +692,13 @@ export function createSchedulingService(models, connection) {
         if (nextTournament.schedulePublishedAt) fail(409, 'CONFLICT', 'Schedule is already published');
         const lockedIds = await models.tournament_categories.find({ tournamentId, drawStatus: 'locked' }).distinct('_id').session(session);
         const [matches, courts] = await Promise.all([
-          models.matches.find({ tournamentId, categoryId: { $in: lockedIds }, status: { $ne: 'bye' } }).session(session).lean(),
+          models.matches.find({ tournamentId, categoryId: { $in: lockedIds }, status: { $nin: ['bye', 'cancelled'] } }).session(session).lean(),
           models.tournament_courts.find({ tournamentId, status: 'active' }).session(session).lean(),
         ]);
         if (!matches.length) fail(409, 'CONFLICT', 'No played matches are ready to publish');
         if (!matches.some(match => match.scheduledAt && match.courtId)) fail(409, 'CONFLICT', 'Place at least one match before publishing');
+        const unscheduled = matches.filter(match => !match.scheduledAt || !match.courtId);
+        if (unscheduled.length) fail(409, 'UNSCHEDULED', `${unscheduled.length} matches still need a time`);
         const conflicts = await detectScheduleConflicts(models, tournamentId, matches, courts, nextTournament);
         if (conflicts.length) fail(409, 'SCHEDULE_CONFLICTS', `Resolve ${conflicts.length} schedule conflict(s) before publishing`);
         await syncDayBlocks(models,nextTournament,courts,session);
@@ -653,7 +712,7 @@ export function createSchedulingService(models, connection) {
         ]);
         await notifyEntries(models, entries, nextTournament, {
           title: 'Tournament schedule published', message: 'Your match times and courts are now available.',
-          actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+          actionUrl: `/player/matches?tournament=${tournamentId}`,
         }, session);
         return {
           matchCount: matches.filter(m => m.scheduledAt).length, publishedAt: new Date(),
@@ -703,7 +762,7 @@ export function createSchedulingService(models, connection) {
         }).select('playerIds').session(session).lean();
         await notifyEntries(models, entries, nextTournament, {
           title: 'Tournament court cancelled', message: `${court.name} was cancelled. Affected matches need a new court and time.`,
-          actionUrl: `/player/tournaments/${tournamentId}/schedule`,
+          actionUrl: `/player/matches?tournament=${tournamentId}`,
         }, session);
         return { court, affectedMatches: matches };
       });
@@ -730,7 +789,8 @@ export function createSchedulingService(models, connection) {
         : lockedCategoryIds;
       const filter = {
         tournamentId, categoryId: { $in: categoryIds },
-        status: { $in: ['scheduled', 'live', 'completed', 'walkover'] },
+        status: query.status ?? { $in: ['scheduled', 'live', 'completed', 'walkover'] },
+        scheduledAt: { $type: 'date' },
       };
       if (query.courtId) filter.courtId = query.courtId;
       if (query.date) {
@@ -738,6 +798,9 @@ export function createSchedulingService(models, connection) {
         const end = new Date(+start + 86400000);
         filter.scheduledAt = { $gte: start, $lt: end };
       }
+      const myEntryIds = (await models.tournament_registrations.find({ tournamentId, playerIds: user._id }).select('_id').lean())
+        .map(entry => entry._id);
+      if (query.mine) filter.registrationIds = { $in: myEntryIds };
       if (query.q) {
         const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const terms = query.q.trim().split(/[\s,]+/).filter(Boolean).map(term => new RegExp(escape(term), 'i'));
@@ -753,14 +816,15 @@ export function createSchedulingService(models, connection) {
         }).select('_id').lean();
         filter.registrationIds = { $in: entries.map(item => item._id) };
       }
-      const matches = await models.matches.find(filter).sort({ scheduledAt: 1, _id: 1 })
+      const matches = await models.matches.find(filter).sort({ scheduledAt: 1, courtId: 1, _id: 1 })
         .skip((query.page - 1) * query.limit).limit(query.limit).lean();
       const [total, courts, categories, entries] = await Promise.all([
         models.matches.countDocuments(filter),
-        models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean(),
-        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel').lean(),
+        models.tournament_courts.find({ tournamentId }).select('_id courtListingId name windows').lean(),
+        models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean(),
         entryPlayers(models, matches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean)),
       ]);
+      const unscheduledCount = 0;
       const userIds = [...new Set([...entries.values()].flatMap(entry => entry.playerIds.map(String)))];
       const users = await models.users.find({ _id: { $in: userIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
       const nameById = new Map(users.map(item => [String(item._id), playerName(item.profile)]));
@@ -769,8 +833,21 @@ export function createSchedulingService(models, connection) {
       const courtIds = courts.map(court => ({
         id: court.courtListingId ?? court._id, name: court.name,
       }));
+      const categoryById = new Map(categories.map(category => [String(category._id), category]));
+      const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const dayKeys = [...new Set(courts.flatMap(court => (court.windows ?? []).map(window => manilaDayKey(window.startAt))))].sort();
+      const days = dayKeys.map((date, index) => {
+        const parts = manilaParts(manilaDateTime(date, '00:00'));
+        return { date, label: `Day ${index + 1} - ${MONTHS[Number(parts.month) - 1]} ${Number(parts.day)}` };
+      });
+      const sideEntries = match => [match.entryA, match.entryB].map(entryId => entries.get(String(entryId)));
+      const mySideOf = match => {
+        const index = sideEntries(match).findIndex(entry => entry?.playerIds.some(playerId => String(playerId) === String(user._id)));
+        return index < 0 ? null : index;
+      };
       return {
-        tournament: tournament.name,
+        tournament: { id: tournament._id, name: tournament.name, startsAt: tournament.startsAt ?? null, endsAt: tournament.endsAt ?? null },
+        days, hasEntry: myEntryIds.length > 0, unscheduledCount,
         filters: {
           categories: categories.map(category => ({
             id: category._id,
@@ -783,14 +860,15 @@ export function createSchedulingService(models, connection) {
         },
         data: matches.map(match => ({
           id: match._id, scheduledAt: match.scheduledAt, categoryId: match.categoryId,
-          round: match.round, group: match.groupKey, status: match.status, outcomeType: match.outcomeType,
+          round: match.round, matchNumber: match.matchNumber, group: match.groupKey, status: match.status, outcomeType: match.outcomeType,
           scores: (match.score?.sets ?? []).map(({ a, b }) => ({ a, b })),
+          gamesPerMatch: stageRules(categoryById.get(String(match.categoryId)), tournament, match).gamesPerMatch,
+          mySide: mySideOf(match),
           winnerSide: match.winnerRegistrationId
             ? [match.entryA, match.entryB].findIndex(entry => String(entry) === String(match.winnerRegistrationId))
             : null,
           court: courtNameById.get(String(match.courtId)) ?? 'Court',
-          sides: [match.entryA, match.entryB].map(entryId => {
-            const entry = entries.get(String(entryId));
+          sides: sideEntries(match).map(entry => {
             if (!entry) return 'TBD';
             const names = entry.playerIds.map(id => nameById.get(String(id))).filter(Boolean);
             const rosterNames = entry.playerIds.map(id => rosterNameById.get(String(id))).filter(Boolean);
@@ -815,7 +893,7 @@ export function createSchedulingService(models, connection) {
         registrationIds: { $in: entryIds },
         status: { $in: ['scheduled', 'live', 'completed', 'walkover'] },
       };
-      if (query.section === 'upcoming') filter.$or = [{ scheduledAt:{ $gte:new Date() } },{scheduledAt:null,status:'scheduled'}];
+      if (query.section === 'upcoming') filter.scheduledAt = { $gte: new Date() };
       else filter.scheduledAt = { $lt: new Date() };
       const [matches, total] = await Promise.all([
         models.matches.find(filter).sort({ scheduledAt: query.section === 'upcoming' ? 1 : -1 })
@@ -830,17 +908,18 @@ export function createSchedulingService(models, connection) {
       const [entryRows, playerIds, tournaments, courts, tournamentCourts] = await Promise.all([
         models.tournament_registrations.find({ _id: { $in: allEntryIds } }).select('_id playerIds teamName').lean(),
         models.tournament_registrations.find({ _id: { $in: allEntryIds } }).distinct('playerIds'),
-        models.tournaments.find({ _id: { $in: allMatches.map(match => match.tournamentId) } }).select('name').lean(),
+        models.tournaments.find({ _id: { $in: allMatches.map(match => match.tournamentId) } }).select('name scoringSettings').lean(),
         models.courts.find({}).select('name').lean(),
         models.tournament_courts.find({ tournamentId: { $in: allMatches.map(match => match.tournamentId) } }).select('_id courtListingId name').lean(),
       ]);
       const users = await models.users.find({ _id: { $in: playerIds } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
       const entryById = new Map(entryRows.map(entry => [String(entry._id), entry]));
       const nameById = new Map(users.map(item => [String(item._id), playerName(item.profile)]));
-      const tournamentById = new Map(tournaments.map(item => [String(item._id), item.name]));
+      const tournamentById = new Map(tournaments.map(item => [String(item._id), item]));
       const courtNames = new Map(courts.map(item => [String(item._id), item.name]));
       for (const item of tournamentCourts) courtNames.set(String(item.courtListingId ?? item._id), item.name);
-      const categories = await models.tournament_categories.find({_id:{$in:allMatches.map(m=>m.categoryId)}}).select('type gender ageGroup levelLabel').lean();
+      const categories = await models.tournament_categories.find({_id:{$in:allMatches.map(m=>m.categoryId)}}).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean();
+      const categoryById = new Map(categories.map(c => [String(c._id), c]));
       const categoryNames = new Map(categories.map(c=>[String(c._id),[c.levelLabel,c.ageGroup,
         {mens:"Men's",womens:"Women's",mixed:"Mixed"}[c.gender],c.type].filter(Boolean).join(' ')]));
       const rosterNames = new Map(users.map(user => [String(user._id), rosterName(user.profile)]));
@@ -856,9 +935,12 @@ export function createSchedulingService(models, connection) {
           };
         });
         return {
-          id:match._id, tournament: tournamentById.get(String(match.tournamentId)) ?? 'Tournament',
+          id:match._id, tournament: tournamentById.get(String(match.tournamentId))?.name ?? 'Tournament',
           scheduledAt: match.scheduledAt, court: courtNames.get(String(match.courtId)) ?? 'Court',
           sides, category:categoryNames.get(String(match.categoryId)), group:match.groupKey, round:match.round,
+          matchNumber: match.matchNumber,
+          gamesPerMatch: stageRules(categoryById.get(String(match.categoryId)), tournamentById.get(String(match.tournamentId)) ?? {}, match).gamesPerMatch,
+          mySide: mySideIndex < 0 ? null : mySideIndex,
           scores:match.score?.sets ?? [], outcomeType:match.outcomeType,
           winnerSide:match.winnerRegistrationId ? [match.entryA,match.entryB].findIndex(id=>String(id)===String(match.winnerRegistrationId)) : null,
           team: sides[mySideIndex]?.team ?? 'None',
@@ -920,7 +1002,7 @@ export async function runScheduleReminderJob({ models, now = new Date() }) {
         userId, type: 'match', channel: 'in_app', title: "You're next",
         message: `${tournament.name}: ${match.round} is next on its court or starts soon.`,
         related: { tournamentId: match.tournamentId, matchId: match._id },
-        actionUrl: `/player/tournaments/${match.tournamentId}/schedule`,
+        actionUrl: `/player/matches?tournament=${match.tournamentId}`,
       })), { session, ordered: true });
       return true;
     });
