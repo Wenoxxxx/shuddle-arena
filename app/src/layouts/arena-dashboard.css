@@ -2,11 +2,9 @@
    applied to every role's dashboard through the arena-dash class in DashboardLayout.jsx.
    Unlayered on purpose: it must beat Tailwind's layered utilities without !important.
 
-   Radius scale, by size and nesting (a nested corner is never rounder than its parent):
-     4px  control  buttons, inputs, selects, chips, badges, sidebar items
-     6px  inner    list rows, stat tiles, tab bars, alerts, menus and popovers
-     10px surface  cards, tables, dialogs, the sidebar panel
-     50%  round    avatars and status dots only
+   Radius: one value, --arena-radius (8px), on every corner: buttons, inputs, chips, cards,
+   tables, menus, dialogs and the sidebar. Only avatars, swatches and status dots stay round.
+   The control/inner/surface tokens all point at it, so a future scale is a one-line change.
    Sidebar and content share the brand background; green marks only the active page,
    primary buttons and links. */
 
@@ -14,13 +12,13 @@
   --arena-line: color-mix(in srgb, var(--color-brand-accent) 18%, transparent);
   --arena-tile: color-mix(in srgb, var(--color-brand-accent) 6%, var(--color-brand-bg));
   --arena-ink: var(--color-brand-accent);
-  --arena-control-radius: 4px;
-  --arena-inner-radius: 6px;
-  --arena-surface-radius: 10px;
+  --arena-control-radius: var(--arena-radius);
+  --arena-inner-radius: var(--arena-radius);
+  --arena-surface-radius: var(--arena-radius);
   --font-display: 'Geist', system-ui, sans-serif;
   --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
   /* Fallback for radius utilities not mapped in section 6. */
-  --radius: 4px;
+  --radius: var(--arena-radius);
   --background: var(--color-brand-bg);
   --border: var(--arena-line);
   --input: color-mix(in srgb, var(--color-brand-accent) 24%, transparent);
@@ -40,11 +38,13 @@
 }
 /* Dialogs and popovers portal to <body>; give them the same fonts and corners. */
 html:has(.arena-dash) {
+  --arena-radius: 8px;
   --font-display: 'Geist', system-ui, sans-serif;
   --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
 }
-html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-content']) { border-radius: 10px; }
-html:has(.arena-dash) :is([data-slot='popover-content'], [data-slot='select-content']) { border-radius: 6px; }
+html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-content'], [data-slot='popover-content'], [data-slot='select-content'], [role='dialog']) {
+  border-radius: var(--arena-radius);
+}
 
 /* Sign-out confirm, rendered by the sidebar. */
 .arena-dash .popup-scrim [role='dialog'] { border-radius: var(--arena-surface-radius); }
@@ -146,10 +146,12 @@ html:has(.arena-dash) :is([data-slot='popover-content'], [data-slot='select-cont
 }
 
 /* 6. Radius utilities mapped onto the scale (sm/md control, lg inner, xl and up surface). */
-.arena-dash :is(.rounded, .rounded-sm, .rounded-md) { border-radius: var(--arena-control-radius); }
-.arena-dash .rounded-lg { border-radius: var(--arena-inner-radius); }
-.arena-dash :is(.rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: var(--arena-surface-radius); }
-.arena-dash :is([data-slot='tabs-list'], [role='alert']) { border-radius: var(--arena-inner-radius); }
+/* html:has scope also reaches dialogs portalled to <body>. Arbitrary values (rounded-[4px])
+   are included; the shell frame keeps its own square corners. */
+html:has(.arena-dash) :is(.rounded, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-4xl, [class*='rounded-[']):not(.dash-frame, .dash-column),
+html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='alert']) {
+  border-radius: var(--arena-radius);
+}
 
 /* Controls come after the mapping so they beat their own rounded-* classes.
    Pills (rounded-full with side padding) square up too. */
