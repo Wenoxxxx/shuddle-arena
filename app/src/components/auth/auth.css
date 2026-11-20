@@ -159,7 +159,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-page [data-slot='input'],
 .auth-page [data-slot='checkbox'],
 .auth-progress *,
-.auth-strength * {
+.auth-checklist * {
   transition-property: color, background-color, border-color, box-shadow;
 }
 .auth-page [data-slot='button']:active { translate: none; }
@@ -435,33 +435,30 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   color: var(--color-brand-text-mute);
 }
 
-/* Password strength bar + rule checklist, shared by signup and password reset. */
-.auth-strength {
-  display: grid;
+/* Password rule chips, shared by signup and password reset. */
+.auth-checklist {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: var(--auth-label-gap);
-}
-.auth-strength-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-.auth-strength-bar span { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--border) 70%, transparent); }
-.auth-strength-bar[data-level='1'] span[data-on='true'],
-.auth-strength-bar[data-level='2'] span[data-on='true'] { background: var(--destructive); }
-.auth-strength-bar[data-level='3'] span[data-on='true'] { background: #d97706; }
-.auth-strength-bar[data-level='4'] span[data-on='true'] { background: #65a30d; }
-.auth-strength-bar[data-level='5'] span[data-on='true'] { background: var(--color-brand-accent); }
-.auth-strength-label { font-size: 11px; line-height: 16px; color: var(--color-brand-text-mute); }
-.auth-strength-label strong { font-weight: 600; color: var(--color-brand-text); }
-.auth-checklist {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 12px;
   font-size: 11px;
   line-height: 16px;
   color: var(--color-brand-text-mute);
 }
-.auth-checklist li { display: flex; align-items: center; gap: 6px; }
+.auth-checklist li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--auth-control-radius);
+}
 .auth-content .auth-checklist svg { width: 12px; height: 12px; }
-.auth-checklist li[data-met='true'] { color: var(--color-brand-accent); }
-@media (max-width: 360px) { .auth-checklist { grid-template-columns: 1fr; } }
+.auth-checklist li[data-met='true'] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--color-brand-accent) 12%, transparent);
+  color: var(--color-brand-accent);
+}
 
 /* Reserved hint/error row under a field so feedback never shifts the form. */
 .auth-hint {

@@ -219,7 +219,6 @@ export default function SignUp() {
               value={form.password}
               onChange={event => setForm(previous => ({ ...previous, password: event.target.value }))}
               minLength={MIN_PASSWORD_LENGTH}
-              placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
               describedBy="google-signup-rules"
             >
               <PasswordChecklist id="google-signup-rules" value={form.password} />
@@ -230,7 +229,6 @@ export default function SignUp() {
               value={form.confirmPassword}
               onChange={event => setForm(previous => ({ ...previous, confirmPassword: event.target.value }))}
               minLength={MIN_PASSWORD_LENGTH}
-              placeholder="Repeat your password"
             />
             {form.confirmPassword && form.password !== form.confirmPassword && <p role="alert" className="auth-error">Passwords don't match</p>}
             <div className="auth-consent">
@@ -392,7 +390,6 @@ export default function SignUp() {
                   minLength={MIN_PASSWORD_LENGTH}
                   value={form.password}
                   onChange={handleChange}
-                  placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
                   describedBy="signup-password-rules"
                 >
                   <PasswordChecklist id="signup-password-rules" value={form.password} />
@@ -404,7 +401,6 @@ export default function SignUp() {
                   label="Confirm password"
                   value={form.confirmPassword}
                   onChange={handleChange}
-                  placeholder="Repeat your password"
                   invalid={Boolean(form.confirmPassword && form.password !== form.confirmPassword)}
                   describedBy="signup-confirm-error"
                 >
