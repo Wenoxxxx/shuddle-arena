@@ -208,7 +208,7 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
-| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments,organizerSport` (`badminton` or `pickleball` for organizers, `null` otherwise) |
+| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments,organizerSport` (`badminton` or `pickleball` for organizers, `null` otherwise), `organizerSportChosen` (false when no sport is saved yet, so the organizer can pick one) |
 | `POST /auth/logout` | Any | `{}`; destroys session, clears cookie; 204 |
 | `POST /auth/forgot-password` | Public | `{email}`; currently 503 `NOT_CONFIGURED` |
 | `POST /auth/reset-password` | Public | `{token,password}`; accepts the 6-digit emailed code or a 64-hex link token (recovery set-password links); single use, 400 when invalid or expired |
@@ -329,9 +329,10 @@ check-in/out merely by holding the owner role.
 | `GET /tournaments/mine` | Organizer/admin | Linked tournaments (including drafts); admin sees all |
 | `GET /organizer/current-tournament` | Organizer/admin | The one tournament the organizer works in, plus every managed tournament. Optional `?tournament=<id>` accepts a managed deep link (403 otherwise) and makes it current. With no stored choice, auto-selects the only tournament or the most recently updated one, and persists the choice |
 | `PATCH /organizer/current-tournament` | Organizer/admin | `{tournamentId}`; switches the current tournament and records `current_tournament_changed`. 403 when the account does not manage it |
+| `PATCH /organizer/sport` | Organizer | `{sport}` (`badminton` or `pickleball`); one-time choice for organizers with no saved `organizerSport` (approved before sports existed). Already set → 409 `CONFLICT` (staff/admin change it); other sport values → 400; audited as `organizer_sport_chosen` |
 | `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts |
 | `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link. The sport comes from the organizer's `organizerSport`: a different `sport` → 403 `FORBIDDEN`, `pickleballRules` from a badminton organizer → 422 |
-| `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable |
+| `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable. Publishing a pickleball tournament (`status: "open"`) with no categories → 422 `VALIDATION_ERROR`; badminton publishing is unchanged |
 | `POST /tournaments/:id/postpone` | Linked organizer/admin | `{startsAt,endsAt,reason?}`; dedicated action releases schedule blocks and notifies players |
 | `POST /tournaments/:id/cancel` | Linked organizer/admin | `{reason,confirm?}`; dedicated action queues eligible refunds; may require confirmation |
 | `GET /tournaments/:id/categories` | Signed in | Categories for visible tournaments; draft categories require linked organizer/admin |

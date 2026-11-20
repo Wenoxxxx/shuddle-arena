@@ -20,6 +20,7 @@ import { registrationApi, tournamentApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
 import SchedulingSettings from './SchedulingSettings';
 import ResultsPanel from './ResultsPanel';
 import TournamentStatusActions from './TournamentStatusActions';
@@ -1020,7 +1021,8 @@ export default function TournamentsPage() {
   const [tournaments, setTournaments] = useState(null);
   const [view, setView] = useState('list'); // 'list' | 'detail' | 'create'
   // The server sets the sport from the organizer account; this only picks the matching form.
-  const organizerSport = useAuth().currentUser?.organizerSport ?? 'badminton';
+  const { currentUser } = useAuth();
+  const organizerSport = currentUser?.organizerSport ?? 'badminton';
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState({});
@@ -1095,6 +1097,12 @@ export default function TournamentsPage() {
       <Page>
         <PageHeader eyebrow="Events" title={`Create ${sportLabel(organizerSport).toLowerCase()} tournament`}
           description={`Your organizer account is for ${sportLabel(organizerSport).toLowerCase()} tournaments. Fill in the details; you can publish later once everything is ready.`} />
+        {/* Older accounts have no saved sport and default to badminton; offer the choice without blocking the badminton form. */}
+        {currentUser?.organizerSportChosen === false && (
+          <Card className="border-0 bg-card shadow-sm">
+            <CardContent className="pt-6"><OrganizerSportPicker /></CardContent>
+          </Card>
+        )}
         <Card className="border-0 bg-card shadow-sm">
           <CardContent className="pt-6">
             <TournamentForm sport={organizerSport} onSave={handleCreate} onCancel={() => setView('list')} saving={saving} />
