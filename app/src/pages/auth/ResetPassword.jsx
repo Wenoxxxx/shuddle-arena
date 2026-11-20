@@ -53,7 +53,6 @@ export default function ResetPassword() {
             minLength={MIN_PASSWORD_LENGTH}
             value={password}
             onChange={event => setPassword(event.target.value)}
-            placeholder={`Min. ${MIN_PASSWORD_LENGTH} characters`}
             describedBy="reset-password-rules"
           >
             <PasswordChecklist id="reset-password-rules" value={password} />
@@ -63,7 +62,6 @@ export default function ResetPassword() {
             label="Confirm password"
             value={confirm}
             onChange={event => setConfirm(event.target.value)}
-            placeholder="Repeat your password"
             invalid={Boolean(confirm && password !== confirm)}
             describedBy="reset-confirm-error"
           >
