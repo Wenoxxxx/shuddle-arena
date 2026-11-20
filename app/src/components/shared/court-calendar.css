@@ -13,7 +13,7 @@
 
 .court-calendar .react-calendar__navigation button {
   min-width: 2.25rem;
-  border-radius: 0.75rem;
+  border-radius: var(--arena-radius, 4px);
   font-weight: 600;
 }
 
@@ -32,7 +32,7 @@
 
 .court-calendar .react-calendar__tile {
   padding: 0.5rem 0.25rem;
-  border-radius: 0.75rem;
+  border-radius: var(--arena-radius, 4px);
 }
 
 .court-calendar .react-calendar__tile:enabled:hover,

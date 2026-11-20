@@ -233,7 +233,7 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   gap: var(--auth-field-gap);
 }
 /* SuffixField's own 4px gap + this margin matches .auth-label spacing, so the three controls line up. */
-.auth-name-row label:has(+ select) { margin-bottom: 4px; }
+.auth-name-row .suffix-field label { margin-bottom: 4px; }
 
 .auth-label {
   display: block;
@@ -247,8 +247,8 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 }
 
 /* Shared SuffixField (profile component) brings its own label and select; match them here only. */
-.auth-content label:has(+ select) { font-size: 11px; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; }
-.auth-content select { height: var(--auth-control-height); border-radius: var(--auth-control-radius); }
+.auth-content .suffix-field label { font-size: 11px; line-height: 16px; letter-spacing: .06em; text-transform: uppercase; }
+.auth-content .suffix-field [data-slot='select-trigger'] { height: var(--auth-control-height); border-radius: var(--auth-control-radius); }
 
 .auth-label-row {
   display: flex;

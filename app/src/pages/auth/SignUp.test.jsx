@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import SignUp from './SignUp';
 import { authApi } from '../../lib/api';
@@ -46,8 +46,15 @@ describe('signup steps', () => {
     const step1 = within(document.querySelector('.auth-step[aria-hidden="false"]'));
     expect(screen.getByRole('progressbar', { name: 'Signup progress' }).getAttribute('aria-valuenow')).toBe('1');
     const suffix = step1.getByRole('combobox', { name: /suffix/i });
-    expect(suffix.value).toBe('');
-    expect(Array.from(suffix.options, option => option.value)).toEqual(['', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V']);
+    expect(suffix.textContent).toContain('None');
+    fireEvent.click(suffix);
+    const choices = await screen.findAllByRole('option');
+    expect(choices.map(option => option.textContent)).toEqual(['None', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V']);
+    // Base UI commits a choice on pointer up, not on a bare click.
+    fireEvent.pointerDown(choices[1], { pointerType: 'mouse', button: 0 });
+    fireEvent.pointerUp(choices[1], { pointerType: 'mouse', button: 0 });
+    fireEvent.click(choices[1]);
+    await waitFor(() => expect(suffix.textContent).toContain('Jr.'));
     expect(step1.getByLabelText('Email address')).toBeTruthy();
     expect(step1.queryByLabelText('Password', { exact: true })).toBeNull();
     expect(step1.getByRole('link', { name: 'Continue with Google' }).getAttribute('href')).toBe('/api/auth/google?role=player');

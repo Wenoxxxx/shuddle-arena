@@ -29,10 +29,12 @@ it('uploads, replaces and removes a managed picture and falls back if the image 
   expect(upload).toHaveBeenCalledWith('managed', file);
   fireEvent.error(image);
   expect(screen.getByText('JS')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Replace picture' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit profile picture' }));
+  expect(await screen.findByRole('button', { name: 'Replace picture' })).toBeTruthy();
   choose();
   await screen.findByRole('img');
-  fireEvent.click(screen.getByRole('button', { name: 'Remove picture' }));
+  // Menu is still open from above; Remove appears now that a picture exists.
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove picture' }));
   await waitFor(() => expect(screen.queryByRole('img')).toBeNull());
   expect(profileApi.removePicture).toHaveBeenCalledWith('managed');
   expect(screen.getByText('JS')).toBeTruthy();
