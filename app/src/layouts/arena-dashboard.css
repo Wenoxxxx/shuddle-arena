@@ -1,0 +1,205 @@
+/* Arena dashboard theme: the landing/auth "sporty" standard (docs/landing-sporty-style.md)
+   applied to the dashboard shell. Enabled per role through ARENA_DASHBOARD_ROLES in
+   DashboardLayout.jsx, so roles can switch over one at a time.
+   Unlayered on purpose: it must beat Tailwind's layered utilities without !important.
+
+   Radius scale: 4px controls, 6px tiles, round only for dots.
+   Signature piece: the sidebar is the green court (white lines, white active chip);
+   everything else stays quiet on the brand background. */
+
+.arena-dash {
+  --arena-line: color-mix(in srgb, var(--color-brand-accent) 18%, transparent);
+  --arena-tile: color-mix(in srgb, var(--color-brand-accent) 6%, var(--color-brand-bg));
+  --arena-court: #0c6017;
+  --arena-court-line: rgb(255 255 255 / 16%);
+  --arena-ink: var(--color-brand-accent);
+  --arena-control-radius: 4px;
+  --arena-tile-radius: 6px;
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* shadcn radius utilities derive from --radius: lg = 4px, xl ≈ 6px. */
+  --radius: 4px;
+  --background: var(--color-brand-bg);
+  --border: var(--arena-line);
+  --input: color-mix(in srgb, var(--color-brand-accent) 24%, transparent);
+  --ring: var(--color-brand-accent);
+  --muted: var(--arena-tile);
+  font-family: var(--font-sans);
+}
+.dark .arena-dash {
+  --arena-line: rgb(140 215 151 / 20%);
+  --arena-tile: #1a2a1f;
+  --arena-court: #163e25;
+  --arena-ink: #8cd797;
+  --background: var(--color-brand-bg);
+  --card: #172219;
+  --muted: #1f2f23;
+  --input: rgb(140 215 151 / 26%);
+  --ring: #8cd797;
+}
+/* Dialogs and popovers portal to <body>; give them the same fonts and corners. */
+html:has(.arena-dash) {
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-content'], [data-slot='popover-content'], [data-slot='select-content']) {
+  border-radius: 6px;
+}
+
+/* Sign-out confirm (rendered by the sidebar, outside the court). */
+.arena-dash .popup-scrim [role='dialog'] { border-radius: 6px; }
+.arena-dash .popup-scrim [role='dialog'] :is(button, [role='alert'], div > div) { border-radius: var(--arena-control-radius); }
+
+.arena-dash :is(h1, h2, h3, [data-slot='card-title']) {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -.025em;
+}
+
+/* 1. Shell: flat brand background, no floating frame. */
+.arena-dash,
+.arena-dash .dash-frame,
+.arena-dash .dash-column,
+.arena-dash .dashboard-shell {
+  background: var(--color-brand-bg);
+  box-shadow: none;
+  border-radius: 0;
+}
+.arena-dash .dashboard-shell { padding-block: clamp(20px, 3vw, 36px); }
+
+/* 2. Header: blurred 92% bar with a hairline, like the landing header. */
+.arena-dash header {
+  border-color: var(--arena-line);
+  background: color-mix(in srgb, var(--color-brand-bg) 92%, transparent);
+}
+.arena-dash header input[type='search'] {
+  border-radius: var(--arena-control-radius);
+  border-color: var(--arena-line);
+  background: var(--card);
+}
+.arena-dash header :is(button, button > span:first-child) { border-radius: var(--arena-control-radius); }
+.arena-dash header [aria-label='Notifications'] > span { border-radius: 50%; }
+.arena-dash header [aria-label='Account menu'] { border-color: var(--arena-line); }
+.arena-dash header [aria-label='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
+
+/* 3. Sidebar: the court. Tokens are re-pointed so its Tailwind classes read on green. */
+.arena-dash .sv1 {
+  --color-brand-text: #fff;
+  --color-brand-text-mute: rgb(255 255 255 / 66%);
+  --muted: rgb(255 255 255 / 10%);
+  --border: var(--arena-court-line);
+  --sv1-accent: #fff;
+  --sv1-accent-ink: var(--arena-court);
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--arena-tile-radius);
+  background: var(--arena-court);
+  box-shadow: none;
+  color: #fff;
+}
+/* A court's long service line and centre line, drawn faintly behind the nav. */
+.arena-dash .sv1::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--arena-court-line), var(--arena-court-line)) 0 72% / 100% 1px no-repeat,
+    linear-gradient(var(--arena-court-line), var(--arena-court-line)) 50% 72% / 1px 28% no-repeat;
+  pointer-events: none;
+}
+.arena-dash .sv1-pill { background: #fff; border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-pill > span { display: none; }
+.arena-dash .sv1-ghost { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-item { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-item[aria-current='page'],
+.arena-dash .sv1-item[aria-current='page'] svg { color: var(--arena-court); }
+.arena-dash .sv1-collapsed .sv1-item[aria-current='page'] svg { color: var(--arena-court); }
+.arena-dash .sv1-group-label { letter-spacing: .06em; }
+.arena-dash .sv1 kbd { border-radius: 3px; }
+.arena-dash .sv1 [data-badge] .rounded-full { border-radius: var(--arena-control-radius); background: #fff; color: var(--arena-court); }
+.arena-dash .sv1[data-theme='dark'] .sv1-switch { background: #fff; }
+.arena-dash .sv1[data-theme='dark'] .sv1-switch::after { background: var(--arena-court); }
+.arena-dash .sv1-profile-avatar { border-radius: var(--arena-control-radius); background: #fff; color: var(--arena-court); }
+.arena-dash .sv1-logo-default { display: none; }
+.arena-dash .sv1-logo-court { display: block; }
+.arena-dash .sv1-brand-mark { background: transparent; }
+/* The account popover sits on the page, not the court: restore normal tokens. */
+.arena-dash .sv1 [role='menu'] {
+  --color-brand-text: #050505;
+  --color-brand-text-mute: #6e6e6e;
+  --muted: color-mix(in srgb, #0c6017 6%, #fffafa);
+  --border: color-mix(in srgb, #0c6017 18%, transparent);
+  border-radius: var(--arena-tile-radius);
+}
+.dark .arena-dash .sv1 [role='menu'] {
+  --color-brand-text: #f4f7f1;
+  --color-brand-text-mute: #b9c9ba;
+  --muted: #1f2f23;
+  background: #172219;
+}
+
+/* 4. Page header: big, tight Geist title; quiet sentence-case lead. */
+.arena-dash .dashboard-shell h1 {
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -.035em;
+}
+.arena-dash .dashboard-shell h1 + p { font-size: 14px; line-height: 1.6; max-width: 60ch; }
+
+/* 5. Tiles: one hairline, 6px corners, no drop shadows. */
+.arena-dash [data-slot='card'] {
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-tile-radius);
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+.arena-dash [data-slot='card-title'] { font-size: 17px; line-height: 1.25; }
+
+/* Stat tiles read as a scoreboard: tinted, borderless, big numerals. */
+.arena-dash .stat-card { background: var(--arena-tile); border-color: transparent; }
+.arena-dash .stat-card:hover { box-shadow: none; border-color: var(--arena-line); }
+.arena-dash .stat-card-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--color-brand-text-mute);
+}
+.arena-dash .stat-card-icon { color: var(--arena-ink); }
+.arena-dash .stat-card-value {
+  font-size: clamp(28px, 2.6vw, 38px);
+  font-weight: 500;
+  letter-spacing: -.04em;
+  line-height: 1;
+  color: var(--color-brand-text);
+}
+
+/* 6. Controls: 4px corners everywhere; pills (rounded-full with side padding) square up too. */
+.arena-dash :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'], select, textarea, [data-slot='badge'], [data-slot='tabs-list'], [data-slot='tabs-trigger']),
+.arena-dash .rounded-full[class*='px-'] {
+  border-radius: var(--arena-control-radius);
+}
+.arena-dash [data-slot='button'][data-variant='default'],
+.arena-dash [data-slot='button'][data-variant='outline'],
+.arena-dash [data-slot='button'][data-variant='secondary'],
+.arena-dash [data-slot='button'][data-variant='destructive'] {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.arena-dash [data-slot='button'][data-variant='default'] { background: var(--color-brand-accent); color: #fff; }
+.arena-dash [data-slot='button'][data-variant='default']:hover { background: #094d12; }
+.arena-dash [data-slot='button'][data-variant='outline'] { border-color: var(--arena-line); }
+
+/* 7. Tables: tinted head with small uppercase labels, quiet row hover. */
+.arena-dash [data-slot='table-container'] { border-radius: var(--arena-tile-radius); }
+.arena-dash thead { background: var(--arena-tile); }
+.arena-dash th { letter-spacing: .06em; }
+.arena-dash tbody tr:hover { background: color-mix(in srgb, var(--arena-tile) 70%, transparent); }
+
+/* Dark: green text uses the light ink, as on the landing page. */
+.dark .arena-dash :is(.text-brand-accent, .admin-dashboard-link) { color: var(--arena-ink); }
