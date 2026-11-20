@@ -1,8 +1,8 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 
-export function FormSelect({ value, onValueChange, options, label, portalContainer, className }) {
-  return <Select value={value} onValueChange={onValueChange}>
-    <SelectTrigger aria-label={label} className={`w-full rounded-xl border-border bg-background shadow-xs hover:border-primary/50 ${className ?? ''}`}>
+export function FormSelect({ value, onValueChange, options, label, portalContainer, className, id, disabled, describedBy }) {
+  return <Select value={value} onValueChange={onValueChange} disabled={disabled}>
+    <SelectTrigger id={id} aria-label={label} aria-describedby={describedBy} className={`w-full rounded-xl border-border bg-background shadow-xs hover:border-primary/50 ${className ?? ''}`}>
       <SelectValue />
     </SelectTrigger>
     <SelectContent portalContainer={portalContainer} alignItemWithTrigger={false} className="rounded-xl border border-border bg-popover p-1.5 shadow-xl">

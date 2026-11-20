@@ -368,7 +368,8 @@ export default function Profile({ role = 'User' }) {
       <Card className="pt-0">
         <div aria-hidden="true" className="h-28 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.18),transparent_45%),linear-gradient(120deg,#0c6017,#17842a_55%,#6fbf73)]" />
         <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable />
+          {/* Avatar rides up over the banner; name and details sit beside it. */}
+          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable className="-mt-14" />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="break-words font-display text-2xl font-semibold text-foreground">{fullName || 'Your profile'}</h2>
