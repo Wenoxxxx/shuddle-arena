@@ -529,4 +529,31 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal((await models.matches.findById(walkover._id)).outcomeType, 'WALKOVER');
     assert.equal((await models.matches.findById(doubleDefault._id)).outcomeType, 'DOUBLE_DEFAULT');
   });
+
+  it('hides BYE and unscheduled matches from live monitoring and sorts by time', async () => {
+    const { umpireService, manager, tournament, matches } = await seededTournamentFlow();
+    const timed = matches.filter(match => match.scheduledAt);
+    assert.ok(timed.length > 0);
+    const categoryId = timed[0].categoryId;
+    const [bye, unscheduled] = await models.matches.create([
+      {
+        tournamentId: tournament._id, categoryId, stage: 'knockout', roundNo: 1, position: 99,
+        round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: timed[0].entryA, entryB: null,
+        registrationIds: [timed[0].entryA].filter(Boolean), status: 'bye',
+      },
+      {
+        tournamentId: tournament._id, categoryId, stage: 'knockout', roundNo: 1, position: 98,
+        round: 'Quarterfinal 98', matchNumber: 'QF98', entryA: timed[0].entryA, entryB: timed[0].entryB,
+        registrationIds: [timed[0].entryA, timed[0].entryB].filter(Boolean), status: 'scheduled',
+        courtId: null, scheduledAt: null, scheduledEndAt: null, unscheduledReason: 'No court window fits.',
+      },
+    ]);
+    const monitor = await umpireService.managerMatches(manager, tournament._id, { page: 1, limit: 100 });
+    const ids = monitor.data.map(match => String(match.id));
+    assert.ok(!ids.includes(String(bye._id)));
+    assert.ok(!ids.includes(String(unscheduled._id)));
+    assert.ok(monitor.data.every(match => match.scheduledAt));
+    const times = monitor.data.map(match => +new Date(match.scheduledAt));
+    assert.deepEqual(times, [...times].sort((first, second) => first - second));
+  });
 });
