@@ -399,11 +399,18 @@ export function createSchedulingService(models, connection) {
       }
       const matches = await models.matches.find(matchFilter).lean();
       const conflicts = await detectScheduleConflicts(models, tournament._id, matches, courts, tournament);
-      const [visibleMatches, visibleTotal] = await Promise.all([
-        models.matches.find(matchFilter).sort({ scheduledAt: 1, stage: 1, roundNo: 1, position: 1 })
-          .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
-        models.matches.countDocuments(matchFilter),
-      ]);
+      // Timed matches first (by time), then unscheduled playable matches, then BYE/cancelled.
+      // MongoDB sorts null scheduledAt first, which buried real matches under TBD cards.
+      const rank = match => (match.scheduledAt && match.courtId ? 0
+        : (match.status === 'bye' || match.status === 'cancelled' ? 2 : 1));
+      const timeOf = match => (match.scheduledAt ? +new Date(match.scheduledAt) : 0);
+      const ordered = [...matches].sort((left, right) =>
+        rank(left) - rank(right) || timeOf(left) - timeOf(right) ||
+        String(left.stage ?? '').localeCompare(String(right.stage ?? '')) ||
+        (left.roundNo ?? 0) - (right.roundNo ?? 0) || (left.position ?? 0) - (right.position ?? 0) ||
+        String(left._id).localeCompare(String(right._id)));
+      const visibleTotal = ordered.length;
+      const visibleMatches = ordered.slice((query.page - 1) * query.limit, query.page * query.limit);
       const managerEntries = await entryPlayers(models, visibleMatches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean));
       const managerUserIds = [...new Set([...managerEntries.values()].flatMap(entry => entry.playerIds.map(String)))];
       const [managerUsers, managerAssignments] = await Promise.all([

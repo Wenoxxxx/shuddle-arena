@@ -443,6 +443,20 @@ describe('player Matches page data', () => {
     assert.ok(!manager.meta.unscheduled.some(item => String(item.id) === String(bye._id)));
   });
 
+  it('sorts timed matches before unscheduled, with BYE last', async () => {
+    const f = await matchesFixture();
+    const bye = await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 99,
+      round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: f.mine.entryA, entryB: null,
+      registrationIds: [f.mine.entryA], status: 'bye',
+    });
+    const manager = await f.service.getManager(f.manager, f.tournament._id, { page: 1, limit: 20 });
+    assert.deepEqual(
+      manager.matches.map(match => String(match._id)),
+      [String(f.mine._id), String(f.tba._id), String(bye._id)],
+    );
+  });
+
   it('marks the signed-in side, slot length, and umpire state for cards', async () => {
     const f = await matchesFixture();
     const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ mine: true }));
