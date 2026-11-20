@@ -398,6 +398,11 @@ describe('player Matches page data', () => {
   it('blocks publishing while matches still need a time', async () => {
     const f = await matchesFixture();
     await models.tournaments.updateOne({ _id: f.tournament._id }, { $set: { schedulePublishedAt: null } });
+    await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 99,
+      round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: f.mine.entryA, entryB: null,
+      registrationIds: [f.mine.entryA], status: 'bye',
+    });
     await assert.rejects(
       f.service.publish(f.manager, f.tournament._id, 0),
       error => error.code === 'UNSCHEDULED' && /still need a time/.test(error.message),
@@ -424,12 +429,18 @@ describe('player Matches page data', () => {
 
   it('lists unscheduled matches with reasons for the organizer', async () => {
     const f = await matchesFixture();
+    const bye = await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 99,
+      round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: f.mine.entryA, entryB: null,
+      registrationIds: [f.mine.entryA], status: 'bye',
+    });
     const manager = await f.service.getManager(f.manager, f.tournament._id, { page: 1, limit: 20 });
     assert.equal(manager.meta.unscheduledCount, 1);
     assert.equal(manager.meta.unscheduled.length, 1);
     assert.equal(String(manager.meta.unscheduled[0].id), String(f.tba._id));
     assert.equal(manager.meta.unscheduled[0].round, 'Semifinal 2');
     assert.ok(manager.meta.unscheduled[0].reason);
+    assert.ok(!manager.meta.unscheduled.some(item => String(item.id) === String(bye._id)));
   });
 
   it('marks the signed-in side, slot length, and umpire state for cards', async () => {
