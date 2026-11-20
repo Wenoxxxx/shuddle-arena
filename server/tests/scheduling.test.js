@@ -126,7 +126,7 @@ describe('schedule publishing, notifications and booking race', () => {
     await assert.rejects(reserveCourt(models, connection, data.booker, {
       courtId: data.bookingCourt._id, startAt: startsAt, endAt: data.endAt,
     }), error => error.code === 'TOURNAMENT_BLOCKED'
-      && error.details.actionUrl === `/player/tournaments/${data.tournament._id}/schedule`);
+      && error.details.actionUrl === `/player/matches?tournament=${data.tournament._id}`);
 
     const secondBookingCourt = await models.courts.create({
       name: `Court ${new mongoose.Types.ObjectId()}`, courtNumber: '2', hourlyRate: 450, type: 'standard', status: 'available',
@@ -327,6 +327,152 @@ describe('conflict messages and earliest valid time', () => {
   });
 });
 
+describe('player Matches page data', () => {
+  async function matchesFixture() {
+    const [manager, player, other, stranger] = await models.users.create([
+      { email: 'matches-manager@example.test', passwordHash: 'unused', profile: { firstName: 'M', lastName: 'One' }, roles: ['player', 'tournament_organizer'], status: 'active' },
+      { email: 'matches-player@example.test', passwordHash: 'unused', profile: { firstName: 'Mine', lastName: 'Player' }, roles: ['player'], status: 'active' },
+      { email: 'matches-other@example.test', passwordHash: 'unused', profile: { firstName: 'O', lastName: 'Player' }, roles: ['player'], status: 'active' },
+      { email: 'matches-stranger@example.test', passwordHash: 'unused', profile: { firstName: 'S', lastName: 'Tranger' }, roles: ['player'], status: 'active' },
+    ]);
+    const tournament = await models.tournaments.create({
+      organizerId: manager._id, name: 'Matches Cup', status: 'open',
+      startsAt: manilaDateTime('2028-05-01', '08:00'), endsAt: manilaDateTime('2028-05-02', '18:00'),
+      schedulePublishedAt: new Date(), scoringSettings: { restRequired: true },
+    });
+    await models.tournament_organizers.create({
+      tournamentId: tournament._id, userId: manager._id, role: 'main', status: 'active',
+    });
+    const format = { pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 3, slotMinutes: 30 };
+    const category = await models.tournament_categories.create({
+      tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 0, slotLimit: 8,
+      format: 'single_elimination', drawStatus: 'locked', stageFormats: { bracket: format, knockout: format },
+    });
+    const [entryA, entryB, entryC] = await models.tournament_registrations.create([
+      { tournamentId: tournament._id, categoryId: category._id, playerIds: [player._id], registeredBy: player._id, status: 'active', paymentStatus: 'paid', entryCode: 'ENT-M1' },
+      { tournamentId: tournament._id, categoryId: category._id, playerIds: [other._id], registeredBy: other._id, status: 'active', paymentStatus: 'paid', entryCode: 'ENT-M2' },
+      { tournamentId: tournament._id, categoryId: category._id, playerIds: [stranger._id], registeredBy: stranger._id, status: 'active', paymentStatus: 'paid', entryCode: 'ENT-M3' },
+    ]);
+    const court = await models.tournament_courts.create({
+      tournamentId: tournament._id, name: 'Court 1', status: 'active',
+      windows: [
+        { startAt: manilaDateTime('2028-05-01', '08:00'), endAt: manilaDateTime('2028-05-01', '18:00') },
+        { startAt: manilaDateTime('2028-05-02', '08:00'), endAt: manilaDateTime('2028-05-02', '18:00') },
+      ],
+    });
+    const mine = await models.matches.create({
+      tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 1,
+      round: 'Semifinal 1', matchNumber: 'SF1', entryA: entryA._id, entryB: entryB._id,
+      registrationIds: [entryA._id, entryB._id], status: 'scheduled', courtId: court._id,
+      scheduledAt: manilaDateTime('2028-05-01', '10:00'), scheduledEndAt: manilaDateTime('2028-05-01', '10:30'),
+    });
+    const tba = await models.matches.create({
+      tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 2,
+      round: 'Semifinal 2', matchNumber: 'SF2', entryA: entryA._id, entryB: entryC._id,
+      registrationIds: [entryA._id, entryC._id], status: 'scheduled', courtId: null,
+      scheduledAt: null, scheduledEndAt: null, unscheduledReason: 'No court window fits the slot and player availability.',
+    });
+    const service = createSchedulingService(models, connection);
+    return { manager, player, stranger, tournament, category, court, mine, tba, service };
+  }
+  const query = (overrides = {}) => ({ page: 1, limit: 20, ...overrides });
+
+  it('lists day tabs and filters by day and status, and never shows unscheduled matches', async () => {
+    const f = await matchesFixture();
+    const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({}));
+    assert.deepEqual(schedule.days.map(day => day.date), ['2028-05-01', '2028-05-02']);
+    assert.match(schedule.days[0].label, /^Day 1 - /);
+    assert.equal(schedule.unscheduledCount, 0);
+    assert.equal(schedule.hasEntry, true);
+    assert.ok(schedule.data.every(match => match.scheduledAt));
+    assert.ok(!schedule.data.some(match => String(match.id) === String(f.tba._id)));
+    const dayOne = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ date: '2028-05-01' }));
+    assert.deepEqual(dayOne.data.map(match => String(match.id)), [String(f.mine._id)]);
+    const pending = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ status: 'live' }));
+    assert.equal(pending.data.length, 0);
+    const stranger = await f.service.getPlayerSchedule(f.stranger, f.tournament._id, query({}));
+    assert.equal(stranger.hasEntry, true);
+    assert.equal((await f.service.getPlayerSchedule(f.manager, f.tournament._id, query({}))).hasEntry, false);
+  });
+
+  it('blocks publishing while matches still need a time', async () => {
+    const f = await matchesFixture();
+    await models.tournaments.updateOne({ _id: f.tournament._id }, { $set: { schedulePublishedAt: null } });
+    await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 99,
+      round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: f.mine.entryA, entryB: null,
+      registrationIds: [f.mine.entryA], status: 'bye',
+    });
+    await assert.rejects(
+      f.service.publish(f.manager, f.tournament._id, 0),
+      error => error.code === 'UNSCHEDULED' && /still need a time/.test(error.message),
+    );
+    await models.matches.updateOne(
+      { _id: f.tba._id },
+      { $set: { courtId: f.court._id, scheduledAt: manilaDateTime('2028-05-01', '11:00'), scheduledEndAt: manilaDateTime('2028-05-01', '11:30'), unscheduledReason: null } },
+    );
+    const revision = (await models.tournaments.findById(f.tournament._id).lean()).scheduleRevision ?? 0;
+    const published = await f.service.publish(f.manager, f.tournament._id, revision);
+    assert.equal(published.matchCount, 2);
+  });
+
+  it('sorts player matches by scheduled time', async () => {
+    const f = await matchesFixture();
+    await models.matches.updateOne(
+      { _id: f.tba._id },
+      { $set: { courtId: f.court._id, scheduledAt: manilaDateTime('2028-05-01', '09:00'), scheduledEndAt: manilaDateTime('2028-05-01', '09:30'), unscheduledReason: null } },
+    );
+    const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({}));
+    const times = schedule.data.map(match => +new Date(match.scheduledAt));
+    assert.deepEqual(times, [...times].sort((a, b) => a - b));
+  });
+
+  it('lists unscheduled matches with reasons for the organizer', async () => {
+    const f = await matchesFixture();
+    const bye = await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 99,
+      round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: f.mine.entryA, entryB: null,
+      registrationIds: [f.mine.entryA], status: 'bye',
+    });
+    const manager = await f.service.getManager(f.manager, f.tournament._id, { page: 1, limit: 20 });
+    assert.equal(manager.meta.unscheduledCount, 1);
+    assert.equal(manager.meta.unscheduled.length, 1);
+    assert.equal(String(manager.meta.unscheduled[0].id), String(f.tba._id));
+    assert.equal(manager.meta.unscheduled[0].round, 'Semifinal 2');
+    assert.ok(manager.meta.unscheduled[0].reason);
+    assert.ok(!manager.meta.unscheduled.some(item => String(item.id) === String(bye._id)));
+  });
+
+  it('sorts timed matches before unscheduled, with BYE last', async () => {
+    const f = await matchesFixture();
+    const bye = await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 99,
+      round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: f.mine.entryA, entryB: null,
+      registrationIds: [f.mine.entryA], status: 'bye',
+    });
+    const manager = await f.service.getManager(f.manager, f.tournament._id, { page: 1, limit: 20 });
+    assert.deepEqual(
+      manager.matches.map(match => String(match._id)),
+      [String(f.mine._id), String(f.tba._id), String(bye._id)],
+    );
+  });
+
+  it('marks the signed-in side, slot length, and umpire state for cards', async () => {
+    const f = await matchesFixture();
+    const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ mine: true }));
+    assert.equal(schedule.data.length, 1);
+    const mine = schedule.data.find(match => String(match.id) === String(f.mine._id));
+    assert.equal(mine.mySide, 0);
+    assert.equal(mine.gamesPerMatch, 3);
+    assert.ok(Array.isArray(mine.sides[0].rosterNames) && mine.sides[0].rosterNames.length > 0);
+    const manager = await f.service.getManager(f.manager, f.tournament._id, { page: 1, limit: 20 });
+    const listed = manager.matches.find(match => String(match._id) === String(f.mine._id));
+    assert.equal(listed.gamesPerMatch, 3);
+    assert.ok(listed.sides[0].rosterNames.length > 0);
+    assert.ok('umpire' in listed && listed.umpire === null);
+  });
+});
+
 describe('daily court planner and configuration fixes', () => {
   const date = '2028-02-01';
   const day = {date,count:1,startTime:'08:00',endTime:'09:00',lunchStart:'',lunchEnd:'',dinnerStart:'',dinnerEnd:''};
@@ -371,6 +517,7 @@ describe('daily court planner and configuration fixes', () => {
   }
   it('keeps published slots while scheduling remaining and aligns booking blocks with the daily break',async()=>{
     const f=await setup();
+    await models.matches.deleteOne({tournamentId:f.id,matchNumber:'B1'});
     await f.service.generate(f.manager,f.id,1);
     const first=await models.matches.findOne({tournamentId:f.id,scheduledAt:{$ne:null}}).lean();
     await models.matches.updateOne({_id:first._id},{$set:{scheduleLocked:true}});

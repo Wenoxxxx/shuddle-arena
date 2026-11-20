@@ -162,7 +162,23 @@ export function createWithdrawalsService(models, connection, config, { now = () 
     ).lean();
     if (!updated) fail(409, 'CONFLICT', 'The entry changed; reload and try again');
     const refund = paid ? await queueRefund(session, entry, { source, reasonText: text, requestedBy: actor._id }) : null;
-    const needsWalkovers = drawLocked && inDraw;
+    // Walkovers are automatic: unplayed matches flip as soon as the entry withdraws.
+    const pending = inDraw ? await unplayedMatches(models, entry._id, session) : [];
+    const locked = facts.tournament?.resultsLockedAt;
+    let recalculated = null;
+    if (pending.length && !locked) {
+      await models.tournament_registrations.updateOne({ _id: entry._id }, { $set: {
+        'withdrawal.walkoversConfirmedAt': at, 'withdrawal.walkoversConfirmedBy': actor._id,
+      } }, { session });
+      await audit(models, session, [{
+        actorId: actor._id, targetId: entry._id, targetType: 'registration', action: 'withdrawal_walkovers_confirmed', reason: text,
+        before: { walkoversConfirmedAt: null }, after: { walkoversConfirmedAt: at, matches: pending.map(match => String(match._id)) },
+      }]);
+      if (entry.categoryId) {
+        recalculated = await recalculateCategory(models, session, entry.categoryId, { mode: 'skip', actorId: actor._id, at });
+      }
+    }
+    const needsWalkovers = pending.length > 0 && Boolean(locked);
     await audit(models, session, [
       {
         actorId: actor._id, targetId: entry._id, targetType: 'registration', action: 'entry_withdrawn', reason: text,
@@ -191,7 +207,7 @@ export function createWithdrawalsService(models, connection, config, { now = () 
     await notifyAll(models, session, await managerIds(models, entry.tournamentId, session), {
       title: needsWalkovers ? 'Withdrawal needs a bracket fix' : 'Entry withdrawn',
       tournamentId: entry.tournamentId, registrationId: entry._id, actionUrl: '/organizer/registrations?tab=withdrawals',
-      message: `${entry.entryCode} (${facts.names}) withdrew from ${categoryLabel(facts.category ?? {})}.${needsWalkovers ? ' Confirm its unplayed matches as walkovers.' : ''}${paid ? ' A refund is pending.' : ''}`,
+      message: `${entry.entryCode} (${facts.names}) withdrew from ${categoryLabel(facts.category ?? {})}.${needsWalkovers ? ' Its unplayed matches need a bracket fix.' : pending.length ? ` Its ${pending.length} unplayed match${pending.length === 1 ? '' : 'es'} became walkover${pending.length === 1 ? '' : 's'} automatically.` : ''}${paid ? ' A refund is pending.' : ''}`,
     });
     mail?.add({
       // Refund and payment mail goes to the submitter; a partner only gets the in-app status.
@@ -200,7 +216,7 @@ export function createWithdrawalsService(models, connection, config, { now = () 
         `Reason: ${text}`, refundLine, paid ? 'Refund status: pending' : null,
       ]),
     });
-    return { updated, refund, needsWalkovers, slotReleased: !drawLocked };
+    return { updated, refund, needsWalkovers, slotReleased: !drawLocked, walkovers: pending.length, recalculated };
   }
 
   async function playerEntry(user, entryId, session) {
@@ -271,10 +287,12 @@ export function createWithdrawalsService(models, connection, config, { now = () 
         return {
           mode: 'withdrawn', status: 'withdrawn', refundStatus: outcome.updated.refundStatus ?? null,
           needsWalkoverConfirmation: outcome.needsWalkovers, slotReleased: outcome.slotReleased,
+          walkovers: outcome.walkovers, recalculated: outcome.recalculated,
         };
       });
+      const conflicts = result.recalculated ? await afterRecalculation(models, result.recalculated) : [];
       await mail.send();
-      return result;
+      return { ...result, conflicts };
     },
 
     list: async (user, query) => {
@@ -345,7 +363,7 @@ export function createWithdrawalsService(models, connection, config, { now = () 
             actorId: user._id, targetId: entry._id, targetType: 'registration', action: 'withdrawal_request_approved',
             reason: note || 'Approved by organizer', before: { request: 'pending' }, after: { request: 'approved' },
           }]);
-          return { status: 'withdrawn', refundStatus: outcome.updated.refundStatus ?? null, needsWalkoverConfirmation: outcome.needsWalkovers };
+          return { status: 'withdrawn', refundStatus: outcome.updated.refundStatus ?? null, needsWalkoverConfirmation: outcome.needsWalkovers, walkovers: outcome.walkovers, recalculated: outcome.recalculated };
         }
         const denied = await models.tournament_registrations.updateOne(
           { _id: entry._id, 'withdrawalRequest.status': 'pending' }, { $set: decided }, { session },
@@ -363,39 +381,13 @@ export function createWithdrawalsService(models, connection, config, { now = () 
         mail.add({ userIds: entry.playerIds, ...letter(facts, entry, `Withdrawal request denied (${entry.entryCode})`, 'The organizer denied your withdrawal request. Your entry stays active.', [], note) });
         return { status: entry.status, request: 'denied' };
       });
+      const conflicts = result.recalculated ? await afterRecalculation(models, result.recalculated) : [];
       await mail.send();
-      return result;
+      return { ...result, conflicts };
     },
 
-    confirmWalkovers: async (user, entryId, { confirm = false } = {}) => {
-      const entry = await models.tournament_registrations.findById(entryId).lean();
-      if (!entry) fail(404, 'NOT_FOUND', 'Entry not found');
-      await tournamentAccess(models, user, entry.tournamentId);
-      if (!['withdrawn', 'cancelled'].includes(entry.status) || !entry.withdrawal) fail(409, 'CONFLICT', 'Only withdrawn entries can be converted to walkovers');
-      if (entry.withdrawal.walkoversConfirmedAt) fail(409, 'CONFLICT', 'Walkovers were already confirmed for this entry');
-      const tournament = await models.tournaments.findById(entry.tournamentId).select('resultsLockedAt').lean();
-      if (tournament?.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Results are locked because the tournament is completed');
-      const pending = await unplayedMatches(models, entry._id);
-      if (!confirm) {
-        fail(409, 'CONFIRMATION_REQUIRED', 'These unplayed matches become walkovers for the opponents. Played results stay. Later knockout matches also become walkovers once their slots resolve.', {
-          matches: pending.map(describe),
-        });
-      }
-      const at = now();
-      const outcome = await connection.transaction(async session => {
-        const updated = await models.tournament_registrations.updateOne(
-          { _id: entry._id, status: entry.status, 'withdrawal.walkoversConfirmedAt': null },
-          { $set: { 'withdrawal.walkoversConfirmedAt': at, 'withdrawal.walkoversConfirmedBy': user._id } }, { session },
-        );
-        if (!updated.modifiedCount) fail(409, 'CONFLICT', 'Walkovers were already confirmed for this entry');
-        await audit(models, session, [{
-          actorId: user._id, targetId: entry._id, targetType: 'registration', action: 'withdrawal_walkovers_confirmed',
-          before: { walkoversConfirmedAt: null }, after: { walkoversConfirmedAt: at, matches: pending.map(match => String(match._id)) },
-        }]);
-        return entry.categoryId ? recalculateCategory(models, session, entry.categoryId, { mode: 'skip', actorId: user._id, at }) : null;
-      });
-      const conflicts = await afterRecalculation(models, outcome);
-      return { walkovers: pending.length, conflicts };
+    confirmWalkovers: async () => {
+      fail(403, 'FORBIDDEN', 'Walkovers are recorded automatically when an entry withdraws. No manual confirmation is needed.');
     },
 
     lateEntry: async (user, entryId, { action, reason, note, confirm = false }) => {

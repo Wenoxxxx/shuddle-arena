@@ -6,6 +6,8 @@ import { createModels, setupDatabase } from '../src/models/index.js';
 import { createDrawsService } from '../src/services/draws.js';
 import { createSchedulingService } from '../src/services/scheduling.js';
 import { createUmpiresService, runUmpireCodeExpiryJob } from '../src/services/umpires.js';
+import { createResultsController } from '../src/controllers/results.js';
+import { createWithdrawalsController } from '../src/controllers/withdrawals.js';
 import { createEditionsService } from '../src/services/editions.js';
 import { manilaDateTime, manilaDayKey, nextManilaMidnight } from '../src/services/manila-time.js';
 
@@ -175,7 +177,149 @@ async function point(data, user, assignmentId, match, side) {
   return updated;
 }
 
+describe('umpire-only scoring lockdown and correction window', () => {
+  async function scoringFixture() {
+    const manager = await account({ firstName: 'Lock', lastName: 'Manager', role: 'manager' });
+    const umpireUser = await account({ firstName: 'Court', lastName: 'Umpire' });
+    const outsider = await account({ firstName: 'Out', lastName: 'Sider' });
+    const players = await Promise.all([1, 2, 3, 4].map(number => account({ firstName: `LockP${number}`, lastName: 'TEST' })));
+    const day = manilaDayKey(new Date());
+    const tournament = await models.tournaments.create({
+      organizerId: manager._id, name: 'TEST DATA - Scoring lockdown', status: 'ongoing',
+      startsAt: manilaDateTime(day, '00:00'), endsAt: new Date(Date.now() + 86400000),
+      scoringSettings: {
+        pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [],
+        youreNextMinutes: 30,
+        umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
+        walkoverPointCredit: null,
+      },
+    });
+    await models.tournament_organizers.create({
+      tournamentId: tournament._id, userId: manager._id, role: 'main', status: 'active',
+    });
+    const category = await models.tournament_categories.create({
+      tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 0, slotLimit: 8,
+      format: 'single_elimination', drawStatus: 'locked',
+      stageFormats: {
+        bracket: { pointsPerGame: 31, winBy: 2, cap: 31, gamesPerMatch: 1, slotMinutes: 20 },
+        knockout: { pointsPerGame: 31, winBy: 2, cap: 31, gamesPerMatch: 1, slotMinutes: 20 },
+      },
+    });
+    const [entryA, entryB, entryC, entryD] = await models.tournament_registrations.create([
+      [players[0]], [players[1]], [players[2]], [players[3]],
+    ].map((pair, index) => ({
+      tournamentId: tournament._id, categoryId: category._id, playerIds: pair.map(player => player._id),
+      registeredBy: pair[0]._id, status: 'active', paymentStatus: 'paid',
+      entryCode: `ENT-LK00${index + 1}`, teamName: `Lock Club ${index + 1}`,
+    })));
+    const court = await models.tournament_courts.create({
+      tournamentId: tournament._id, name: 'TEST Lock Court 1', status: 'active',
+      windows: [{ startAt: manilaDateTime(day, '00:00'), endAt: manilaDateTime(day, '23:59') }],
+    });
+    const semi1 = await models.matches.create({
+      tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 1,
+      round: 'Semifinal 1', matchNumber: 'SF1', entryA: entryA._id, entryB: entryB._id,
+      registrationIds: [entryA._id, entryB._id], status: 'scheduled',
+      courtId: court._id, scheduledAt: manilaDateTime(day, '10:00'), scheduledEndAt: manilaDateTime(day, '10:20'),
+    });
+    const semi2 = await models.matches.create({
+      tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 2,
+      round: 'Semifinal 2', matchNumber: 'SF2', entryA: entryC._id, entryB: entryD._id,
+      registrationIds: [entryC._id, entryD._id], status: 'scheduled',
+      courtId: court._id, scheduledAt: manilaDateTime(day, '12:00'), scheduledEndAt: manilaDateTime(day, '12:20'),
+    });
+    const final = await models.matches.create({
+      tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 2, position: 1,
+      round: 'Final', matchNumber: 'F1', entryA: null, entryB: null, registrationIds: [],
+      status: 'scheduled', courtId: court._id,
+      scheduledAt: manilaDateTime(day, '14:00'), scheduledEndAt: manilaDateTime(day, '14:20'),
+      nextMatchId: null,
+    });
+    await models.matches.updateOne({ _id: semi1._id }, { $set: { nextMatchId: final._id, nextSlot: 'A' } });
+    await models.matches.updateOne({ _id: semi2._id }, { $set: { nextMatchId: final._id, nextSlot: 'B' } });
+    const umpireService = createUmpiresService(models, connection);
+    const invitation = await umpireService.invite(manager, tournament._id, {
+      tournamentCourtId: court._id, playerId: umpireUser._id, day, confirmEliminated: false,
+    });
+    await umpireService.accept(umpireUser, invitation.assignment.id);
+    await umpireService.unlock(umpireUser, {
+      assignmentId: invitation.assignment.id, name: 'Court Umpire', code: invitation.code,
+    });
+    const record = (user, matchId, body) => umpireService.umpireResult(user, matchId, {
+      assignmentId: invitation.assignment.id,
+      expectedSequence: 0, outcomeType: 'NORMAL', games: [{ a: 31, b: 5 }], ...body,
+    });
+    return { manager, umpireUser, outsider, tournament, category, court, day, umpireService, invitation, record, semi1, semi2, final };
+  }
+
+  it('keeps result entry with the assigned umpire and rejects organizer score controls', async () => {
+    const fixture = await scoringFixture();
+    const { manager, umpireUser, outsider, umpireService, invitation, semi1 } = fixture;
+    await assert.rejects(umpireService.umpireResult(manager, semi1._id, {
+      assignmentId: invitation.assignment.id, expectedSequence: 0, outcomeType: 'NORMAL', games: [{ a: 31, b: 5 }],
+    }), error => error.status === 403);
+    await assert.rejects(umpireService.umpireResult(outsider, semi1._id, {
+      assignmentId: invitation.assignment.id, expectedSequence: 0, outcomeType: 'NORMAL', games: [{ a: 31, b: 5 }],
+    }), error => error.status === 403);
+    const results = createResultsController(models, connection);
+    await assert.rejects(results.disqualify({}, {}), error => error.status === 403);
+    const withdrawals = createWithdrawalsController(models, connection, {});
+    await assert.rejects(withdrawals.confirmWalkovers({}, {}), error => error.status === 403);
+    const recorded = await fixture.record(umpireUser, semi1._id, {});
+    assert.equal(recorded.match.status, 'completed');
+    assert.ok(recorded.match.completedAt);
+  });
+
+  it('requires reasons for retirements and disqualifications', async () => {
+    const fixture = await scoringFixture();
+    const { umpireUser, umpireService, invitation, semi1, semi2, tournament } = fixture;
+    await models.tournaments.updateOne({ _id: tournament._id }, { $set: { schedulePublishedAt: new Date() } });
+    const started = await umpireService.startMatch(umpireUser, invitation.assignment.id, semi1._id, 0);
+    const [entryA, entryB] = await Promise.all([
+      models.tournament_registrations.findById(started.match.entryA).select('playerIds').lean(),
+      models.tournament_registrations.findById(started.match.entryB).select('playerIds').lean(),
+    ]);
+    const tossed = await umpireService.coinToss(umpireUser, semi1._id, invitation.assignment.id, started.match.scoreSequence, {
+      serverSide: 'A', serverPlayerId: String(entryA.playerIds[0]),
+      receiverPlayerId: String(entryB.playerIds[0]), endA: 'near',
+    });
+    await assert.rejects(umpireService.retire(umpireUser, semi1._id, invitation.assignment.id, tossed.scoreSequence, 'A', ''),
+      error => error.code === 'VALIDATION_ERROR');
+    const retired = await umpireService.retire(umpireUser, semi1._id, invitation.assignment.id, tossed.scoreSequence, 'A', 'Ankle injury');
+    assert.equal(retired.outcomeType, 'RETIRED');
+    await assert.rejects(fixture.record(umpireUser, semi2._id, { outcomeType: 'DISQUALIFIED', winnerSide: 'A', reason: '' }),
+      error => error.code === 'VALIDATION_ERROR');
+  });
+
+  it('closes the correction window after 10 minutes, a started court match, or a started fed match', async () => {
+    const fixture = await scoringFixture();
+    const { umpireUser, umpireService, invitation, record, semi1, final } = fixture;
+    const completed = (await record(umpireUser, semi1._id, {})).match;
+    const correct = body => umpireService.umpireResult(umpireUser, completed._id, {
+      assignmentId: invitation.assignment.id, expectedSequence: completed.scoreSequence,
+      outcomeType: 'NORMAL', games: [{ a: 31, b: 6 }], ...body,
+    }, { correction: true });
+    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date(Date.now() - 11 * 60000) } });
+    await assert.rejects(correct({}), error => error.code === 'CORRECTION_WINDOW_CLOSED');
+    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date() } });
+    const reopened = await correct({});
+    assert.equal(reopened.match.corrected, true);
+    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date() } });
+    await models.matches.updateOne({ _id: fixture.semi2._id }, { $set: { status: 'live' } });
+    await assert.rejects(correct({}), error => error.code === 'CORRECTION_WINDOW_CLOSED');
+    await models.matches.updateOne({ _id: fixture.semi2._id }, { $set: { status: 'scheduled' } });
+    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date() } });
+    await record(umpireUser, fixture.semi2._id, {});
+    await models.matches.updateOne({ _id: final._id }, { $set: { status: 'live', entryA: completed.entryA, entryB: completed.entryB } });
+    await assert.rejects(correct({}), error => error.code === 'CORRECTION_WINDOW_CLOSED');
+    const rolledBack = await models.matches.findById(completed._id).lean();
+    assert.deepEqual(rolledBack.score.sets, [{ a: 31, b: 6 }]);
+    await models.admin_audit.countDocuments({ targetId: completed._id, action: 'match_result_corrected' }).then(count => assert.ok(count >= 1));
+  });
+});
+
 describe('umpire flow — isolated deterministic test data', () => {
+
   it('allows only the unlocked assigned umpire to record a match withdrawal',async()=>{
     const {umpireService,manager,umpireUser,replacementUmpire,invitation,matches,tournament}=await seededTournamentFlow();
     const assignmentId=invitation.assignment.id;
@@ -384,5 +528,32 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal((await models.matches.findById(retired._id)).outcomeType, 'RETIRED');
     assert.equal((await models.matches.findById(walkover._id)).outcomeType, 'WALKOVER');
     assert.equal((await models.matches.findById(doubleDefault._id)).outcomeType, 'DOUBLE_DEFAULT');
+  });
+
+  it('hides BYE and unscheduled matches from live monitoring and sorts by time', async () => {
+    const { umpireService, manager, tournament, matches } = await seededTournamentFlow();
+    const timed = matches.filter(match => match.scheduledAt);
+    assert.ok(timed.length > 0);
+    const categoryId = timed[0].categoryId;
+    const [bye, unscheduled] = await models.matches.create([
+      {
+        tournamentId: tournament._id, categoryId, stage: 'knockout', roundNo: 1, position: 99,
+        round: 'Quarterfinal 99', matchNumber: 'QF99', entryA: timed[0].entryA, entryB: null,
+        registrationIds: [timed[0].entryA].filter(Boolean), status: 'bye',
+      },
+      {
+        tournamentId: tournament._id, categoryId, stage: 'knockout', roundNo: 1, position: 98,
+        round: 'Quarterfinal 98', matchNumber: 'QF98', entryA: timed[0].entryA, entryB: timed[0].entryB,
+        registrationIds: [timed[0].entryA, timed[0].entryB].filter(Boolean), status: 'scheduled',
+        courtId: null, scheduledAt: null, scheduledEndAt: null, unscheduledReason: 'No court window fits.',
+      },
+    ]);
+    const monitor = await umpireService.managerMatches(manager, tournament._id, { page: 1, limit: 100 });
+    const ids = monitor.data.map(match => String(match.id));
+    assert.ok(!ids.includes(String(bye._id)));
+    assert.ok(!ids.includes(String(unscheduled._id)));
+    assert.ok(monitor.data.every(match => match.scheduledAt));
+    const times = monitor.data.map(match => +new Date(match.scheduledAt));
+    assert.deepEqual(times, [...times].sort((first, second) => first - second));
   });
 });

@@ -83,9 +83,11 @@ describe('tournament player verification', () => {
     const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === first.user.email);
     await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    assert.equal((await models.users.findById(first.user._id).lean()).profile.idStatus, 'verified');
     const clash = await second.agent.post('/api/profile/verification').send(submitBody()).expect(409);
     assert.equal(clash.body.error.code, 'IDENTITY_TAKEN');
     assert.match(clash.body.error.message, /Log in/i);
+    assert.match(clash.body.error.message, /Settings > Recover account/);
     assert.doesNotMatch(clash.body.error.message, new RegExp(first.user.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   });
 

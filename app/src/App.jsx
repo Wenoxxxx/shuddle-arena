@@ -41,7 +41,6 @@ import PlayerTournaments, { PlayerTournamentDetail } from './pages/player/Tourna
 import PlayerEntries from './pages/player/Entries';
 import PlayerInvite from './pages/player/Invite';
 import PlayerPayment from './pages/player/Payment';
-import PlayerRecovery from './pages/player/Recovery';
 import RecoveryObjection from './pages/auth/RecoveryObjection';
 import PlayerOfficialPlayers from './pages/player/OfficialPlayers';
 import PlayerTournamentDraw from './pages/player/TournamentDraw';
@@ -49,7 +48,8 @@ import PlayerOrganizer from './pages/player/Organizer';
 import PlayerLiveScores from './pages/player/LiveScores';
 import PlayerUmpire from './pages/player/Umpire';
 import PlayerMyMatches from './pages/player/MyMatches';
-import PlayerTournamentSchedule from './pages/player/TournamentSchedule';
+import PlayerSettings from './pages/player/Settings';
+import PlayerScheduleRedirect from './pages/player/ScheduleRedirect';
 import PlayerHistory from './pages/player/History';
 import PlayerHistoryDetail from './pages/player/HistoryDetail';
 import PlayerProfilePublic from './pages/player/PlayerProfile';
@@ -153,9 +153,8 @@ function App() {
           <Route path="invite/:entryId" element={<PlayerInvite />} />
           <Route path="tournaments/:id/players" element={<PlayerOfficialPlayers />} />
           <Route path="tournaments/:id/draw" element={<PlayerTournamentDraw />} />
-          <Route path="tournaments/:id/schedule" element={<PlayerTournamentSchedule />} />
+          <Route path="tournaments/:id/schedule" element={<PlayerScheduleRedirect />} />
           <Route path="matches" element={<PlayerMyMatches />} />
-          <Route path="recovery" element={<PlayerRecovery />} />
           <Route path="organizer" element={<PlayerOrganizer />} />
           <Route path="live" element={<PlayerLiveScores />} />
           <Route path="umpire" element={<PlayerUmpire />} />
@@ -164,7 +163,7 @@ function App() {
           <Route path="history/:id" element={<PlayerHistoryDetail />} />
           <Route path="players/:id" element={<PlayerProfilePublic />} />
           <Route path="reviews" element={<PlayerReviews />} />
-          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="settings" element={<PlayerSettings />} />
           <Route path="profile" element={<Profile role="Player" />} />
         </Route>
 

@@ -163,6 +163,7 @@ export function createAdminVerificationController(models, connection, config) {
                 'profile.verificationStatus': 'verified',
                 'profile.tournamentPlayerId': tournamentPlayerId,
                 'profile.identityKey': key,
+                'profile.idStatus': 'verified',
                 'profile.verificationDecidedAt': now,
                 'profile.verificationDecidedBy': req.user._id,
                 'profile.verificationReason': '',

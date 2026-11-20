@@ -11,11 +11,10 @@ const PAGE_SIZE = 10;
 const manila = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
 const REFUND_LABELS = { refund_pending: 'Refund pending', refunded: 'Refunded', refund_denied: 'Refund denied' };
 const REFUND_TONES = { refund_pending: 'warning', refunded: 'success', refund_denied: 'danger' };
-const matchLine = match => `• ${match.gameNumber ? `G${match.gameNumber} ` : ''}${match.round}: ${match.labelA} vs ${match.labelB}`;
 
 /**
  * Registrations → Withdrawals: requests sent after the cutoff, and withdrawn entries
- * whose unplayed matches still need the manager's walkover confirmation.
+ * whose unplayed matches became walkovers automatically.
  */
 export default function WithdrawalsPanel() {
   const current = useCurrentTournament();
@@ -63,20 +62,7 @@ export default function WithdrawalsPanel() {
     if (!approve && !note.trim()) { toast.error('Enter a reason to deny the request'); return; }
     const result = await withdrawalApi.decideRequest(row.id, { action: approve ? 'approve' : 'deny', ...(note.trim() ? { note: note.trim() } : {}) });
     toast.success(approve ? 'Withdrawal approved. Players and refund queue updated.' : 'Request denied. The entry stays active.');
-    if (result?.data?.needsWalkoverConfirmation) toast.warning('The draw is locked: confirm the walkovers in the Withdrawn view.');
-  });
-
-  const confirmWalkovers = row => run(row.id, async () => {
-    try {
-      await withdrawalApi.confirmWalkovers(row.id, {});
-    } catch (failure) {
-      if (failure.code !== 'CONFIRMATION_REQUIRED') throw failure;
-      const matches = failure.details?.matches ?? [];
-      if (!window.confirm(`${failure.message}\n\n${matches.map(matchLine).join('\n') || '• no unplayed matches'}`)) return;
-      const result = await withdrawalApi.confirmWalkovers(row.id, { confirm: true });
-      toast.success(`${result?.data?.walkovers ?? 0} walkover${result?.data?.walkovers === 1 ? '' : 's'} recorded. Standings and bracket updated.`);
-      if (result?.data?.conflicts?.length) toast.warning('New schedule conflicts after advancement. Review the schedule.');
-    }
+    if (result?.data?.walkovers) toast.success(`${result.data.walkovers} unplayed match${result.data.walkovers === 1 ? '' : 'es'} became walkovers automatically.`);
   });
 
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
@@ -96,7 +82,7 @@ export default function WithdrawalsPanel() {
         <p className="text-sm text-muted-foreground">
           {view === 'requests'
             ? 'Requests sent after the withdrawal cutoff. You decide; approving withdraws the whole entry and queues a refund for paid entries.'
-            : 'Withdrawn entries. In a locked draw, confirm the walkover list before unplayed matches change. Played results stay.'}
+            : 'Withdrawn entries. In a locked draw, unplayed matches become walkovers for the opponents automatically. Played results stay.'}
         </p>
       </div>
       <div className="space-y-3">
@@ -130,18 +116,11 @@ export default function WithdrawalsPanel() {
                     Withdrawn {manila(row.withdrawal.at)} (Manila) {row.withdrawal.beforeCutoff ? 'before' : 'after'} the cutoff: {row.withdrawal.reasonLabel}{row.withdrawal.note ? ` — ${row.withdrawal.note}` : ''}
                   </p>
                 )}
-                {row.needsWalkovers && (
-                  <ul className="space-y-0.5 text-xs text-muted-foreground">
-                    {row.unplayedMatches.slice(0, 6).map(match => <li key={match.matchId} className="truncate" title={matchLine(match)}>{matchLine(match)}</li>)}
-                    {row.unplayedMatches.length > 6 && <li>…and {row.unplayedMatches.length - 6} more</li>}
-                  </ul>
-                )}
                 <div className="flex flex-wrap gap-2">
                   {view === 'requests' && <>
                     <Button size="sm" disabled={busyId === row.id} className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => decide(row)(true)}>Approve withdrawal</Button>
                     <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => decide(row)(false)}>Deny</Button>
                   </>}
-                  {row.needsWalkovers && <Button size="sm" disabled={busyId === row.id} onClick={() => confirmWalkovers(row)}>Review and confirm walkovers</Button>}
                 </div>
               </div>
             ))}

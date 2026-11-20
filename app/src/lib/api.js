@@ -231,7 +231,6 @@ export const withdrawalApi = {
   withdraw: (entryId, body) => apiRequest(`/entries/${encodeURIComponent(entryId)}/withdraw`, { method: 'POST', body }),
   list: (params = {}) => apiRequest(`/organizer/withdrawals?${new URLSearchParams(params)}`),
   decideRequest: (entryId, body) => apiRequest(`/organizer/withdrawals/${encodeURIComponent(entryId)}/request`, { method: 'PATCH', body }),
-  confirmWalkovers: (entryId, body = {}) => apiRequest(`/organizer/withdrawals/${encodeURIComponent(entryId)}/walkovers`, { method: 'POST', body }),
   lateEntry: (entryId, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/late-entry`, { method: 'POST', body }),
   postpone: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/postpone`, { method: 'POST', body }),
   cancelTournament: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/cancel`, { method: 'POST', body }),
@@ -248,10 +247,6 @@ export const resultsApi = {
   category: (tournamentId, categoryId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/results`),
   tournament: tournamentId => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/results`),
   complete: (tournamentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/complete`, { method: 'POST', body }),
-  disqualify: (tournamentId, categoryId, entryId, body = {}) => apiRequest(
-    `/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/entries/${encodeURIComponent(entryId)}/disqualify`,
-    { method: 'POST', body },
-  ),
 };
 
 export const liveScoreApi = {
