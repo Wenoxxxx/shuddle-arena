@@ -4,14 +4,17 @@ import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { schedulingApi } from '../../lib/api';
+import { sportOf } from '../../lib/sports';
 import CourtPlanner from './CourtPlanner';
 
 export default function SchedulingSettings({ tournament }) {
   const saved = tournament.scoringSettings ?? {};
+  // Pickleball leaves the credit unset so the server credits one full game at each round's target (11, 15 or 21).
+  const pickleball = sportOf(tournament) === 'pickleball';
   const [settings,setSettings] = useState({
     restRequired:saved.restRequired ?? true,youreNextMinutes:saved.youreNextMinutes ?? 30,
     umpireSettings:{ wrongAttemptLimit:5,cooldownMinutes:15,startEarlyMinutes:5,...saved.umpireSettings },
-    walkoverPointCredit:saved.walkoverPointCredit ?? {winnerPoints:21,loserPoints:0},
+    walkoverPointCredit:saved.walkoverPointCredit ?? (pickleball ? null : {winnerPoints:21,loserPoints:0}),
   });
   const [saving,setSaving] = useState(false), [version,setVersion] = useState(0);
   const locked = Boolean(tournament.schedulePublishedAt);
@@ -32,7 +35,11 @@ export default function SchedulingSettings({ tournament }) {
     <section><h3>Umpire code</h3>{field('Wrong-code attempt limit','wrongAttemptLimit','umpireSettings')}{field('Code cooldown (minutes)','cooldownMinutes','umpireSettings')}</section>
     <section><h3>Reminders</h3>{field('You’re next lead (minutes)','youreNextMinutes')}</section>
     <section><h3>Early start</h3>{field('Early-start window (minutes)','startEarlyMinutes','umpireSettings')}</section>
-    <section><h3>Walkover point credit per game</h3>{field('Winner points','winnerPoints','walkoverPointCredit')}{field('Loser points','loserPoints','walkoverPointCredit')}</section>
+    <section><h3>Walkover point credit per game</h3>{settings.walkoverPointCredit
+      ? <>{field('Winner points','winnerPoints','walkoverPointCredit')}{field('Loser points','loserPoints','walkoverPointCredit')}
+        {pickleball && <Button variant="outline" size="sm" disabled={locked} onClick={()=>setSettings(s=>({...s,walkoverPointCredit:null}))}>Use one full game</Button>}</>
+      : <><p className="text-sm">One full game per game needed, at the round's target (for example 11-0 in a game to 11).</p>
+        <Button variant="outline" size="sm" disabled={locked} onClick={()=>setSettings(s=>({...s,walkoverPointCredit:{winnerPoints:11,loserPoints:0}}))}>Set a fixed credit</Button></>}</section>
     <Button disabled={saving || locked} onClick={save}>Save settings</Button>
   </div>;
 }

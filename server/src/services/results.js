@@ -12,6 +12,7 @@ import { fail, isAdmin, sameId } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
 import { buildMatchResult } from './scoring.js';
+import { sportOf } from './sports.js';
 import { buildStandings, hasResult } from './standings.js';
 import { DEFAULT_SCORING_SETTINGS, detectScheduleConflicts } from './scheduling.js';
 import { notificationRecipients } from './entries.js';
@@ -24,11 +25,15 @@ export const qualifierLabel = (groupKey, rank) => `Bracket ${groupKey} - Top ${r
 
 export function resultSettings(tournament) {
   const settings = tournament?.scoringSettings ?? {};
+  const sport = sportOf(tournament);
   return {
     ...DEFAULT_SCORING_SETTINGS,
     ...settings,
+    sport,
     roundOverrides: settings.roundOverrides ?? [],
-    walkoverPointCredit: settings.walkoverPointCredit ?? DEFAULT_SCORING_SETTINGS.walkoverPointCredit,
+    // Pickleball games run to 11, 15 or 21, so an unset credit means one full game at that round's target.
+    walkoverPointCredit: settings.walkoverPointCredit
+      ?? (sport === 'pickleball' ? null : DEFAULT_SCORING_SETTINGS.walkoverPointCredit),
   };
 }
 
