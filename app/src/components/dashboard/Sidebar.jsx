@@ -6,7 +6,8 @@ import { authApi } from '../../lib/api';
 import { cn } from '../../lib/utils';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 import SidebarProfileMenu from './sidebar/SidebarProfileMenu';
-import logoOnCourt from '../../assets/sa-new-logo-transparent-white.svg';
+import logoGreen from '../../assets/sa-new-logo-transparent.svg';
+import logoWhite from '../../assets/sa-new-logo-transparent-white.svg';
 import './Sidebar.css';
 
 const defaultSignOut = authApi.logout;
@@ -189,7 +190,8 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
             className={cn('sv1-brand-mark grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-brand-accent text-[11px] font-bold text-white lg:h-7 lg:w-7', isCollapsed && 'cursor-pointer')}
           >
             <span className="sv1-logo-default" aria-hidden="true">SA</span>
-            <img src={logoOnCourt} alt="" className="sv1-logo-court hidden h-full w-full object-contain" />
+            <img src={logoGreen} alt="" className="sv1-logo-light hidden h-full w-full object-contain" />
+            <img src={logoWhite} alt="" className="sv1-logo-dark hidden h-full w-full object-contain" />
           </button>
             <div className="sv1-fade ml-2.5 min-w-0 flex-1 leading-tight">
             <p className="truncate font-display text-[11px] font-bold leading-4 text-brand-text">Shuddle Arena</p>

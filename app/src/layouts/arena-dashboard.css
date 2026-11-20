@@ -4,14 +4,12 @@
    Unlayered on purpose: it must beat Tailwind's layered utilities without !important.
 
    Radius scale: 4px controls, 6px tiles, round only for dots.
-   Signature piece: the sidebar is the green court (white lines, white active chip);
-   everything else stays quiet on the brand background. */
+   Sidebar and content share the brand background; green marks only the active page,
+   primary buttons and links. */
 
 .arena-dash {
   --arena-line: color-mix(in srgb, var(--color-brand-accent) 18%, transparent);
   --arena-tile: color-mix(in srgb, var(--color-brand-accent) 6%, var(--color-brand-bg));
-  --arena-court: #0c6017;
-  --arena-court-line: rgb(255 255 255 / 16%);
   --arena-ink: var(--color-brand-accent);
   --arena-control-radius: 4px;
   --arena-tile-radius: 6px;
@@ -29,7 +27,6 @@
 .dark .arena-dash {
   --arena-line: rgb(140 215 151 / 20%);
   --arena-tile: #1a2a1f;
-  --arena-court: #163e25;
   --arena-ink: #8cd797;
   --background: var(--color-brand-bg);
   --card: #172219;
@@ -82,64 +79,30 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
 .arena-dash header [aria-label='Account menu'] { border-color: var(--arena-line); }
 .arena-dash header [aria-label='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
 
-/* 3. Sidebar: the court. Tokens are re-pointed so its Tailwind classes read on green. */
+/* 3. Sidebar: same background as the content, one hairline, green only for the active page. */
 .arena-dash .sv1 {
-  --color-brand-text: #fff;
-  --color-brand-text-mute: rgb(255 255 255 / 66%);
-  --muted: rgb(255 255 255 / 10%);
-  --border: var(--arena-court-line);
-  --sv1-accent: #fff;
-  --sv1-accent-ink: var(--arena-court);
-  position: relative;
-  isolation: isolate;
-  border: 0;
+  border: 1px solid var(--arena-line);
   border-radius: var(--arena-tile-radius);
-  background: var(--arena-court);
+  background: var(--color-brand-bg);
   box-shadow: none;
-  color: #fff;
 }
-/* A court's long service line and centre line, drawn faintly behind the nav. */
-.arena-dash .sv1::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  border-radius: inherit;
-  background:
-    linear-gradient(var(--arena-court-line), var(--arena-court-line)) 0 72% / 100% 1px no-repeat,
-    linear-gradient(var(--arena-court-line), var(--arena-court-line)) 50% 72% / 1px 28% no-repeat;
-  pointer-events: none;
-}
-.arena-dash .sv1-pill { background: #fff; border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-pill { background: var(--color-brand-accent); border-radius: var(--arena-control-radius); }
 .arena-dash .sv1-pill > span { display: none; }
-.arena-dash .sv1-ghost { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-ghost { background: var(--arena-tile); border-radius: var(--arena-control-radius); }
 .arena-dash .sv1-item { border-radius: var(--arena-control-radius); }
 .arena-dash .sv1-item[aria-current='page'],
-.arena-dash .sv1-item[aria-current='page'] svg { color: var(--arena-court); }
-.arena-dash .sv1-collapsed .sv1-item[aria-current='page'] svg { color: var(--arena-court); }
+.arena-dash .sv1-item[aria-current='page'] svg { color: #fff; }
 .arena-dash .sv1-group-label { letter-spacing: .06em; }
 .arena-dash .sv1 kbd { border-radius: 3px; }
-.arena-dash .sv1 [data-badge] .rounded-full { border-radius: var(--arena-control-radius); background: #fff; color: var(--arena-court); }
-.arena-dash .sv1[data-theme='dark'] .sv1-switch { background: #fff; }
-.arena-dash .sv1[data-theme='dark'] .sv1-switch::after { background: var(--arena-court); }
-.arena-dash .sv1-profile-avatar { border-radius: var(--arena-control-radius); background: #fff; color: var(--arena-court); }
-.arena-dash .sv1-logo-default { display: none; }
-.arena-dash .sv1-logo-court { display: block; }
+.arena-dash .sv1 [data-badge] .rounded-full { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-profile-avatar { border-radius: var(--arena-control-radius); background: var(--color-brand-accent); }
+.arena-dash .sv1 [role='menu'] { border-radius: var(--arena-tile-radius); }
+.dark .arena-dash .sv1 [role='menu'] { background: var(--card); }
 .arena-dash .sv1-brand-mark { background: transparent; }
-/* The account popover sits on the page, not the court: restore normal tokens. */
-.arena-dash .sv1 [role='menu'] {
-  --color-brand-text: #050505;
-  --color-brand-text-mute: #6e6e6e;
-  --muted: color-mix(in srgb, #0c6017 6%, #fffafa);
-  --border: color-mix(in srgb, #0c6017 18%, transparent);
-  border-radius: var(--arena-tile-radius);
-}
-.dark .arena-dash .sv1 [role='menu'] {
-  --color-brand-text: #f4f7f1;
-  --color-brand-text-mute: #b9c9ba;
-  --muted: #1f2f23;
-  background: #172219;
-}
+.arena-dash .sv1-logo-default { display: none; }
+.arena-dash .sv1-logo-light { display: block; }
+.dark .arena-dash .sv1-logo-light { display: none; }
+.dark .arena-dash .sv1-logo-dark { display: block; }
 
 /* 4. Page header: big, tight Geist title; quiet sentence-case lead. */
 .arena-dash .dashboard-shell h1 {
