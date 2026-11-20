@@ -150,8 +150,9 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   width: 100%;
   max-width: var(--auth-content-width);
   margin-inline: auto;
-  margin-block: auto;
-  padding-block: 32px;
+  /* Top-anchored, not centred: content growing (reCAPTCHA reveal) must push
+     down, never shift the heading and fields upward. */
+  padding-block: clamp(48px, 16vh, 160px) 32px;
 }
 
 /* Keep shadcn hover feedback without animating control geometry. */
@@ -288,8 +289,15 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
   border-radius: var(--auth-tile-radius);
   background: color-mix(in srgb, var(--color-brand-bg) 92%, #fff);
-  animation: auth-recaptcha-reveal 180ms ease-out;
 }
+/* Height opens from 0 (and the form gap from 0) so fields above hold still
+   while the box and everything below it glide down together. */
+.auth-recaptcha-slot {
+  display: grid;
+  animation: auth-recaptcha-open 420ms cubic-bezier(.22, 1, .36, 1);
+}
+.auth-recaptcha-slot > div { min-height: 0; overflow: hidden; }
+.auth-recaptcha-slot .auth-recaptcha { animation: auth-recaptcha-fade 420ms cubic-bezier(.22, 1, .36, 1); }
 .auth-recaptcha > div:first-child {
   display: flex;
   justify-content: center;
@@ -333,9 +341,14 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 }
 
 
-@keyframes auth-recaptcha-reveal {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes auth-recaptcha-open {
+  from { grid-template-rows: 0fr; margin-top: calc(-1 * var(--auth-field-gap)); }
+  to { grid-template-rows: 1fr; margin-top: 0; }
+}
+@keyframes auth-recaptcha-fade {
+  from { opacity: 0; transform: scale(.98); }
+  40% { opacity: 0; }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .auth-password-toggle {
