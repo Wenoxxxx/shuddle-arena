@@ -9,6 +9,8 @@ export async function identity(user, models) {
     id: String(user._id), email: user.email, roles: user.roles, profile: normalizeProfile(user.profile),
     status: user.status, label: playerName(user.profile),
     organizerSport: user.roles.includes('tournament_organizer') ? organizerSportOf(user) : null,
+    // Organizers approved before sports existed have none saved and may pick one once.
+    organizerSportChosen: Boolean(user.organizerSport),
     organizerTournaments: await models.tournament_organizers.find({ userId: user._id, status: { $ne: 'revoked' } }).select('tournamentId role -_id').lean(),
   };
 }

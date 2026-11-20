@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
 import { useAuth } from '../../app/auth';
 import { isInviteCodeFormat, normalizeInviteCode } from '../../lib/inviteCode';
 import { SPORT_OPTIONS, sportLabel } from '../../lib/sports';
@@ -97,6 +98,7 @@ export default function OrganizerPage() {
                     Go to organizer dashboard
                   </Button>
                 </div>
+                {isOrganizer && currentUser?.organizerSportChosen === false && <OrganizerSportPicker />}
               </div>
             ) : latest?.status === 'pending' ? (
               <div className="flex flex-wrap items-center gap-3">
