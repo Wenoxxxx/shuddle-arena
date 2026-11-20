@@ -2,7 +2,7 @@
 // matches, never incremented. Ranking is fully automatic: there is no organizer
 // decision, coin flip, random draw or any other random source in this module.
 
-import { DEFAULT_WALKOVER_CREDIT, gameWinner, rulesFor } from './scoring.js';
+import { DEFAULT_WALKOVER_CREDIT, gameWinner, rulesFor, walkoverCredit } from './scoring.js';
 
 export const TIE_BREAK_STEPS = Object.freeze(['game_difference', 'point_difference', 'points_scored']);
 export { DEFAULT_WALKOVER_CREDIT };
@@ -35,7 +35,7 @@ export function matchTotals(match, settings) {
   const totals = { A: { games: 0, points: 0 }, B: { games: 0, points: 0 }, winnerSide, outcome };
   if (outcome === 'DOUBLE_DEFAULT') return totals;
   if (outcome === 'WALKOVER') {
-    const credit = settings.walkoverPointCredit ?? DEFAULT_WALKOVER_CREDIT;
+    const credit = walkoverCredit(settings, rules);
     const needed = Math.ceil(rules.gamesPerMatch / 2);
     if (!winnerSide) return totals;
     const loserSide = winnerSide === 'A' ? 'B' : 'A';

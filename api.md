@@ -387,7 +387,7 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `POST /invites/redeem` | Player/admin | `{code}`; atomic single-use redemption, co-organizer link, role grant, session rotation |
 | `GET /matches` | Signed-in player/organizer/admin | Optional `tournamentId,page,limit`; organizers see only managed tournaments; players see published schedule rows only |
 | `GET /tournaments/:id/schedule` | Linked tournament organizer | Paginated manager schedule, courts, categories and conflicts |
-| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament rest, reminders, umpire code, early start and walkover credit |
+| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament rest, reminders, umpire code, early start and walkover credit. `walkoverPointCredit: null` means 21-0 per game for badminton and one full game at the round's target (e.g. 11-0) for pickleball |
 | `POST /tournaments/:id/schedule/courts` | Linked tournament organizer | Court name, Manila availability windows, optional booking-court link and schedule revision |
 | `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
 | `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |
