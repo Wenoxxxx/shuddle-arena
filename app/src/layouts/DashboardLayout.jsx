@@ -10,9 +10,6 @@ import { CurrentTournamentProvider } from '../app/current-tournament';
 import '../pages/superadmin/superadmin.css';
 import './arena-dashboard.css';
 
-// Roles on the landing/auth "arena" look; add a role here to move its dashboard over.
-const ARENA_DASHBOARD_ROLES = new Set(['superadmin']);
-
 export default function DashboardLayout({ role = 'superadmin' }) {
   const { currentUser, loading, error, refresh, logout } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -33,7 +30,8 @@ export default function DashboardLayout({ role = 'superadmin' }) {
 
   return (
     <CurrentTournamentProvider enabled={role === 'organizer'}>
-      <div className={`${ARENA_DASHBOARD_ROLES.has(role) ? 'arena-dash ' : ''}h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-[#101a13] p-0 sm:p-1`}>
+      {/* arena-dash: the landing/auth look for every role (layouts/arena-dashboard.css). */}
+      <div className="arena-dash h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-[#101a13] p-0 sm:p-1">
       <div className="dash-frame mx-auto flex h-full max-w-[1600px] items-stretch overflow-hidden rounded-none sm:rounded-[16px] bg-[#eef3ed] dark:bg-[#101a13] shadow-none sm:shadow-[0_10px_28px_rgba(12,96,23,0.07)]">
         <Sidebar
           onSignOut={logout}
