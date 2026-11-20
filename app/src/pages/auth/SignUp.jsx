@@ -186,14 +186,13 @@ export default function SignUp() {
 
   const googleSection = (
     <div className="auth-social">
-      <div className="auth-divider"><span />or continue with<span /></div>
+      <div className="auth-divider"><span />or<span /></div>
       <GoogleAuthButton role={SIGNUP_ROLE} />
     </div>
   );
   const organizerNote = (
     <p className="auth-note">
-      Want to run tournaments? Organizer access unlocks later via staff approval
-      or a co-organizer invite code.
+      Running tournaments? Request organizer access or use an invite code after you sign up.
     </p>
   );
 
@@ -274,13 +273,12 @@ export default function SignUp() {
             aria-valuemin={1}
             aria-valuemax={totalSteps}
             aria-valuenow={step}
+            aria-valuetext={`Step ${step} of ${totalSteps}`}
           >
             <div className="auth-progress-track">
               <div className="auth-progress-fill" style={{ width: `${(step / totalSteps) * 100}%` }} />
             </div>
-            <p className="auth-progress-label">
-              Step {step} of {totalSteps} — {['Your details', 'Create a password', 'Verify your email'][step - 1]}
-            </p>
+            <p className="auth-progress-label" aria-hidden="true">Step {step} of {totalSteps}</p>
           </div>
 
           {/* Both steps share one grid cell so the panel height never jumps between them. */}
@@ -288,9 +286,6 @@ export default function SignUp() {
             <div className="auth-step" aria-hidden={step !== 1} inert={step !== 1}>
               <div className="auth-heading">
                 <h1 className="auth-title">Create account</h1>
-                <p>
-                  Start with your name and email address.
-                </p>
               </div>
 
               <form id="signup-details-form" onSubmit={continueToPassword} noValidate className="auth-form">
@@ -326,9 +321,8 @@ export default function SignUp() {
                       placeholder="dela Cruz"
                     />
                   </div>
+                  <SuffixField value={form.suffix} onChange={handleChange} hint={null} />
                 </div>
-
-                <SuffixField value={form.suffix} onChange={handleChange} />
 
                 {/* Email */}
                 <div>
@@ -451,7 +445,6 @@ export default function SignUp() {
                   </Button>
                 </div>
               </form>
-              {organizerNote}
             </div>
 
             <div className="auth-step" aria-hidden={step !== 3} inert={step !== 3}>
