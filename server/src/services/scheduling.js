@@ -425,7 +425,7 @@ export function createSchedulingService(models, connection) {
       const page = query.page;
       const pagedConflicts = conflicts.slice((page - 1) * query.limit, page * query.limit);
       const unscheduled = matches
-        .filter(match => !match.scheduledAt || !match.courtId)
+        .filter(match => match.status !== 'bye' && match.status !== 'cancelled' && (!match.scheduledAt || !match.courtId))
         .map(match => ({
           id: match._id, round: match.round, number: match.matchNumber,
           reason: match.unscheduledReason ?? 'Awaiting placement.',
@@ -683,7 +683,7 @@ export function createSchedulingService(models, connection) {
         if (nextTournament.schedulePublishedAt) fail(409, 'CONFLICT', 'Schedule is already published');
         const lockedIds = await models.tournament_categories.find({ tournamentId, drawStatus: 'locked' }).distinct('_id').session(session);
         const [matches, courts] = await Promise.all([
-          models.matches.find({ tournamentId, categoryId: { $in: lockedIds }, status: { $ne: 'bye' } }).session(session).lean(),
+          models.matches.find({ tournamentId, categoryId: { $in: lockedIds }, status: { $nin: ['bye', 'cancelled'] } }).session(session).lean(),
           models.tournament_courts.find({ tournamentId, status: 'active' }).session(session).lean(),
         ]);
         if (!matches.length) fail(409, 'CONFLICT', 'No played matches are ready to publish');
