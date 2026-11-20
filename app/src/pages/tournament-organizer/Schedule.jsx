@@ -227,12 +227,15 @@ export default function SchedulePage() {
                   <Button disabled={busy || Boolean(schedule.tournament.schedulePublishedAt) || !categories.some(category => category.drawStatus === 'locked')} onClick={() => act('generate')}>
                     {busy ? 'Working…' : 'Auto-schedule matches'}
                   </Button>
-                  <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
+                  <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || (schedule.meta.unscheduledCount ?? 0) > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
                     onClick={() => act('publish')}>{schedule.tournament.schedulePublishedAt ? 'Published' : 'Publish schedule'}</Button>
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {schedule.tournament.schedulePublishedAt ? 'Players can now view this schedule.' : `${schedule.meta.total} matches · ${conflictsCount} conflict warnings.`}
                 </p>
+                {(schedule.meta.unscheduledCount ?? 0) > 0 && !schedule.tournament.schedulePublishedAt && (
+                  <p role="alert" className="text-sm text-destructive">{schedule.meta.unscheduledCount} matches still need a time</p>
+                )}
                 {conflictsCount > 0 && <Button variant="link" className="h-auto p-0" onClick={() => setTab('conflicts')}>Review conflicts before publishing</Button>}
               </CardContent>
             </Card>}

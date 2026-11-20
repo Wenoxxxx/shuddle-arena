@@ -47,7 +47,7 @@ export default function MatchesPage() {
 
   const days = useMemo(() => data?.days ?? [], [data]);
   const autoDay = !days.length
-    ? (data?.unscheduledCount ? 'tba' : '')
+    ? ''
     : (days.some(item => item.date === manilaToday()) ? manilaToday() : days[0].date);
   const activeDay = day || autoDay;
   const mineEffective = mine ?? data?.hasEntry ?? false;
@@ -57,8 +57,7 @@ export default function MatchesPage() {
     setLoading(true);
     try {
       const query = { page, limit: PAGE_SIZE };
-      if (activeDay && activeDay !== 'tba') query.date = activeDay;
-      if (activeDay === 'tba') query.tba = 'true';
+      if (activeDay) query.date = activeDay;
       if (filters.q.trim()) query.q = filters.q.trim();
       if (filters.categoryId) query.categoryId = filters.categoryId;
       if (filters.courtId) query.courtId = filters.courtId;
@@ -87,8 +86,7 @@ export default function MatchesPage() {
 
   const tabs = useMemo(() => [
     ...days.map(item => ({ value: item.date, label: item.label })),
-    ...(data?.unscheduledCount ? [{ value: 'tba', label: `To be announced (${data.unscheduledCount})` }] : []),
-  ], [days, data]);
+  ], [days]);
   const matches = useMemo(() => {
     const term = filters.q.trim().toLowerCase();
     return (data?.data ?? []).map(match => {

@@ -30,7 +30,7 @@ const schedule = {
     { date: '2028-05-02', label: 'Day 2 - May 2' },
   ],
   hasEntry: true,
-  unscheduledCount: 1,
+  unscheduledCount: 0,
   filters: {
     categories: [{ id: 'c1', name: "Men's Singles" }],
     courts: [{ id: 'court1', name: 'Court 1' }],
@@ -48,15 +48,16 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('player Matches page', () => {
-  it('renders day tabs, the TBA tab, and checks My matches when the player has an entry', async () => {
+  it('renders day tabs without a TBA tab, and checks My matches when the player has an entry', async () => {
     render(<MemoryRouter><MatchesPage /></MemoryRouter>);
     expect(await screen.findByRole('tab', { name: 'Day 1 - May 1' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'To be announced (1)' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /To be announced/i })).toBeNull();
     expect(screen.getByRole('checkbox', { name: /My matches/ }).checked).toBe(true);
     expect(await screen.findByText('PLAYER, Mine')).toBeTruthy();
     const calls = api.schedulePlayer.mock.calls.map(call => call[1]);
     expect(calls.some(query => query.mine === 'true')).toBe(true);
     expect(calls.some(query => query.date === '2028-05-01')).toBe(true);
+    expect(calls.every(query => !('tba' in query))).toBe(true);
   });
 
   it('unchecking My matches reloads without the filter and paginates', async () => {
