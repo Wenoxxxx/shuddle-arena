@@ -1,6 +1,7 @@
 import { playerInitials } from '../../lib/initials';
 import { useMemo, useRef, useState } from 'react';
 import { Download, Minus, Plus, Trophy } from 'lucide-react';
+import DoubleEliminationBracket from './DoubleEliminationBracket';
 import { Button } from '../ui/Button';
 
 // Single-elimination tree drawn as SVG. Rounds run left to right; each box shows the
@@ -129,7 +130,14 @@ function inlineStyles(source, target) {
   [...source.children].forEach((child, index) => inlineStyles(child, target.children[index]));
 }
 
-export default function SpiderBracket({ rounds = [], champion = null, onSelect, title = 'bracket', mineHighlight = true }) {
+/** Knockout draw: double-elimination rounds (tagged with `bracket`) get the winners/losers view, others the tree. */
+export default function SpiderBracket(props) {
+  return props.rounds?.some(round => round.bracket)
+    ? <DoubleEliminationBracket rounds={props.rounds} champion={props.champion} onSelect={props.onSelect} />
+    : <KnockoutTree {...props} />;
+}
+
+function KnockoutTree({ rounds = [], champion = null, onSelect, title = 'bracket', mineHighlight = true }) {
   const svgRef = useRef(null);
   const [zoom, setZoom] = useState(1);
   const championLabel = champion ? `${champion.name}${champion.team && champion.team !== 'None' ? ` · ${champion.team}` : ''}` : 'Champion';

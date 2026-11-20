@@ -2,23 +2,26 @@ import { schedulingApi } from '../../lib/api';
 import { useEffect, useState } from 'react';
 import { Input } from '../../components/ui/input';
 
-import { longFormat, shortFormat, initialFormats } from '../../lib/category-formats';
+import { initialFormats } from '../../lib/category-formats';
+import { presetsFor } from '../../lib/sports';
 const fields = { pointsPerGame:'Points per game',winBy:'Win by',cap:'Point cap',gamesPerMatch:'Games per match',slotMinutes:'Total slot (minutes)' };
-function Stage({ label, value, change, disabled }) {
+function Stage({ label, value, change, disabled, sport }) {
+  const presets = presetsFor(sport);
   const same = preset => Object.keys(preset).every(k => value[k] === preset[k]);
-  const [custom,setCustom] = useState(!same(longFormat) && !same(shortFormat));
+  const matching = presets.find(preset => same(preset.format));
+  const [custom,setCustom] = useState(!matching);
   return <fieldset disabled={disabled} className="min-w-0 space-y-2 rounded-lg border p-3">
     <legend className="px-1 text-sm font-medium">{label}</legend>
-    <select aria-label={label} className="w-full rounded border bg-background p-2 text-sm" value={custom ? 'custom' : same(shortFormat) ? 'short' : 'long'}
-      onChange={e => { setCustom(e.target.value === 'custom'); if (e.target.value !== 'custom') change(e.target.value === 'short' ? shortFormat : longFormat); }}>
-      <option value="short">One game to 31 (20 min)</option><option value="long">Best of 3 to 21, cap 30 (30 min)</option><option value="custom">Custom</option>
+    <select aria-label={label} className="w-full rounded border bg-background p-2 text-sm" value={custom || !matching ? 'custom' : matching.key}
+      onChange={e => { setCustom(e.target.value === 'custom'); const preset = presets.find(item => item.key === e.target.value); if (preset) change(preset.format); }}>
+      {presets.map(preset => <option key={preset.key} value={preset.key}>{preset.label}</option>)}<option value="custom">Custom</option>
     </select>
     {custom && <div className="grid gap-2 sm:grid-cols-2">{Object.entries(fields).map(([key,title]) => <label key={key} className="text-sm">{title}
       <Input type="number" min="1" step={key === 'gamesPerMatch' ? 2 : 1} max={key === 'gamesPerMatch' ? 3 : undefined} value={value[key]} onChange={e => change({...value,[key]:Number(e.target.value)})} />
     </label>)}</div>}
   </fieldset>;
 }
-export default function StageFormats({ value = initialFormats, change, reason, tournamentId, categoryId }) {
+export default function StageFormats({ value = initialFormats, change, reason, tournamentId, categoryId, sport = 'badminton' }) {
   const [fit,setFit] = useState(null);
   useEffect(()=>{
     if (!categoryId || reason) return;
@@ -29,7 +32,8 @@ export default function StageFormats({ value = initialFormats, change, reason, t
   return <div className="space-y-2"><p className="text-sm">Each court slot includes briefing, warm-up, play and intervals.</p>
     {reason && <p className="text-sm" role="status">{reason}</p>}
     {['bracket','knockout'].map(stage => <Stage key={stage} label={stage === 'bracket' ? 'Bracket stage' : 'Knockout stage'} value={value[stage]}
-      disabled={Boolean(reason)} change={next => change({...value,[stage]:next})} />)}
+      disabled={Boolean(reason)} sport={sport} change={next => change({...value,[stage]:next})} />)}
+    {sport === 'pickleball' && <p className="text-xs text-muted-foreground">Pickleball games are played to 11, 15 or 21, win by 2.</p>}
     {fit && <p role="status" className="text-sm">{fit.shortMatches ? `This will not fit in the available time: about ${fit.shortMatches} matches (${fit.shortMinutes} court-minutes) short` : `Fits: ${fit.requiredMinutes} required / ${fit.availableMinutes} available court-minutes`}</p>}
   </div>;
 }

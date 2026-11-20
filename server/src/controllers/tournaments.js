@@ -7,8 +7,9 @@ import { id, text } from '../validators/common.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { rotateSession } from '../services/auth.js';
 import { recordActivity } from '../services/activity.js';
+import { assertCategoryForSport, defaultStageFormats, organizerSportOf, sportOf } from '../services/sports.js';
 import { ageOn, isUnder18 } from '../services/age.js';
-import { publicStatuses, transitions, publishRequiredFields } from '../validators/tournaments.js';
+import { publicStatuses, sports, transitions, publishRequiredFields } from '../validators/tournaments.js';
 import {
   SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
   registrationWindow, expirePartnerInvites, notifyPlayer, notificationRecipients, contactEmail, generateEntryCode, slotCount, entryDisplayParts,
@@ -294,16 +295,19 @@ export function createTournamentsController(models, connection, config) {
     // ── Public / player ───────────────────────────────────────────────────────
 
     getTournaments: async (req, res) => {
-      const { status, venue, type, page, limit } = z.object({
+      const { status, venue, type, sport, page, limit } = z.object({
         status: z.enum([...publicStatuses]).optional(),
         venue:  z.string().trim().max(200).optional(),
         type:   z.enum(['singles', 'doubles']).optional(),
+        sport:  z.enum(sports).optional(),
         page:   z.coerce.number().int().min(1).max(100000).default(1),
         limit:  z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
 
       const filter = { status: { $in: status ? [status] : publicStatuses } };
       if (venue) filter.venue = { $regex: venue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      // Tournaments created before the sport field are badminton.
+      if (sport) filter.sport = sport === 'badminton' ? { $in: ['badminton', null] } : sport;
 
       if (type) {
         const ids = await models.tournament_categories.find({ type }).distinct('tournamentId');
@@ -419,9 +423,16 @@ export function createTournamentsController(models, connection, config) {
     // ── Organizer: tournament CRUD ────────────────────────────────────────────
 
     postTournaments: async (req, res) => {
+      const sport = organizerSportOf(req.user);
+      if (req.input.sport && req.input.sport !== sport) {
+        fail(403, 'FORBIDDEN', `Your organizer account is for ${sport} tournaments`);
+      }
+      if (req.input.pickleballRules && sport !== 'pickleball') {
+        fail(422, 'VALIDATION_ERROR', 'Pickleball rules apply to pickleball tournaments only');
+      }
       const tournament = await connection.transaction(async session => {
         const [created] = await models.tournaments.create(
-          [{ ...req.input, organizerId: req.user._id, status: 'draft' }],
+          [{ ...req.input, sport, organizerId: req.user._id, status: 'draft' }],
           { session },
         );
         await models.tournament_organizers.create(
@@ -440,6 +451,9 @@ export function createTournamentsController(models, connection, config) {
     patchTournamentsById: async (req, res) => {
       const tournament = await tournamentAccess(models, req.user, req.params.id);
       const { status: nextStatus, ...fields } = req.input;
+      if (fields.pickleballRules && sportOf(tournament) !== 'pickleball') {
+        fail(422, 'VALIDATION_ERROR', 'Pickleball rules apply to pickleball tournaments only');
+      }
 
       if (['cancelled', 'postponed'].includes(nextStatus)) {
         // These need new dates, refunds and confirmation: use POST /tournaments/:id/postpone or /cancel.
@@ -553,7 +567,8 @@ export function createTournamentsController(models, connection, config) {
       if (tournament.status !== 'draft') {
         fail(409, 'CONFLICT', 'Categories can only be added to draft tournaments');
       }
-      const category = await models.tournament_categories.create({ stageFormats: { bracket: bestOfThree, knockout: bestOfThree }, ...req.input, tournamentId });
+      assertCategoryForSport(tournament, req.input);
+      const category = await models.tournament_categories.create({ stageFormats: defaultStageFormats(tournament) ?? { bracket: bestOfThree, knockout: bestOfThree }, ...req.input, tournamentId });
       res.status(201).json({ data: category });
     },
 
@@ -577,6 +592,7 @@ export function createTournamentsController(models, connection, config) {
       const changed = Object.keys(req.input)
         .filter(field => JSON.stringify(plain(req.input[field])) !== JSON.stringify(plain(existing[field])));
       const scoringOnly = changed.length > 0 && changed.every(field => field === 'stageFormats');
+      assertCategoryForSport(tournament, req.input);
       if (changed.includes('stageFormats')) {
         const reason = await scoringLockReason(models, tournament, categoryId);
         if (reason) fail(409, 'SCORING_LOCKED', reason);
@@ -1046,7 +1062,7 @@ export function createTournamentsController(models, connection, config) {
           fail(409, 'CONFLICT', 'A request is already pending');
         }
         const [created] = await models.organizer_requests.create(
-          [{ playerId: req.user._id, message: req.input.message, status: 'pending' }],
+          [{ playerId: req.user._id, message: req.input.message, sport: req.input.sport, status: 'pending' }],
           { session },
         );
         return created;
@@ -1069,14 +1085,33 @@ export function createTournamentsController(models, connection, config) {
       const request = await connection.transaction(async session => {
         const resolved = await models.organizer_requests.findOneAndUpdate(
           { _id: id.parse(req.params.id), status: 'pending' },
-          { $set: { status: req.input.status, reviewedBy: req.user._id, resolvedAt: new Date() } },
+          { $set: {
+            status: req.input.status, reviewedBy: req.user._id, resolvedAt: new Date(),
+            ...(req.input.status === 'rejected' && req.input.reason ? { rejectionReason: req.input.reason } : {}),
+          } },
           { new: true, session },
         );
         if (!resolved) fail(409, 'CONFLICT', 'Request is missing or already resolved');
         if (resolved.status === 'approved') {
+          const sport = resolved.sport ?? 'badminton';
           await models.users.updateOne(
-            { _id: resolved.playerId }, { $addToSet: { roles: 'tournament_organizer' } }, { session },
+            { _id: resolved.playerId },
+            { $addToSet: { roles: 'tournament_organizer' }, $set: { organizerSport: sport } },
+            { session },
           );
+          await models.notifications.create([{
+            userId: resolved.playerId, type: 'system', channel: 'in_app',
+            title: 'Organizer request approved',
+            message: `You are now a ${sport} organizer. Open your organizer dashboard to create ${sport} tournaments.`,
+            actionUrl: '/player/organizer', createdAt: new Date(),
+          }], { session });
+        } else {
+          await models.notifications.create([{
+            userId: resolved.playerId, type: 'system', channel: 'in_app',
+            title: 'Organizer request not approved',
+            message: `Your ${resolved.sport ?? 'badminton'} organizer request was not approved.${resolved.rejectionReason ? ` Reason: ${resolved.rejectionReason}` : ''} You can send a new request.`,
+            actionUrl: '/player/organizer', createdAt: new Date(),
+          }], { session });
         }
         return resolved;
       });

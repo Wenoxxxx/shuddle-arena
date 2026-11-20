@@ -10,6 +10,7 @@ import { releaseTournamentCourtBlocks } from './scheduling.js';
 import { qualifierLabel } from './results.js';
 import { defendingChampionKey } from './editions.js';
 import { championKey } from './standings.js';
+import { doubleEliminationDocs } from './double-elimination.js';
 import {
   buildSeededSlots, distributeGroups, nextPowerOfTwo, qualifierSlots, roundName, roundRobinMatches,
 } from './bracket.js';
@@ -132,6 +133,10 @@ function knockoutDocs({ tournamentId, categoryId, entries = [], slots: suppliedS
   return flat;
 }
 
+// Double elimination grows the single-elimination winners bracket into winners, losers and grand final.
+const eliminationDocs = (category, winners) => category.format !== 'double_elimination' || winners.length < 3 ? winners
+  : doubleEliminationDocs(winners, matchDoc, { tournamentId: winners[0].tournamentId, categoryId: winners[0].categoryId, drawRevision: winners[0].drawRevision });
+
 function groupMatchDocs({ tournamentId, categoryId, groups, drawRevision }) {
   return groups.flatMap((group, groupIndex) => {
     const groupKey = String.fromCharCode(65 + groupIndex);
@@ -167,7 +172,7 @@ export function previewMatches(category, registrations) {
   const entries = registrations.map(e => ({ ...e, id:String(e._id), name:String(e._id), team:e.teamName ?? 'None', teamKey: e.teamKey ?? normalizeTeamKey(e.teamName ?? '') }));
   if (entries.length < 2) return [];
   const args = { tournamentId:category.tournamentId,categoryId:category._id,drawRevision:0 };
-  if (category.format === 'single_elimination') return knockoutDocs({...args,slots:buildSeededSlots(entries, () => 0.5)});
+  if (['single_elimination', 'double_elimination'].includes(category.format)) return eliminationDocs(category, knockoutDocs({...args,slots:buildSeededSlots(entries, () => 0.5)}));
   const count = category.format === 'round_robin' ? 1 : Math.min(entries.length,category.numGroups ?? Math.ceil(entries.length/(category.groupSize || entries.length)));
   const groups = distributeGroups(entries,count);
   const matches = groupMatchDocs({...args,groups});
@@ -273,7 +278,8 @@ export function createDrawsService(models, connection, { randomInteger = randomI
         fail(422, 'VALIDATION_ERROR', 'Seeds must be unique numbers from 1 to active entry count');
       }
       let groups = null;
-      if (category.format !== 'single_elimination') {
+      if (category.format === 'double_elimination' && entries.length < 3) fail(422, 'VALIDATION_ERROR', 'Double elimination needs at least 3 active entries');
+      if (!['single_elimination', 'double_elimination'].includes(category.format)) {
         const groupCount = category.format === 'round_robin' ? 1 : groupCountFor(category, entries.length);
         const randomized = shuffled(entries.filter(entry => entry.seed == null), randomInteger);
         let randomIndex = 0;
@@ -303,8 +309,8 @@ export function createDrawsService(models, connection, { randomInteger = randomI
           ...entry, _id: null, id: null, name: qualifierLabel(entry.groupKey, entry.qualifierRank), team: 'None',
         }))
         : null;
-      const docs = category.format === 'single_elimination'
-        ? knockoutDocs({ tournamentId, categoryId, entries, drawRevision: nextRevision })
+      const docs = ['single_elimination', 'double_elimination'].includes(category.format)
+        ? eliminationDocs(category, knockoutDocs({ tournamentId, categoryId, entries, drawRevision: nextRevision }))
         : [
           ...groupMatchDocs({ tournamentId, categoryId, groups, drawRevision: nextRevision }),
           ...(category.format === 'group_then_knockout'

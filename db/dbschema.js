@@ -59,6 +59,7 @@ const collections = {
         }
       },
       currentTournamentId: { bsonType: ['objectId', 'null'], description: 'Organizer current tournament; client never decides access' },
+      organizerSport: { enum: ['badminton', 'pickleball'], description: 'Sport this organizer creates tournaments for; missing means badminton' },
       googleId: { bsonType: 'string' },
       profilePicture: {
         bsonType: 'object', required: ['full', 'thumb'],
@@ -440,6 +441,12 @@ const collections = {
       ...editLockFields,
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
       name: { bsonType: 'string' },
+      sport: { enum: ['badminton', 'pickleball'], description: 'Picks the scoring engine; missing means badminton (older documents)' },
+      pickleballRules: {
+        bsonType: 'object',
+        description: 'Pickleball only: side-out (default) or rally scoring, and timeouts per team per game (default 2)',
+        properties: { rallyScoring: { bsonType: 'bool' }, timeoutsPerGame: { bsonType: 'int' } }
+      },
       venue: { bsonType: 'string' },
       description: { bsonType: 'string' },
       rules: { bsonType: 'string' },
@@ -553,7 +560,7 @@ const collections = {
       stageFormats: { bsonType: 'object', properties: { bracket: stageFormat, knockout: stageFormat } },
       entryFee: { bsonType: ['double', 'int', 'decimal'], description: 'PHP per entry (per pair for doubles)' },
       slotLimit: { bsonType: 'int', description: 'Max entries in this category' },
-      format: { enum: ['group_then_knockout', 'round_robin', 'single_elimination'] },
+      format: { enum: ['group_then_knockout', 'round_robin', 'single_elimination', 'double_elimination'], description: 'double_elimination is pickleball only' },
       numGroups: { bsonType: ['int', 'null'] },
       groupSize: { bsonType: ['int', 'null'] },
       qualifyPerGroup: { bsonType: 'int', description: '1 or 2 entries advance from each group' },
@@ -794,7 +801,7 @@ const collections = {
       sequence: { bsonType: 'int' },
       actorId: { bsonType: 'objectId' },
       umpireAssignmentId: { bsonType: ['objectId', 'null'] },
-      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'default_timer', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
+      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'timeout', 'default_timer', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
       side: { enum: ['A', 'B', null] },
       reversesSequence: { bsonType: ['int', 'null'] },
       before: { bsonType: 'string' },
@@ -809,6 +816,8 @@ const collections = {
       ...editLockFields,
       playerId: { bsonType: 'objectId', description: 'Player requesting Main Organizer status from Staff' },
       message: { bsonType: 'string', description: 'Why the player wants to run a tournament' },
+      sport: { enum: ['badminton', 'pickleball'], description: 'Sport the player will organize; becomes users.organizerSport on approval. Missing means badminton' },
+      rejectionReason: { bsonType: 'string', description: 'Optional staff reason, shown to the player when rejected' },
       status: { enum: ['pending', 'approved', 'rejected'] },
       reviewedBy: { bsonType: ['objectId', 'null'], description: 'Staff user who reviewed' },
       createdAt: { bsonType: 'date' },
@@ -861,6 +870,11 @@ const collections = {
       sourceRankA: { bsonType: 'int' },
       sourceGroupB: { bsonType: 'string' },
       sourceRankB: { bsonType: 'int' },
+      bracket: { enum: ['winners', 'losers', 'grand_final'], description: 'Double elimination: which bracket this match belongs to' },
+      sourceMatchA: { bsonType: 'objectId', description: 'Double elimination: match feeding side A' },
+      sourceTakeA: { enum: ['winner', 'loser'] },
+      sourceMatchB: { bsonType: 'objectId', description: 'Double elimination: match feeding side B' },
+      sourceTakeB: { enum: ['winner', 'loser'] },
       entryA: { bsonType: ['objectId', 'null'] },
       entryB: { bsonType: ['objectId', 'null'] },
       labelA: { bsonType: 'string' },
@@ -914,7 +928,11 @@ const collections = {
           matchWinnerSide: { enum: ['A', 'B', null] },
           lastGameWinnerSide: { enum: ['A', 'B', null] },
           intervalCalled: { bsonType: 'bool' },
-          changeEndsCalled: { bsonType: 'bool' }
+          changeEndsCalled: { bsonType: 'bool' },
+          serverNumber: { bsonType: ['int', 'null'], enum: [1, 2, null], description: 'Pickleball side-out doubles: server 1 or 2' },
+          firstServerSide: { enum: ['A', 'B', null], description: 'Pickleball: side that served first this game' },
+          rallyScoring: { bsonType: 'bool', description: 'Pickleball: every rally scores' },
+          timeoutsUsed: { bsonType: 'object', properties: { A: { bsonType: 'int' }, B: { bsonType: 'int' } }, description: 'Pickleball timeouts used this game' }
         }
       },
       activeUmpireAssignmentId: { bsonType: ['objectId', 'null'] },

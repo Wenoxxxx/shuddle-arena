@@ -1,5 +1,6 @@
 import { apiRequest } from '../../lib/api';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { canAccessOrganizer } from '../../lib/access';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -8,20 +9,47 @@ import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { useAuth } from '../../app/auth';
 import { isInviteCodeFormat, normalizeInviteCode } from '../../lib/inviteCode';
+import { SPORT_OPTIONS, sportLabel } from '../../lib/sports';
+
+// Newest of the player's own organizer requests, or null.
+const latestRequest = requests => [...requests]
+  .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] ?? null;
 
 export default function OrganizerPage() {
-  const { refresh } = useAuth();
+  const { currentUser, refresh } = useAuth();
   const navigate = useNavigate();
   const [requestMessage, setRequestMessage] = useState('');
-  const [requestState, setRequestState] = useState('none'); // none | pending
+  const [requestSport, setRequestSport] = useState('badminton');
+  const [latest, setLatest] = useState(null);
   const [code, setCode] = useState('');
   const [redeemState, setRedeemState] = useState(null); // { ok, text } | null
+  const isOrganizer = canAccessOrganizer(currentUser);
+  const approved = isOrganizer || latest?.status === 'approved';
+  const approvedSport = currentUser?.organizerSport ?? latest?.sport;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest('/organizer-requests?limit=100', { signal: controller.signal })
+      .then(({ data }) => setLatest(latestRequest(data ?? [])))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  // Approval adds the role on the server; reload the identity so the organizer workspace opens without signing out.
+  useEffect(() => {
+    if (latest?.status === 'approved' && currentUser && !isOrganizer) void refresh();
+  }, [latest?.status, currentUser, isOrganizer, refresh]);
+
+  const openDashboard = async () => {
+    if (!isOrganizer) await refresh();
+    navigate('/organizer/dashboard');
+  };
 
   const submitRequest = async () => {
     if (!requestMessage.trim()) return;
     try {
-      await apiRequest('/organizer-requests', { method: 'POST', body: { message: requestMessage } });
-      setRequestState('pending');
+      const { data } = await apiRequest('/organizer-requests', { method: 'POST', body: { message: requestMessage, sport: requestSport } });
+      setLatest(data ?? { status: 'pending', sport: requestSport });
     } catch (error) {
       setRedeemState({ ok: false, text: error.message });
     }
@@ -56,13 +84,47 @@ export default function OrganizerPage() {
             <CardTitle className="text-base font-semibold text-foreground">Become a Main Organizer</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {requestState === 'pending' ? (
-              <div className="flex items-center gap-3">
+            {approved ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <StatusPill tone="success">Approved</StatusPill>
+                  <p className="text-sm text-muted-foreground">
+                    You are a {sportLabel(approvedSport).toLowerCase()} organizer and can create {sportLabel(approvedSport).toLowerCase()} tournaments.
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <Button size="sm" onClick={openDashboard} className="bg-brand-accent text-white hover:bg-[#094d12]">
+                    Go to organizer dashboard
+                  </Button>
+                </div>
+              </div>
+            ) : latest?.status === 'pending' ? (
+              <div className="flex flex-wrap items-center gap-3">
                 <StatusPill tone="warning">Pending review</StatusPill>
-                <p className="text-xs text-muted-foreground">Staff will review your request shortly.</p>
+                <p className="text-xs text-muted-foreground">Your {sportLabel(latest.sport).toLowerCase()} organizer request is waiting for staff review.</p>
               </div>
             ) : (
               <>
+                {latest?.status === 'rejected' && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <StatusPill tone="danger">Rejected</StatusPill>
+                    <p className="text-xs text-muted-foreground">Staff did not approve your last request. You can send a new one.</p>
+                    {latest.rejectionReason && <p className="w-full text-sm text-foreground">Reason: {latest.rejectionReason}</p>}
+                  </div>
+                )}
+                <fieldset className="space-y-1.5">
+                  <legend className="text-sm font-medium text-foreground">Which sport will you organize?</legend>
+                  <div className="flex flex-wrap gap-4">
+                    {SPORT_OPTIONS.map(option => (
+                      <label key={option.value} className="flex items-center gap-2 text-sm">
+                        <input type="radio" name="organizer-sport" value={option.value}
+                          checked={requestSport === option.value} onChange={() => setRequestSport(option.value)} />
+                        {option.label}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">You will only be able to create tournaments for this sport.</p>
+                </fieldset>
                 <textarea
                   rows={3}
                   value={requestMessage}

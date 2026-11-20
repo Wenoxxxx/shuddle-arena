@@ -208,7 +208,7 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
-| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments` |
+| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments,organizerSport` (`badminton` or `pickleball` for organizers, `null` otherwise) |
 | `POST /auth/logout` | Any | `{}`; destroys session, clears cookie; 204 |
 | `POST /auth/forgot-password` | Public | `{email}`; currently 503 `NOT_CONFIGURED` |
 | `POST /auth/reset-password` | Public | `{token,password}`; accepts the 6-digit emailed code or a 64-hex link token (recovery set-password links); single use, 400 when invalid or expired |
@@ -325,17 +325,17 @@ check-in/out merely by holding the owner role.
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
-| `GET /tournaments` | Signed in | Non-draft tournaments; filters `status,venue,type,page,limit` |
+| `GET /tournaments` | Signed in | Non-draft tournaments; filters `status,venue,type,sport,page,limit`. `sport=badminton` also matches older tournaments saved without a sport. Unknown `sport` → 400 `VALIDATION_ERROR` |
 | `GET /tournaments/mine` | Organizer/admin | Linked tournaments (including drafts); admin sees all |
 | `GET /organizer/current-tournament` | Organizer/admin | The one tournament the organizer works in, plus every managed tournament. Optional `?tournament=<id>` accepts a managed deep link (403 otherwise) and makes it current. With no stored choice, auto-selects the only tournament or the most recently updated one, and persists the choice |
 | `PATCH /organizer/current-tournament` | Organizer/admin | `{tournamentId}`; switches the current tournament and records `current_tournament_changed`. 403 when the account does not manage it |
 | `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts |
-| `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link |
+| `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link. The sport comes from the organizer's `organizerSport`: a different `sport` → 403 `FORBIDDEN`, `pickleballRules` from a badminton organizer → 422 |
 | `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable |
 | `POST /tournaments/:id/postpone` | Linked organizer/admin | `{startsAt,endsAt,reason?}`; dedicated action releases schedule blocks and notifies players |
 | `POST /tournaments/:id/cancel` | Linked organizer/admin | `{reason,confirm?}`; dedicated action queues eligible refunds; may require confirmation |
 | `GET /tournaments/:id/categories` | Signed in | Categories for visible tournaments; draft categories require linked organizer/admin |
-| `POST /tournaments/:id/categories` | Linked organizer/admin | Create category on a draft tournament |
+| `POST /tournaments/:id/categories` | Linked organizer/admin | Create category on a draft tournament. Pickleball tournaments default `stageFormats` to one game to 11, win by 2; pickleball `pointsPerGame` must be 11, 15 or 21 (also on PATCH) → 422 `VALIDATION_ERROR` |
 | `PATCH /tournaments/:id/categories/:catId` | Linked organizer/admin | Any category field (partial). Allowed while the tournament is `draft`, `open`, `closed` or `postponed` and the category draw is not locked (409 otherwise). On a published tournament: `type`, `gender`, `ageGroup` and `requiresBirthCert` cannot change once the category has a live entry (409 `CATEGORY_HAS_ENTRIES`); `slotLimit` cannot drop below the entries holding a slot (409); a new `entryFee` applies to new entries only. Returns `meta {changed, regenerateDraw}`; `regenerateDraw` is true when format/bracket fields changed and a draft draw exists. Published edits are audited as `category_settings_changed` |
 | `DELETE /tournaments/:id/categories/:catId` | Linked organizer/admin | Delete draft category before draw lock |
 | `GET /tournaments/:id/organizers` | Linked main organizer/admin | Active main/co-organizer assignments |
@@ -372,14 +372,14 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/payments/:paymentId/proof/content?token=` | Signed link holder who is still a linked organizer | Streams the proof inline, `Cache-Control: private, no-store`; every view is audited as `payment_proof_viewed` |
 | `GET /tournaments/:id/official-players` | Any signed-in user | Names, category and team only (no IDs, documents, contacts, or payment data). Hidden (`data: []`, `meta.visible: false`) until the tournament's `officialPlayersFrom` time; managers of the tournament always see it. Query: `paid=true` (active entries only), `categoryId`, `q` |
 
-Tournament fields: `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
+Tournament fields: `sport` (`badminton` or `pickleball`; set on create from the organizer account's `organizerSport`, which is `badminton` when missing; optional in the create body and must match; never editable, so `sport` in a PATCH → 400; picks the scoring rules), `pickleballRules` (pickleball tournaments only, otherwise 422: `{rallyScoring?: boolean, timeoutsPerGame?: 0–5}`, defaults side-out scoring and 2 timeouts; draft only), `officialPlayersFrom` (ISO date or `null`, editable on any non-draft tournament; other fields only while draft) and `payment.reminderLeadHours` (1–168, default 24, draft only). Entry payment deadline is snapshotted from `payment.paymentDeadline` at approval.
 
 Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline, sends one payment reminder per entry inside the lead window, and applies account-recovery transfers whose 48-hour hold has passed. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, organizer approval, and the Super Admin recovery queue, so slots are released and transfers applied even without the job.
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |
 | `POST /tournaments/:id/registrations` | Signed-in player/organizer/admin | Legacy placeholder; returns 501 `NOT_IMPLEMENTED`. Use `POST /tournaments/:id/entries` |
 | `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |
-| `POST /organizer-requests` | Player/admin | `{message}`; 201 pending; duplicate pending request → 409 |
-| `PATCH /organizer-requests/:id` | Staff/admin | `{status:"approved"}` or `"rejected"`; approval atomically grants organizer role |
+| `POST /organizer-requests` | Player/admin | `{message, sport?}` (`badminton` by default, or `pickleball`); 201 pending; duplicate pending request → 409 |
+| `PATCH /organizer-requests/:id` | Staff/admin | `{status:"approved"}` or `{status:"rejected", reason?}` (reason up to 500 chars, saved as `rejectionReason`); approval atomically grants organizer role and sets `organizerSport` to the request's sport; rejection grants nothing. Both send the player an in-app `system` notification linking to `/player/organizer` (the rejection one includes the reason) |
 | `POST /tournaments/:id/invites` | Linked main organizer/admin | `{}`; 201 `{id,code,expiresAt}`; six-digit code shown once, expires in 24 hours |
 | `GET /tournaments/:id/invites` | Linked main organizer/admin | Paged invite status/history, excluding secret codes |
 | `PATCH /tournaments/:id/invites/:inviteId/revoke` | Linked main organizer/admin | `{}`; revoke a pending active code |
@@ -441,10 +441,11 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
 | `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP |
-| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`) |
+| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`). Also `sport`, and `pickleballRules` for pickleball |
 | `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/coin-toss` | Assigned player after unlock | Serving/receiving players and court ends |
-| `POST /umpire/matches/:matchId/point` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}` |
+| `POST /umpire/matches/:matchId/point` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}`. Pickleball: `side` is the rally winner. In side-out scoring only the serving side scores; a lost serve moves to server 2 or sides out |
+| `POST /umpire/matches/:matchId/timeout` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}`. Pickleball only (409 `CONFLICT` for badminton); 422 when the side has no timeouts left this game. Undo reverses the latest point or timeout |
 | `POST /umpire/matches/:matchId/undo` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/prompt` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
@@ -452,8 +453,8 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both"}` |
 | `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
-| `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only |
-| `GET /matches/:matchId/live` | Player | Live score view; signed-in only |
+| `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only. Each row has `sport` and, for pickleball, `serve {side, serverNumber, call, timeoutsUsed}` (no player ids) |
+| `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport` and the pickleball `serve` block |
 
 ### History, reports, exports, audit and editions
 
@@ -514,8 +515,11 @@ Tournament creation payload:
 
 `name` required; remaining fields optional until publication. The create request
 always makes a draft; add categories separately with `POST /tournaments/:id/categories`.
-Category formats are `group_then_knockout`, `round_robin`, and
-`single_elimination`; entry type is singles or doubles. Draft publication
+Category formats are `group_then_knockout`, `round_robin`,
+`single_elimination`, and `double_elimination` (pickleball tournaments only,
+at least 3 entries: winners bracket, losers bracket and one grand final, no
+bracket reset; matches carry `bracket` and `sourceMatchA/B` + `sourceTakeA/B`);
+entry type is singles or doubles. Draft publication
 requires venue, event dates and registration dates. Event and registration
 timestamps use Asia/Manila semantics and are stored in UTC.
 
@@ -545,7 +549,7 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | `POST /tournaments/:id/categories/:catId/draw/move` | Linked organizer/admin | `{drawRevision,entryA,entryB}`; swap two draft entries |
 | `POST /tournaments/:id/categories/:catId/draw/seed` | Linked organizer/admin | `{drawRevision,entryId,seed}`; null clears |
 | `GET /tournaments/:id/draw?categoryId=` | Signed in | Locked draw labels for players; no IDs or contact data |
-| `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, fixed ranking steps, manager flag and `resultsRevision`. Manager payloads add entry IDs |
+| `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, fixed ranking steps, manager flag and `resultsRevision`. Manager payloads add entry IDs. Double-elimination rounds carry `bracket` (`winners`, `losers`, `grand_final`) and pending slots read "Winner of G#" or "Loser of G#" |
 | `GET /tournaments/:id/results` | Signed in | Per-category completion, champion, runner-up and joint third |
 | `GET /tournaments/:id/champions` | Linked organizer/admin | Champion player IDs and names, readable by the next edition for defending-champion seeding |
 | `POST /tournaments/:id/complete` | Linked organizer/admin | `{confirm}`; 409 `CONFIRMATION_REQUIRED` lists unfinished categories. Sets completed, publishes and locks results |
@@ -577,7 +581,7 @@ Standings are recomputed from stored matches on every read; there is no standing
 | `GET /issues` | Owner/staff (`issues`)/admin | All arena issues |
 | `POST /issues` | Owner/staff (`issues`)/admin | `{title,description,priority}`; priority low/medium/high/critical; 201 open issue |
 | `GET /users` | Admin | Paginated users without password hashes |
-| `PATCH /users/:id` | Admin | Partial `{roles,status}`; cannot change own account |
+| `PATCH /users/:id` | Admin | Partial `{roles,status,organizerSport}` plus `reason`; `organizerSport` (`badminton` or `pickleball`) sets which tournaments an organizer can create; cannot change own account |
 
 User statuses accepted by PATCH: `active,suspended,deleted`. Roles:
 `player,staff,court_owner,tournament_organizer,superadmin`; at least one required.
@@ -649,8 +653,9 @@ records, organizer reports, CSV exports, audit views and edition linking are
 implemented and use real API data.
 
 Not implemented: admin player rankings, platform-wide masterlist, spectator
-access, payment gateways, offline scoring, double elimination, pickleball and
-tournament PDF exports. Non-tournament dashboard screens may still use demo
+access, payment gateways, offline scoring, and tournament PDF exports.
+Pickleball (scoring, timeouts, double elimination) is implemented on the
+`pickleball-tournament` branch. Non-tournament dashboard screens may still use demo
 data. Staff email invitations/new-account signup, issue
 updates and distributed rate-limit storage remain outside this slice.
 
