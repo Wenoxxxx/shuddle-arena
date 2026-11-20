@@ -95,6 +95,7 @@ Pickleball scoring, as implemented in the pickleball engine (`SPORTS`, `API`):
 - Doubles score called as serving score – receiving score – server number, starting at `0-0-2`; Server 1 → Server 2 → side-out.
 - The server stands on the right when the serving side’s score is even and on the left when odd.
 - Timeouts per team per game default to 2 (configurable 0–5) and do not carry over.
+- A walkover credits the winner one full game per game needed at the round’s point target (for example 11-0 in a game to 11, or 2 games of 15-0 in a best of three) instead of badminton’s 21-0, unless the organizer saves a fixed credit (`server/src/services/scoring.js` `walkoverCredit`, `API`).
 - The umpire scoreboard offers Point, Fault, Timeout and Undo; the public live view shows the current call, serving side and server number.
 - A rules page for players covers scoring, serving, the two-bounce rule and the kitchen (non-volley zone) (`APP`, `/player/pickleball-rules`).
 
@@ -196,7 +197,7 @@ Definitions are taken from the project glossary and domain primer where availabl
 - **Two-bounce rule** — in pickleball, the serve and its return must each bounce once before players may volley (`APP`, pickleball rules page).
 - **TTL** — time-to-live; used for sessions, signed document links, edit locks and invitations (`API`, `SERVER`).
 - **Umpire** — the person who scores a match on the court (`BADMINTON`).
-- **Walkover / default** — win because the opponent did not show up (`BADMINTON`).
+- **Walkover / default** — win because the opponent did not show up (`BADMINTON`). The points credited per game come from the tournament’s `walkoverPointCredit`; when it is unset (`null`), badminton credits 21-0 and pickleball credits one full game at the round’s target (`SERVER`, `API`).
 - **Zod** — schema-validation library used for bodies, params, query values and environment configuration (`SERVER`, `API`).
 
 ---
@@ -276,7 +277,7 @@ No document named “risk control strategy” is present. The controls that are 
 | Organizer | Registration review | Approve/reject entries, verify IDs, enforce capacity, issue entry codes and send decision letters (`API`, `BADMINTON`). |
 | Organizer | Payments and refunds | Review submitted proofs, record manual cash payments, decide refunds (`API`). |
 | Organizer | Draws and scheduling | Generate/lock/reset draws, configure courts and availability, generate/publish schedules, detect conflicts (`API`). |
-| Organizer | Scoring and results | Record/correct results, manage walkovers and disqualifications, view standings and placements (`API`). |
+| Organizer | Scoring and results | Record/correct results, manage walkovers and disqualifications, view standings and placements (`API`). Scoring settings include the walkover point credit; for pickleball tournaments the Scheduling Settings screen defaults it to “one full game” at the round’s target and offers “Set a fixed credit” / “Use one full game” (`API`, `app/src/pages/tournament-organizer/SchedulingSettings.jsx`). |
 | Organizer | Reports and audit | Tournament reports, CSV exports, audit history and edition linking (`API`). |
 | Organizer | Co-organizers | Issue six-digit invite codes, revoke access, search players (`API`). |
 | Player | Court booking | Browse courts, check availability, create future bookings, view/cancel booking history (`API`, `README`). |
@@ -312,7 +313,7 @@ Notable indexes include unique `users.email`, sparse unique `users.googleId`, a 
 | `bookings` | `courtId`, `playerId`, `guestName`, `startAt`, `endAt`, `amount`, `status`, `paymentStatus`, `source`, color, edit-lock fields | Court FK; amount is PHP snapshot; half-open `[startAt,endAt)` overlap rule; `paymentStatus` is a read shortcut derived from payments and refunds (`SCHEMA`, `API`). |
 | `payments` | `userId`, `type`, `bookingId`, `registrationId`, `amount`, `currency`, `method`, `status`, proof fields, jersey sizes | Ledger for booking or tournament payments (`type`); `providerReference` unique sparse; proof GridFS ID private (`SCHEMA`, `API`). |
 | `refunds` | `type`, `bookingId`, `registrationId`, `paymentId`, `amount`, `refundedAmount`, `source`, `status`, proof fields | Booking and tournament refunds in one collection (`type`); one tournament refund per registration (`SCHEMA`, `API`). |
-| `tournaments` | `organizerId`, `name`, `sport`, `pickleballRules`, `venue`, dates, `payment`, `scoringSettings`, `status`, `seriesId`, `previousEditionId`, revisions | Main organizer is a user; `sport` is `badminton` or `pickleball`; status `draft/open/closed/ongoing/completed/postponed/cancelled`; editions link via series (`SCHEMA`, `API`). |
+| `tournaments` | `organizerId`, `name`, `sport`, `pickleballRules`, `venue`, dates, `payment`, `scoringSettings`, `status`, `seriesId`, `previousEditionId`, revisions | Main organizer is a user; `sport` is `badminton` or `pickleball`; status `draft/open/closed/ongoing/completed/postponed/cancelled`; editions link via series. `scoringSettings.walkoverPointCredit` is `{winnerPoints, loserPoints}` or `null` (sport default) (`SCHEMA`, `API`). |
 | `tournament_categories` | `tournamentId`, `type`, `gender`, `ageGroup`, `entryFee`, `slotLimit`, `format`, `stageFormats`, draw/results fields, `resultsRevision` | Tournament FK; format `group_then_knockout`, `round_robin`, `single_elimination`, `double_elimination` (pickleball only) (`SCHEMA`, `API`). |
 | `tournament_registrations` | `tournamentId`, `categoryId`, `playerIds[]`, `partnerId`, `registrantId`, `guests`, `status`, `entryCode` (unique sparse), `paymentDeadline`, withdrawal fields | 1 player for singles, 2 for doubles; statuses include `pending_partner`, `pending_invitee`, `under_review`, `approved`, `payment_submitted`, `active`, `expired`, `withdrawn`, `disqualified` (`SCHEMA`, `API`). |
 | `tournament_courts` | `tournamentId`, `name`, `courtListingId`, `windows[]`, `status` | Optional link to a bookable court; windows are start/end dates (`SCHEMA`, `API`). |
@@ -668,7 +669,7 @@ Only hyperlinks that appear in the repository documentation are listed; no publi
 
 ### Summary of Achievements
 
-From `README.md` “Current Development Status” and `api.md` “Implementation boundaries”: five role dashboards and shared responsive components; MongoDB validators/indexes; cookie auth, scoped authorization, organizer grants, court browsing and booking flows on the API; Vitest and Node/Supertest/mongodb-memory-server test suites plus CI workflows; API-backed tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit; cancelled entries can be hidden without deleting records or history (`README`, `API`). Also implemented: signup email codes, Tournament Player verification and change requests, account recovery, guest players and team-name normalization (`README`, `API`). On the `pickleball-tournament` branch: pickleball scoring engine, umpire scoreboard and live serve call, double elimination, the rules page, and sport-locked organizer accounts with sport-aware organizer requests, approval/rejection notifications and an approved-status link to the organizer dashboard (`API`, `SPORTS`, `APP`).
+From `README.md` “Current Development Status” and `api.md` “Implementation boundaries”: five role dashboards and shared responsive components; MongoDB validators/indexes; cookie auth, scoped authorization, organizer grants, court browsing and booking flows on the API; Vitest and Node/Supertest/mongodb-memory-server test suites plus CI workflows; API-backed tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit; cancelled entries can be hidden without deleting records or history (`README`, `API`). Also implemented: signup email codes, Tournament Player verification and change requests, account recovery, guest players and team-name normalization (`README`, `API`). On the `pickleball-tournament` branch: pickleball scoring engine, umpire scoreboard and live serve call, double elimination, the rules page, full-game walkover credit for pickleball results and standings, and sport-locked organizer accounts with sport-aware organizer requests, approval/rejection notifications and an approved-status link to the organizer dashboard (`API`, `SPORTS`, `APP`).
 
 ### Members’ Contributions and Roles
 
