@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/card';
-import { Clock, MapPin, Minus, Phone, Plus } from 'lucide-react';
+import { ArrowUpRight, Clock, MapPin, Minus, Phone, Plus } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MapContainer, Marker, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
@@ -58,7 +58,7 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
         </div>
 
         <div className="arena-location-content grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-stretch">
-          <Card className="rounded-2xl border border-brand-accent/15 bg-brand-bg p-5 sm:p-6 gap-0 ring-0 justify-between">
+          <Card className="arena-location-card border border-brand-accent/15 bg-brand-bg p-5 sm:p-6 gap-0 ring-0 justify-between">
             <div>
               <h3 className="font-display text-lg sm:text-xl font-bold text-brand-text">{court.name}</h3>
               <dl className="mt-4 space-y-3 text-sm">
@@ -72,14 +72,14 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
             </div>
             {center && mapEnabled && <div className="mt-6">
               <Button nativeButton={false} render={<a role="link" href={buildDirectionsUrl(center)} target="_blank" rel="noreferrer" />}
-                className="inline-flex items-center justify-center gap-2 bg-brand-accent px-4 py-2.5 text-xs font-bold text-white hover:bg-[#094d12] transition-colors">
-                Get Directions
+                className="arena-cta arena-cta-solid gap-2">
+                Get directions <ArrowUpRight size={16} aria-hidden="true" />
               </Button>
             </div>}
           </Card>
 
           <div data-testid={center && mapEnabled ? 'court-map-ready' : 'court-map-placeholder'}
-            className="arena-map-frame relative min-h-[280px] sm:min-h-[320px] overflow-hidden rounded-2xl border border-brand-accent/15 bg-brand-bg"
+            className="arena-map-frame relative min-h-[280px] sm:min-h-[320px] overflow-hidden border border-brand-accent/15 bg-brand-bg"
             aria-label={`Map for ${court.name}`}>
             {center && mapEnabled ? (
               <MapContainer key={`${center.lat},${center.lng}`} center={center} zoom={zoom} zoomControl={false} scrollWheelZoom={false}

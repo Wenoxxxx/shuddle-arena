@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LandingHeader from './LandingHeader';
 import LandingLayouts from '../../layouts/LandingLayouts';
@@ -37,5 +37,25 @@ describe('landing navigation', () => {
     expect(next.container.firstChild.getAttribute('data-theme')).toBe('dark');
     fireEvent.click(screen.getAllByRole('button', { name: 'Switch to light mode' })[0]);
     expect(localStorage.getItem('shuddle-theme')).toBe('light');
+  });
+
+  it('switches to light ink while a dark section sits under the bar', async () => {
+    const section = document.createElement('section');
+    section.dataset.navTone = 'dark';
+    document.body.append(section);
+    let rect = { top: 0, bottom: 800 };
+    section.getBoundingClientRect = () => rect;
+    const frame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+    const { container } = render(<MemoryRouter><LandingHeader /></MemoryRouter>);
+    await frame();
+    const header = container.querySelector('header');
+    expect(header.getAttribute('data-tone')).toBe('dark');
+
+    rect = { top: -800, bottom: 0 };
+    fireEvent.scroll(window);
+    await frame();
+    expect(header.hasAttribute('data-tone')).toBe(false);
+    section.remove();
   });
 });

@@ -14,12 +14,12 @@ export default function HeroHeadline() {
   }, []);
 
   return (
-    <h1 className="arena-headline-text">
+    <h2 className="arena-headline-text">
       {messages.map(([first, second], i) => (
         <span key={first} className={i === current ? 'is-in' : i === previous ? 'is-out' : 'is-idle'} aria-hidden={i !== current}>
           <span>{first}</span> <span>{second}</span>
         </span>
       ))}
-    </h1>
+    </h2>
   );
 }
