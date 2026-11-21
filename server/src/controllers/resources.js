@@ -3,6 +3,7 @@ import { id } from '../validators/common.js';
 import { facilityAccess, tournamentAccess } from '../middleware/authorization.js';
 import { confirmBookingPayment, createManualPayment, transitionPayment, transitionRefund } from '../services/payments.js';
 import { recordActivity } from '../services/activity.js';
+import { syncEndingSoon } from '../services/notifications.js';
 import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
 
 async function authorizePaymentFacility(models, user, payment) {
@@ -29,6 +30,11 @@ export function createResourcesController(models, connection) {
       res.status(201).json({ data: review });
     },
     getNotifications: (req, res) => list(models.notifications, { userId: req.user._id }, req, res),
+    getUnreadNotificationCount: async (req, res) => {
+      // shortcut: ending-soon notices are created when the player polls, add a scheduler if they must arrive while offline.
+      if (req.user.roles.includes('player')) await syncEndingSoon(models, req.user._id);
+      res.json({ data: { count: await models.notifications.countDocuments({ userId: req.user._id, readAt: null }) } });
+    },
     patchNotificationsById: async (req, res) => {
       const notification = await models.notifications.findOneAndUpdate({ _id: id.parse(req.params.id), userId: req.user._id }, { $set: { readAt: new Date() } }, { new: true });
       if (!notification) fail(404, 'NOT_FOUND', 'Notification not found');

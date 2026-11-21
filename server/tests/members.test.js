@@ -74,4 +74,13 @@ describe('member directory', () => {
     assert.equal(listed.body.data[0].playerName, 'Ana User');
     assert.equal((await ana.agent.get('/api/organizer-requests').expect(200)).body.data[0].playerName, undefined);
   });
+
+  it('lets staff add a named court but not players', async () => {
+    const staff = await account(['staff']);
+    const player = await account(['player']);
+    const body = { name: 'Court A', courtNumber: 'A', type: 'standard', hourlyRate: 500 };
+    const created = await staff.agent.post('/api/courts').send(body).expect(201);
+    assert.equal(created.body.data.status, 'available');
+    await player.agent.post('/api/courts').send(body).expect(403);
+  });
 });

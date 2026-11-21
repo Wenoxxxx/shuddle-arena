@@ -344,7 +344,8 @@
     { courtId: C.c2, playerId: U.bea, bookingId: B.completedCounter, rating: int(5), categoryRatings: { court: int(5), lighting: int(4), facilities: int(5) }, comment: 'Great floor grip.', helpfulVotes: int(2), createdAt: at(-1), updatedAt: null },
   ]);
   db.issue_reports.insertMany([
-    { courtId: C.vip, reportedBy: U.staff, assignedTo: U.owner, title: 'VIP 01 net torn', description: 'Net tape torn near the left post.', priority: 'high', status: 'in_progress', createdAt: at(-2), resolvedAt: null },
+    { courtId: C.vip, reportedBy: U.staff, assignedTo: U.owner, title: 'VIP 01 net torn', description: 'Net tape torn near the left post.', priority: 'high', category: 'facility', status: 'in_progress', createdAt: at(-2), resolvedAt: null },
+    { courtId: null, reportedBy: U.staff, assignedTo: null, title: 'Booking page times out', description: 'The schedule page spins forever on slow connections.', priority: 'medium', category: 'system', status: 'open', createdAt: at(-1), resolvedAt: null },
   ]);
   db.reports.insertMany([
     { requestedBy: U.owner, tournamentId: null, type: 'revenue', period: { from: at(-30), to: NOW, label: 'Last 30 days' }, format: 'pdf', status: 'ready', fileUrl: '', createdAt: at(-1) },

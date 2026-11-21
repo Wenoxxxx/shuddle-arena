@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { notificationApi } from '../../../lib/api';
 import { MemoryRouter } from 'react-router-dom';
 import Header from '../Header';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.localStorage.clear();
   document.documentElement.classList.remove('dark');
 });
@@ -44,5 +46,21 @@ describe('dashboard header theme switch', () => {
     expect(window.localStorage.getItem('shuddle-theme')).toBe('dark');
     fireEvent.keyDown(window, { key: 't' });
     expect(screen.getByRole('switch', { name: 'Dark mode' }).getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('dashboard header notifications', () => {
+  it('shows the red unread dot on load from the server count', async () => {
+    vi.spyOn(notificationApi, 'unreadCount').mockResolvedValue({ data: { count: 2 } });
+    renderHeader();
+    expect(await screen.findByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy();
+    expect(screen.getByTestId('unread-dot')).toBeTruthy();
+  });
+
+  it('hides the dot when nothing is unread', async () => {
+    const count = vi.spyOn(notificationApi, 'unreadCount').mockResolvedValue({ data: { count: 0 } });
+    renderHeader();
+    await vi.waitFor(() => expect(count).toHaveBeenCalled());
+    expect(screen.queryByTestId('unread-dot')).toBeNull();
   });
 });

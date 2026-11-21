@@ -72,9 +72,7 @@ export default function ReportsPage() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const response = await fetch(adminApi.reportUrl(toQuery(applied)), { credentials: 'include' });
-      if (!response.ok) throw new Error('Could not export report');
-      const url = URL.createObjectURL(await response.blob());
+      const url = URL.createObjectURL(await adminApi.reportCsv(toQuery(applied)));
       const link = document.createElement('a'); link.href = url; link.download = 'platform-payments.csv'; link.click();
       URL.revokeObjectURL(url);
       setError('');

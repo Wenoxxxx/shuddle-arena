@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { FormSelect } from '../../components/ui/FormSelect';
+import { Skeleton } from '../../components/ui/skeleton';
 import { tournamentApi, reportsApi } from '../../lib/api';
 
 export default function TournamentEditionPicker({ tournament, onMutate }) {
@@ -38,16 +40,13 @@ export default function TournamentEditionPicker({ tournament, onMutate }) {
       <h3 className="text-sm font-semibold text-foreground">Tournament series</h3>
       <p className="text-sm text-muted-foreground">Link the completed previous edition. Matching category champions receive seed 1 when available.</p>
       {error ? <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error}<Button size="sm" variant="outline" onClick={() => setReloadKey(value => value + 1)}>Retry</Button></p>
-        : !tournaments ? <p role="status" className="text-sm text-muted-foreground">Loading completed editions…</p>
+        : !tournaments ? <Skeleton role="status" aria-label="Loading completed editions" className="h-10 w-full" />
           : <>
             {candidates.length === 0 && !previousEditionId
               ? <p className="text-sm text-muted-foreground">No completed tournaments available to link.</p>
               : <div className="flex flex-col gap-2 sm:flex-row">
-                <select aria-label="Previous edition" className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-sm"
-                  value={previousEditionId} onChange={event => setPreviousEditionId(event.target.value)}>
-                  <option value="">No previous edition</option>
-                  {candidates.map(item => <option key={item._id} value={item._id}>{item.name} · Edition {item.editionNumber ?? 1}</option>)}
-                </select>
+                <div className="min-w-0 flex-1"><FormSelect label="Previous edition" value={previousEditionId} onValueChange={setPreviousEditionId}
+                  options={[{ value: '', label: 'No previous edition' }, ...candidates.map(item => ({ value: item._id, label: `${item.name} · Edition ${item.editionNumber ?? 1}` }))]} /></div>
                 <Button size="sm" disabled={saving || previousEditionId === (tournament.previousEditionId ?? '')} onClick={save}>
                   {saving ? 'Saving…' : 'Save series'}
                 </Button>

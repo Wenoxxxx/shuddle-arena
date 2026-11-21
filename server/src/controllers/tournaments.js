@@ -21,6 +21,7 @@ import {
 import { runDuePaymentJobs } from '../services/tournament-payments.js';
 import { resolveTeam } from '../services/teams.js';
 import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
+import { notifyUsers } from '../services/notifications.js';
 import { organizerCanCancel } from '../services/withdrawals.js';
 
 /** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
@@ -537,6 +538,10 @@ export function createTournamentsController(models, connection, config) {
         );
       }
       if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+      if (tournament.status === 'draft' && nextStatus === 'open') await notifyUsers(models, { roles: 'player' }, {
+        type: 'tournament', title: 'New tournament', message: `${updated.name} is now open for registration.`,
+        related: { tournamentId: updated._id }, actionUrl: `/player/tournaments/${updated._id}`,
+      });
       if (releasedBlocks) recordActivity(models, {
         actorId: req.user._id, targetId: updated._id, targetType: 'tournament',
         action: 'tournament_blocks_released', before: JSON.stringify({ activeBlocks: releasedBlocks }),

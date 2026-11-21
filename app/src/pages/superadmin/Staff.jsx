@@ -1,4 +1,5 @@
 import { playerName } from '../../../../shared/player-name.mjs';
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -31,7 +32,6 @@ export default function StaffPage() {
   const [action, setAction] = useState('investigated');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -56,7 +56,6 @@ export default function StaffPage() {
     setAction('investigated');
     setReason('');
     setError('');
-    setMessage('');
   };
 
   const record = async event => {
@@ -67,7 +66,7 @@ export default function StaffPage() {
       setSelected(null);
       setReason('');
       setError('');
-      setMessage('Oversight action recorded in audit history.');
+      toast.success('Oversight action recorded in audit history.');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
@@ -76,7 +75,6 @@ export default function StaffPage() {
     setInviting(true);
     setInviteEmail('');
     setInviteError('');
-    setMessage('');
   };
 
   const invite = async event => {
@@ -84,10 +82,21 @@ export default function StaffPage() {
     setBusy(true);
     try {
       const { data } = await adminApi.inviteStaff({ email: inviteEmail.trim() });
-      setStaff(current => [data, ...current]);
+      setStaff(current => [data, ...current.filter(item => item._id !== data._id)]);
       setInviting(false);
-      setMessage(`Invitation sent to ${inviteEmail}. They will receive a link to set their password.`);
+      toast.success(`Invitation sent to ${inviteEmail}. They will receive a link to set their password.`);
     } catch (failure) { setInviteError(failure.message); }
+    finally { setBusy(false); }
+  };
+
+  // Inviting the same email again replaces an unused link, so an expired invite is never a dead end.
+  const resend = async item => {
+    setBusy(true);
+    setError('');
+    try {
+      await adminApi.inviteStaff({ email: item.user.email });
+      toast.success(`A new invitation link was sent to ${item.user.email}.`);
+    } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
 
@@ -100,7 +109,6 @@ export default function StaffPage() {
       </>}
     </div>
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
       <CardHeader>
         <CardTitle>Staff assignments</CardTitle>
@@ -122,7 +130,7 @@ export default function StaffPage() {
                 <div className="flex flex-wrap justify-between gap-x-3"><dt className="text-muted-foreground">Account status</dt><dd className="font-medium capitalize text-foreground">{item.user?.status ?? 'Not accepted'}</dd></div>
               </dl>
             </CardContent>
-            <CardFooter><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openOversight(item)}>Record oversight<span className="sr-only"> for {email ?? name}</span></Button></CardFooter>
+            <CardFooter className="min-h-12 flex-wrap gap-2 py-2"><Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => openOversight(item)}>Record oversight<span className="sr-only"> for {email ?? name}</span></Button>{item.awaitingSetup && <Button variant="ghost" size="sm" disabled={busy} onClick={() => resend(item)}>Resend invite<span className="sr-only"> to {email}</span></Button>}</CardFooter>
           </Card>;
         })}</div>
         {!loading && visibleStaff.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{staff.length === 0 ? 'No staff assignments found.' : 'No staff assignments match this search.'}</p>}

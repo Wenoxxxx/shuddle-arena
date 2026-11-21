@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { Plus, Wrench, Volleyball } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/badge';
@@ -23,7 +24,6 @@ const types = [{ value: 'standard', label: 'Standard' }, { value: 'tournament', 
 export default function CourtsPage() {
   const [courts, setCourts] = useState([]);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
@@ -49,14 +49,14 @@ export default function CourtsPage() {
 
   const openAdd = () => {
     setName(''); setCourtNumber(''); setType('standard'); setHourlyRate(''); setReason('');
-    setError(''); setMessage(''); setEditing({ kind: 'add' });
+    setError(''); setEditing({ kind: 'add' });
   };
   const openStatus = (court, status) => {
-    setReason(''); setError(''); setMessage(''); setEditing({ kind: 'status', court, status });
+    setReason(''); setError(''); setEditing({ kind: 'status', court, status });
   };
   const openRate = court => {
     setHourlyRate(court ? String(court.hourlyRate) : '');
-    setError(''); setMessage(''); setEditing({ kind: 'rate', court });
+    setError(''); setEditing({ kind: 'rate', court });
   };
   const save = async event => {
     event.preventDefault();
@@ -64,19 +64,19 @@ export default function CourtsPage() {
     try {
       if (editing.kind === 'add') {
         await courtApi.create({ name: name.trim(), courtNumber: courtNumber.trim(), type, hourlyRate: Number(hourlyRate) });
-        setMessage('Court added successfully.');
+        toast.success('Court added successfully.');
       } else if (editing.kind === 'rate') {
         if (editing.court) {
           await courtApi.setRate(editing.court._id, Number(hourlyRate));
-          setMessage(`${editing.court.name} hourly rate updated.`);
+          toast.success(`${editing.court.name} hourly rate updated.`);
         } else {
           // shortcut: one request per court and not atomic (owners have no bulk-rate endpoint), add one if partial updates become a problem
           await Promise.all(courts.map(court => courtApi.setRate(court._id, Number(hourlyRate))));
-          setMessage('Hourly rate updated for all courts.');
+          toast.success('Hourly rate updated for all courts.');
         }
       } else {
         await courtApi.setStatus(editing.court._id, { status: editing.status, ...(editing.status !== 'available' && { statusNote: reason.trim() }) });
-        setMessage(editing.status === 'available' ? 'Court is available again.' : 'Court taken offline.');
+        toast.success(editing.status === 'available' ? 'Court is available again.' : 'Court taken offline.');
       }
       await load();
       setEditing(null); setError('');
@@ -87,7 +87,6 @@ export default function CourtsPage() {
   return <Page>
     <PageHeader title="My Courts" description="Manage your arena's courts, rates, and maintenance." actions={<Button onClick={openAdd}><Plus size={16} /> Add court</Button>} />
     {error && !editing && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <div className="grid gap-4 sm:grid-cols-3">
       {loading ? [["Total courts", Volleyball], ["Available", Volleyball], ["Offline / maintenance", Wrench]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
       <StatCard title="Total courts" value={courts.length} icon={Volleyball} accent="green" />

@@ -4,6 +4,10 @@ import { Shuffle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { FormSelect } from '../../components/ui/FormSelect';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Skeleton } from '../../components/ui/skeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
@@ -12,16 +16,14 @@ import { useCurrentTournament } from '../../app/current-tournament';
 import { BracketSection, ResultsState, StandingsTables, useCategoryResults } from '../../components/tournament/CategoryResults';
 
 const activeStatuses = new Set(['open', 'closed', 'ongoing']);
-const emptySelect = <option value="">Choose…</option>;
+const CHOOSE = { value: '', label: 'Choose…' };
 
-function SelectField({ label, value, onChange, children, disabled = false }) {
+function SelectField({ label, value, onValueChange, options, disabled = false }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-sm font-medium text-foreground">
-      {label}
-      <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm" value={value} onChange={onChange} disabled={disabled}>
-        {children}
-      </select>
-    </label>
+    <div className="grid min-w-0 gap-2">
+      <Label>{label}</Label>
+      <FormSelect label={label} value={value} onValueChange={onValueChange} options={[CHOOSE, ...options]} disabled={disabled} />
+    </div>
   );
 }
 
@@ -134,6 +136,7 @@ export default function BracketsPage() {
     return [...map.entries()];
   }, [matches]);
   const draft = draw?.drawStatus !== 'locked';
+  const drawEntryOptions = (draw?.entries ?? []).filter(entry => entry.inDraw).map(entry => ({ value: String(entry.id), label: entry.name }));
   const results = useCategoryResults(tournamentId, categoryId, { poll: tab === 'knockout' || tab === 'standings' });
 
   async function act(action, confirm = false) {
@@ -220,8 +223,8 @@ export default function BracketsPage() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Competition" title="Tournament draws" description="Generate, review, and lock badminton draws." />
-      <Card className="border-0 bg-card shadow-sm">
+      <PageHeader title="Tournament draws" description="Generate, review, and lock category draws." />
+      <Card>
         <CardContent className="grid gap-3 pt-5 sm:grid-cols-2">
           <div className="min-w-0">
             <p className="text-sm font-medium text-foreground">Tournament</p>
@@ -230,15 +233,13 @@ export default function BracketsPage() {
             </p>
           </div>
           <SelectField label={`Category (${categories.length} available)`} value={categoryId} disabled={loading || busy || categories.length === 0}
-            onChange={event => { setDraw(null); setLoading(true); setCategoryId(event.target.value); }}>
-            {emptySelect}
-            {categories.map((item, index) => <option key={item._id} value={item._id}>{categoryLabel(item, index)}</option>)}
-          </SelectField>
+            onValueChange={value => { setDraw(null); setLoading(true); setCategoryId(value); }}
+            options={categories.map((item, index) => ({ value: String(item._id), label: categoryLabel(item, index) }))} />
         </CardContent>
       </Card>
 
       {!selectedTournament || !activeStatuses.has(selectedTournament.status)
-        ? <p className="text-sm text-muted-foreground">{selectedTournament ? 'Draws are available while the current tournament is open, closed or ongoing.' : 'Choose a current tournament in Settings to manage its draw.'}</p>
+        ? <p className="text-sm text-muted-foreground">{selectedTournament ? 'Draws are available while the current tournament is open, closed or ongoing.' : 'Choose a current tournament on the Dashboard to manage its draw.'}</p>
         : !selectedCategory
         ? <p className="text-sm text-muted-foreground">Choose a category to manage its draw.</p>
         : <>
@@ -271,11 +272,11 @@ export default function BracketsPage() {
           )}
           <div className="flex flex-wrap items-center gap-2">
             {!matches.length
-              ? <Button disabled={busy || loading} onClick={() => act('generate')} className="bg-brand-accent text-white hover:bg-[#094d12]"><Shuffle size={16} /> Generate draw</Button>
+              ? <Button disabled={busy || loading} onClick={() => act('generate')}><Shuffle size={16} /> Generate draw</Button>
               : <>
                 {draft && <Button disabled={busy || loading} onClick={() => {
                   if (window.confirm('Replace current draft draw?')) act('regenerate', true);
-                }} className="bg-brand-accent text-white hover:bg-[#094d12]"><Shuffle size={16} /> Regenerate</Button>}
+                }}><Shuffle size={16} /> Regenerate</Button>}
                 {draft && <Button disabled={busy || loading} variant="outline" onClick={() => {
                   const needsConfirm = draw.registrationOpen || draw.paymentWarnings > 0;
                   const message = needsConfirm
@@ -291,11 +292,11 @@ export default function BracketsPage() {
           </div>
 
           <SubTabs tabs={tabs} value={tab} onChange={setTab} label="Draw sections" />
-          {loading ? <p className="text-sm text-muted-foreground">Loading draw…</p> : tab === 'groups'
+          {loading ? <div role="status" aria-label="Loading draw" className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-48 w-full" /><Skeleton className="h-48 w-full" /></div> : tab === 'groups'
             ? groups.length
               ? <div className="grid gap-4 lg:grid-cols-2">{groups.map(([key, items]) => (
-                <Card key={key} className="border-0 bg-card shadow-sm">
-                  <CardHeader><CardTitle className="font-display text-lg">Bracket {key}</CardTitle><CardDescription>{items.length} round-robin matches</CardDescription></CardHeader>
+                <Card key={key}>
+                  <CardHeader><CardTitle>Bracket {key}</CardTitle><CardDescription>{items.length} round-robin matches</CardDescription></CardHeader>
                   <CardContent className="grid gap-3 sm:grid-cols-2">{items.map(match => <Match key={match._id} match={match} />)}</CardContent>
                 </Card>
               ))}</div>
@@ -316,34 +317,30 @@ export default function BracketsPage() {
                 </ResultsState>
                 : <p className="text-sm text-muted-foreground">No knockout stage generated.</p>
               : <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-                <Card className="border-0 bg-card shadow-sm">
-                  <CardHeader><CardTitle className="font-display text-lg">Move entries</CardTitle><CardDescription>Swap two entries across current draw matches.</CardDescription></CardHeader>
+                <Card>
+                  <CardHeader><CardTitle>Move entries</CardTitle><CardDescription>Swap two entries across current draw matches.</CardDescription></CardHeader>
                   <CardContent className="space-y-3">
-                    <SelectField label="First entry" value={entryA} onChange={event => setEntryA(event.target.value)}>
-                      {emptySelect}{(draw?.entries ?? []).filter(entry => entry.inDraw).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                    </SelectField>
-                    <SelectField label="Second entry" value={entryB} onChange={event => setEntryB(event.target.value)}>
-                      {emptySelect}{(draw?.entries ?? []).filter(entry => entry.inDraw).map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                    </SelectField>
+                    <SelectField label="First entry" value={entryA} onValueChange={setEntryA} options={drawEntryOptions} />
+                    <SelectField label="Second entry" value={entryB} onValueChange={setEntryB} options={drawEntryOptions} />
                     <Button disabled={!draft || busy || !matches.length} onClick={moveEntries} variant="outline">Swap entries</Button>
                     {selectedCategory.citySeparation && <p className="text-xs text-muted-foreground">City separation was requested for bracket placement.</p>}
                   </CardContent>
                 </Card>
-                <Card className="border-0 bg-card shadow-sm">
-                  <CardHeader><CardTitle className="font-display text-lg">Seeds</CardTitle><CardDescription>Unique positions from 1 to active entry count. Changes need draft regeneration.</CardDescription></CardHeader>
+                <Card>
+                  <CardHeader><CardTitle>Seeds</CardTitle><CardDescription>Unique positions from 1 to active entry count. Changes need draft regeneration.</CardDescription></CardHeader>
                   <CardContent className="space-y-2">
                     {(draw?.entries ?? []).map(entry => (
                       <div key={entry.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2">
                         <span className="min-w-0 flex-1 break-words text-sm">{entry.name}{!entry.inDraw && <span className="ml-2 text-xs text-amber-700">late entry</span>}</span>
-                        <input aria-label={`Seed for ${entry.name}`} className="h-9 w-20 rounded-md border border-border bg-background px-2" type="number" min="1" max={draw.entries.length} value={seedValues[entry.id] ?? ''} disabled={!draft || busy}
+                        <Input aria-label={`Seed for ${entry.name}`} className="h-9 w-20" type="number" min="1" max={draw.entries.length} value={seedValues[entry.id] ?? ''} disabled={!draft || busy}
                           onChange={event => setSeedValues(previous => ({ ...previous, [entry.id]: event.target.value }))} />
                         <Button size="sm" variant="outline" disabled={!draft || busy} onClick={() => saveSeed(entry)}>Save</Button>
                       </div>
                     ))}
                   </CardContent>
                 </Card>
-                <Card className="border-0 bg-card shadow-sm xl:col-span-2">
-                  <CardHeader><CardTitle className="font-display text-lg">Draw checks</CardTitle></CardHeader>
+                <Card className="xl:col-span-2">
+                  <CardHeader><CardTitle>Draw checks</CardTitle></CardHeader>
                   <CardContent className="space-y-1 text-sm text-muted-foreground">
                     <p>Active entries: {draw?.entries.length ?? 0}</p>
                     <p>Approved or payment-submitted entries awaiting activation: {draw?.paymentWarnings ?? 0}</p>

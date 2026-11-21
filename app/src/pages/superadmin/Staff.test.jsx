@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { adminApi } from '../../lib/api';
 import StaffPage from './Staff';
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -22,7 +25,7 @@ describe('staff invite', () => {
   it('sends the invite and adds the new row', async () => {
     const invite = vi.spyOn(adminApi, 'inviteStaff').mockResolvedValue({ data: row });
     await openInvite();
-    expect((await screen.findByRole('status')).textContent).toBe('Invitation sent to new@example.com. They will receive a link to set their password.');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Invitation sent to new@example.com. They will receive a link to set their password.'));
     expect(invite).toHaveBeenCalledWith({ email: 'new@example.com' });
     expect(screen.getByText('new@example.com')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();

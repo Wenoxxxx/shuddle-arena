@@ -202,10 +202,11 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           </div>
 
           {roleConfig.navigationGroups.map((group) => (
-            <div key={group.label} className="sv1-group">
-               <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-text-mute lg:px-3">
+            <div key={group.label ?? group.items[0].segment} className="sv1-group">
+              {/* A group may omit its label, e.g. a lone Profile link that needs no heading. */}
+              {group.label && <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-text-mute lg:px-3">
                 <span className="sv1-fade">{group.label}</span>
-              </p>
+              </p>}
               {group.items.map((item) => {
                 const entryPath = `${basePath}/${item.segment}`;
                 const index = indexByPath.get(entryPath) ?? -1;

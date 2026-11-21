@@ -1,6 +1,7 @@
 import { fail, get } from '../utils/http.js';
 import { facilityAccess } from '../middleware/authorization.js';
 import { recordActivity } from '../services/activity.js';
+import { notifyUsers } from '../services/notifications.js';
 
 /** Request handlers for courts; single arena, no facilities collection. */
 export function createCourtsController(models) {
@@ -80,8 +81,13 @@ export function createCourtsController(models) {
     patchCourtsByIdRate: async (req, res) => {
       const court = await get(models.courts, req.params.id);
       await facilityAccess(models, req.user);
+      const previousRate = court.hourlyRate;
       court.hourlyRate = req.input.hourlyRate;
       await court.save();
+      if (previousRate !== court.hourlyRate) await notifyUsers(models, { roles: 'player' }, {
+        type: 'booking', title: 'Court rate updated', message: `${court.name} is now PHP ${court.hourlyRate.toLocaleString('en-US')} per hour for new bookings.`,
+        actionUrl: '/player/book',
+      });
       recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_rate_updated', reason: court.name });
       res.json({ data: court });
     }
