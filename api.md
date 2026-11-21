@@ -62,7 +62,10 @@ custom Google sign-in, reCAPTCHA and Brevo credential, so each one falls back to
 `.env`. It also clears the custom Leaflet location, so maps centre on each court
 again. On/off switches are kept. It
 requires a code requested with `POST /api/auth/integrations/request-otp`
-`{ "force": true }`, then `verify-otp` and `verify-pin`. A PIN approval from an
+`{ "force": true }`, then `verify-otp` and `verify-pin`. `request-otp` also takes an
+optional `purpose` (`integration` default, `integration_reset` default with `force`,
+`account_deletion`, `grant_superadmin`, `grant_staff`) that only picks the email subject
+and wording; any other value is `400`. A PIN approval from an
 ordinary unlocked session returns `403 CONFIRMATION_REQUIRED`. The response is
 `{ "data": { "reset": ["google", "resend"] } }`.
 Do not commit `.env`. For local dev only, `.env` is optional: without it the
@@ -584,7 +587,7 @@ Standings are recomputed from stored matches on every read; there is no standing
 | `GET /users` | Admin | Paginated users without password hashes |
 | `PATCH /users/:id` | Admin | Partial `{roles,status,organizerSport}` plus `reason`; `organizerSport` (`badminton` or `pickleball`) sets which tournaments an organizer can create; `roles` must be exactly one of `player`, `court_owner`, `staff`, `superadmin`, or `player`+`tournament_organizer` (else `400`); cannot change own account |
 | `DELETE /users/:id` | Admin | `{reason}` (5-1000 chars); needs a fresh email-code + PIN confirmation, consumed on use. Soft deletes: status `deleted`, email anonymized to `removed+<id>@removed.invalid`, password and Google link cleared, active staff set inactive, sessions revoked, `account_deleted` audit. `204`. Errors: `400` bad body, `403 FORBIDDEN` own or superadmin account, `403 CONFIRMATION_REQUIRED`, `404`, `409 CONFLICT` already deleted |
-| `POST /admin/staff/invite` | Superadmin | `{email}` (strict; lowercased). Creates an active staff account (placeholder name, no password) with a 24-hour one-time set-password token, records `staff_invited` audit, and emails `<CORS_ORIGIN>/auth/reset-password?token=<64 hex>`; the link is used with `POST /auth/reset-password`. `201` with the `GET /staff` row plus `user.roles`. Errors: `400` bad body, `403` not superadmin, `409 CONFLICT` email already has an account (change its roles instead), `503 DELIVERY_FAILED` email not sent (account removed again) |
+| `POST /admin/staff/invite` | Superadmin | `{email}` (strict; lowercased). Creates an active staff account (placeholder name, no password) with a 24-hour one-time set-password token, records `staff_invited` audit, and emails `<CORS_ORIGIN>/auth/reset-password?token=<64 hex>`; the link is used with `POST /auth/reset-password`. `201` with the `GET /staff` row plus `user.roles`. Errors: `400` bad body, `403` not superadmin, `409 CONFLICT` email already has an account (change its roles instead), `503 INTEGRATION_UNAVAILABLE` Brevo email not configured or disabled (nothing created), `503 DELIVERY_FAILED` Brevo rejected the email (account removed again). Sent through Brevo directly like password recovery, so it is delivered in development too |
 
 User statuses accepted by PATCH: `active,suspended,deleted`. Roles:
 `player,staff,court_owner,tournament_organizer,superadmin`; at least one required.

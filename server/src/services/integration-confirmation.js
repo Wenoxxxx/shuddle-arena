@@ -10,6 +10,15 @@ const APPROVAL_TTL_MS = 5 * 60000;
 const MAX_ATTEMPTS = 5;
 const hash = value => createHash('sha256').update(value).digest('hex');
 
+// Fixed wording per action, so the email matches what is being confirmed; clients pick a key, never the text.
+export const CONFIRMATION_PURPOSES = {
+  integration: { subject: 'Confirm Shuddle Arena integration change', heading: 'Confirm this change', action: 'confirm an integration settings change' },
+  integration_reset: { subject: 'Confirm Shuddle Arena integration reset', heading: 'Confirm this reset', action: 'reset the integration settings to the server defaults' },
+  account_deletion: { subject: 'Confirm Shuddle Arena account deletion', heading: 'Confirm account deletion', action: 'confirm deleting a user account' },
+  grant_superadmin: { subject: 'Confirm Shuddle Arena superadmin access', heading: 'Confirm superadmin access', action: 'confirm granting superadmin access to an account' },
+  grant_staff: { subject: 'Confirm Shuddle Arena staff access', heading: 'Confirm staff access', action: 'confirm granting staff access to an account' },
+};
+
 function equals(left, right) {
   const a = Buffer.from(String(left));
   const b = Buffer.from(String(right));
@@ -27,6 +36,7 @@ export function integrationConfirmation(models, config) {
     if (!String(config.SU_PIN ?? '').trim()) fail(503, 'CONFIRMATION_UNAVAILABLE', 'Set SU_PIN on the server before changing integrations.');
     // force: a reset to defaults always needs its own fresh emailed code, even inside an unlocked session.
     const forReset = req.input?.force === true;
+    const purpose = CONFIRMATION_PURPOSES[req.input?.purpose ?? (forReset ? 'integration_reset' : 'integration')];
     if (!forReset && unlocked(req)) return res.json({ data: { unlocked: true } });
     const { credentials } = await resendSettings(models, config);
     // shortcut: confirmation mail ignores the Brevo maintenance toggle so a disabled mail integration can be re-enabled; revisit if all outbound mail must honor it.
@@ -43,9 +53,9 @@ export function integrationConfirmation(models, config) {
     try {
       await sendBrevoEmail(credentials, {
         to: recipient,
-        subject: 'Confirm Shuddle Arena integration change',
-        textContent: `Your integration settings confirmation code is ${code}. It expires in 10 minutes. If you did not request this, ignore this message.`,
-        htmlContent: buildOtpEmailHtml({ heading: 'Confirm this change', description: 'Use this code to confirm an integration settings change in Shuddle Arena.', code, expiresIn: '10 minutes' }),
+        subject: purpose.subject,
+        textContent: `Use the code ${code} to ${purpose.action} in Shuddle Arena. It expires in 10 minutes. If you did not request this, ignore this message.`,
+        htmlContent: buildOtpEmailHtml({ heading: purpose.heading, description: `Use this code to ${purpose.action} in Shuddle Arena.`, code, expiresIn: '10 minutes' }),
       });
     } catch {
       delete req.session.integrationOtp;

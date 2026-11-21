@@ -213,10 +213,10 @@ export default function UsersPage() {
             <Button type="submit" disabled={busy || !lock.canEdit || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </DialogFooter>
         </form>}
-        {selected && verifying === 'delete' && <SecondFactorDialog title={`Delete ${selected.email}? This cannot be undone.`} onClose={() => setVerifying(false)} onVerified={remove} />}
+        {selected && verifying === 'delete' && <SecondFactorDialog purpose="account_deletion" title={`Delete ${selected.email}? This cannot be undone.`} onClose={() => setVerifying(false)} onVerified={remove} />}
         {selected && verifying === true && (selectedRoles.includes('superadmin')
-          ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
-          : <SecondFactorDialog title={`Grant staff access to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />)}
+          ? <SecondFactorDialog purpose="grant_superadmin" title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
+          : <SecondFactorDialog purpose="grant_staff" title={`Grant staff access to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />)}
       </DialogContent>
     </Dialog>
   </Page>;

@@ -55,7 +55,7 @@ export const integrationApi = {
   list: () => apiRequest('/auth/integrations'),
   history: () => apiRequest('/auth/integrations/history'),
   status: () => apiRequest('/auth/integrations/status'),
-  requestOtp: (force = false) => apiRequest('/auth/integrations/request-otp', { method: 'POST', body: force ? { force: true } : {} }),
+  requestOtp: (force = false, purpose) => apiRequest('/auth/integrations/request-otp', { method: 'POST', body: { ...(force ? { force: true } : {}), ...(purpose ? { purpose } : {}) } }),
   resetDefaults: () => apiRequest('/auth/integrations/reset-defaults', { method: 'POST' }),
   verifyOtp: code => apiRequest('/auth/integrations/verify-otp', { method: 'POST', body: { code } }),
   verifyPin: pin => apiRequest('/auth/integrations/verify-pin', { method: 'POST', body: { pin } }),
