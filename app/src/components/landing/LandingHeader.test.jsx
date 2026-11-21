@@ -58,4 +58,15 @@ describe('landing navigation', () => {
     expect(header.hasAttribute('data-tone')).toBe(false);
     section.remove();
   });
+
+  it('scrolls back to the hero when the logo is clicked on the home page', () => {
+    const hero = document.createElement('section');
+    hero.id = 'home';
+    hero.scrollIntoView = vi.fn();
+    document.body.append(hero);
+    render(<MemoryRouter initialEntries={['/']}><LandingHeader /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('link', { name: 'Shuddle Arena' }));
+    expect(hero.scrollIntoView).toHaveBeenCalledOnce();
+    hero.remove();
+  });
 });

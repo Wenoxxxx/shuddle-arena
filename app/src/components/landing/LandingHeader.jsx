@@ -54,7 +54,11 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
       <div className="arena-header-bar">
       <div className="arena-container">
         <div className="arena-header-inner">
-          <Link to="/" id="header-logo-link" onClick={() => setIsMenuOpen(false)}>
+          {/* Router ignores a link to the current page, so on "/" scroll back to the hero by hand. */}
+          <Link to="/" id="header-logo-link" onClick={() => {
+            setIsMenuOpen(false);
+            if (pathname === '/') document.getElementById('home')?.scrollIntoView();
+          }}>
             <img src={theme === 'dark' || overDark ? arenaLogoWhite : arenaLogo} alt="Shuddle Arena" className="arena-header-logo" />
           </Link>
 
