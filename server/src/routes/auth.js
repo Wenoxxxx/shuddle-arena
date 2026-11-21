@@ -190,6 +190,8 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/google', controller.startGoogle);
   router.get('/google/callback', controller.finishGoogle);
   router.get('/google/pending', controller.getPendingGoogle);
+  router.post('/google/request-code', limit(15 * 60000, 10), validate(z.object({}).strict()), controller.requestGoogleCode);
+  router.post('/google/verify-code', authLimit, validate(otpInput), controller.verifyGoogleCode);
   router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password, suffix: nameSuffix }).strict()), controller.completeGoogle);
 
   router.post('/email-available', limit(15 * 60000, 30), validate(z.object({ email }).strict()), controller.checkEmail);

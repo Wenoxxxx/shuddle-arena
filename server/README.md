@@ -17,7 +17,7 @@ server/
     middleware/            Authentication, authorization, validation, security, errors
     models/                Mongoose models derived from the root db/dbschema.js
     services/              Session/identity and transactional booking operations;
-                           edit-locks.js holds per-record edit locks (respectLock middleware guards writes)
+                           edit-locks.js holds edit locks in the `locks` collection (respectLock middleware guards writes)
     validators/            Zod schemas and shared domain validation rules
     utils/                 HTTP errors, identifiers, pagination, database lookups
   scripts/

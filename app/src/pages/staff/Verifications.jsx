@@ -16,7 +16,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import SearchInput from '../../components/shared/SearchInput';
 import { adminVerificationApi } from '../../lib/api';
-import { DecisionChoice, Details, EmptyQueue, QueueSkeleton, ReviewStatus, formatDate, formatDateTime, humanize, timeAgo } from './ReviewParts';
+import { DecisionChoice, Details, EmptyQueue, QueueSkeleton, ReviewStatus, formatDate, formatDateTime, humanize, timeAgo } from '../superadmin/ReviewParts';
 
 // Mirrors VERIFICATION_REJECTION_REASONS / CHANGE_DECISION_REASONS in server/src/services/verification.js.
 const REJECTION_REASONS = [

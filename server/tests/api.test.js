@@ -260,10 +260,11 @@ describe('superadmin management', () => {
     await admin.agent.get('/api/admin/overview').expect(200);
   });
 
-  it('soft deletes and anonymizes an account behind a reason and second factor', async () => {
+  it('hard deletes an account behind a reason and second factor and keeps only the audit record', async () => {
     const admin = await account(['superadmin']);
     const target = await account();
     const reason = { reason: 'Account closure request' };
+    await models.notifications.create({ userId: target.user._id, type: 'system', title: 'Hi', message: 'Hello' });
     await target.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403);
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send({}).expect(400);
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(403)
@@ -272,21 +273,14 @@ describe('superadmin management', () => {
       .expect(res => assert.equal(res.body.error.code, 'FORBIDDEN'));
     await confirmIntegration(admin.agent);
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(204);
-    const deleted = await models.users.findById(target.user._id).lean();
-    assert.equal(deleted.status, 'deleted');
-    assert.equal(deleted.email, `removed+${target.user.id}@removed.invalid`);
-    assert.equal(deleted.passwordHash, undefined);
-    assert.ok(await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_deleted' }));
-    const live = await admin.agent.get('/api/admin/users?limit=100').expect(200);
-    assert.ok(!live.body.data.some(user => user._id === target.user.id));
-    const removed = await admin.agent.get('/api/admin/users?deleted=true&limit=100').expect(200);
-    assert.ok(removed.body.data.some(user => user._id === target.user.id));
-    assert.ok(removed.body.data.every(user => user.status === 'deleted'));
-    assert.ok((await admin.agent.get('/api/admin/users/stats').expect(200)).body.data.deleted >= 1);
-    await admin.agent.get('/api/admin/users?deleted=yes').expect(400);
+    assert.equal(await models.users.findById(target.user._id).lean(), null);
+    assert.equal(await models.notifications.countDocuments({ userId: target.user._id }), 0);
+    const audit = await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_deleted' }).lean();
+    assert.equal(JSON.parse(audit.before).email, target.user.email);
     await target.agent.get('/api/auth/me').expect(401);
+    await admin.agent.patch(`/api/admin/users/${admin.user.id}`).send({ status: 'deleted', reason: 'Soft delete is gone' }).expect(400);
     await confirmIntegration(admin.agent);
-    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(409);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(404);
   });
 
   it('records fire-and-forget activity and filters the audit log by actor role', async () => {
@@ -432,7 +426,7 @@ describe('superadmin management', () => {
 
 describe('HTTP and authentication', () => {
   it('uses every source collection with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 29);
+    assert.equal(Object.keys(models).length, 30);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -532,6 +526,13 @@ describe('HTTP and authentication', () => {
         .expect('Location', 'http://localhost:5173/court-owner/dashboard');
       await returning.get('/api/auth/me').expect(200);
 
+      const signupAgain = request.agent(app);
+      const signupAgainStart = await signupAgain.get('/api/auth/google?role=player').expect(302);
+      const signupAgainState = new URL(signupAgainStart.headers.location).searchParams.get('state');
+      await signupAgain.get(`/api/auth/google/callback?code=auth-code&state=${signupAgainState}`).expect(302)
+        .expect('Location', 'http://localhost:5173/auth/signup?error=google_signup_exists');
+      await signupAgain.get('/api/auth/me').expect(401);
+
       await models.users.create({ email: 'password@example.com', passwordHash: hash, profile: { firstName: 'Password', lastName: 'Account' }, roles: ['player'], status: 'active' });
       globalThis.fetch = async url => String(url).includes('/token')
         ? Response.json({ access_token: 'verified-google-token' })
@@ -571,7 +572,7 @@ describe('HTTP and authentication', () => {
       assert.equal(await models.users.countDocuments({ email: 'new-google@example.com' }), 0);
       await agent.get('/api/auth/me').expect(401);
       const pending = await agent.get('/api/auth/google/pending').expect(200);
-      assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: null });
+      assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: null, codeRequired: false });
       await agent.post('/api/auth/google/complete').send({ role: 'superadmin', password: 'GooglePassword123!' }).expect(400);
       const created = await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!', suffix: 'V' }).expect(201);
       assert.equal(created.body.data.profile.suffix, 'V');
@@ -582,6 +583,44 @@ describe('HTTP and authentication', () => {
       await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(400);
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+  it('requires the emailed code before a Google sign-up may set a password', async () => {
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    config.BREVO_API_KEY = 'xkeysib-test-key';
+    config.BREVO_FROM_EMAIL = 'noreply@example.com';
+    const originalFetch = globalThis.fetch;
+    let emailRequest;
+    globalThis.fetch = async (url, options) => {
+      if (String(url).includes('/token')) return Response.json({ access_token: 'verified-google-token' });
+      if (String(url).includes('openidconnect')) return Response.json({ sub: 'otp-google-sub', email: 'otp-google@example.com', email_verified: true, given_name: 'Otp', family_name: 'Player' });
+      emailRequest = JSON.parse(options.body);
+      return Response.json({ id: 'email-id' });
+    };
+    try {
+      const agent = request.agent(app);
+      await agent.post('/api/auth/google/request-code').send({}).expect(400);
+      const start = await agent.get('/api/auth/google?role=player').expect(302);
+      const state = new URL(start.headers.location).searchParams.get('state');
+      await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302);
+      assert.equal((await agent.get('/api/auth/google/pending').expect(200)).body.data.codeRequired, true);
+      const body = { role: 'player', password: 'GooglePassword123!' };
+      // No code yet: password creation is refused.
+      assert.equal((await agent.post('/api/auth/google/complete').send(body).expect(400)).body.error.code, 'CODE_REQUIRED');
+      await agent.post('/api/auth/google/request-code').send({}).expect(200);
+      assert.equal(emailRequest.to[0].email, 'otp-google@example.com');
+      const code = emailRequest.textContent.match(/\b\d{6}\b/)[0];
+      const wrong = code === '000000' ? '111111' : '000000';
+      assert.equal((await agent.post('/api/auth/google/verify-code').send({ code: wrong }).expect(400)).body.error.code, 'INVALID_CODE');
+      await agent.post('/api/auth/google/complete').send(body).expect(400);
+      assert.equal(await models.users.countDocuments({ email: 'otp-google@example.com' }), 0);
+      await agent.post('/api/auth/google/verify-code').send({ code }).expect(200);
+      assert.equal((await agent.get('/api/auth/google/pending').expect(200)).body.data.codeRequired, false);
+      await agent.post('/api/auth/google/complete').send(body).expect(201);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
     }
   });
   it('explains when Google sign-in is not configured', async () => {
@@ -2031,9 +2070,9 @@ describe('tournament module — slice 2', () => {
       ...basics, middleName: '', suffix: '', address: COMPLETE_ADDRESS, phone: '09171234567', team: '', birthdateConfirmed: true,
     }).expect(201);
     const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === noId.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     const noTeam = await noId.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
     assert.equal(noTeam.body.data.teamName, 'None');
   });
@@ -2083,9 +2122,9 @@ describe('tournament module — slice 2', () => {
       address: COMPLETE_ADDRESS, phone: '09171234567', birthdateConfirmed: true,
     }).expect(201);
     const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === minor.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     const created = await minor.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
     assert.equal(created.body.data.status, 'under_review');
   });

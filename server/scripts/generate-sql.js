@@ -53,7 +53,7 @@ const lines = [
   '-- MongoDB optional fields are nullable here. MongoDB does not enforce references or cascading deletes, so',
   '-- foreign keys (ON DELETE RESTRICT) are declared here to document the relational model.',
   '-- Monetary BSON double/int/decimal fields map to DECIMAL(18,2), not binary float.',
-  '-- Not mirrored: express-session `sessions`, the `locks` collection and GridFS buckets (*.files / *.chunks).',
+  '-- Not mirrored: express-session `sessions` and GridFS buckets (*.files / *.chunks).',
   'CREATE DATABASE IF NOT EXISTS `shuddle-arena` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;',
   'USE `shuddle-arena`;',
   '',

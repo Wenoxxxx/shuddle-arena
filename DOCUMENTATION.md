@@ -113,7 +113,7 @@ Definitions are taken from the project glossary and domain primer where availabl
 - **CORS** — cross-origin resource sharing; the API allows one exact configured browser origin with credentials (`api.md`, `server/src`).
 - **Court** — a bookable arena surface with type `standard`, `tournament` or `vip`, hourly rate and status (`api.md`, `db/schema.js`).
 - **Draw** — assignment of entries to groups/brackets; a category draw is `draft` or `locked`, with a revision counter (`db/schema.js`, `api.md`).
-- **Edit lock** — short-lived database lease (`locking`, `lockedBy`, `lockedAt`, `lockExpiresAt`) that blocks a second editor; active only while `locking === 1` and `lockExpiresAt` is in the future (`db/schema.js`, `context/EDIT_LOCKING_PLAN.md`).
+- **Edit lock** — short-lived row in the `locks` collection (`key`, `owner`, `expiresAt`) that blocks a second editor; active only while `expiresAt` is in the future, and a TTL index removes stale rows (`db/schema.js`, `context/EDIT_LOCKING_PLAN.md`).
 - **Entry** — a registration for one category: one player in singles, a pair in doubles; slots, brackets, fees and standings count entries, not players (`context/badminton-player-tournament-manager-fr.md`).
 - **Express** — Node.js web framework used for the API; version 5.2.1 is pinned in `server/package.json` (`server/package.json`).
 - **GridFS** — MongoDB storage used for private player documents, payment proofs and refund proofs; file IDs are never public URLs (`db/schema.js`, `server/src`).
@@ -483,7 +483,7 @@ There is no payment-gateway integration: “no gateway, sandbox, or webhook inte
 - Mongoose models derive from the exported `db/schema.js` definitions, so there is no second model copy (`server/src`, `context/API_DESIGN.md`).
 - Guard chain: `auth` → `roles(...)` → scope check; organizer operations additionally verify a non-revoked link in `tournament_organizers`, and superadmin bypasses with an audit entry (`server/src`, `context/API_DESIGN.md`).
 - Domain services call a notification writer on booking, match and payment transitions, and audit/activity writers redact secrets before storage (`server/src`, `context/API_DESIGN.md`).
-- Edit locks are acquired through `POST /locks/:resource/:id`, reused by the resource’s scope check, and enforced on writes by `respectLock`; a save clears the lock in the same `$set` (`context/EDIT_LOCKING_PLAN.md`, `server/src`).
+- Edit locks are acquired through `POST /locks/:resource/:id`, reused by the resource’s scope check, and enforced on writes by `respectLock`; a successful save deletes the caller's lock row (`context/EDIT_LOCKING_PLAN.md`, `server/src`).
 - Frontend components reuse shared `ui`/`shared` modules; the project standard is to call the API through `apiRequest`/`useApiQuery` (`CODE_STANDARDS.md`, `app/src`). `apiRequest` itself wraps `fetch` with credentials, a timeout and error handling; outside that helper, the only direct `fetch` found in `app/src` is the CSV download in `app/src/pages/superadmin/Reports.jsx`, which uses the URL produced by `adminApi.reportUrl` (`app/src`).
 
 #### 3.5.3 Data Flow and Communication

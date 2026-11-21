@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
 import { slotInput } from '../validators/bookings.js';
-import { activeStatuses, monthRange, revenueSummary, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
+import { activeStatuses, memberDirectory, monthRange, revenueSummary, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
 import { recordActivity } from '../services/activity.js';
 
 const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
@@ -80,6 +80,14 @@ export function createBookingsController(models, connection, _config) {
         days[day].bookedMinutes += booking.durationMinutes ?? 0;
       }
       res.json({ data: Object.values(days).sort((left, right) => left.date.localeCompare(right.date)) });
+    },
+    getBookingsMembers: async (req, res) => {
+      const query = z.object({
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        limit: z.coerce.number().int().min(1).max(100).default(20),
+        q: z.string().max(100).optional(),
+      }).parse(req.query);
+      res.json(await memberDirectory(models, query));
     },
     getBookingsRevenue: async (req, res) => {
       res.json({ data: await revenueSummary(models, monthQuery.parse(req.query).month) });

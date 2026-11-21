@@ -289,9 +289,9 @@ export function buildVerificationEmail({ kind, name, tournamentPlayerId, reasonL
       `${count} Tournament Player verification request(s) have been waiting over ${hours} hours.`,
       oldestSubmittedAt ? `Oldest submitted: ${date(oldestSubmittedAt)}` : '',
       '',
-      'Open the Super Admin verification queue to review them oldest first. Requests show "usually confirmed within 24 hours" to players.',
+      'Open the staff verification queue to review them oldest first. Requests show "usually confirmed within 24 hours" to players.',
       '',
-      'View: /superadmin/verifications',
+      'View: /staff/verifications',
     ].filter(Boolean).join('\n'),
   };
 }

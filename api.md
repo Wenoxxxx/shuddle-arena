@@ -209,6 +209,10 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | `GET /health` | Public | `{data:{status:"ok"}}`; 503 if disconnected |
 | `POST /auth/signup/request-code` | Public | `{email}`; emails a 6-digit signup code valid 15 minutes; 200 `{data:{required:true}}`, or `{required:false}` while Brevo email is off; 409 `CONFLICT` if registered; 429 `TOO_SOON` within 60s of the last code; 503 `DELIVERY_FAILED`; 10 requests per 15 minutes/IP; reCAPTCHA when enabled |
 | `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
+| `GET /auth/google/pending` | Pending Google sign-up (session) | `{email,role,codeRequired}` or `null` when none or expired (10 minutes). `codeRequired` is true until the emailed code is verified while Brevo email is on |
+| `POST /auth/google/request-code` | Pending Google sign-up (session) | Body `{}`; emails a 6-digit code to the Google email, same rules as `/auth/signup/request-code`; 400 `GOOGLE_EXPIRED` without a pending sign-up; 10 requests per 15 minutes/IP |
+| `POST /auth/google/verify-code` | Pending Google sign-up (session) | `{code}`; marks the pending sign-up verified → 200 `{verified:true}`; 400 `INVALID_CODE` (a code locks after 5 wrong tries) or `GOOGLE_EXPIRED` |
+| `POST /auth/google/complete` | Pending Google sign-up (session) | `{role,password,suffix?}`; 400 `CODE_REQUIRED` until `/auth/google/verify-code` succeeds while Brevo email is on; 409 `ACCOUNT_EXISTS`; 201 identity |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
 | `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments,organizerSport` (`badminton` or `pickleball` for organizers, `null` otherwise), `organizerSportChosen` (false when no sport is saved yet, so the organizer can pick one) |
@@ -251,13 +255,13 @@ revocation takes effect immediately. Identity never includes password hashes.
 | `POST /profile/verification` | Signed in | `{firstName,lastName,middleName?,suffix?,birthdate,sex,address,phone,team?,birthdateConfirmed:true}`; requires `valid_id` + `birth_certificate` (+ `guardian_id` if under 18). 409 `IDENTITY_TAKEN` with a non-revealing message when a verified player already has the name and birthdate |
 | `GET /profile/verification/change-requests` | Verified player | Own name/sex change requests |
 | `POST /profile/verification/change-requests` | Verified player | `{reason: marriage\|legal_name_change\|correction\|other, explanation, requestedFirstName, requestedLastName, requestedMiddleName?, requestedSuffix?, requestedSex}`; proofs required by reason plus `new_valid_id` on name changes. One open request, max 3 per 30 days |
-| `GET /admin/verifications?status=` | Superadmin | Oldest-first queue with pending collisions, `overdueCount`, and one-time overdue reminders; `status` is `pending\|verified\|rejected\|all` |
-| `POST /admin/verifications/:id/decision` | Superadmin | `{action: approve\|reject, reason?, note?}`; approve assigns `TP-XXXXXXXX` atomically with a verified-identity recheck |
-| `GET /admin/verifications/:id/documents` | Superadmin | Document metadata for the request; all views are audited |
-| `GET /admin/verifications/:id/documents/:kind/url` | Superadmin | Short-lived signed content URL |
-| `GET /admin/verifications/:id/documents/:docId/content?token=` | Superadmin with signed link | Streams the private file; every view is audited |
-| `GET /admin/change-requests?status=` | Superadmin | Oldest-first change-request queue with current vs requested values |
-| `POST /admin/change-requests/:id/decision` | Superadmin | `{action: approve\|reject, reason?, note?}`; approval is atomic with a verified-identity recheck, applies names/sex, swaps changed identity documents, and archives replaced files in the request |
+| `GET /staff/verifications?status=` | Staff | Oldest-first queue with pending collisions, `overdueCount`, and one-time overdue reminders emailed to staff; `status` is `pending\|verified\|rejected\|all` |
+| `POST /staff/verifications/:id/decision` | Staff | `{action: approve\|reject, reason?, note?}`; approve assigns `TP-XXXXXXXX` atomically with a verified-identity recheck |
+| `GET /staff/verifications/:id/documents` | Staff | Document metadata for the request; all views are audited |
+| `GET /staff/verifications/:id/documents/:kind/url` | Staff | Short-lived signed content URL |
+| `GET /staff/verifications/:id/documents/:docId/content?token=` | Staff with signed link | Streams the private file; every view is audited |
+| `GET /staff/change-requests?status=` | Staff | Oldest-first change-request queue with current vs requested values |
+| `POST /staff/change-requests/:id/decision` | Staff | `{action: approve\|reject, reason?, note?}`; approval is atomic with a verified-identity recheck, applies names/sex, swaps changed identity documents, and archives replaced files in the request |
 
 Profile pictures use a separate private GridFS bucket. All operations require a session.
 
@@ -301,6 +305,7 @@ Direct assignment still requires an administrator-provisioned staff role. New in
 | --- | --- | --- |
 | `GET /bookings` | Signed in | Own bookings by default; owner/staff/admin get the full list (`page,limit` max 100, `meta.total`), start order with `date`, newest first without it |
 | `GET /bookings/summary?month=YYYY-MM` | Staff/court owner | Active bookings per Manila day: `[{date,bookings,bookedMinutes}]`; 400 on a bad month |
+| `GET /bookings/members?page=&limit=&q=` | Staff/court owner | Players who have booked, newest visit first: `[{playerId,name,visits,bookings,noShows,lastVisitAt,nextBookingAt}]` with `meta {page,limit,total,active}`. `visits` counts checked-in/completed bookings, `bookings` excludes cancelled ones, `active` counts players who visited in the last 30 days. `q` (up to 100 chars) matches every word against first or last name. Walk-in guests are not listed |
 | `GET /bookings/revenue?month=YYYY-MM` | Court owner | `{month,collected,outstanding,refunded,days:[{date,revenue,bookings}],payments:[{status,count,amount}]}`; `days` counts paid bookings only, unpaid/pending cancellations and no-shows are excluded; 400 on a bad month, 403 for other roles |
 | `POST /bookings` | Player/organizer/admin | `{courtId,startAt,endAt}`; 201 |
 | `PATCH /bookings/:id/confirm` | Staff/admin | `{}`; pending → confirmed |
@@ -381,7 +386,7 @@ Tournament fields: `sport` (`badminton` or `pickleball`; set on create from the 
 Scheduled job: `npm run jobs:run` (server folder) expires approved entries past their deadline, sends one payment reminder per entry inside the lead window, and applies account-recovery transfers whose 48-hour hold has passed. Run it every 15 minutes with Windows Task Scheduler (dev) or the host's cron (production). The same checks also run on entry reads, entry creation, organizer approval, and the Super Admin recovery queue, so slots are released and transfers applied even without the job.
 | `GET /tournaments/:id/registrations` | Linked organizer/admin | Legacy manager entry listing |
 | `POST /tournaments/:id/registrations` | Signed-in player/organizer/admin | Legacy placeholder; returns 501 `NOT_IMPLEMENTED`. Use `POST /tournaments/:id/entries` |
-| `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue |
+| `GET /organizer-requests` | Signed in | Own requests; staff/admin see review queue, each row with `playerName` |
 | `POST /organizer-requests` | Player/admin | `{message, sport?}` (`badminton` by default, or `pickleball`); 201 pending; duplicate pending request → 409 |
 | `PATCH /organizer-requests/:id` | Staff/admin | `{status:"approved"}` or `{status:"rejected", reason?}` (reason up to 500 chars, saved as `rejectionReason`); approval atomically grants organizer role and sets `organizerSport` to the request's sport; rejection grants nothing. Both send the player an in-app `system` notification linking to `/player/organizer` (the rejection one includes the reason) |
 | `POST /tournaments/:id/invites` | Linked main organizer/admin | `{}`; 201 `{id,code,expiresAt}`; six-digit code shown once, expires in 24 hours |
@@ -584,9 +589,9 @@ Standings are recomputed from stored matches on every read; there is no standing
 | `POST /drive/reports?filename=&type=` | Signed in; body `application/pdf` (max 10 MB, `%PDF-` checked) | Saves the PDF to `shuddle-arena reports/M-D-YY/` in the caller's Drive and creates a `reports` record; `409 DRIVE_NOT_CONNECTED` when not connected |
 | `GET /issues` | Owner/staff (`issues`)/admin | All arena issues |
 | `POST /issues` | Owner/staff (`issues`)/admin | `{title,description,priority}`; priority low/medium/high/critical; 201 open issue |
-| `GET /users` | Admin | Paginated users without password hashes |
-| `PATCH /users/:id` | Admin | Partial `{roles,status,organizerSport}` plus `reason`; `organizerSport` (`badminton` or `pickleball`) sets which tournaments an organizer can create; `roles` must be exactly one of `player`, `court_owner`, `staff`, `superadmin`, or `player`+`tournament_organizer` (else `400`); cannot change own account |
-| `DELETE /users/:id` | Admin | `{reason}` (5-1000 chars); needs a fresh email-code + PIN confirmation, consumed on use. Soft deletes: status `deleted`, email anonymized to `removed+<id>@removed.invalid`, password and Google link cleared, active staff set inactive, sessions revoked, `account_deleted` audit. `204`. Errors: `400` bad body, `403 FORBIDDEN` own or superadmin account, `403 CONFIRMATION_REQUIRED`, `404`, `409 CONFLICT` already deleted |
+| `GET /users` | Admin | Paginated users without password hashes; excludes accounts left with status `deleted` by account recovery |
+| `PATCH /users/:id` | Admin | Partial `{roles,status,organizerSport}` plus `reason`; `status` is `active` or `suspended`; `organizerSport` (`badminton` or `pickleball`) sets which tournaments an organizer can create; `roles` must be exactly one of `player`, `court_owner`, `staff`, `superadmin`, or `player`+`tournament_organizer` (else `400`); cannot change own account |
+| `DELETE /users/:id` | Admin | `{reason}` (5-1000 chars); needs a fresh email-code + PIN confirmation, consumed on use. Hard deletes the user document plus personal data (identity documents and their files, profile picture, notifications, password resets, Drive connection, verification change and organizer requests, tournament organizer grants, sessions). Bookings, payments, entries and matches keep the old user id. Writes one `account_deleted` audit record whose `before` holds the email, name, roles and status. `204`. Errors: `400` bad body, `403 FORBIDDEN` own or superadmin account, `403 CONFIRMATION_REQUIRED`, `404` unknown or already deleted |
 | `POST /admin/staff/invite` | Superadmin | `{email}` (strict; lowercased). Creates an active staff account (placeholder name, no password) with a 24-hour one-time set-password token, records `staff_invited` audit, and emails `<CORS_ORIGIN>/auth/reset-password?token=<64 hex>`; the link is used with `POST /auth/reset-password`. `201` with the `GET /staff` row plus `user.roles`. Errors: `400` bad body, `403` not superadmin, `409 CONFLICT` email already has an account (change its roles instead), `503 INTEGRATION_UNAVAILABLE` Brevo email not configured or disabled (nothing created), `503 DELIVERY_FAILED` Brevo rejected the email (account removed again). Sent through Brevo directly like password recovery, so it is delivered in development too |
 
 User statuses accepted by PATCH: `active,suspended,deleted`. Roles:
@@ -596,9 +601,9 @@ An organizer role alone does not grant access to another organizer's tournament.
 ### Edit locks (concurrency control)
 
 An open edit form holds a short lock on its record so two users cannot overwrite each other's changes.
-Lockable records carry `locking` (`1` locked, `0` open), `lockedBy`, `lockedAt` and `lockExpiresAt`.
-A lock counts only while `locking === 1` and `lockExpiresAt` is in the future, so a closed tab frees it after
-`EDIT_LOCK_TTL_SECONDS` (default 300). Taking a lock never changes `updatedAt`.
+Each held lock is one row in the `locks` collection: `key` (`<collection>:<id>`, unique), `owner` (user id) and `expiresAt`.
+A lock counts only while `expiresAt` is in the future and a TTL index deletes stale rows, so a closed tab frees it after
+`EDIT_LOCK_TTL_SECONDS` (default 300). The locked record itself is never written, so `updatedAt` does not change.
 
 | Endpoint | Access | Contract |
 |---|---|---|

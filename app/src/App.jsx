@@ -22,6 +22,7 @@ import StaffSchedule from './pages/staff/Schedule';
 import StaffCourts from './pages/staff/Courts';
 import StaffMembers from './pages/staff/Members';
 import StaffReports from './pages/staff/Reports';
+import StaffVerifications from './pages/staff/Verifications';
 import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
 import OrganizerTournaments from './pages/tournament-organizer/Tournaments';
 import OrganizerRegistrations from './pages/tournament-organizer/Registrations';
@@ -66,7 +67,6 @@ import SuperadminReports from './pages/superadmin/Reports';
 import SuperadminAudit from './pages/superadmin/Audit';
 import SuperadminRecovery from './pages/superadmin/Recovery';
 import SuperadminSettings from './pages/superadmin/Settings';
-import SuperadminVerifications from './pages/superadmin/Verifications';
 import './App.css'; // Global fonts
 
 function App() {
@@ -99,7 +99,6 @@ function App() {
           <Route path="tournaments" element={<SuperadminTournaments />} />
           <Route path="reports" element={<SuperadminReports />} />
           <Route path="audit" element={<SuperadminAudit />} />
-          <Route path="verifications" element={<SuperadminVerifications />} />
           <Route path="recovery" element={<SuperadminRecovery />} />
           <Route path="settings" element={<SuperadminSettings />} />
           <Route path="profile" element={<Profile role="Superadmin" />} />
@@ -121,6 +120,7 @@ function App() {
           <Route path="schedule" element={<StaffSchedule />} />
           <Route path="courts" element={<StaffCourts />} />
           <Route path="members" element={<StaffMembers />} />
+          <Route path="verifications" element={<StaffVerifications />} />
           <Route path="reports" element={<StaffReports />} />
           <Route path="settings" element={<RoleSection title="Settings" />} />
           <Route path="profile" element={<Profile role="Staff" />} />

@@ -10,7 +10,7 @@
 // - payments' live validator still requires userId until db:setup or db:normalize re-applies these validators.
 // - Legacy fields no code reads, kept out of the schema: tournaments.format/category/bracketType/prizePool/registration,
 //   users.currentTournamentId, and idempotencyKey indexes on bookings, payments and tournament_registrations.
-// - Not defined here: sessions (express-session store), locks, GridFS buckets (player_documents.*, payment/refund proofs).
+// - Not defined here: sessions (express-session store), GridFS buckets (player_documents.*, payment/refund proofs).
 //
 // Scope: full court + tournament system per context/court-tournament-system-spec (1).md.
 // - Currency is PHP peso (court rates, tournament fees).
@@ -23,8 +23,6 @@
 
 // Also imported by the API; importing never opens or changes a database.
 
-// Edit lock (concurrency control): a record is locked only while locking === 1 AND lockExpiresAt > now,
-// so a lock left by a closed tab frees itself. Lock writes skip timestamps; a lock is not an edit.
 const stageFormat = {
   bsonType: 'object',
   properties: {
@@ -32,18 +30,11 @@ const stageFormat = {
     gamesPerMatch: { bsonType: 'int', enum: [1, 3] }, slotMinutes: { bsonType: 'int' }
   }
 };
-const editLockFields = {
-  locking: { bsonType: 'int', enum: [0, 1], description: '1 = being edited, 0 = open for editing' },
-  lockedBy: { bsonType: ['objectId', 'null'], description: 'User holding the edit lock' },
-  lockedAt: { bsonType: ['date', 'null'] },
-  lockExpiresAt: { bsonType: ['date', 'null'], description: 'Lock frees itself after this time' }
-};
 
 const collections = {
   users: {
     required: ['email', 'roles', 'profile', 'status', 'createdAt', 'updatedAt'],
     properties: {
-      ...editLockFields,
       email: { bsonType: 'string', description: 'Unique login email; managed players use a placeholder that cannot sign in' },
       passwordHash: { bsonType: 'string', description: 'Absent for managed player profiles' },
       managed: { bsonType: 'bool', description: 'True for a player profile run by a representative; cannot log in or umpire' },
@@ -319,7 +310,6 @@ const collections = {
   courts: {
     required: ['name', 'courtNumber', 'status', 'createdAt', 'updatedAt'],
     properties: {
-      ...editLockFields,
       name: { bsonType: 'string', description: 'Court 01 / Court A / VIP 01' },
       courtNumber: { bsonType: 'string', description: 'String: 01, A, VIP 01' },
       bookingRevision: { bsonType: 'int', description: 'Transaction serialization counter for slot reservations' },
@@ -338,7 +328,6 @@ const collections = {
   bookings: {
     required: ['courtId', 'startAt', 'endAt', 'status', 'paymentStatus', 'createdAt', 'updatedAt'],
     properties: {
-      ...editLockFields,
       courtId: { bsonType: 'objectId' },
       playerId: { bsonType: 'objectId', description: 'Absent for walk-ins, which use guestName instead' },
       guestName: { bsonType: 'string' },
@@ -364,7 +353,6 @@ const collections = {
   payments: {
     required: ['type', 'amount', 'currency', 'method', 'status', 'createdAt'],
     properties: {
-      ...editLockFields,
       userId: { bsonType: ['objectId', 'null'], description: 'Payer; null for a walk-in guest paying at the counter' },
       type: { enum: ['booking', 'tournament'], description: 'Which ledger this payment belongs to' },
       bookingId: { bsonType: ['objectId', 'null'] },
@@ -407,7 +395,6 @@ const collections = {
   refunds: {
     required: ['type', 'amount', 'status', 'createdAt', 'updatedAt'],
     properties: {
-      ...editLockFields,
       type: { enum: ['booking', 'tournament'] },
       bookingId: { bsonType: ['objectId', 'null'], description: 'Set when type is booking' },
       registrationId: { bsonType: ['objectId', 'null'], description: 'Set when type is tournament; one refund per entry' },
@@ -438,7 +425,6 @@ const collections = {
   tournaments: {
     required: ['organizerId', 'name', 'status', 'createdAt', 'updatedAt'],
     properties: {
-      ...editLockFields,
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
       name: { bsonType: 'string' },
       sport: { enum: ['badminton', 'pickleball'], description: 'Picks the scoring engine; missing means badminton (older documents)' },
@@ -550,7 +536,6 @@ const collections = {
   tournament_categories: {
     required: ['tournamentId', 'type', 'gender', 'entryFee', 'slotLimit', 'format', 'createdAt', 'updatedAt'],
     properties: {
-      ...editLockFields,
       tournamentId: { bsonType: 'objectId' },
       type: { enum: ['singles', 'doubles'] },
       gender: { enum: ['mens', 'womens', 'mixed'] },
@@ -612,7 +597,6 @@ const collections = {
   tournament_registrations: {
     required: ['tournamentId', 'playerIds', 'registeredBy', 'status', 'paymentStatus', 'createdAt'],
     properties: {
-      ...editLockFields,
       tournamentId: { bsonType: 'objectId' },
       categoryId: { bsonType: 'objectId', description: 'Required for entries submitted through the player entry form' },
       playerIds: {
@@ -813,7 +797,6 @@ const collections = {
   organizer_requests: {
     required: ['playerId', 'status', 'createdAt'],
     properties: {
-      ...editLockFields,
       playerId: { bsonType: 'objectId', description: 'Player requesting Main Organizer status from Staff' },
       message: { bsonType: 'string', description: 'Why the player wants to run a tournament' },
       sport: { enum: ['badminton', 'pickleball'], description: 'Sport the player will organize; becomes users.organizerSport on approval. Missing means badminton' },
@@ -858,7 +841,6 @@ const collections = {
   matches: {
     required: ['tournamentId', 'round', 'matchNumber', 'status', 'createdAt'],
     properties: {
-      ...editLockFields,
       tournamentId: { bsonType: 'objectId' },
       categoryId: { bsonType: 'objectId' },
       stage: { enum: ['group', 'knockout'] },
@@ -1007,7 +989,6 @@ const collections = {
   issue_reports: {
     required: ['reportedBy', 'title', 'description', 'priority', 'status', 'createdAt'],
     properties: {
-      ...editLockFields,
       courtId: { bsonType: ['objectId', 'null'] },
       reportedBy: { bsonType: 'objectId' },
       assignedTo: { bsonType: ['objectId', 'null'] },
@@ -1048,6 +1029,16 @@ const collections = {
       refreshTokenEncrypted: { bsonType: 'string' },
       connectedAt: { bsonType: 'date' },
       folderUrl: { bsonType: 'string' }
+    }
+  },
+  // Edit locks (concurrency control): one row per record being edited. A lock is live only while expiresAt > now;
+  // the TTL index deletes stale rows, so a lock left by a closed tab frees itself. Business records are never written.
+  locks: {
+    required: ['key', 'owner', 'expiresAt'],
+    properties: {
+      key: { bsonType: 'string', description: 'Locked record as <collection>:<id>, e.g. courts:665f...' },
+      owner: { bsonType: 'string', description: 'Id of the user holding the lock' },
+      expiresAt: { bsonType: 'date', description: 'TTL expiry; an expired lock is taken over, never waited on' }
     }
   }
 };
@@ -1151,6 +1142,8 @@ const indexes = [
   { collection: 'issue_reports', keys: { status: 1, priority: -1 }, options: {} },
   { collection: 'reports', keys: { requestedBy: 1, createdAt: -1 }, options: {} },
   { collection: 'drive_connections', keys: { userId: 1 }, options: { unique: true } },
+  { collection: 'locks', keys: { key: 1 }, options: { unique: true } },
+  { collection: 'locks', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
 ];
 
 if (typeof module !== 'undefined') module.exports = { collections, indexes };
