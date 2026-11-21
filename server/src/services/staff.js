@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { fail, sameId } from '../utils/http.js';
-import { deliverTournamentEmail } from './tournament-mail.js';
+import { sendBrevoEmail } from './brevo.js';
+import { integrationEnabled, recoveryConfigured, resendSettings } from './integrations.js';
 
 export const INVITE_DAYS = 7;
 // Statuses the arena staff lists show; declined, revoked and expired invites are history only.
@@ -83,6 +84,11 @@ export async function respondToInvite(models, connection, actor, inviteeId, stat
  */
 export async function inviteStaffByEmail(models, connection, config, actor, email) {
   if (await models.users.exists({ email })) fail(409, 'CONFLICT', 'An account with this email already exists; change its roles instead');
+  // Sent through Brevo directly, as password recovery is, so the invite really goes out in development too.
+  const { credentials } = await resendSettings(models, config);
+  if (!recoveryConfigured(credentials) || !await integrationEnabled(models, 'resend')) {
+    fail(503, 'INTEGRATION_UNAVAILABLE', 'Email delivery is not configured or is under maintenance.');
+  }
   const token = randomBytes(32).toString('hex');
   const now = new Date();
   const user = await connection.transaction(async session => {
@@ -94,7 +100,7 @@ export async function inviteStaffByEmail(models, connection, config, actor, emai
     await models.admin_audit.create([{ actorId: actor._id, targetId: created._id, targetType: 'staff', action: 'staff_invited', reason: `Invited ${email} by email`, after: 'active' }], { session });
     return created;
   });
-  const sent = await deliverTournamentEmail(models, config, {
+  const sent = await sendBrevoEmail(credentials, {
     to: email,
     subject: 'You have been invited to Shuddle Arena staff',
     textContent: [
@@ -105,8 +111,8 @@ export async function inviteStaffByEmail(models, connection, config, actor, emai
       '',
       `Then sign in with ${email}. If you were not expecting this, ignore this message.`,
     ].join('\n'),
-  }).catch(() => ({ delivered: false }));
-  if (!sent.delivered && !sent.dev) {
+  }).then(() => true, () => false);
+  if (!sent) {
     await Promise.all([
       models.users.deleteOne({ _id: user._id }),
       models.password_resets.deleteMany({ userId: user._id }),
