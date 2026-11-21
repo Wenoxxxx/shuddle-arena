@@ -1726,6 +1726,15 @@ describe('tournament module — slice 1', () => {
     await request(app).post('/api/tournaments').send(minTournament).expect(401);
   });
 
+  it('guest tournament list needs no session, validates sport and hides drafts', async () => {
+    const { agent } = await organizer();
+    await agent.post('/api/tournaments').send(minTournament).expect(201);
+    await request(app).get('/api/public/tournaments?sport=tennis').expect(400);
+    const listed = (await request(app).get('/api/public/tournaments?sport=badminton').expect(200)).body.data;
+    // A fresh tournament is a draft, so guests do not see it.
+    assert.deepEqual(listed, []);
+  });
+
   it('organizer can edit a draft tournament', async () => {
     const { agent } = await organizer();
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;

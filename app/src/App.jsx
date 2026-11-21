@@ -81,6 +81,7 @@ function App() {
           <Route index element={<Home />} />
           {/* Guest, view-only tournament pages; no sign-in. */}
           <Route path="tournaments/:sport" element={<GuestTournaments />} />
+          <Route path="tournaments/:sport/:id" element={<GuestTournaments />} />
         </Route>
 
         {/* Auth (standalone, no header/footer) */}
