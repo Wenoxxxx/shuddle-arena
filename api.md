@@ -562,6 +562,9 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | `GET /tournaments/:id/draw?categoryId=` | Signed in | Locked draw labels for players; no IDs or contact data |
 | `GET /tournaments/:id/categories/:catId/results` | Signed in | Locked draw for non-managers. Returns brackets and standings, knockout rounds, placements, fixed ranking steps, manager flag and `resultsRevision`. Manager payloads add entry IDs. Double-elimination rounds carry `bracket` (`winners`, `losers`, `grand_final`) and pending slots read "Winner of G#" or "Loser of G#" |
 | `GET /tournaments/:id/results` | Signed in | Per-category completion, champion, runner-up and joint third |
+| `GET /public/tournaments?sport=` | Public (no session) | `sport` `badminton` or `pickleball` (else 400). Newest 50 open, closed, ongoing or completed tournaments of that sport: `{id,name,status,venue,startsAt,endsAt}` only |
+| `GET /public/tournaments/:id/results` | Public (no session) | Same as `GET /tournaments/:id/results` for a signed-in non-manager: locked categories only; 404 for draft or cancelled tournaments |
+| `GET /public/tournaments/:id/categories/:catId/results` | Public (no session) | Same as the signed-in category results for a non-manager: locked draws only, no entry IDs, `mine` always false; 404 otherwise. Shows player and team display names |
 | `GET /tournaments/:id/champions` | Linked organizer/admin | Champion player IDs and names, readable by the next edition for defending-champion seeding |
 | `POST /tournaments/:id/complete` | Linked organizer/admin | `{confirm}`; 409 `CONFIRMATION_REQUIRED` lists unfinished categories. Sets completed, publishes and locks results |
 | `POST /tournaments/:id/categories/:catId/entries/:entryId/disqualify` | — | Removed: only the assigned umpire records disqualifications at the court (`403`) |

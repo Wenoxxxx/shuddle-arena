@@ -6,7 +6,7 @@ import HeroHeadline, { HEADLINE_INTERVAL_MS } from './HeroHeadline';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-const visible = () => screen.getByRole('heading', { level: 1 }).querySelector('[aria-hidden="false"]').textContent;
+const visible = () => screen.getByRole('heading', { level: 2 }).querySelector('[aria-hidden="false"]').textContent;
 const tick = () => act(() => { vi.advanceTimersByTime(HEADLINE_INTERVAL_MS); });
 
 describe('hero headline rotation', () => {

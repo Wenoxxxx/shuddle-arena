@@ -7,7 +7,6 @@
   --arena-line: color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
   --arena-tile: color-mix(in srgb, var(--color-brand-accent) 7%, var(--color-brand-bg));
   --arena-court: #0c6017;
-  --arena-court-line: rgb(255 255 255 / 85%);
   color-scheme: light;
   /* Landing-only fonts (Geist headings, Google Sans text); see docs/landing-fonts-migration.md before rolling them out app-wide. */
   --font-display: 'Geist', system-ui, sans-serif;
@@ -96,7 +95,25 @@ html:has(.arena-landing[data-theme="dark"])::-webkit-scrollbar-thumb:hover,
   right: 0;
   z-index: 50;
 }
-.arena-header-bar,
+/* Frosted glass on its own layer so it can run past the bar and fade out, leaving no hard bottom edge.
+   A mask on the bar itself would also fade the links. */
+.arena-header-bar { position: relative; }
+.arena-header-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -28px;
+  z-index: -1;
+  pointer-events: none;
+  /* Tint strong enough that text scrolling underneath can't compete with the labels. */
+  background: color-mix(in srgb, var(--color-brand-bg) 72%, transparent);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  backdrop-filter: blur(28px) saturate(1.2);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  transition: background .3s;
+}
+.arena-header[data-tone="dark"] .arena-header-bar::before { background: rgb(5 14 9 / 50%); }
+/* The dropdown sits over content, so it keeps a solid surface for legibility. */
 .arena-mobile-menu {
   border-bottom: 1px solid var(--arena-line);
   background: color-mix(in srgb, var(--color-brand-bg) 92%, transparent);
@@ -150,6 +167,21 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
 .arena-landing[data-theme="dark"] .arena-mobile-menu a { color: var(--color-brand-text); }
 .arena-landing[data-theme="dark"] .arena-mobile-menu .arena-signup-link { color: #fff; }
 
+/* Over dark sections (hero photo, green roles band) the bar uses light ink in both themes. */
+.arena-header[data-tone="dark"] .arena-desktop-nav a,
+.arena-header[data-tone="dark"] .arena-login-link,
+.arena-header[data-tone="dark"] .arena-theme-toggle,
+.arena-header[data-tone="dark"] .arena-theme-toggle svg,
+.arena-header[data-tone="dark"] .arena-menu-toggle { color: #fff; stroke: currentColor; }
+.arena-header[data-tone="dark"] .arena-desktop-nav a:hover,
+.arena-header[data-tone="dark"] .arena-desktop-nav a:focus-visible { color: var(--arena-accent-ink, #8cd797); }
+.arena-header[data-tone="dark"] .arena-theme-toggle,
+.arena-header[data-tone="dark"] .arena-menu-toggle { border-color: rgb(255 255 255 / 35%); }
+.arena-header[data-tone="dark"] :is(.arena-login-link, .arena-theme-toggle, .arena-menu-toggle):hover { background: rgb(255 255 255 / 12%); }
+/* Accent green would vanish on the green band, so the primary action flips to white like the hero CTA. */
+.arena-header[data-tone="dark"] .arena-header-actions .arena-signup-link { background: #fff; color: #0c6017; }
+.arena-header :is(.arena-desktop-nav a, .arena-login-link, .arena-theme-toggle, .arena-menu-toggle, .arena-signup-link) { transition: color .3s, background .3s, border-color .3s, opacity .2s; }
+
 .arena-landing h2 {
   font-size: clamp(30px, 4vw, 52px);
   line-height: 1.05;
@@ -181,31 +213,71 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
 .arena-cta-solid { background: var(--color-brand-accent); color: #fff; }
 .arena-cta-solid:hover { background: var(--color-brand-accent); opacity: .85; }
 
-/* 3. Hero: monochrome full-bleed photo, headline mid-left, caption and actions pinned low-left. */
+/* 3. Hero: photo backdrop, giant wordmark centred,
+   rotating message low-left, summary and actions low-right. */
 .arena-hero {
   position: relative;
   isolation: isolate;
   display: flex;
+  flex-direction: column;
   min-height: min(100svh, 960px);
+  padding-top: 76px;
   overflow: hidden;
-  background: #101713 url('../../assets/img/sa-bg.png') center 54% / cover no-repeat;
+  background: #101713;
   color: #fff;
+  view-timeline: --arena-hero block;
+}
+/* Photo on its own layer so the parallax moves only the image, not the text. */
+.arena-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: url('../../assets/img/sa-bg.png') center 54% / cover no-repeat;
 }
 .arena-hero::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
+  /* Even dim keeps the white wordmark legible over any part of the photo; the floor darkens for the copy row. */
   background:
-    linear-gradient(0deg, rgb(5 14 9 / 88%) 0%, rgb(5 14 9 / 20%) 45%, rgb(5 14 9 / 35%) 100%),
-    linear-gradient(90deg, rgb(5 14 9 / 55%) 0%, transparent 60%);
+    linear-gradient(0deg, rgb(5 14 9 / 90%) 0%, rgb(5 14 9 / 30%) 40%, rgb(5 14 9 / 45%) 100%);
 }
-.arena-hero-content { display: flex; flex-direction: column; padding-block: 140px clamp(32px, 6svh, 64px); }
-.arena-hero h1 {
-  margin-block: auto;
-  font-size: clamp(44px, min(9vw, 13svh), 120px);
-  line-height: .98;
+
+/* Stage for the wordmark; takes whatever height the copy row leaves. */
+.arena-hero-art { position: relative; flex: 1; display: grid; place-items: center; min-height: 320px; }
+.arena-landing .arena-wordmark {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: 'Science Gothic Variable', var(--font-display);
+  /* Two stacked lines sized by width or height, whichever runs out first, so it never crowds the copy row. */
+  font-size: min(17.5vw, 25svh);
+  font-weight: 630;
+  line-height: .8;
+  letter-spacing: -.055em;
+  text-transform: uppercase;
+  color: #f4f7f1;
 }
+/* Optical nudge: ARENA is shorter, so it tucks in under SHUDDLE without a gap. */
+.arena-wordmark > span:last-child { margin-top: .02em; }
+
+/* Copy row: rotating message left, summary and actions right, both on the same baseline as the hero floor. */
+.arena-hero-content {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 48px;
+  padding-block: 16px clamp(28px, 5svh, 56px);
+}
+.arena-landing .arena-hero h2 { font-size: clamp(28px, 3.4vw, 48px); line-height: 1; }
+.arena-hero-summary { max-width: 400px; }
 /* Rotating headline: all messages share one grid cell so the tallest sets the height (no layout shift). */
 .arena-headline-text { display: grid; overflow: hidden; padding-bottom: .14em; }
 .arena-headline-text > span {
@@ -221,90 +293,184 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
 .arena-headline-text > .is-idle { transition: none; }
 .arena-headline-text > span > span { display: block; white-space: nowrap; }
 
-.arena-hero p { max-width: 40ch; font-size: 13px; font-weight: 500; line-height: 1.5; letter-spacing: .03em; text-transform: uppercase; color: #dfe8e0; }
-.arena-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+/* A full sentence reads better in sentence case; the CTAs below keep the uppercase label style. */
+.arena-hero p { max-width: 44ch; font-size: clamp(14px, 1.1vw, 16px); font-weight: 400; line-height: 1.55; color: #dfe8e0; }
+.arena-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 
 /* Manifesto: eyebrow sits in the first line's indent, paragraph runs large beside it. */
-.arena-manifesto { padding-block: clamp(72px, 10vw, 140px); }
+/* One full screen, text centred below the fixed header. */
+.arena-manifesto { display: flex; align-items: center; min-height: 100svh; padding-block: 76px 56px; }
+.arena-manifesto-pin { width: 100%; }
 .arena-manifesto .arena-container { position: relative; }
-.arena-manifesto .arena-eyebrow { position: absolute; top: .9em; left: 0; }
+/* Centre the label on the first line of the large text (line box = 1.12 x the text size). */
+.arena-manifesto .arena-eyebrow { position: absolute; top: calc(clamp(26px, 3.4vw, 46px) * .56); left: 0; transform: translateY(-50%); }
 .arena-manifesto-text { text-indent: 28%; font-family: var(--font-display); font-size: clamp(26px, 3.4vw, 46px); font-weight: 500; line-height: 1.12; letter-spacing: -.03em; }
 /* Scroll reveal: words start gray and darken one after another as the section crosses the viewport.
    Each word owns a slice of the scroll range (--i of --n); slices overlap by three words so the fade rolls smoothly.
    Browsers without scroll-driven animations, and reduced-motion users, just get solid text. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .arena-manifesto { view-timeline: --arena-manifesto block; }
+    /* Two screens tall with the text pinned for the first: one full screen of scrolling drives the reveal, then it scrolls away. */
+    .arena-manifesto { display: block; min-height: 0; height: 200svh; padding-block: 0; view-timeline: --arena-manifesto block; }
+    .arena-manifesto-pin { position: sticky; top: 0; display: flex; align-items: center; height: 100svh; padding-block: 76px 56px; }
     .arena-manifesto-text > span {
       color: color-mix(in srgb, var(--color-brand-text) 22%, transparent);
       animation: arena-manifesto-word ease-out both;
       animation-timeline: --arena-manifesto;
       /* "contain" = the whole section is on screen; the reveal finishes before its top slides under the header. */
-      animation-range: contain calc(80% * var(--i) / var(--n)) contain calc(80% * (var(--i) + 3) / var(--n));
+      /* "contain" spans the scroll while the tall section covers the screen; finishing at 85% leaves a beat of fully revealed text before it leaves. */
+      animation-range: contain calc(85% * var(--i) / var(--n)) contain calc(85% * (var(--i) + 3) / var(--n));
     }
   }
 }
 @keyframes arena-manifesto-word { to { color: var(--color-brand-text); } }
 
 
-/* 4. Roles: three columns drawn to true badminton court proportions (13.4m x 6.1m).
-   Column splits sit on the short service lines (35.2% / 64.8%); the net is at 50%. */
-.arena-roles { padding-block: clamp(64px, 9vw, 120px); background: var(--arena-court); color: #fff; }
+/* Motion: hero entrance on load, hero parallax on scroll, sections rise in as they enter.
+   Scroll effects need scroll-driven animations; other browsers and reduced-motion users get the static page. */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-hero::before { animation: arena-hero-settle 1.8s cubic-bezier(.16, 1, .3, 1) both; }
+  .arena-hero-content > *, .arena-wordmark > span,
+  .arena-header { animation: arena-rise .9s cubic-bezier(.16, 1, .3, 1) both; }
+  .arena-wordmark > span { animation-duration: 1.2s; animation-delay: .2s; }
+  .arena-wordmark > span:last-child { animation-delay: .3s; }
+  .arena-hero-content > * { animation-delay: .7s; }
+  .arena-hero-content > :last-child { animation-delay: .8s; }
+  .arena-header { animation-name: arena-drop; animation-delay: .15s; }
+}
+@keyframes arena-hero-settle { from { opacity: 0; scale: 1.12; } }
+@keyframes arena-rise { from { opacity: 0; translate: 0 24px; } }
+@keyframes arena-drop { from { opacity: 0; translate: 0 -100%; } }
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* Image drifts down at ~35% of scroll speed while it slowly zooms; transform keeps it on the compositor. */
+    .arena-hero::before {
+      animation: arena-hero-settle 1.8s cubic-bezier(.16, 1, .3, 1) both, arena-hero-parallax linear both;
+      animation-timeline: auto, --arena-hero;
+      animation-range: normal, exit 0% exit 100%;
+    }
+    .arena-hero-content, .arena-hero-art {
+      animation: arena-hero-leave linear both;
+      animation-timeline: --arena-hero;
+      animation-range: exit 0% exit 70%;
+    }
+    .arena-roles h2, .arena-role, .arena-watch h2, .arena-watch-lead, .arena-watch-card,
+    .arena-location-heading, .arena-location-content > *, .arena-footer-cta {
+      animation: arena-reveal cubic-bezier(.16, 1, .3, 1) both;
+      animation-timeline: view();
+      animation-range: entry 5% entry 75%;
+    }
+    /* Cards in a row land one after another. */
+    :is(.arena-role, .arena-watch-card, .arena-location-content > *):nth-child(2) { animation-range: entry 15% entry 85%; }
+    :is(.arena-role, .arena-watch-card):nth-child(3) { animation-range: entry 25% entry 95%; }
+  }
+}
+@keyframes arena-hero-parallax { to { transform: translateY(35%) scale(1.08); } }
+@keyframes arena-hero-leave { to { opacity: 0; transform: translateY(-12%); } }
+@keyframes arena-reveal { from { opacity: 0; transform: translateY(48px) scale(.98); } }
+
+/* 4. Roles: three soft cards on the green band; items read as chips, no rules or dividers. */
+.arena-roles { padding-block: clamp(56px, 7vw, 104px); background: var(--arena-court); color: #fff; }
 .arena-roles h2 { max-width: 22ch; color: inherit; text-wrap: balance; }
-.arena-court {
-  --side-strip: 18px;
+.arena-role-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; margin-top: clamp(40px, 5vw, 64px); }
+.arena-role { perspective: 900px; }
+/* Hover: card lifts and tilts toward the pointer while a lime spotlight follows it (Services.jsx feeds --x/--y/--rx/--ry). */
+.arena-role-card {
   position: relative;
-  display: grid;
-  grid-template-columns: 35.2fr 29.6fr 35.2fr;
-  grid-template-rows: repeat(3, auto);
-  margin-top: clamp(40px, 5vw, 64px);
-  border: 3px solid var(--arena-court-line);
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: clamp(24px, 2.8vw, 36px);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgb(255 255 255 / 10%), rgb(255 255 255 / 3%));
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(0);
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), border-color .3s, box-shadow .4s;
 }
-.arena-court::before,
-.arena-court::after { content: ''; position: absolute; pointer-events: none; }
-/* Singles sidelines. */
-.arena-court::before { inset: var(--side-strip) 0; border-block: 2px solid rgb(255 255 255 / 28%); }
-/* Doubles long service lines, 0.76m in from each back boundary. */
-.arena-court::after { inset: 0 5.7%; border-inline: 2px solid rgb(255 255 255 / 28%); }
-/* Net shows only in the side strips, with posts outside the boundary, so it never crosses text. */
-.arena-court-net {
+.arena-role-card::before {
+  content: '';
   position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: calc(50% - 1px);
-  width: 2px;
-  background: linear-gradient(#fff 0 calc(var(--side-strip) + 3px), transparent 0 calc(100% - var(--side-strip) - 3px), #fff 0);
-  pointer-events: none;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(420px circle at var(--x, 50%) var(--y, 0%), rgb(140 215 151 / 26%), transparent 60%);
+  opacity: 0;
+  transition: opacity .4s;
 }
-.arena-court-net::before,
-.arena-court-net::after { content: ''; position: absolute; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
-.arena-court-net::before { top: -8px; }
-.arena-court-net::after { bottom: -8px; }
-.arena-role { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; padding: clamp(48px, 5vw, 64px) clamp(20px, 2.6vw, 36px); }
-/* Keep outer columns' text inside the long service lines (5.7% of court = 16.2% of a 35.2% column). */
-.arena-role:first-of-type { padding-left: calc(16.2% + 20px); }
-.arena-role:last-of-type { padding-right: calc(16.2% + 20px); }
-.arena-role + .arena-role { border-left: 3px solid var(--arena-court-line); }
-.arena-role h3 { font-size: clamp(24px, 2.4vw, 32px); line-height: 1.1; text-transform: uppercase; }
+.arena-role-card:hover, .arena-role-card:focus-within {
+  border-color: rgb(140 215 151 / 55%);
+  box-shadow: 0 30px 60px -24px rgb(0 0 0 / 55%);
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-6px);
+}
+.arena-role-card:is(:hover, :focus-within)::before { opacity: 1; }
+/* Oversized outline numeral that fills in on hover. */
+.arena-role-num {
+  position: absolute;
+  top: 8px;
+  right: 18px;
+  font-family: 'Science Gothic Variable', var(--font-display);
+  font-size: clamp(72px, 8vw, 112px);
+  font-weight: 900;
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgb(140 215 151 / 45%);
+  transition: color .4s, translate .5s cubic-bezier(.16, 1, .3, 1);
+}
+.arena-role-card:is(:hover, :focus-within) .arena-role-num { color: rgb(140 215 151 / 22%); translate: -6px 4px; }
+.arena-role h3 { margin-top: clamp(56px, 6vw, 88px); font-size: clamp(24px, 2.4vw, 32px); line-height: 1.1; text-transform: uppercase; }
 .arena-role p { margin-top: 14px; font-size: 16px; line-height: 1.6; color: #e1f2e3; }
-.arena-role ul { margin-top: 28px; font-size: 15px; align-self: start; }
-.arena-role li { padding-block: 11px; border-top: 1px solid rgb(255 255 255 / 22%); }
+.arena-role ul { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 28px; }
+/* Chips lift one after another when the card is hovered. */
+.arena-role li {
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  font-size: 14px;
+  transition: translate .4s calc(var(--i) * 60ms) cubic-bezier(.34, 1.4, .5, 1), background .3s, border-color .3s;
+}
+.arena-role-card:is(:hover, :focus-within) li { translate: 0 -3px; background: rgb(255 255 255 / 16%); }
+.arena-role li:hover { border-color: rgb(140 215 151 / 60%); }
+.arena-role-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  margin-top: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #8cd797;
+}
+/* Stretch the link over the card so the whole card is clickable. */
+.arena-role-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.arena-role-arrow { transition: translate .4s cubic-bezier(.16, 1, .3, 1); }
+.arena-role-card:is(:hover, :focus-within) .arena-role-arrow { translate: 6px 0; }
 
 /* 5. Location */
 /* Guest tournaments: view-only entry points, one card per sport. */
-.arena-watch { padding-block: clamp(64px, 9vw, 120px); border-bottom: 1px solid var(--arena-line); }
+.arena-watch { padding-block: clamp(56px, 7vw, 104px); border-bottom: 1px solid var(--arena-line); }
 .arena-watch h2 { max-width: 20ch; text-wrap: balance; }
 .arena-watch-lead { max-width: 56ch; margin-top: 12px; font-size: 16px; line-height: 1.6; color: var(--color-brand-text-mute); }
 .arena-watch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; margin-top: 40px; }
 /* Product-style tiles: big uppercase title, small caps meta, square arrow pinned bottom-left. */
-.arena-watch-card { display: flex; flex-direction: column; gap: 6px; min-height: clamp(260px, 28vw, 380px); padding: clamp(20px, 2.4vw, 28px); border-radius: 6px; background: var(--arena-tile); color: var(--color-brand-text); transition: background .2s; }
-.arena-watch-card:hover { background: color-mix(in srgb, var(--arena-tile) 88%, var(--color-brand-accent)); }
+.arena-watch-card { display: flex; flex-direction: column; gap: 6px; min-height: clamp(240px, 24vw, 320px); padding: clamp(20px, 2.4vw, 28px); border-radius: 6px; background: var(--arena-tile); color: var(--color-brand-text); transition: background .2s, translate .4s cubic-bezier(.16, 1, .3, 1); }
+.arena-watch-card:hover { background: color-mix(in srgb, var(--arena-tile) 88%, var(--color-brand-accent)); translate: 0 -4px; }
 .arena-watch-card h3 { font-size: clamp(30px, 3.2vw, 44px); line-height: 1; text-transform: uppercase; }
 .arena-watch-card p { font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--color-brand-text-mute); }
+/* Court line art drawn to scale; lines stay 1.5px at any size. Hover brightens it with the card. */
+.arena-watch-court { display: block; width: 100%; max-height: 132px; margin-block: clamp(20px, 2.4vw, 32px); }
+.arena-watch-court :is(rect, path) { fill: none; stroke: color-mix(in srgb, var(--color-brand-accent) 45%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; transition: stroke .2s; }
+.arena-watch-court .arena-watch-net { stroke: var(--color-brand-accent); stroke-width: 2.5; stroke-dasharray: 3 3; }
+.arena-watch-card:hover .arena-watch-court :is(rect, path) { stroke: var(--color-brand-accent); }
+.arena-landing[data-theme="dark"] .arena-watch-court :is(rect, path) { stroke: rgb(140 215 151 / 45%); }
+.arena-landing[data-theme="dark"] .arena-watch-court .arena-watch-net,
+.arena-landing[data-theme="dark"] .arena-watch-card:hover .arena-watch-court :is(rect, path) { stroke: var(--arena-accent-ink); }
 .arena-watch-go { display: inline-flex; align-items: center; gap: 12px; margin-top: auto; font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--color-brand-accent); }
 .arena-landing[data-theme="dark"] .arena-watch-go { color: var(--arena-accent-ink); }
-.arena-watch-go svg { box-sizing: content-box; padding: 13px; border-radius: 4px; background: color-mix(in srgb, var(--color-brand-accent) 12%, transparent); transition: background .2s; }
-.arena-watch-card:hover .arena-watch-go svg { background: var(--color-brand-accent); color: #fff; }
+.arena-watch-go svg { box-sizing: content-box; padding: 13px; border-radius: 4px; background: color-mix(in srgb, var(--color-brand-accent) 12%, transparent); transition: background .2s, transform .3s cubic-bezier(.16, 1, .3, 1); }
+.arena-watch-card:hover .arena-watch-go svg { background: var(--color-brand-accent); color: #fff; transform: translateX(4px); }
 
 /* Guest tournament page placeholder; top padding clears the fixed header. */
 .arena-guest { padding-block: clamp(120px, 14vw, 180px) clamp(64px, 9vw, 120px); }
@@ -314,21 +480,102 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
 .arena-guest p:not(.arena-guest-tag) { max-width: 52ch; margin-top: 16px; font-size: 16px; line-height: 1.6; color: var(--color-brand-text-mute); }
 .arena-guest-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 24px; font-weight: 600; color: var(--color-brand-accent); text-decoration: underline; }
 .arena-landing[data-theme="dark"] .arena-guest-back { color: var(--arena-accent-ink); }
+/* Tournament list rows: status, name and dates; the arrow slides on hover like the landing cards. */
+.arena-guest-list { display: grid; gap: 12px; }
+.arena-guest-item {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 20px 56px 20px 22px;
+  border: 1px solid var(--arena-line);
+  border-radius: 14px;
+  background: var(--arena-tile);
+  transition: border-color .3s, translate .4s cubic-bezier(.16, 1, .3, 1);
+}
+.arena-guest-item:hover { border-color: var(--color-brand-accent); translate: 0 -3px; }
+.arena-guest-item strong { font-size: clamp(18px, 1.8vw, 22px); }
+.arena-guest-status { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-brand-accent); }
+.arena-landing[data-theme="dark"] .arena-guest-status { color: var(--arena-accent-ink); }
+.arena-guest-meta { font-size: 14px; color: var(--color-brand-text-mute); }
+.arena-guest-arrow { position: absolute; top: 50%; right: 22px; translate: 0 -50%; transition: translate .4s cubic-bezier(.16, 1, .3, 1); }
+.arena-guest-item:hover .arena-guest-arrow { translate: 6px -50%; }
 
-.arena-locations { padding-block: clamp(64px, 9vw, 120px); }
+.arena-locations { padding-block: clamp(56px, 7vw, 104px); }
 .arena-location-heading { margin-bottom: 40px; }
 .arena-location-heading p { max-width: 52ch; margin-top: 12px; font-size: 15px; line-height: 1.6; }
+.arena-location-content { position: relative; display: grid; gap: 16px; }
 .arena-location-content > * { min-width: 0; }
+.arena-location-card, .arena-map-frame { border-radius: 6px; }
+.arena-map-frame { height: clamp(360px, 60svh, 640px); }
+.arena-location-card .arena-eyebrow { margin-bottom: 6px; }
+.arena-location-card .arena-cta { min-height: 44px; }
+.arena-location-details { display: grid; gap: 14px; margin-top: 20px; font-size: 14px; }
+.arena-location-details > div { display: flex; align-items: flex-start; gap: 12px; }
+.arena-location-details dt { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--color-brand-text-mute); }
+.arena-location-details dd { margin-top: 2px; line-height: 1.5; color: var(--color-brand-text); }
+.arena-location-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 6px; background: color-mix(in srgb, var(--color-brand-accent) 10%, transparent); color: var(--color-brand-accent); }
+.arena-landing[data-theme="dark"] .arena-location-icon { background: rgb(140 215 151 / 12%); color: var(--arena-accent-ink); }
+@media (min-width: 1024px) {
+  .arena-map-frame { height: clamp(480px, 72svh, 720px); }
+  /* Floats over the map's lower-left corner; zoom sits top-left and attribution bottom-right, so nothing collides. */
+  .arena-location-card {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    z-index: 1;
+    width: min(380px, 40%);
+    box-shadow: 0 18px 48px rgb(5 14 9 / 22%);
+  }
+}
 .arena-landing[data-theme="dark"] #locations .arena-map-frame,
-.arena-landing[data-theme="dark"] #locations .rounded-2xl { border-color: var(--arena-line); }
+.arena-landing[data-theme="dark"] #locations .arena-location-card { border-color: var(--arena-line); }
 .arena-landing[data-theme="dark"] #locations .text-brand-accent { color: var(--arena-accent-ink); }
 .arena-landing[data-theme="dark"] #locations a.bg-brand-accent { color: #fff; }
 .arena-landing[data-theme="dark"] .floating-scrollbar { color: var(--arena-accent-ink); }
 
 /* 6. Footer */
-.arena-footer { padding-top: clamp(56px, 8vw, 104px); border-top: 1px solid var(--arena-line); }
-.arena-footer-cta { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px; }
-.arena-footer-cta h2 { max-width: 12ch; font-size: clamp(40px, 6.5vw, 88px); line-height: 1; color: var(--color-brand-accent); }
+.arena-footer { padding-top: clamp(56px, 8vw, 104px); border-top: 1px solid var(--arena-line); overflow: hidden; }
+/* Sign-off: the hero wordmark returns as an outlined backdrop, with the line set in the same face over its middle. */
+.arena-footer-cta {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  gap: clamp(20px, 3vw, 32px);
+  /* Extra top space equals the button row (gap + 48px button), which drops the heading onto the outline's centre line. */
+  padding-block: calc(clamp(40px, 7vw, 96px) + clamp(20px, 3vw, 32px) + 48px) clamp(40px, 7vw, 96px);
+  text-align: center;
+}
+.arena-footer-cta :is(.arena-footer-mark, h2) {
+  font-family: 'Science Gothic Variable', var(--font-display);
+  font-weight: 630;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.arena-footer-mark {
+  position: absolute;
+  inset: 50% auto auto 0;
+  z-index: -1;
+  display: flex;
+  translate: 0 -50%;
+  /* Middle copy rests on the container edge; the loop slides from the first copy's spot to it, left to right. */
+  transform: translateX(-33.333%);
+  animation: arena-footer-marquee 40s linear infinite;
+  /* Soft focus pushes the outline back so the heading in front reads first. */
+  opacity: 40%;
+  /*filter: blur(1px);*/
+  /* Sized to span the container on one line; the footer clips any overshoot on very narrow screens. */
+  font-size: 12.4vw;
+  line-height: .8;
+  letter-spacing: -.055em;
+  color: transparent;
+  -webkit-text-stroke: max(2px, .12vw) color-mix(in srgb, var(--color-brand-accent) 35%, transparent);
+  user-select: none;
+}
+.arena-footer-mark > span { padding-right: .3em; }
+@keyframes arena-footer-marquee { from { transform: translateX(-66.667%); } to { transform: translateX(-33.333%); } }
+.arena-landing .arena-footer-cta h2 { font-size: clamp(22px, 5.2vw, 72px); line-height: 1; letter-spacing: -.04em; color: var(--color-brand-accent); }
+.arena-landing[data-theme="dark"] .arena-footer-mark { -webkit-text-stroke-color: rgb(140 215 151 / 30%); }
 .arena-landing[data-theme="dark"] .arena-footer-cta h2 { color: var(--arena-accent-ink); }
 .arena-footer-bottom {
   display: flex;
@@ -343,9 +590,9 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
   color: var(--color-brand-text-mute);
 }
 .arena-footer-bottom nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
-.arena-footer-bottom a { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-brand-text); }
-.arena-footer-bottom a:hover { color: var(--color-brand-accent); text-decoration: underline; }
-.arena-landing[data-theme="dark"] .arena-footer-bottom a:hover { color: var(--arena-accent-ink); }
+.arena-footer-bottom :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--color-brand-text); }
+.arena-footer-bottom :is(a, button):hover { color: var(--color-brand-accent); text-decoration: underline; }
+.arena-landing[data-theme="dark"] .arena-footer-bottom :is(a, button):hover { color: var(--arena-accent-ink); }
 
 /* 7. Responsive layouts */
 @media (min-width: 900px) {
@@ -360,24 +607,16 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
 
 @media (max-width: 899px) {
   .arena-mobile-menu:not([hidden]) { display: block; }
-  .arena-court { grid-template-columns: 1fr; }
-  .arena-role + .arena-role { border-left: 0; border-top: 3px solid var(--arena-court-line); }
-  /* Stacked columns turn the service line vertical, inset from the side boundaries. */
-  .arena-court::before { inset: 0 var(--side-strip); border-block: 0; border-inline: 2px solid rgb(255 255 255 / 28%); }
-  /* Stacked rows lose true proportions, so drop the markings that depend on them. */
-  .arena-court::after, .arena-court-net { display: none; }
-  .arena-role:first-of-type, .arena-role:last-of-type { padding-inline: 36px; }
 }
 
 @media (max-width: 640px) {
-  .arena-hero { background-position: 40% center; }
-  .arena-hero-content { padding-top: 80px; }
-  .arena-hero p { font-size: 12px; }
+  .arena-hero::before { background-position: 40% center; }
+  .arena-hero-art { min-height: 300px; }
+  .arena-hero p { font-size: 13px; }
   .arena-manifesto .arena-eyebrow { position: static; margin-bottom: 16px; }
   .arena-manifesto-text { text-indent: 0; }
   .arena-hero-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .arena-cta { padding-inline: 16px; }
-  .arena-role { padding-inline: 36px; }
 }
 
 @media (max-width: 480px) {

@@ -11,7 +11,7 @@ The landing uses three radius steps. Pick from these, and don't add a fourth.
 | Step | Value | Used for |
 |------|-------|----------|
 | Control | `4px` | Every button and clickable control: CTAs, header sign in / sign up, theme toggle, menu toggle, mobile menu links, the arrow chip on tournament cards |
-| Tile | `6px` | Content tiles: tournament cards (`.arena-watch-card`) |
+| Tile | `6px` | Content tiles: tournament cards (`.arena-watch-card`), the location card (`.arena-location-card`) and map frame (`.arena-map-frame`) |
 | Round | `50%` | Decorative dots only: the net posts on the court diagram |
 
 Pills (`999px`) are **not** part of the sporty look. The square-ish corners are what make it read as sporty rather than soft.
@@ -34,11 +34,10 @@ The shared `Button` component (`components/ui/Button.jsx`) and the global `--btn
 
 These landing pieces don't follow the scale yet:
 
-- `CourtMap.jsx`: the location card and map frame use `rounded-2xl` (18px), and "Get Directions" uses `rounded-full` with a hard-coded `hover:bg-[#094d12]`.
-- `court-map.css`: 12px and 14px radii on the map chrome.
+- `court-map.css`: 12px and 14px radii on the map chrome (zoom buttons and the marker label).
 - `.arena-mobile-actions a` in `landing.css` still says `999px`. Nothing currently matches it, because the mobile actions hold only buttons.
 
-To finish the look, move the map card and frame to `6px` and the directions link to `4px`.
+The location card, map frame and "Get directions" button now follow the scale (6px tiles, `.arena-cta .arena-cta-solid` for the button).
 
 ## Theme
 
@@ -54,7 +53,7 @@ Colors come from the global brand tokens in `app/src/index.css`, with landing ad
 | `--color-brand-nav-hover` | `#fffded` | `#23382a` | Hover fill |
 | `--arena-line` | accent at 20% | `rgb(140 215 151 / 36%)` | Borders and dividers |
 | `--arena-tile` | accent 7% mixed into bg | `#1a2a1f` | Card tiles |
-| `--arena-court` | `#0c6017` | `#163e25` | Court diagram section |
+| `--arena-court` | `#0c6017` | `#163e25` | Roles section background |
 
 Rules:
 
@@ -72,7 +71,8 @@ Rules:
 | Manifesto paragraph | Geist | `clamp(26px, 3.4vw, 46px)` | weight 500, first line indented 28% (no indent under 640px) |
 | Tile titles, court role titles | Geist | 30–44px / 24–32px | uppercase |
 | Eyebrow (`.arena-eyebrow`) | Google Sans | 11px | weight 500, uppercase, `0.06em` tracking, muted color |
-| Hero caption, nav links, buttons, tile meta | Google Sans | 12–13px | weight 500, uppercase, `0.03–0.04em` tracking |
+| Nav links, buttons, tile meta | Google Sans | 12–13px | weight 500, uppercase, `0.03–0.04em` tracking |
+| Hero caption | Google Sans | 15–17px | weight 400, sentence case. It is a full sentence, which reads poorly in tracked caps |
 | Body copy | Google Sans | 15–16px | line-height 1.6, sentence case |
 
 Big headings are sentence case and tightly tracked. Small text is uppercase and loosely tracked. That contrast carries the sporty feel, so keep it when adding sections.
@@ -82,8 +82,9 @@ Big headings are sentence case and tightly tracked. Small text is uppercase and 
 - **Header:** a full-width bar fixed at the top. Nav sits on the left, the logo is centered and the actions are on the right, using a 3-column grid from 900px up. It has a blurred, 92%-opaque background and a 1px bottom border.
 - **Hero:** full-bleed photo with the headline centered on the left. The caption and CTAs are pinned to the bottom left.
 - **Manifesto** (`.arena-manifesto`): an eyebrow label sits in the indent of a large paragraph. On scroll, its words go from gray to the text color one at a time while the whole section is on screen. This is CSS-only (`view-timeline` plus one span per word). Browsers without scroll-driven animations, and users who prefer reduced motion, see solid text.
-- **Court** (`.arena-roles`): a three-column badminton court drawn to scale on green.
-- **Tiles** (`.arena-watch-card`): a big uppercase title, small uppercase meta, and an arrow chip pinned to the bottom left.
+- **Motion**: the hero photo zooms in on load, then drifts at about a third of scroll speed (parallax) while the hero text fades up and away. Section headings and cards rise in as they enter the viewport, with cards in a row staggered. Cards lift 4px on hover. All of it is CSS (`view-timeline` / `view()`). Browsers without scroll-driven animations get only the load-in, and reduced-motion users get a static page.
+- **Roles** (`.arena-roles`): three soft white-tint cards on green, each with a number, title, summary and feature chips. No borders or dividers.
+- **Tiles** (`.arena-watch-card`): a big uppercase title, small uppercase meta, a top-down drawing of that sport's court at true proportions (`CourtArt` in `Watch.jsx`: badminton 13.4 × 6.1 m, pickleball 44 × 20 ft), and an arrow chip pinned to the bottom left. Court lines are 1.5px green at 45% with a dashed net, and turn solid green when the card is hovered.
 - **Footer:** a large green CTA heading with a solid button.
 
 Section padding is `clamp(64px, 9vw, 120px)` top and bottom (`clamp(72px, 10vw, 140px)` for the manifesto). The content width is `min(100% - clamp(32px, 6vw, 80px), 1120px)` (`.arena-container`).

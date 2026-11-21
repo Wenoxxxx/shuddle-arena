@@ -403,4 +403,26 @@ describe('results flow (database)', () => {
     await assert.rejects(ctx.results.complete(ctx.manager, ctx.tournament._id, {}),
       error => error.code === 'CONFIRMATION_REQUIRED' && error.details.unfinished.length === 2);
   });
+
+  it('guest view lists viewable tournaments by sport and shows locked draws without ids or viewer flags', async () => {
+    const ctx = await setup({ format: 'round_robin', count: 3 });
+    await models.tournaments.create({ organizerId: ctx.manager._id, name: 'TEST DATA - Draft', status: 'draft' });
+    const listed = await ctx.results.guestTournaments('badminton');
+    assert.deepEqual(listed.map(item => item.name), ['TEST DATA - Results']);
+    assert.deepEqual(Object.keys(listed[0]).sort(), ['endsAt', 'id', 'name', 'startsAt', 'status', 'venue']);
+    assert.deepEqual(await ctx.results.guestTournaments('pickleball'), []);
+
+    const view = await ctx.results.categoryView(null, ctx.tournament._id, ctx.category._id);
+    assert.equal(view.manager, false);
+    assert.ok(view.brackets[0].standings.every(row => row.entryId === undefined && row.mine === false));
+    const summary = await ctx.results.tournamentResults(null, ctx.tournament._id);
+    assert.deepEqual(summary.categories.map(item => item.id), [String(ctx.category._id)]);
+
+    const draft = await models.tournament_categories.create({
+      tournamentId: ctx.tournament._id, type: 'singles', gender: 'womens', entryFee: 500, slotLimit: 8, format: 'round_robin',
+    });
+    await assert.rejects(ctx.results.categoryView(null, ctx.tournament._id, draft._id), error => error.status === 404);
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: { status: 'draft' } });
+    await assert.rejects(ctx.results.categoryView(null, ctx.tournament._id, ctx.category._id), error => error.status === 404);
+  });
 });

@@ -259,6 +259,11 @@ export const resultsApi = {
   complete: (tournamentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/complete`, { method: 'POST', body }),
 };
 
+/** Signed-out category results for the landing guest pages; lists use useApiQuery paths. */
+export const publicApi = {
+  category: (tournamentId, categoryId) => apiRequest(`/public/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/results`),
+};
+
 export const liveScoreApi = {
   tournament: (id, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(id)}/live?${new URLSearchParams(params)}`),
   match: id => apiRequest(`/matches/${encodeURIComponent(id)}/live`),
