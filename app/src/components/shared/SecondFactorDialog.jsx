@@ -55,7 +55,7 @@ function DigitBoxes({ id, label, value, onChange, masked = false }) {
  * Superadmin confirmation: emailed code then the 6-digit admin PIN, the PIN alone (pinOnly), or the code alone
  * (codeOnly, already sent to sentTo). forceOtp always emails a fresh code, even in an unlocked session. Calls onVerified once passed.
  */
-export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly = false, codeOnly = false, forceOtp = false, sentTo = '', confirmPin = integrationApi.verifyPin }) {
+export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly = false, codeOnly = false, forceOtp = false, purpose, sentTo = '', confirmPin = integrationApi.verifyPin }) {
   const [step, setStep] = useState(pinOnly ? 'pin' : sentTo ? 'code' : 'otp');
   const [twoStep, setTwoStep] = useState(!pinOnly && !codeOnly);
   const [code, setCode] = useState('');
@@ -77,7 +77,7 @@ export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly
   };
 
   const sendCode = () => run(async () => {
-    const { data } = await integrationApi.requestOtp(forceOtp);
+    const { data } = await integrationApi.requestOtp(forceOtp, purpose);
     // Session already unlocked by an earlier code: no email is sent, go straight to the PIN.
     if (data.unlocked) { setPin(''); setStep('pin'); return; }
     setEmail(data.email);
