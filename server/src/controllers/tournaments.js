@@ -21,6 +21,7 @@ import {
 import { runDuePaymentJobs } from '../services/tournament-payments.js';
 import { resolveTeam } from '../services/teams.js';
 import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
+import { notifyUsers } from '../services/notifications.js';
 import { organizerCanCancel } from '../services/withdrawals.js';
 
 /** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
@@ -537,6 +538,10 @@ export function createTournamentsController(models, connection, config) {
         );
       }
       if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+      if (tournament.status === 'draft' && nextStatus === 'open') await notifyUsers(models, { roles: 'player' }, {
+        type: 'tournament', title: 'New tournament', message: `${updated.name} is now open for registration.`,
+        related: { tournamentId: updated._id }, actionUrl: `/player/tournaments/${updated._id}`,
+      });
       if (releasedBlocks) recordActivity(models, {
         actorId: req.user._id, targetId: updated._id, targetType: 'tournament',
         action: 'tournament_blocks_released', before: JSON.stringify({ activeBlocks: releasedBlocks }),
@@ -1095,12 +1100,16 @@ export function createTournamentsController(models, connection, config) {
       res.status(201).json({ data: request });
     },
 
-    getOrganizerRequests: (req, res) =>
-      list(
-        models.organizer_requests,
-        req.user.roles.includes('staff') || isAdmin(req.user) ? {} : { playerId: req.user._id },
-        req, res,
-      ),
+    getOrganizerRequests: (req, res) => {
+      const reviewer = req.user.roles.includes('staff') || isAdmin(req.user);
+      // Reviewers see who asked; a player only ever lists their own requests.
+      const withNames = async rows => {
+        const players = await models.users.find({ _id: { $in: rows.map(row => row.playerId) } }).select('profile.firstName profile.lastName profile.suffix').lean();
+        const names = new Map(players.map(player => [String(player._id), playerName(player.profile)]));
+        return rows.map(row => ({ ...row, playerName: names.get(String(row.playerId)) || 'Deleted player' }));
+      };
+      return list(models.organizer_requests, reviewer ? {} : { playerId: req.user._id }, req, res, undefined, undefined, reviewer ? withNames : undefined);
+    },
 
     patchOrganizerRequestsById: async (req, res) => {
       const request = await connection.transaction(async session => {

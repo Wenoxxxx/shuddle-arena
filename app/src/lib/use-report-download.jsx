@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { Button } from '../components/ui/Button';
+import { useAuth } from '../app/auth';
+import { preparedByLabel } from './pdf-report';
 import { saveReportToDrive } from './report-drive';
 
 /** Pages call requestDownload to ask whether to download too, or saveToDrive to skip the prompt. */
 export function useReportDownload() {
+  // Every report PDF names the signed-in user who generated it, for accountability.
+  const preparedBy = preparedByLabel(useAuth().currentUser);
   const [pending, setPending] = useState(null);
   const [notice, setNotice] = useState(null);
 
@@ -28,8 +32,8 @@ export function useReportDownload() {
   );
 
   return {
-    requestDownload: options => setPending(options),
-    saveToDrive: options => saveReportToDrive(options).then(setNotice),
+    requestDownload: options => setPending({ ...options, preparedBy }),
+    saveToDrive: options => saveReportToDrive({ ...options, preparedBy }).then(setNotice),
     notice,
     dialog,
   };

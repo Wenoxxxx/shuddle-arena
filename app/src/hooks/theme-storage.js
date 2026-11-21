@@ -1,4 +1,6 @@
 export const THEME_KEY = 'shuddle-theme';
+// Same-tab signal: the `storage` event only reaches other tabs, so the header and Settings toggles listen for this.
+export const THEME_EVENT = 'shuddle-theme-change';
 
 export function readTheme() {
   if (typeof window === 'undefined') return 'light';
@@ -20,4 +22,5 @@ export function applyTheme(theme) {
   } catch {
     // Keep current theme when storage is unavailable.
   }
+  window.dispatchEvent(new Event(THEME_EVENT));
 }

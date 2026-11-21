@@ -4,16 +4,12 @@
 -- MongoDB optional fields are nullable here. MongoDB does not enforce references or cascading deletes, so
 -- foreign keys (ON DELETE RESTRICT) are declared here to document the relational model.
 -- Monetary BSON double/int/decimal fields map to DECIMAL(18,2), not binary float.
--- Not mirrored: express-session `sessions`, the `locks` collection and GridFS buckets (*.files / *.chunks).
+-- Not mirrored: express-session `sessions` and GridFS buckets (*.files / *.chunks).
 CREATE DATABASE IF NOT EXISTS `shuddle-arena` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `shuddle-arena`;
 
 CREATE TABLE IF NOT EXISTS `users` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `email` VARCHAR(255) NOT NULL COMMENT 'Unique login email; managed players use a placeholder that cannot sign in',
   `password_hash` TEXT NULL COMMENT 'Absent for managed player profiles',
   `managed` TINYINT(1) NULL COMMENT 'True for a player profile run by a representative; cannot log in or umpire',
@@ -169,6 +165,7 @@ CREATE TABLE IF NOT EXISTS `verification_change_requests` (
 CREATE TABLE IF NOT EXISTS `admin_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `actor_id` CHAR(24) NULL COMMENT 'Null for system actions such as automatic payment expiry',
+  `actor_roles` JSON NULL COMMENT 'Set when the actor account is hard deleted, so audit filters by role still find the entry',
   `target_id` CHAR(24) NOT NULL,
   `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request','team','account_recovery') NOT NULL,
   `action` TEXT NOT NULL,
@@ -233,18 +230,16 @@ CREATE TABLE IF NOT EXISTS `notifications` (
   `related_match_id` CHAR(24) NULL,
   `related_umpire_assignment_id` CHAR(24) NULL,
   `action_url` TEXT NULL COMMENT 'Deep link, e.g. /player/tournaments',
+  `dedupe_key` VARCHAR(255) NULL COMMENT 'Set on notices that must be sent once per user, e.g. booking-ending:<bookingId>',
   `read_at` DATETIME(3) NULL,
   `created_at` DATETIME(3) NOT NULL,
   KEY `idx_notifications_user_id_created_at` (`user_id`, `created_at` DESC),
-  KEY `idx_notifications_user_id_read_at` (`user_id`, `read_at`)
+  KEY `idx_notifications_user_id_read_at` (`user_id`, `read_at`),
+  UNIQUE KEY `uq_notifications_user_id_dedupe_key` (`user_id`, `dedupe_key`)
 );
 
 CREATE TABLE IF NOT EXISTS `courts` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `name` VARCHAR(255) NOT NULL COMMENT 'Court 01 / Court A / VIP 01',
   `court_number` TEXT NOT NULL COMMENT 'String: 01, A, VIP 01',
   `booking_revision` INT NULL COMMENT 'Transaction serialization counter for slot reservations',
@@ -263,10 +258,6 @@ CREATE TABLE IF NOT EXISTS `courts` (
 
 CREATE TABLE IF NOT EXISTS `bookings` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `court_id` CHAR(24) NOT NULL,
   `player_id` CHAR(24) NULL COMMENT 'Absent for walk-ins, which use guestName instead',
   `guest_name` TEXT NULL,
@@ -293,10 +284,6 @@ CREATE TABLE IF NOT EXISTS `bookings` (
 
 CREATE TABLE IF NOT EXISTS `payments` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `user_id` CHAR(24) NULL COMMENT 'Payer; null for a walk-in guest paying at the counter',
   `type` ENUM('booking','tournament') NOT NULL COMMENT 'Which ledger this payment belongs to',
   `booking_id` CHAR(24) NULL,
@@ -330,10 +317,6 @@ CREATE TABLE IF NOT EXISTS `payments` (
 
 CREATE TABLE IF NOT EXISTS `refunds` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `type` ENUM('booking','tournament') NOT NULL,
   `booking_id` CHAR(24) NULL COMMENT 'Set when type is booking',
   `registration_id` CHAR(24) NULL COMMENT 'Set when type is tournament; one refund per entry',
@@ -364,10 +347,6 @@ CREATE TABLE IF NOT EXISTS `refunds` (
 
 CREATE TABLE IF NOT EXISTS `tournaments` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `organizer_id` CHAR(24) NOT NULL COMMENT 'users._id with tournament_organizer role',
   `name` TEXT NOT NULL,
   `sport` ENUM('badminton','pickleball') NULL COMMENT 'Picks the scoring engine; missing means badminton (older documents)',
@@ -435,10 +414,6 @@ CREATE TABLE IF NOT EXISTS `tournaments` (
 
 CREATE TABLE IF NOT EXISTS `tournament_categories` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `tournament_id` CHAR(24) NOT NULL,
   `type` ENUM('singles','doubles') NOT NULL,
   `gender` ENUM('mens','womens','mixed') NOT NULL,
@@ -492,10 +467,6 @@ CREATE TABLE IF NOT EXISTS `tournament_categories` (
 
 CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `tournament_id` CHAR(24) NOT NULL,
   `category_id` CHAR(24) NULL COMMENT 'Required for entries submitted through the player entry form',
   `player_ids` JSON NOT NULL COMMENT 'Account players (empty for guest-only entries); each player may hold only one live entry per category',
@@ -648,10 +619,6 @@ CREATE TABLE IF NOT EXISTS `score_events` (
 
 CREATE TABLE IF NOT EXISTS `organizer_requests` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `player_id` CHAR(24) NOT NULL COMMENT 'Player requesting Main Organizer status from Staff',
   `message` TEXT NULL COMMENT 'Why the player wants to run a tournament',
   `sport` ENUM('badminton','pickleball') NULL COMMENT 'Sport the player will organize; becomes users.organizerSport on approval. Missing means badminton',
@@ -696,10 +663,6 @@ CREATE TABLE IF NOT EXISTS `tournament_organizers` (
 
 CREATE TABLE IF NOT EXISTS `matches` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `tournament_id` CHAR(24) NOT NULL,
   `category_id` CHAR(24) NULL,
   `stage` ENUM('group','knockout') NULL,
@@ -810,16 +773,13 @@ CREATE TABLE IF NOT EXISTS `court_reviews` (
 
 CREATE TABLE IF NOT EXISTS `issue_reports` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
-  `locking` INT NULL COMMENT '1 = being edited, 0 = open for editing',
-  `locked_by` CHAR(24) NULL COMMENT 'User holding the edit lock',
-  `locked_at` DATETIME(3) NULL,
-  `lock_expires_at` DATETIME(3) NULL COMMENT 'Lock frees itself after this time',
   `court_id` CHAR(24) NULL,
   `reported_by` CHAR(24) NOT NULL,
   `assigned_to` CHAR(24) NULL,
   `title` TEXT NOT NULL,
   `description` TEXT NOT NULL,
   `priority` ENUM('low','medium','high','critical') NOT NULL,
+  `category` ENUM('system','facility') NULL COMMENT 'system goes to superadmins, facility to staff; missing means facility',
   `status` ENUM('open','in_progress','resolved','closed') NOT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `resolved_at` DATETIME(3) NULL,
@@ -850,8 +810,16 @@ CREATE TABLE IF NOT EXISTS `drive_connections` (
   UNIQUE KEY `uq_drive_connections_user_id` (`user_id`)
 );
 
+CREATE TABLE IF NOT EXISTS `locks` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `key` VARCHAR(255) NOT NULL COMMENT 'Locked record as <collection>:<id>, e.g. courts:665f...',
+  `owner` TEXT NOT NULL COMMENT 'Id of the user holding the lock',
+  `expires_at` DATETIME(3) NOT NULL COMMENT 'TTL expiry; an expired lock is taken over, never waited on',
+  UNIQUE KEY `uq_locks_key` (`key`),
+  KEY `idx_locks_expires_at` (`expires_at`)
+);
+
 -- Foreign keys after every table exists.
-ALTER TABLE `users` ADD CONSTRAINT `fk_users_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `player_documents` ADD CONSTRAINT `fk_player_documents_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `guest_documents` ADD CONSTRAINT `fk_guest_documents_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `account_recovery_requests` ADD CONSTRAINT `fk_account_recovery_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
@@ -861,28 +829,21 @@ ALTER TABLE `admin_audit` ADD CONSTRAINT `fk_admin_audit_actor_id` FOREIGN KEY (
 ALTER TABLE `password_resets` ADD CONSTRAINT `fk_password_resets_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `integration_settings` ADD CONSTRAINT `fk_integration_settings_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `notifications` ADD CONSTRAINT `fk_notifications_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `courts` ADD CONSTRAINT `fk_courts_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `bookings` ADD CONSTRAINT `fk_bookings_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `bookings` ADD CONSTRAINT `fk_bookings_court_id` FOREIGN KEY (`court_id`) REFERENCES `courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `bookings` ADD CONSTRAINT `fk_bookings_player_id` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_confirmed_by` FOREIGN KEY (`confirmed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_payment_id` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournaments` ADD CONSTRAINT `fk_tournaments_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournaments` ADD CONSTRAINT `fk_tournaments_organizer_id` FOREIGN KEY (`organizer_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournaments` ADD CONSTRAINT `fk_tournaments_series_id` FOREIGN KEY (`series_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournament_categories` ADD CONSTRAINT `fk_tournament_categories_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_categories` ADD CONSTRAINT `fk_tournament_categories_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_registered_by` FOREIGN KEY (`registered_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
@@ -900,7 +861,6 @@ ALTER TABLE `umpire_assignments` ADD CONSTRAINT `fk_umpire_assignments_player_id
 ALTER TABLE `umpire_assignments` ADD CONSTRAINT `fk_umpire_assignments_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `score_events` ADD CONSTRAINT `fk_score_events_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `score_events` ADD CONSTRAINT `fk_score_events_actor_id` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `organizer_requests` ADD CONSTRAINT `fk_organizer_requests_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `organizer_requests` ADD CONSTRAINT `fk_organizer_requests_player_id` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `organizer_requests` ADD CONSTRAINT `fk_organizer_requests_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `organizer_invites` ADD CONSTRAINT `fk_organizer_invites_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
@@ -909,14 +869,12 @@ ALTER TABLE `organizer_invites` ADD CONSTRAINT `fk_organizer_invites_redeemed_by
 ALTER TABLE `tournament_organizers` ADD CONSTRAINT `fk_tournament_organizers_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_organizers` ADD CONSTRAINT `fk_tournament_organizers_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_organizers` ADD CONSTRAINT `fk_tournament_organizers_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_court_id` FOREIGN KEY (`court_id`) REFERENCES `courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `court_reviews` ADD CONSTRAINT `fk_court_reviews_court_id` FOREIGN KEY (`court_id`) REFERENCES `courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `court_reviews` ADD CONSTRAINT `fk_court_reviews_player_id` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `court_reviews` ADD CONSTRAINT `fk_court_reviews_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `issue_reports` ADD CONSTRAINT `fk_issue_reports_locked_by` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `issue_reports` ADD CONSTRAINT `fk_issue_reports_court_id` FOREIGN KEY (`court_id`) REFERENCES `courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `issue_reports` ADD CONSTRAINT `fk_issue_reports_reported_by` FOREIGN KEY (`reported_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `reports` ADD CONSTRAINT `fk_reports_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

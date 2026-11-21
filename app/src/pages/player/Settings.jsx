@@ -1,21 +1,8 @@
-import Page from '../../components/shared/Page';
-import PageHeader from '../../components/shared/PageHeader';
-import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
+import Settings from '../views/Settings';
 import RecoveryPage from './Recovery';
 
-export default function PlayerSettings() {
-  const [tab, setTab] = useTabParam('tab', 'recovery');
+const recoveryTab = [{ value: 'recovery', label: 'Recover account', render: () => <RecoveryPage embedded /> }];
 
-  return (
-    <Page>
-      <PageHeader eyebrow="Account" title="Settings" description="Manage your account settings." />
-      <SubTabs
-        tabs={[{ value: 'recovery', label: 'Recover account' }]}
-        value={tab}
-        onChange={setTab}
-        label="Settings sections"
-      />
-      {tab === 'recovery' ? <RecoveryPage embedded /> : null}
-    </Page>
-  );
+export default function PlayerSettings() {
+  return <Settings extraTabs={recoveryTab} />;
 }

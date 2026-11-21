@@ -4,11 +4,10 @@ const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
   { label: 'Management', items: [
     { name: 'Users', segment: 'users', icon: Users },
-    { name: 'Verifications', segment: 'verifications', icon: ShieldCheck },
     { name: 'Recovery', segment: 'recovery', icon: KeyRound },
     { name: 'Staff oversight', segment: 'staff', icon: ClipboardCheck },
     { name: 'Courts', segment: 'courts', icon: Home },
-    { name: 'Disputes', segment: 'disputes', icon: ShieldAlert },
+    { name: 'Problems', segment: 'problems', icon: ShieldAlert },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
   ] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }, { name: 'Audit history', segment: 'audit', icon: ClipboardList }] },
@@ -37,8 +36,12 @@ const staffNavigationGroups = [
   { label: 'Operations', items: [
     { name: 'Check-in & Schedules', segment: 'schedule', icon: CalendarDays },
     { name: 'Courts', segment: 'courts', icon: Home },
+    { name: 'Problems', segment: 'problems', icon: ShieldAlert },
   ] },
-  { label: 'People', items: [{ name: 'Members', segment: 'members', icon: Users }] },
+  { label: 'People', items: [
+    { name: 'Members', segment: 'members', icon: Users },
+    { name: 'Verifications', segment: 'verifications', icon: ShieldCheck },
+  ] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
   { label: 'Account', items: [
     { name: 'Settings', segment: 'settings', icon: Settings },

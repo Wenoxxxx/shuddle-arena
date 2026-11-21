@@ -9,7 +9,14 @@ import Pager from '../../components/shared/Pager';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
-import { Input } from '../../components/ui/input';
+import { FormSelect } from '../../components/ui/FormSelect';
+import { Label } from '../../components/ui/label';
+import { Skeleton } from '../../components/ui/skeleton';
+import { TableCell, TableRow } from '../../components/ui/table';
+import DataTable from '../../components/shared/DataTable';
+import DatePicker from '../../components/shared/DatePicker';
+import SearchInput from '../../components/shared/SearchInput';
+import StatusPill from '../../components/shared/StatusPill';
 import { schedulingApi, umpireManagerApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 
@@ -174,10 +181,10 @@ export default function MatchesPage() {
   }
 
   return <Page>
-    <PageHeader eyebrow="Competition" title="Matches" description="Monitor live play and manage court umpires." />
+    <PageHeader title="Matches" description="Monitor live play and manage court umpires." />
     <SubTabs tabs={[{ value: 'live', label: 'Live monitoring' }, { value: 'umpires', label: 'Umpires' }]}
       value={tab} onChange={value => { setTab(value); setPage(1); setPlayers([]); }} label="Match sections" />
-    {!current?.tournament && !current?.loading ? <p className="text-sm text-muted-foreground">Choose a current tournament in Settings to monitor its matches.</p> : (
+    {!current?.tournament && !current?.loading ? <p className="text-sm text-muted-foreground">Choose a current tournament on the Dashboard to monitor its matches.</p> : (
       <div className="space-y-4">
         {tab === 'live' ? <>
           <MatchSearch value={query} onSearch={term => { setPage(1); setQuery(term); }} />
@@ -189,31 +196,29 @@ export default function MatchesPage() {
             </div>
             <p className="text-xs text-muted-foreground">Scores and results are recorded by each court's assigned umpire. Updates every few seconds.</p>
           </div>
-          {loading ? <p role="status" className="text-sm text-muted-foreground">Loading matches…</p>
-            : matches.length === 0 ? <p className="text-sm text-muted-foreground">No matches in this view.</p>
+          {loading ? <div role="status" aria-label="Loading matches" className="grid min-w-0 gap-4 lg:grid-cols-2"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>
+            : matches.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No matches in this view.</p>
               : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
                 {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} next={getNextMatch(matches, match)} />)}
               </div>}
           {matchMeta && <Paged page={page} total={matchMeta.total} onChange={value => setPage(value)} />}
         </> : <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="grid gap-1 text-sm">Court
-              <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3"
-                value={courtId} onChange={event => { setCourtId(event.target.value); setAssignmentPage(1); setEligibility(null); }}>
-                <option value="">All courts</option>
-                {courts.filter(court => court.status === 'active').map(court => <option key={court._id} value={court._id}>{court.name}</option>)}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm">Manila day
-              <Input type="date" value={day} onChange={event => { setDay(event.target.value); setAssignmentPage(1); setEligibility(null); }} />
-            </label>
-            <label className="grid gap-1 text-sm">Find registered player
-              <Input minLength={2} placeholder="Search name or team" value={playerQuery}
+            <div className="grid gap-2"><Label>Court</Label>
+              <FormSelect label="Court" value={courtId} onValueChange={value => { setCourtId(value); setAssignmentPage(1); setEligibility(null); }}
+                options={[{ value: '', label: 'All courts' }, ...courts.filter(court => court.status === 'active').map(court => ({ value: String(court._id), label: court.name }))]} />
+            </div>
+            <div className="grid gap-2"><Label htmlFor="umpire-day">Manila day</Label>
+              {/* Assignments are always for one day, so Clear falls back to today instead of an empty filter. */}
+              <DatePicker id="umpire-day" value={day} onChange={value => { setDay(value || manilaToday()); setAssignmentPage(1); setEligibility(null); }} />
+            </div>
+            <div className="grid gap-2"><Label>Find registered player</Label>
+              <SearchInput label="Find registered player" type="search" minLength={2} placeholder="Search name or team" value={playerQuery} className="sm:w-full"
                 onChange={event => { setPlayerQuery(event.target.value); if (event.target.value.trim().length < 2) setPlayers([]); }} />
-            </label>
+            </div>
           </div>
           {issuedCode && <Card className="border-brand-accent/50">
-            <CardHeader><CardTitle className="text-base">Code shown once</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Code shown once</CardTitle></CardHeader>
             <CardContent><p className="font-mono text-3xl tracking-[0.3em]" aria-label="New umpire code">{issuedCode}</p>
               <p className="mt-2 text-sm text-muted-foreground">Send this code to assigned umpire now. It is not stored in plain text.</p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -228,11 +233,11 @@ export default function MatchesPage() {
             </CardContent>
           </Card>}
           {selectedPlayer && <Card>
-            <CardHeader><CardTitle className="text-base">{reassignId ? 'Reassign umpire' : 'Assign umpire'}: {selectedPlayer.name}</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{reassignId ? 'Reassign umpire' : 'Assign umpire'}: {selectedPlayer.name}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
-              {eligibility?.remainingMatches?.length > 0 && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3">
-                <p className="text-sm font-semibold text-amber-900">Unplayed matches</p>
-                {eligibility.remainingMatches.map((match, index) => <p key={index} className="break-words text-sm text-amber-900">
+              {eligibility?.remainingMatches?.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                <p className="text-sm font-semibold text-foreground">Unplayed matches</p>
+                {eligibility.remainingMatches.map((match, index) => <p key={index} className="break-words text-sm text-foreground">
                   {match.round} · {match.matchNumber} · {manilaTime(match.scheduledAt)} · {match.status}
                 </p>)}
               </div>}
@@ -270,27 +275,28 @@ export default function MatchesPage() {
               </button>)}
             </CardContent>
           </Card>}
-          {loading ? <p role="status" className="text-sm text-muted-foreground">Loading assignments…</p>
-            : assignments.length === 0 ? <p className="text-sm text-muted-foreground">No umpire assignments for this day.</p>
-              : <div className="space-y-2">
-                {assignments.map(assignment => <Card key={assignment.id}>
-                  <CardContent className="flex min-w-0 flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="break-words font-semibold">{assignment.playerName} · {assignment.court} · {assignment.day}</p>
-                      <p className="text-sm text-muted-foreground">Status: {assignment.status} · Code expires {manilaTime(assignment.codeExpiresAt)}</p>
-                      {assignment.unlockedAt && <p className="text-xs text-brand-accent">Active now</p>}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => regenerate(assignment)}>Regenerate code</Button>
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => {
-                        setReassignId(String(assignment.id)); setCourtId(String(assignment.tournamentCourtId));
-                        setDay(assignment.day); setSelectedPlayer(null); setPlayerQuery('');
-                      }}>Reassign</Button>
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => revoke(assignment.id)}>Revoke</Button>
-                    </div>
-                  </CardContent>
-                </Card>)}
-              </div>}
+          <DataTable headers={['Umpire', 'Court', 'Day', 'Status', 'Code expires', { label: 'Actions', align: 'right' }]} minWidth={820}>
+            {loading ? Array.from({ length: 3 }, (_, index) => <TableRow key={index} aria-hidden="true" className="hover:bg-transparent">
+              {Array.from({ length: 6 }, (_, cell) => <TableCell key={cell} className="px-3"><Skeleton className="h-4 w-20" /></TableCell>)}
+            </TableRow>) : assignments.map(assignment => <TableRow key={assignment.id} className="hover:bg-brand-accent/5">
+              <TableCell className="px-3 whitespace-normal text-sm font-semibold text-card-foreground">{assignment.playerName}</TableCell>
+              <TableCell className="px-3 text-sm">{assignment.court}</TableCell>
+              <TableCell className="px-3 text-sm tabular-nums text-muted-foreground">{assignment.day}</TableCell>
+              <TableCell className="px-3"><StatusPill tone={assignment.unlockedAt ? 'success' : 'neutral'} className="capitalize">{assignment.unlockedAt ? 'Active now' : assignment.status}</StatusPill></TableCell>
+              <TableCell className="px-3 text-sm tabular-nums text-muted-foreground">{manilaTime(assignment.codeExpiresAt)}</TableCell>
+              <TableCell className="px-3 text-right">
+                <div className="flex justify-end gap-2">
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => regenerate(assignment)}>Regenerate code</Button>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+                    setReassignId(String(assignment.id)); setCourtId(String(assignment.tournamentCourtId));
+                    setDay(assignment.day); setSelectedPlayer(null); setPlayerQuery('');
+                  }}>Reassign</Button>
+                  <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => revoke(assignment.id)}>Revoke</Button>
+                </div>
+              </TableCell>
+            </TableRow>)}
+          </DataTable>
+          {!loading && assignments.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No umpire assignments for this day.</p>}
           {assignmentMeta && <Paged page={assignmentPage} total={assignmentMeta.total} onChange={setAssignmentPage} />}
         </>}
       </div>

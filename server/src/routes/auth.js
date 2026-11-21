@@ -11,6 +11,7 @@ import { passwordRecovery } from '../services/password-recovery.js';
 import { CONFIRMATION_PURPOSES, integrationConfirmation } from '../services/integration-confirmation.js';
 import { defaultsConfigured, googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationCatalog, integrationConfigured, integrationEnabled, integrationNames, integrationState, maskSecret, previewCredentials, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
 import { verifyIntegrationCredentials } from '../services/integration-verification.js';
+import { notifyUsers } from '../services/notifications.js';
 import { roles } from '../middleware/require-role.js';
 import { recaptchaGuard } from '../middleware/recaptcha.js';
 import { limit } from '../middleware/security.js';
@@ -137,6 +138,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     clientSecret: z.union([z.string().trim().max(500), z.null()]).optional(),
   }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
   router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(optionalCredentials), verification.requireApproval, async (req, res) => {
+    const wasEnabled = await googleEnabled(models, config);
     if (req.input.clientId !== undefined || req.input.clientSecret !== undefined) {
       const fields = { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret };
       await verifyChange(req, 'google', fields);
@@ -148,7 +150,12 @@ export async function authRouter(models, config, requireAuth, authLimit) {
       fail(409, 'ACCESS_AT_RISK', 'Google-only users must set passwords through verified email recovery before disabling Google.');
     }
     if (req.input.enabled !== undefined) await setIntegration(models, 'google_auth', req.input.enabled, req.user);
-    res.json({ data: { enabled: googleConfigured(credentials) && await integrationEnabled(models, 'google_auth') } });
+    const enabled = googleConfigured(credentials) && await integrationEnabled(models, 'google_auth');
+    // Users only hear that Google sign-in is down or back; who changed it and why stays in the audit log.
+    if (enabled !== wasEnabled) await notifyUsers(models, {}, enabled
+      ? { type: 'system', title: 'Google sign-in is available', message: 'You can sign in with Google again.' }
+      : { type: 'system', title: 'Google sign-in is unavailable', message: 'Google sign-in is currently unavailable. Sign in with your email and password instead.' });
+    res.json({ data: { enabled } });
   });
   const integrationUpdate = z.object({
     enabled: z.boolean().optional(),
@@ -190,6 +197,8 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/google', controller.startGoogle);
   router.get('/google/callback', controller.finishGoogle);
   router.get('/google/pending', controller.getPendingGoogle);
+  router.post('/google/request-code', limit(15 * 60000, 10), validate(z.object({}).strict()), controller.requestGoogleCode);
+  router.post('/google/verify-code', authLimit, validate(otpInput), controller.verifyGoogleCode);
   router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password, suffix: nameSuffix }).strict()), controller.completeGoogle);
 
   router.post('/email-available', limit(15 * 60000, 30), validate(z.object({ email }).strict()), controller.checkEmail);
@@ -202,6 +211,10 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postSignup);
   router.post('/login', authLimit, recaptcha, validate(z.object({ email, password: z.string().min(1).max(256) }).strict()), controller.postLogin);
   router.get('/me', requireAuth, controller.getMe);
+  // Own limiter so changing a password does not use up the shared sign-in budget.
+  router.post('/change-password/request-code', requireAuth, limit(15 * 60000, 10), validate(z.object({}).strict()), controller.requestPasswordCode);
+  router.post('/change-password', requireAuth, limit(15 * 60000, 10), validate(z.object({ currentPassword: z.string().min(1).max(256).optional(), password,
+    code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postChangePassword);
   router.post('/logout', controller.postLogout);
   router.post('/forgot-password', authLimit, recaptcha, validate(z.object({ email }).strict()), recovery.request);
   router.post('/reset-password', authLimit, recaptcha, validate(z.object({ token: z.string().regex(/^(\d{6}|[a-f\d]{64})$/), password }).strict()), recovery.reset);

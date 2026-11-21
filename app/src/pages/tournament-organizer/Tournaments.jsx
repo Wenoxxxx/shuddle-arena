@@ -2,14 +2,19 @@ import StageFormats from './StageFormats';
 import { initialFormats } from '../../lib/category-formats';
 import { formatOptionsFor, initialFormatsFor, isEliminationOnly, sportLabel, sportOf } from '../../lib/sports';
 import { useAuth } from '../../app/auth';
-import { ArrowLeft, CalendarDays, Plus } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, CalendarDays, Check, Mail, MapPin, Pencil, Phone, Plus, Trophy, UserRound } from 'lucide-react';
+import { cloneElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../components/ui/card';
+import { Textarea } from '../../components/ui/textarea';
 import { FormSelect } from '../../components/ui/FormSelect';
+import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import DatePicker from '../../components/shared/DatePicker';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
@@ -200,11 +205,55 @@ function catLabel(c) {
 
 // ── sub-components ────────────────────────────────────────────────────────────
 
-function Field({ label, children }) {
+/** Labelled form control; ties the label to its single child so clicks and screen readers reach it. */
+function Field({ label, hint, required = false, className = '', children }) {
+  const fallbackId = useId();
+  const id = children.props.id ?? fallbackId;
   return (
-    <div className="space-y-1.5">
-      <label className="text-sm font-medium text-foreground">{label}</label>
-      {children}
+    <div className={`grid content-start gap-1.5 ${className}`}>
+      <Label htmlFor={id}>{label}{required && <span aria-hidden="true" className="text-destructive">*</span>}</Label>
+      {cloneElement(children, { id })}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+/** Checkbox with a title and optional explanation, styled like the superadmin role toggles. */
+function CheckField({ label, hint, checked, onChange, className = '' }) {
+  return (
+    <Label className={`cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-2.5 font-normal transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50 ${className}`}>
+      <Checkbox checked={checked} onCheckedChange={value => onChange(Boolean(value))} className="mt-0.5 size-5 rounded-md" />
+      <span className="grid gap-0.5">
+        <span className="text-sm font-medium text-foreground">{label}</span>
+        {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+      </span>
+    </Label>
+  );
+}
+
+/** Settings-style form block: title and purpose on the left, fields on the right from lg up. */
+function FormSection({ title, description, children }) {
+  return (
+    <section className="grid gap-4 py-6 first:pt-0 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-10">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        {description && <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>}
+      </div>
+      <div className="grid min-w-0 content-start gap-4 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+/** Date and time side by side under one label; both stay separate fields in the form state. */
+function DateTimeField({ label, form, dateKey, timeKey, set, min }) {
+  const id = useId();
+  return (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,8.5rem)] gap-2">
+        <DatePicker id={id} value={form[dateKey]} min={min || undefined} placeholder="Pick a date" onChange={value => set(dateKey, value)} />
+        <Input aria-label={`${label} time`} type="time" value={form[timeKey]} onChange={e => set(timeKey, e.target.value)} />
+      </div>
     </div>
   );
 }
@@ -282,7 +331,7 @@ function CategoryForm({ tournamentId, categoryId, initial, onSave, onCancel, sav
         Requires birth certificate
       </label>
       <div className="flex gap-2">
-        <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={saving || lock?.canEdit === false}
+        <Button size="sm" disabled={saving || lock?.canEdit === false}
           onClick={() => onSave(catFormToBody(f))}>
           {saving ? 'Saving…' : 'Save category'}
         </Button>
@@ -369,7 +418,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
       </div>
       {adding && <CategoryForm sport={sport} onSave={handleAdd} onCancel={() => setAdding(false)} saving={saving} />}
       {cats === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <Skeleton role="status" aria-label="Loading" className="h-32 w-full" />
       ) : cats.length === 0 ? (
         <p className="text-sm text-muted-foreground">No categories yet.</p>
       ) : (
@@ -480,7 +529,7 @@ function EntriesPanel({ tournamentId }) {
     <div className="space-y-3">
       <SectionTitle>Registered players</SectionTitle>
       {entries === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <Skeleton role="status" aria-label="Loading" className="h-32 w-full" />
       ) : entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No registrations yet.</p>
       ) : (
@@ -632,7 +681,7 @@ function CoManagersPanel({ tournamentId }) {
                   <p className="break-words font-medium text-foreground">{u.name}</p>
                   <p className="break-words text-xs text-muted-foreground">{u.email}</p>
                 </div>
-                <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={adding}
+                <Button size="sm" disabled={adding}
                   onClick={() => handleAdd(u._id)}>Add</Button>
               </div>
             ))}
@@ -640,7 +689,7 @@ function CoManagersPanel({ tournamentId }) {
         )}
       </div>
       {organizers === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <Skeleton role="status" aria-label="Loading" className="h-32 w-full" />
       ) : organizers.length === 0 ? (
         <p className="text-sm text-muted-foreground">No co-managers yet.</p>
       ) : (
@@ -667,139 +716,226 @@ function CoManagersPanel({ tournamentId }) {
 
 // The sport comes from the organizer account and is never edited here, so badminton
 // organizers never see pickleball fields and categories keep matching their sport.
-function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving, lock }) {
+// `stepped` splits creation into the sign-up style steps; editing keeps one long form so a single change is one save.
+function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving, lock, stepped = false }) {
   const [f, setF] = useState(initial ?? emptyForm(sport));
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  const [step, setStep] = useState(0);
+  const [reached, setReached] = useState(0);
+  const headingRef = useRef(null);
+  const lastStep = CREATE_STEPS.length - 1;
 
-  return (
-    <form className="space-y-6" onSubmit={e => { e.preventDefault(); onSave(formToBody(f)); }}>
-      <EditLockNotice lock={lock} />
+  // Move focus to the new step's heading so keyboard and screen-reader users land at its start.
+  const goTo = next => {
+    setStep(next);
+    setReached(value => Math.max(value, next));
+    requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
+    headingRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+  function submit(e) {
+    e.preventDefault();
+    // Enter or Continue on an earlier step advances; only the last step creates the tournament.
+    if (stepped && step < lastStep) goTo(step + 1);
+    else onSave(formToBody(f));
+  }
 
-      <div className="space-y-3">
-        <SectionTitle>Basic info</SectionTitle>
-        <Field label="Tournament name *">
-          <Input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Metro Open 2026" required />
-        </Field>
+  const basics = <>
+        <FormSection title="Basic info" description="What players see first on the tournament page.">
+          <Field label="Tournament name" required className="sm:col-span-2">
+            <Input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Metro Open 2026" required />
+          </Field>
+          <Field label="Venue">
+            <Input value={f.venue} onChange={e => set('venue', e.target.value)} placeholder="Eastwood Sports Complex, Quezon City" />
+          </Field>
+          <Field label="Poster image URL">
+            <Input inputMode="url" value={f.posterUrl} onChange={e => set('posterUrl', e.target.value)} placeholder="https://…" />
+          </Field>
+          <Field label="Description" className="sm:col-span-2">
+            <Textarea rows={3} value={f.description} onChange={e => set('description', e.target.value)} placeholder="About this tournament…" />
+          </Field>
+          <Field label="Rules" className="sm:col-span-2">
+            <Textarea rows={4} value={f.rules} onChange={e => set('rules', e.target.value)} placeholder="Tournament rules…" />
+          </Field>
+          <Field label="Per-player category limit" hint="Most categories one player can enter.">
+            <Input type="number" min="1" value={f.perPlayerCategoryLimit} onChange={e => set('perPlayerCategoryLimit', e.target.value)} placeholder="2" />
+          </Field>
+          <CheckField label="Jersey option available" hint="Players can order a jersey when they register." className="self-start sm:mt-6"
+            checked={f.jerseyOption} onChange={value => set('jerseyOption', value)} />
+        </FormSection>
+
         {f.sport === 'pickleball' && (
-          <div className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2">
-            <p className="text-sm font-semibold sm:col-span-2">Pickleball scoring</p>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={f.rallyScoring} onChange={e => set('rallyScoring', e.target.checked)} />
-              Rally scoring (every rally scores)
-            </label>
+          <FormSection title="Pickleball scoring" description="Side-out scoring is the default: only the serving side scores, and doubles start at 0-0-2. Point targets (11, 15 or 21) are set per category.">
+            <CheckField label="Rally scoring" hint="Every rally scores, whoever served." className="self-start sm:mt-6"
+              checked={f.rallyScoring} onChange={value => set('rallyScoring', value)} />
             <Field label="Timeouts per team per game">
               <Input type="number" min="0" max="5" value={f.timeoutsPerGame} onChange={e => set('timeoutsPerGame', e.target.value)} />
             </Field>
-            <p className="text-xs text-muted-foreground sm:col-span-2">Side-out scoring is the default: only the serving side scores, doubles start at 0-0-2. Point targets (11, 15 or 21) are set per category.</p>
-          </div>
+          </FormSection>
         )}
-        <Field label="Venue">
-          <Input value={f.venue} onChange={e => set('venue', e.target.value)} placeholder="Eastwood Sports Complex, Quezon City" />
-        </Field>
-        <Field label="Poster image URL">
-          <Input value={f.posterUrl} onChange={e => set('posterUrl', e.target.value)} placeholder="https://…" />
-        </Field>
-        <Field label="Description">
-          <textarea rows={3} value={f.description} onChange={e => set('description', e.target.value)}
-            placeholder="About this tournament…"
-            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" />
-        </Field>
-        <Field label="Rules">
-          <textarea rows={4} value={f.rules} onChange={e => set('rules', e.target.value)}
-            placeholder="Tournament rules…"
-            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" />
-        </Field>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={f.jerseyOption} onChange={e => set('jerseyOption', e.target.checked)} />
-          Jersey option available
-        </label>
-        <Field label="Per-player category limit">
-          <Input type="number" min="1" value={f.perPlayerCategoryLimit}
-            onChange={e => set('perPlayerCategoryLimit', e.target.value)} placeholder="2" />
-        </Field>
-      </div>
+  </>;
 
-      <div className="space-y-3">
-        <SectionTitle>Dates &amp; times</SectionTitle>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Start date">
-            <Input type="date" value={f.startsAtDate} onChange={e => set('startsAtDate', e.target.value)} />
-          </Field>
-          <Field label="Start time">
-            <Input type="time" value={f.startsAtTime} onChange={e => set('startsAtTime', e.target.value)} />
-          </Field>
-          <Field label="End date">
-            <Input type="date" value={f.endsAtDate} onChange={e => set('endsAtDate', e.target.value)} />
-          </Field>
-          <Field label="End time">
-            <Input type="time" value={f.endsAtTime} onChange={e => set('endsAtTime', e.target.value)} />
-          </Field>
-        </div>
-      </div>
+  const dates = <>
+        <FormSection title="Dates & times" description="When play starts and ends. All times are Manila time.">
+          <DateTimeField label="Starts" form={f} dateKey="startsAtDate" timeKey="startsAtTime" set={set} />
+          <DateTimeField label="Ends" form={f} dateKey="endsAtDate" timeKey="endsAtTime" set={set} min={f.startsAtDate} />
+        </FormSection>
 
-      <div className="space-y-3">
-        <SectionTitle>Registration</SectionTitle>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Opens date">
-            <Input type="date" value={f.registrationOpensAtDate} onChange={e => set('registrationOpensAtDate', e.target.value)} />
-          </Field>
-          <Field label="Opens time">
-            <Input type="time" value={f.registrationOpensAtTime} onChange={e => set('registrationOpensAtTime', e.target.value)} />
-          </Field>
-          <Field label="Closes date">
-            <Input type="date" value={f.registrationClosesAtDate} onChange={e => set('registrationClosesAtDate', e.target.value)} />
-          </Field>
-          <Field label="Closes time">
-            <Input type="time" value={f.registrationClosesAtTime} onChange={e => set('registrationClosesAtTime', e.target.value)} />
-          </Field>
-        </div>
-      </div>
+        <FormSection title="Registration" description="When players can sign up. Needed before you can publish.">
+          <DateTimeField label="Opens" form={f} dateKey="registrationOpensAtDate" timeKey="registrationOpensAtTime" set={set} />
+          <DateTimeField label="Closes" form={f} dateKey="registrationClosesAtDate" timeKey="registrationClosesAtTime" set={set} min={f.registrationOpensAtDate} />
+        </FormSection>
+  </>;
 
-      <div className="space-y-3">
-        <SectionTitle>Payment details</SectionTitle>
-        <Field label="GCash QR image URL">
-          <Input value={f.paymentGcashQrUrl} onChange={e => set('paymentGcashQrUrl', e.target.value)} placeholder="https://…" />
-        </Field>
-        <Field label="Bank details">
-          <textarea rows={2} value={f.paymentBankDetails} onChange={e => set('paymentBankDetails', e.target.value)}
-            placeholder="Bank name, account number…"
-            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" />
-        </Field>
-        <Field label="Payment deadline">
-          <Input type="date" value={f.paymentPaymentDeadlineDate} onChange={e => set('paymentPaymentDeadlineDate', e.target.value)} />
-        </Field>
-        <Field label="Payment reminder (hours before deadline, default 24)">
-          <Input type="number" min="1" max="168" value={f.paymentReminderLeadHours} onChange={e => set('paymentReminderLeadHours', e.target.value)} />
-        </Field>
-        <Field label="Refund policy">
-          <textarea rows={2} value={f.paymentRefundPolicyText} onChange={e => set('paymentRefundPolicyText', e.target.value)}
-            placeholder="Refund and withdrawal policy…"
-            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" />
-        </Field>
-      </div>
+  const payment = <>
+        <FormSection title="Payment details" description="Shown to approved players so they can pay their entry fee.">
+          <Field label="GCash QR image URL">
+            <Input inputMode="url" value={f.paymentGcashQrUrl} onChange={e => set('paymentGcashQrUrl', e.target.value)} placeholder="https://…" />
+          </Field>
+          <Field label="Payment deadline">
+            <DatePicker value={f.paymentPaymentDeadlineDate} placeholder="Pick a date" onChange={value => set('paymentPaymentDeadlineDate', value)} />
+          </Field>
+          <Field label="Bank details" className="sm:col-span-2">
+            <Textarea rows={2} value={f.paymentBankDetails} onChange={e => set('paymentBankDetails', e.target.value)} placeholder="Bank name, account number…" />
+          </Field>
+          <Field label="Payment reminder" hint="Hours before the deadline. Defaults to 24.">
+            <Input type="number" min="1" max="168" value={f.paymentReminderLeadHours} onChange={e => set('paymentReminderLeadHours', e.target.value)} placeholder="24" />
+          </Field>
+          <Field label="Refund policy" className="sm:col-span-2">
+            <Textarea rows={2} value={f.paymentRefundPolicyText} onChange={e => set('paymentRefundPolicyText', e.target.value)} placeholder="Refund and withdrawal policy…" />
+          </Field>
+        </FormSection>
+  </>;
 
-      <div className="space-y-3">
-        <SectionTitle>Contact person</SectionTitle>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Name">
+  const contact = <>
+        <FormSection title="Contact person" description="Who players reach for questions about this tournament.">
+          <Field label="Name" className="sm:col-span-2">
             <Input value={f.contactPersonName} onChange={e => set('contactPersonName', e.target.value)} placeholder="Juan dela Cruz" />
           </Field>
           <Field label="Phone">
-            <Input value={f.contactPersonPhone} onChange={e => set('contactPersonPhone', e.target.value)} placeholder="+63 9XX XXX XXXX" />
+            <Input type="tel" value={f.contactPersonPhone} onChange={e => set('contactPersonPhone', e.target.value)} placeholder="+63 9XX XXX XXXX" />
           </Field>
           <Field label="Email">
             <Input type="email" value={f.contactPersonEmail} onChange={e => set('contactPersonEmail', e.target.value)} placeholder="organizer@example.com" />
           </Field>
-        </div>
-      </div>
+        </FormSection>
+  </>;
 
-      <div className="flex gap-3">
-        <Button type="submit" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={saving || lock?.canEdit === false}>
-          {saving ? 'Saving…' : 'Save tournament'}
+  if (!stepped) {
+    return (
+      <form onSubmit={submit}>
+        <EditLockNotice lock={lock} />
+        <div className="divide-y divide-border">{basics}{dates}{payment}{contact}</div>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
+          <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+          <Button type="submit" disabled={saving || lock?.canEdit === false}>
+            {saving ? 'Saving…' : 'Save tournament'}
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
+  const current = CREATE_STEPS[step];
+  return (
+    <form onSubmit={submit}>
+      <StepProgress step={step} reached={reached} onPick={goTo} />
+      <div className="mb-2 mt-8 space-y-1">
+        <h2 ref={headingRef} tabIndex={-1} className="font-display text-lg font-semibold text-foreground outline-none">{current.title}</h2>
+        <p className="max-w-prose text-sm text-muted-foreground">{current.description}</p>
+      </div>
+      <div className="divide-y divide-border pt-4">
+        {[basics, dates, payment, <>{contact}<CreateReview form={f} sport={sport} /></>][step]}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-5">
+        {step === 0
+          ? <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+          : <Button type="button" variant="outline" onClick={() => goTo(step - 1)}><ArrowLeft size={16} aria-hidden="true" /> Back</Button>}
+        <Button type="submit" className="ml-auto" disabled={saving}>
+          {step < lastStep ? 'Continue' : saving ? 'Creating…' : 'Create tournament'}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
       </div>
     </form>
+  );
+}
+
+const CREATE_STEPS = [
+  { title: 'Basics', description: 'Name the tournament and tell players what to expect.' },
+  { title: 'Dates', description: 'When play happens and when players can register. All times are Manila time.' },
+  { title: 'Payment', description: 'How approved players pay their entry fee. You can fill this in later.' },
+  { title: 'Contact & review', description: 'Who players can reach, then a last look before the draft is saved.' },
+];
+
+/** Sign-up style progress, split per step; visited steps stay clickable so organizers can go back and fix things. */
+function StepProgress({ step, reached, onPick }) {
+  return (
+    <nav aria-label="Tournament setup steps">
+      <p className="mb-2 text-xs font-medium text-muted-foreground sm:hidden" aria-hidden="true">Step {step + 1} of {CREATE_STEPS.length}: {CREATE_STEPS[step].title}</p>
+      <ol className="grid grid-cols-4 gap-2">
+        {CREATE_STEPS.map((item, index) => {
+          const done = index < step;
+          const open = index <= reached && index !== step;
+          const label = <>
+            <span className={`block h-1.5 rounded-sm motion-safe:transition-colors ${index <= step ? 'bg-brand-accent' : 'bg-border'}`} />
+            <span className={`mt-2 hidden items-center gap-1.5 text-xs sm:flex ${index === step ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
+              <span className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] tabular-nums ${index <= step ? 'bg-brand-accent text-white' : 'border border-border'}`}>
+                {done ? <Check size={12} aria-hidden="true" /> : index + 1}
+              </span>
+              <span className="truncate">{item.title}</span>
+            </span>
+          </>;
+          return (
+            <li key={item.title} aria-current={index === step ? 'step' : undefined}>
+              {open
+                ? <button type="button" onClick={() => onPick(index)} className="block w-full rounded-sm text-left hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+                  {label}<span className="sr-only">Go to step {index + 1}: {item.title}</span>
+                </button>
+                : <div>{label}<span className="sr-only">Step {index + 1}: {item.title}{done ? ', done' : ''}</span></div>}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+const PUBLISH_FIELDS = [
+  ['venue', 'Venue'], ['startsAtDate', 'Start date'], ['endsAtDate', 'End date'],
+  ['registrationOpensAtDate', 'Registration opening'], ['registrationClosesAtDate', 'Registration closing'],
+];
+const reviewDate = (date, time) => date
+  ? `${new Date(`${date}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}${time ? `, ${time}` : ''}`
+  : null;
+
+/** Last-step summary: what will be saved, and what publishing still needs (drafts can be saved without it). */
+function CreateReview({ form, sport }) {
+  const missing = PUBLISH_FIELDS.filter(([key]) => !form[key]).map(([, label]) => label);
+  const rows = [
+    ['Tournament', form.name], ['Sport', sportLabel(sport)], ['Venue', form.venue],
+    ['Starts', reviewDate(form.startsAtDate, form.startsAtTime)], ['Ends', reviewDate(form.endsAtDate, form.endsAtTime)],
+    ['Registration opens', reviewDate(form.registrationOpensAtDate, form.registrationOpensAtTime)],
+    ['Registration closes', reviewDate(form.registrationClosesAtDate, form.registrationClosesAtTime)],
+    ['Payment deadline', reviewDate(form.paymentPaymentDeadlineDate)],
+  ];
+  return (
+    <section className="grid gap-4 py-6 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-10">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-foreground">Review</h3>
+        <p className="text-xs leading-relaxed text-muted-foreground">The tournament is saved as a draft. Players see it only after you publish.</p>
+      </div>
+      <div className="grid min-w-0 content-start gap-4">
+        <dl className="grid gap-x-6 gap-y-3 rounded-lg border border-border p-4 sm:grid-cols-2">
+          {rows.map(([term, value]) => (
+            <div key={term} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{term}</dt>
+              <dd className={`break-words text-sm ${value ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>{value || 'Not set'}</dd>
+            </div>
+          ))}
+        </dl>
+        {missing.length
+          ? <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">Before you can publish, add: {missing.join(', ')}. You can create the draft now and fill these in later.</p>
+          : <p role="status" className="rounded-lg border border-brand-accent/20 bg-brand-accent/5 px-3 py-2 text-sm">Everything needed to publish is filled in. Add categories after you create the tournament.</p>}
+      </div>
+    </section>
   );
 }
 
@@ -841,6 +977,69 @@ function OfficialPlayersSetting({ tournament, onMutate }) {
           <Button size="sm" variant="outline" disabled={saving} onClick={() => save(null)}>Hide list</Button>
         )}
       </div>
+    </div>
+  );
+}
+
+const PUBLISH_LABELS = {
+  name: 'a name', venue: 'a venue', startsAt: 'a start date', endsAt: 'an end date',
+  registrationOpensAt: 'a registration opening', registrationClosesAt: 'a registration closing',
+};
+const DAY_MS = 86400000;
+
+/**
+ * Registration and play windows on one to-scale track, so the order of the two is visible at a glance.
+ * Flags the common mistake of registration still open when play starts.
+ */
+function DateTimeline({ tournament: t }) {
+  // Read once per mount; the marker only needs day precision.
+  const [now] = useState(() => Date.now());
+  const windows = [
+    { key: 'registration', label: 'Registration', from: t.registrationOpensAt, to: t.registrationClosesAt, bar: 'border-2 border-brand-accent bg-brand-accent/15' },
+    { key: 'play', label: 'Play', from: t.startsAt, to: t.endsAt, bar: 'bg-brand-accent' },
+  ].filter(item => item.from).map(item => ({ ...item, start: new Date(item.from).getTime(), end: new Date(item.to ?? item.from).getTime() }));
+
+  if (!windows.length) return <p className="text-sm text-muted-foreground">No dates yet. Add the registration window and play dates to see them here.</p>;
+
+  // Pad by a day each side so a one-day window still reads as a bar.
+  const min = Math.min(...windows.map(item => item.start)) - DAY_MS;
+  const max = Math.max(...windows.map(item => item.end)) + DAY_MS;
+  const at = time => ((time - min) / (max - min)) * 100;
+  const reg = windows.find(item => item.key === 'registration');
+  const play = windows.find(item => item.key === 'play');
+  const overlap = reg && play && reg.end > play.start;
+  const ordered = [...windows].sort((a, b) => a.start - b.start);
+
+  return (
+    <div className="space-y-4">
+      <div className="relative h-14" role="img" aria-label={ordered.map(item => `${item.label} ${fmt(item.from)} to ${fmt(item.to)}`).join(', ')}>
+        <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
+        {windows.map((item, index) => (
+          <div key={item.key} className={`absolute h-4 rounded-sm ${item.bar}`}
+            style={{ left: `${at(item.start)}%`, width: `${Math.max(at(item.end) - at(item.start), 1.5)}%`, top: index === 0 ? 'calc(50% - 22px)' : 'calc(50% + 6px)' }} />
+        ))}
+        {now > min && now < max && (
+          <div className="absolute inset-y-0 w-px bg-foreground/60" style={{ left: `${at(now)}%` }}>
+            <span className={`absolute -top-1 whitespace-nowrap text-[11px] font-medium text-foreground ${at(now) > 85 ? 'right-1' : 'left-1'}`}>Today</span>
+          </div>
+        )}
+      </div>
+      <ol className="grid gap-3 sm:grid-cols-2">
+        {ordered.map(item => (
+          <li key={item.key} className="flex items-start gap-3">
+            <span aria-hidden="true" className={`mt-1 h-3 w-6 shrink-0 rounded-sm ${item.bar}`} />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-foreground">{item.label}</span>
+              <span className="block text-sm tabular-nums text-muted-foreground">{fmt(item.from)} – {fmt(item.to)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {overlap && (
+        <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
+          Registration closes {fmt(reg.to)}, after play starts on {fmt(play.from)}. Edit the dates so registration closes before play begins.
+        </p>
+      )}
     </div>
   );
 }
@@ -900,114 +1099,131 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     } finally { setActing(false); }
   }
 
+  const missingForPublish = PUBLISH_REQUIRED.filter(field => !t[field]).map(field => PUBLISH_LABELS[field]);
+  const contact = t.contactPerson ?? {};
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={onBack}>
-          <ArrowLeft size={14} /> Back to list
-        </Button>
-        <div className="flex flex-wrap gap-2">
+      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={onBack}>
+        <ArrowLeft size={14} aria-hidden="true" /> All tournaments
+      </Button>
+
+      {t.posterUrl && !editing && (
+        <img src={t.posterUrl} alt={`${t.name} poster`} className="max-h-56 w-full rounded-lg object-cover" />
+      )}
+
+      <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="break-words font-display text-2xl font-bold tracking-tight text-brand-text">{t.name}</h1>
+            <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>
+          </div>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><Trophy size={14} aria-hidden="true" className="text-brand-accent" />{sportLabel(sportOf(t))}</span>
+            {t.venue && <span className="inline-flex min-w-0 items-center gap-1.5"><MapPin size={14} aria-hidden="true" className="shrink-0 text-brand-accent" /><span className="break-words">{t.venue}</span></span>}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 md:justify-end">
           {isDraft && (
-            <Button size="sm" variant="outline" onClick={() => setEditing(e => !e)}>
-              {editing ? 'Cancel edit' : 'Edit'}
+            <Button variant="outline" onClick={() => setEditing(e => !e)}>
+              {editing ? 'Cancel edit' : <><Pencil size={15} aria-hidden="true" /> Edit details</>}
             </Button>
           )}
-          {isDraft && canPublish(t) && (
-            <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={acting} onClick={handlePublish}>
-              {acting ? 'Publishing…' : 'Publish'}
-            </Button>
+          {isDraft && canPublish(t) && !editing && (
+            <Button disabled={acting} onClick={handlePublish}>{acting ? 'Publishing…' : 'Publish'}</Button>
           )}
           {isOpen && (
-            <Button size="sm" variant="outline" disabled={acting} onClick={handleClose}>
-              {acting ? 'Closing…' : 'Close registration'}
-            </Button>
+            <Button variant="outline" disabled={acting} onClick={handleClose}>{acting ? 'Closing…' : 'Close registration'}</Button>
           )}
         </div>
-      </div>
+      </header>
+
+      {isDraft && !editing && missingForPublish.length > 0 && (
+        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
+          To publish, add {missingForPublish.join(', ').replace(/, ([^,]*)$/, ' and $1')}. <button type="button" className="font-medium text-brand-accent underline-offset-2 hover:underline" onClick={() => setEditing(true)}>Edit details</button>
+        </p>
+      )}
 
       {editing ? (
-        <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={() => setEditing(false)} saving={saving} lock={tournamentLock} />
+        <Card><CardContent className="pt-6">
+          <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={() => setEditing(false)} saving={saving} lock={tournamentLock} />
+        </CardContent></Card>
       ) : (
         <div className="space-y-5">
-          {t.posterUrl && (
-            <img src={t.posterUrl} alt="Tournament poster" className="w-full max-h-56 rounded-2xl object-cover" />
-          )}
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="break-words font-display text-2xl font-bold text-foreground">{t.name}</h2>
-              {t.venue && <p className="mt-1 break-words text-sm text-muted-foreground">{t.venue}</p>}
-              <p className="mt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{sportLabel(sportOf(t))}</p>
-            </div>
-            <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
-          </div>
-
           <TournamentStatusActions key={`${t._id}-${t.status}`} tournament={t} onMutate={onMutate} />
           {t.status === 'postponed' && t.postponement && (
-            <p className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-              Postponed. New dates: {fmt(t.startsAt)} – {fmt(t.endsAt)}{t.postponement.reason ? ` · ${t.postponement.reason}` : ''}.
+            <p className="rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+              Postponed to {fmt(t.startsAt)} – {fmt(t.endsAt)}.{t.postponement.reason ? ` Reason: ${t.postponement.reason}` : ''}
             </p>
           )}
           {t.status === 'cancelled' && (
-            <p className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-              Cancelled{t.cancellationReason ? `: ${t.cancellationReason}` : ''}. Record refunds under Payments → Refunds.
+            <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+              Cancelled{t.cancellationReason ? `: ${t.cancellationReason}` : ''}. Record refunds under Payments, then Refunds.
             </p>
           )}
 
           <SubTabs tabs={detailTabs} value={activeTab} onChange={setTab} label="Tournament sections" />
 
           {activeTab === 'details' && (
-            <div className="space-y-5">
-              <div className="grid gap-3 sm:grid-cols-2 text-sm">
-                {t.startsAt && (
-                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Event dates</p>
-                    <p className="text-foreground">{fmt(t.startsAt)} – {fmt(t.endsAt)}</p></div>
-                )}
-                {t.registrationOpensAt && (
-                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Registration</p>
-                    <p className="text-foreground">{fmt(t.registrationOpensAt)} – {fmt(t.registrationClosesAt)}</p></div>
-                )}
-                {t.perPlayerCategoryLimit && (
-                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Category limit</p>
-                    <p className="text-foreground">{t.perPlayerCategoryLimit} per player</p></div>
-                )}
-                {t.jerseyOption && (
-                  <div><p className="text-xs font-medium text-muted-foreground uppercase">Jersey</p>
-                    <p className="text-foreground">Available</p></div>
-                )}
+            <div className="space-y-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Timeline</CardTitle>
+                  <CardDescription>Registration and play, drawn to scale. Times are Manila time.</CardDescription>
+                </CardHeader>
+                <CardContent><DateTimeline tournament={t} /></CardContent>
+              </Card>
+
+              <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
+                <Card>
+                  <CardHeader><CardTitle>About this tournament</CardTitle></CardHeader>
+                  <CardContent className="space-y-6">
+                    {!t.description && !t.rules && <p className="text-sm text-muted-foreground">No description or rules yet. Players read these before they register, so add them before you publish.</p>}
+                    {t.description && <section className="space-y-1.5"><h3 className="text-sm font-semibold text-foreground">Description</h3><p className="max-w-prose whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">{t.description}</p></section>}
+                    {t.rules && <section className="space-y-1.5"><h3 className="text-sm font-semibold text-foreground">Rules</h3><p className="max-w-prose whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">{t.rules}</p></section>}
+                  </CardContent>
+                </Card>
+
+                <Card size="sm">
+                  <CardContent className="space-y-5">
+                    <dl className="grid gap-3 text-sm">
+                      <div className="flex items-baseline justify-between gap-3"><dt className="text-muted-foreground">Category limit</dt><dd className="font-medium tabular-nums text-foreground">{t.perPlayerCategoryLimit ? `${t.perPlayerCategoryLimit} per player` : 'No limit'}</dd></div>
+                      <div className="flex items-baseline justify-between gap-3"><dt className="text-muted-foreground">Jersey</dt><dd className="font-medium text-foreground">{t.jerseyOption ? 'Offered' : 'Not offered'}</dd></div>
+                    </dl>
+                    <section className="space-y-2 border-t border-border pt-4">
+                      <h3 className="text-sm font-semibold text-foreground">Contact</h3>
+                      {contact.name || contact.phone || contact.email ? (
+                        <ul className="space-y-1.5 text-sm">
+                          {contact.name && <li className="flex items-center gap-2 break-words text-foreground"><UserRound size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />{contact.name}</li>}
+                          {contact.phone && <li><a href={`tel:${contact.phone.replace(/\s+/g, '')}`} className="flex items-center gap-2 break-all text-brand-accent hover:underline"><Phone size={14} aria-hidden="true" className="shrink-0" />{contact.phone}</a></li>}
+                          {contact.email && <li><a href={`mailto:${contact.email}`} className="flex items-center gap-2 break-all text-brand-accent hover:underline"><Mail size={14} aria-hidden="true" className="shrink-0" />{contact.email}</a></li>}
+                        </ul>
+                      ) : <p className="text-sm text-muted-foreground">No contact person yet.</p>}
+                    </section>
+                    <TournamentEditionPicker tournament={t} onMutate={onMutate} />
+                  </CardContent>
+                </Card>
               </div>
-              {t.description && (
-                <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Description</p>
-                  <p className="text-sm text-foreground whitespace-pre-wrap">{t.description}</p></div>
-              )}
-              {t.rules && (
-                <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Rules</p>
-                  <p className="text-sm text-foreground whitespace-pre-wrap">{t.rules}</p></div>
-              )}
-              <TournamentEditionPicker tournament={t} onMutate={onMutate} />
-              {(t.contactPerson?.name || t.contactPerson?.phone || t.contactPerson?.email) && (
-                <div><p className="text-xs font-medium uppercase text-muted-foreground mb-1">Contact</p>
-                  <p className="text-sm text-foreground break-words">
-                    {[t.contactPerson.name, t.contactPerson.phone, t.contactPerson.email].filter(Boolean).join(' · ')}
-                  </p></div>
-              )}
             </div>
           )}
 
-          {activeTab === 'categories' && (
-            <CategoriesPanel tournamentId={t._id} isDraft={isDraft} sport={sportOf(t)} canEdit={CATEGORY_EDITABLE_STATUSES.includes(t.status)} />
-          )}
-          {activeTab === 'entries' && <EntriesPanel tournamentId={t._id} />}
-          {activeTab === 'co-managers' && <CoManagersPanel tournamentId={t._id} />}
-          {activeTab === 'payment' && !isDraft && (
-            <OfficialPlayersSetting
-              key={String(t.officialPlayersFrom ?? '')}
-              tournament={t}
-              onMutate={onMutate}
-            />
-          )}
-          {activeTab === 'scheduling' && <SchedulingSettings tournament={t} />}
-          {activeTab === 'results' && !isDraft && <ResultsPanel tournament={t} onMutate={onMutate} />}
-          {activeTab === 'audit' && <TournamentAudit tournamentId={t._id} />}
+          {activeTab !== 'details' && <Card><CardContent className="pt-6">
+            {activeTab === 'categories' && (
+              <CategoriesPanel tournamentId={t._id} isDraft={isDraft} sport={sportOf(t)} canEdit={CATEGORY_EDITABLE_STATUSES.includes(t.status)} />
+            )}
+            {activeTab === 'entries' && <EntriesPanel tournamentId={t._id} />}
+            {activeTab === 'co-managers' && <CoManagersPanel tournamentId={t._id} />}
+            {activeTab === 'payment' && !isDraft && (
+              <OfficialPlayersSetting
+                key={String(t.officialPlayersFrom ?? '')}
+                tournament={t}
+                onMutate={onMutate}
+              />
+            )}
+            {activeTab === 'scheduling' && <SchedulingSettings tournament={t} />}
+            {activeTab === 'results' && !isDraft && <ResultsPanel tournament={t} onMutate={onMutate} />}
+            {activeTab === 'audit' && <TournamentAudit tournamentId={t._id} />}
+          </CardContent></Card>}
         </div>
       )}
     </div>
@@ -1095,17 +1311,17 @@ export default function TournamentsPage() {
   if (view === 'create') {
     return (
       <Page>
-        <PageHeader eyebrow="Events" title={`Create ${sportLabel(organizerSport).toLowerCase()} tournament`}
+        <PageHeader title={`Create ${sportLabel(organizerSport).toLowerCase()} tournament`}
           description={`Your organizer account is for ${sportLabel(organizerSport).toLowerCase()} tournaments. Fill in the details; you can publish later once everything is ready.`} />
         {/* Older accounts have no saved sport and default to badminton; offer the choice without blocking the badminton form. */}
         {currentUser?.organizerSportChosen === false && (
-          <Card className="border-0 bg-card shadow-sm">
+          <Card>
             <CardContent className="pt-6"><OrganizerSportPicker /></CardContent>
           </Card>
         )}
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardContent className="pt-6">
-            <TournamentForm sport={organizerSport} onSave={handleCreate} onCancel={() => setView('list')} saving={saving} />
+            <TournamentForm stepped sport={organizerSport} onSave={handleCreate} onCancel={() => setView('list')} saving={saving} />
           </CardContent>
         </Card>
       </Page>
@@ -1115,16 +1331,11 @@ export default function TournamentsPage() {
   if (view === 'detail' && selected) {
     return (
       <Page>
-        <PageHeader eyebrow="Events" title="Manage tournament" />
-        <Card className="border-0 bg-card shadow-sm">
-          <CardContent className="pt-6">
-            <TournamentDetail
-              tournament={selected}
-              onBack={() => { setView('list'); setSelectedId(null); }}
-              onMutate={() => load()}
-            />
-          </CardContent>
-        </Card>
+        <TournamentDetail
+          tournament={selected}
+          onBack={() => { setView('list'); setSelectedId(null); }}
+          onMutate={() => load()}
+        />
       </Page>
     );
   }
@@ -1133,20 +1344,19 @@ export default function TournamentsPage() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Events"
         title="Tournaments"
         description="Create events and manage them from draft to finals."
         actions={
-          <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => setView('create')}>
+          <Button className="w-fit" onClick={() => setView('create')}>
             <Plus size={16} /> Create tournament
           </Button>
         }
       />
 
       {tournaments === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
+        <div role="status" aria-label="Loading tournaments" className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-44 w-full" /><Skeleton className="h-44 w-full" /></div>
       ) : tournaments.length === 0 ? (
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardContent className="py-12 text-center">
             <p className="text-sm text-muted-foreground">No tournaments yet. Create your first one above.</p>
           </CardContent>
@@ -1154,10 +1364,10 @@ export default function TournamentsPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {pageTournaments.map(t => (
-            <Card key={t._id} className="border-0 bg-card shadow-sm">
+            <Card key={t._id}>
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
-                  <CardTitle className="min-w-0 break-words font-display text-lg text-foreground">{t.name}</CardTitle>
+                  <CardTitle className="min-w-0 break-words">{t.name}</CardTitle>
                   <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
                 </div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">{sportLabel(sportOf(t))}</p>
@@ -1172,12 +1382,12 @@ export default function TournamentsPage() {
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent"
+                    <Button variant="outline" size="sm" className="hover:border-brand-accent/60 hover:text-brand-accent"
                       onClick={() => { setSelectedId(t._id); setView('detail'); current?.setCurrent(t._id).catch(() => {}); }}>
                       Manage
                     </Button>
                     {t.status === 'draft' && canPublish(t) && (
-                      <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]"
+                      <Button size="sm"
                         disabled={acting[t._id]} onClick={() => handlePublish(t._id)}>
                         {acting[t._id] ? '…' : 'Publish'}
                       </Button>

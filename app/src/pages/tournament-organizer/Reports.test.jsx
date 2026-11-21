@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({
@@ -8,7 +8,10 @@ const api = vi.hoisted(() => ({
 }));
 const current = vi.hoisted(() => ({ value: { tournament: null, tournaments: [], loading: false, error: '' } }));
 
+const drive = vi.hoisted(() => ({ save: vi.fn() }));
 vi.mock('../../lib/api', () => ({ reportsApi: api }));
+vi.mock('../../lib/report-drive', () => ({ saveReportToDrive: drive.save }));
+vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: { email: 'org@example.com', profile: { firstName: 'Olive', lastName: 'Cruz' } } }) }));
 vi.mock('../../app/current-tournament', () => ({ useCurrentTournament: () => current.value }));
 
 import ReportsPage from './Reports';
@@ -35,11 +38,13 @@ const report = {
   },
 };
 
+afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   current.value = { tournament: { id: 't1', name: 'TEST DATA - Cup' }, tournaments: [], loading: false, error: '' };
   api.tournament.mockResolvedValue({ data: report });
   api.exportUrl.mockReturnValue('/api/test.csv');
+  drive.save.mockResolvedValue({ message: 'Saved to Google Drive and downloaded.' });
 });
 
 describe('organizer reports', () => {
@@ -64,5 +69,17 @@ describe('organizer reports', () => {
     renderPage();
     expect(await screen.findByText(/Choose a current tournament/)).toBeTruthy();
     expect(api.tournament).not.toHaveBeenCalled();
+  });
+
+  it('downloads a PDF with the same totals and category rows', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download PDF' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download and save to Drive' }));
+    expect(await screen.findByText('Saved to Google Drive and downloaded.')).toBeTruthy();
+    const [options, mode] = drive.save.mock.calls[0];
+    expect(mode).toEqual({ keepLocal: true });
+    expect(options).toMatchObject({ type: 'tournament', title: 'Tournament report', subtitle: 'TEST DATA - Cup', preparedBy: 'Prepared by: Olive Cruz <org@example.com>' });
+    expect(options.summary[0]).toEqual({ label: 'Net revenue', value: 'PHP 900' });
+    expect(options.tables[0].rows[0]).toEqual(["Men's Singles", '3', '2 / 0 / 1', 'PHP 900', '0 / 1 / 0', '4/4', '2/4']);
   });
 });

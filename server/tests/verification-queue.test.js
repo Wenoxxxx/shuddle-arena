@@ -79,10 +79,13 @@ describe('tournament player verification', () => {
     await uploadDocs(second.agent);
     await first.agent.post('/api/profile/verification').send(submitBody()).expect(201);
     await first.agent.post('/api/profile/verification').send(submitBody()).expect(409);
-    const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    // Players and court owners cannot reach the staff review queue.
+    await first.agent.get('/api/staff/verifications').expect(403);
+    await (await account(['court_owner'])).agent.get('/api/staff/verifications').expect(403);
+    const admin = await account(['staff']);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === first.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     assert.equal((await models.users.findById(first.user._id).lean()).profile.idStatus, 'verified');
     const clash = await second.agent.post('/api/profile/verification').send(submitBody()).expect(409);
     assert.equal(clash.body.error.code, 'IDENTITY_TAKEN');
@@ -98,19 +101,19 @@ describe('tournament player verification', () => {
     await uploadDocs(second.agent);
     await first.agent.post('/api/profile/verification').send(submitBody()).expect(201);
     await second.agent.post('/api/profile/verification').send(submitBody()).expect(201);
-    const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const admin = await account(['staff']);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     assert.equal(queue.body.data.length, 2);
     const [oldest, next] = queue.body.data;
     assert.ok(oldest.pendingCollisions.some(item => item.id === next.id));
-    await admin.agent.post(`/api/admin/verifications/${oldest.id}/decision`).send({ action: 'approve' }).expect(200);
-    const duplicate = await admin.agent.post(`/api/admin/verifications/${next.id}/decision`).send({ action: 'approve' }).expect(409);
+    await admin.agent.post(`/api/staff/verifications/${oldest.id}/decision`).send({ action: 'approve' }).expect(200);
+    const duplicate = await admin.agent.post(`/api/staff/verifications/${next.id}/decision`).send({ action: 'approve' }).expect(409);
     assert.equal(duplicate.body.error.code, 'DUPLICATE_IDENTITY');
-    const rejected = await admin.agent.post(`/api/admin/verifications/${next.id}/decision`).send({ action: 'reject', reason: 'possible_duplicate', note: 'Same name and birthdate as a verified player' }).expect(200);
+    const rejected = await admin.agent.post(`/api/staff/verifications/${next.id}/decision`).send({ action: 'reject', reason: 'possible_duplicate', note: 'Same name and birthdate as a verified player' }).expect(200);
     assert.equal(rejected.body.data.status, 'rejected');
   });
 
-  it('marks overdue requests and reminds superadmins once, assigns unique TP IDs, logs document views', async () => {
+  it('marks overdue requests and reminds staff once, assigns unique TP IDs, logs document views', async () => {
     const player = await account();
     await uploadDocs(player.agent);
     await player.agent.post('/api/profile/verification').send(submitBody()).expect(201);
@@ -118,29 +121,29 @@ describe('tournament player verification', () => {
       { _id: player.user._id },
       { $set: { 'profile.verificationSubmittedAt': new Date(Date.now() - 25 * 3600000) } },
     );
-    const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const admin = await account(['staff']);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.id === String(player.user._id));
     assert.equal(target.overdue, true);
     assert.equal(queue.body.meta.overdueCount, 1);
     assert.equal(queue.body.meta.remindersSent, 1);
     assert.ok(devOutbox.some(mail => mail.subject.includes('overdue') && mail.to === admin.user.email));
-    const again = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const again = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     assert.equal(again.body.meta.remindersSent, 0);
-    const docs = await admin.agent.get(`/api/admin/verifications/${target.id}/documents`).expect(200);
+    const docs = await admin.agent.get(`/api/staff/verifications/${target.id}/documents`).expect(200);
     assert.equal(docs.body.data.length, 2);
-    const link = await admin.agent.get(`/api/admin/verifications/${target.id}/documents/valid_id/url`).expect(200);
+    const link = await admin.agent.get(`/api/staff/verifications/${target.id}/documents/valid_id/url`).expect(200);
     await admin.agent.get(`/api${link.body.data.url.split('/api')[1]}`).expect(200);
     const views = await models.admin_audit.countDocuments({ targetId: player.user._id, action: 'document_viewed' });
     assert.ok(views >= 1);
-    const approved = await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    const approved = await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     assert.match(approved.body.data.tournamentPlayerId, /^TP-[A-Z2-9]{8}$/);
     const second = await account();
     await uploadDocs(second.agent);
     await second.agent.post('/api/profile/verification').send(submitBody({ firstName: 'Liza', birthdate: '1990-01-02' })).expect(201);
-    const queue2 = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const queue2 = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const other = queue2.body.data.find(item => item.id === String(second.user._id));
-    const approved2 = await admin.agent.post(`/api/admin/verifications/${other.id}/decision`).send({ action: 'approve' }).expect(200);
+    const approved2 = await admin.agent.post(`/api/staff/verifications/${other.id}/decision`).send({ action: 'approve' }).expect(200);
     assert.notEqual(approved2.body.data.tournamentPlayerId, approved.body.data.tournamentPlayerId);
     assert.ok(devOutbox.some(mail => mail.subject.includes(approved.body.data.tournamentPlayerId)));
   });

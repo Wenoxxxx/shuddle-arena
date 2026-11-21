@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -24,7 +25,7 @@ export default function MyBookingsPage() {
     try {
       await apiRequest(`/bookings/${selected}/cancel`, { method: 'PATCH', body: { reason } });
       setSelected(null);
-      setMessage('Booking cancelled. Paid bookings are sent for refund review.');
+      toast.success('Booking cancelled. Paid bookings are sent for refund review.');
       reload();
     } catch (failure) {
       setMessage(failure.message);
@@ -37,7 +38,7 @@ export default function MyBookingsPage() {
       <PageHeader eyebrow="Play" title="My Bookings" description="Your reservations and payment status." actions={<Link className="inline-flex h-9 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/80" to="/player/book">Book a court</Link>} />
       {loading && <p className="text-sm text-muted-foreground" role="status">Loading bookings…</p>}
       {error && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">{error} <Button size="sm" variant="outline" onClick={reload}>Retry</Button></p>}
-      {message && <p className="rounded-lg border border-brand-accent/20 bg-brand-accent/5 px-3 py-2 text-sm text-muted-foreground" role="status">{message}</p>}
+      {message && <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{message}</p>}
       {!loading && !error && bookings.length === 0 && <p className="text-sm text-muted-foreground">You have no bookings yet.</p>}
       <div className="space-y-3">
       {bookings.map(booking => <Card size="sm" key={booking._id} className="bg-card shadow-sm">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import {
   BracketSection, Placements, ResultsState, StandingsTables, useCategoryResults,
 } from '../../components/tournament/CategoryResults';
@@ -75,7 +76,7 @@ export default function ResultsPanel({ tournament, onMutate }) {
   }
 
   if (error) return <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error}<Button size="sm" variant="outline" onClick={load}>Retry</Button></p>;
-  if (!summary) return <p role="status" className="text-sm text-muted-foreground">Loading results…</p>;
+  if (!summary) return <Skeleton role="status" aria-label="Loading results" className="h-32 w-full" />;
   const finished = summary.categories.filter(item => item.completed).length;
   const completed = summary.tournament.status === 'completed';
 
@@ -87,7 +88,7 @@ export default function ResultsPanel({ tournament, onMutate }) {
           {completed && ' Results are locked.'}
         </p>
         {!completed && ['closed', 'ongoing'].includes(summary.tournament.status) && (
-          <Button className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy} onClick={complete}>
+          <Button disabled={busy} onClick={complete}>
             {busy ? 'Completing…' : 'Complete tournament'}
           </Button>
         )}

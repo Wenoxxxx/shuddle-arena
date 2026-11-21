@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { playerName } from '../../../shared/player-name.mjs';
 
 const PAGE_WIDTH = 210;
 const MARGIN = 16;
@@ -22,6 +23,13 @@ export function reportFileName(name) {
   return `${base || 'report'}.pdf`;
 }
 
+/** Header line naming the signed-in user accountable for a generated report. */
+export function preparedByLabel(user) {
+  if (!user) return '';
+  const name = playerName(user.profile);
+  return `Prepared by: ${name && user.email ? `${name} <${user.email}>` : name || user.email || 'Unknown user'}`;
+}
+
 function fitText(doc, value, width) {
   const text = String(value ?? '')
     .replace(/₱/g, 'PHP ')
@@ -36,9 +44,14 @@ function fitText(doc, value, width) {
   return `${clipped}...`;
 }
 
-function drawHeader(doc, { title, subtitle, period }) {
+function drawHeader(doc, { title, subtitle, period, preparedBy }) {
   doc.setFont('helvetica', 'bold').setFontSize(8.5).setTextColor(...BRAND);
   doc.text('SHUDDLE ARENA', MARGIN, 18);
+  if (preparedBy) {
+    doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...MUTED);
+    doc.text(fitText(doc, preparedBy, CONTENT_WIDTH * 0.7), PAGE_WIDTH - MARGIN, 18, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+  }
   doc.setFontSize(16).setTextColor(...TEXT);
   doc.text(fitText(doc, title, CONTENT_WIDTH), MARGIN, 28);
   doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...MUTED);
@@ -129,7 +142,7 @@ function drawTable(doc, table, startY, newPage) {
  * Build a report PDF with a repeated header, flowing body, and page footer.
  * Values are plain strings so callers control formatting and currency labels.
  */
-export function createReportPdf({ title, subtitle = '', period = '', summary = [], tables = [], generatedAt = new Date() }) {
+export function createReportPdf({ title, subtitle = '', period = '', preparedBy = '', summary = [], tables = [], generatedAt = new Date() }) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const newPage = () => {
     doc.addPage();
@@ -147,7 +160,7 @@ export function createReportPdf({ title, subtitle = '', period = '', summary = [
   const pageCount = doc.getNumberOfPages();
   for (let page = 1; page <= pageCount; page += 1) {
     doc.setPage(page);
-    drawHeader(doc, { title, subtitle, period });
+    drawHeader(doc, { title, subtitle, period, preparedBy });
     drawFooter(doc, stamp, page, pageCount);
   }
   return doc;

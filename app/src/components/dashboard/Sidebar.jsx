@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Loader2, LogOut } from 'lucide-react';
 
 import { authApi } from '../../lib/api';
+import { playerInitials } from '../../lib/initials';
+import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
 import SidebarProfileMenu from './sidebar/SidebarProfileMenu';
 import logoGreen from '../../assets/sa-new-logo-transparent.svg';
@@ -202,10 +204,11 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           </div>
 
           {roleConfig.navigationGroups.map((group) => (
-            <div key={group.label} className="sv1-group">
-               <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-text-mute lg:px-3">
+            <div key={group.label ?? group.items[0].segment} className="sv1-group">
+              {/* A group may omit its label, e.g. a lone Profile link that needs no heading. */}
+              {group.label && <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-text-mute lg:px-3">
                 <span className="sv1-fade">{group.label}</span>
-              </p>
+              </p>}
               {group.items.map((item) => {
                 const entryPath = `${basePath}/${item.segment}`;
                 const index = indexByPath.get(entryPath) ?? -1;
@@ -261,55 +264,45 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
 
        {showSignOutDialog && (
         <div className="popup-scrim" onClick={closeDialog} role="presentation">
+          {/* Signing out is reversible, so it uses the brand action color, not red; the account card shows exactly who is leaving. */}
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="signout-title"
             aria-describedby="signout-desc"
             onClick={(e) => e.stopPropagation()}
-             className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-5 text-center shadow-2xl"
-           >
-             <div className="flex justify-center">
-               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-destructive">
-                 <LogOut size={18} />
-               </div>
-             </div>
-
-            <h2 id="signout-title" className="font-display mt-3 text-base font-bold tracking-tight text-foreground">
-              Sign out?
+            className="signout-dialog max-h-[90vh] w-full max-w-[400px] overflow-y-auto border border-border bg-card p-6 shadow-xl"
+          >
+            <h2 id="signout-title" className="font-display text-lg font-semibold tracking-tight text-foreground">
+              Sign out of Shuddle Arena?
             </h2>
-            <p id="signout-desc" className="mt-1 text-xs leading-relaxed text-brand-text-mute">
-              You&apos;ll be signed out of <span className="font-semibold text-brand-text">{displayName}</span> ({roleConfig.label}) on this device.
+            <p id="signout-desc" className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              You&apos;ll be signed out on this device. Sign back in with your email and password, or with Google.
             </p>
 
+            <div className="mt-5 flex items-center gap-3 border border-border bg-muted/40 p-3">
+              <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-accent text-sm font-semibold text-white">{playerInitials(displayName)}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
+                {userEmail && <p className="truncate text-xs text-muted-foreground">{userEmail}</p>}
+              </div>
+              <span className="shrink-0 rounded-full bg-brand-accent/10 px-2.5 py-1 text-[11px] font-medium text-brand-accent">{roleConfig.label}</span>
+            </div>
+
             {signOutError && (
-              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-                {signOutError}
-              </p>
+              <p role="alert" className="mt-4 text-sm text-destructive">{signOutError}</p>
             )}
 
-            <div className="mt-5 flex gap-2.5">
-              <button
-                onClick={closeDialog}
-                disabled={isSigningOut}
-                className="h-10 flex-1 rounded-full border border-border text-sm font-semibold text-brand-text transition-colors hover:bg-muted disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmSignOut}
-                disabled={isSigningOut}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-red-600 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
-              >
-                {isSigningOut ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Signing out…
-                  </>
-                ) : (
-                  'Sign out'
-                )}
-              </button>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {/* Cancel takes focus first so an accidental Enter keeps the session. */}
+              <Button type="button" variant="outline" autoFocus onClick={closeDialog} disabled={isSigningOut} className="w-full sm:w-auto">
+                Stay signed in
+              </Button>
+              <Button type="button" onClick={confirmSignOut} disabled={isSigningOut} className="w-full gap-2 sm:w-auto">
+                {isSigningOut
+                  ? <><Loader2 size={16} className="animate-spin" aria-hidden="true" />Signing out…</>
+                  : <><LogOut size={16} aria-hidden="true" />Sign out</>}
+              </Button>
             </div>
           </div>
         </div>

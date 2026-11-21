@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, Circle, CircleCheck, ClipboardCheck, ExternalLink, FileCheck2, FileText, HardDrive, Mail, MapPin, Phone, Save,
+  AlertTriangle, Circle, CircleCheck, ClipboardCheck, ExternalLink, FileCheck2, FileText, HardDrive, Mail, MapPin, Pencil, Phone, Save,
   ShieldCheck, Swords, Upload, UserRound, Users,
 } from 'lucide-react';
 import PrivatePicture from '../../components/profile/PrivatePicture';
@@ -113,16 +113,22 @@ function Field({ id, label, hint, className = '', children }) {
   </div>;
 }
 
-function AddressField({ label, value, options, placeholder, onChange, disabled }) {
+/** One PSGC level. Levels below an empty one are inactive; `current` highlights the next level to fill in. */
+function AddressField({ label, value, options, placeholder, onChange, disabled, current }) {
   return (
-    <Field label={label}>
+    <div className="grid content-start gap-2">
+      <Label className={current ? 'text-brand-accent' : disabled ? 'text-muted-foreground' : undefined}>
+        {label}{current && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400"><Pencil size={10} aria-hidden="true" />Required</span>}
+      </Label>
       <FormSelect
         label={label}
         value={value || 'none'}
+        disabled={disabled}
         onValueChange={selected => onChange(selected === 'none' ? '' : selected)}
+        className={current ? 'border-brand-accent ring-3 ring-brand-accent/20' : disabled ? 'cursor-not-allowed bg-muted/60' : ''}
         options={[{ value: 'none', label: disabled ? 'Choose the level above first' : placeholder }, ...options.map(option => ({ value: option.code, label: option.name }))]}
       />
-    </Field>
+    </div>
   );
 }
 
@@ -202,6 +208,8 @@ export default function Profile({ role = 'User' }) {
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
+  // PSGC is filled top-down, so the first empty level is the one to highlight; null once the barangay is set.
+  const nextAddressLevel = ['regionCode', 'provinceCode', 'cityCode', 'barangayCode'].find(key => !form[key]) ?? null;
   const updateAddress = (key, value) => setForm(current => {
     if (key === 'regionCode') return { ...current, regionCode: value, provinceCode: '', cityCode: '', barangayCode: '' };
     if (key === 'provinceCode') return { ...current, provinceCode: value, cityCode: '', barangayCode: '' };
@@ -345,10 +353,10 @@ export default function Profile({ role = 'User' }) {
         <section className="space-y-4" aria-labelledby="address-heading">
           <SectionTitle id="address-heading" icon={MapPin} title="Address" description="Official PSGC address used for age and residency checks." />
           <div className="grid gap-4 sm:grid-cols-2">
-            <AddressField label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" onChange={value => updateAddress('regionCode', value)} />
-            <AddressField label="Province" value={form.provinceCode} options={options.provinces} placeholder="Select province" disabled={!form.regionCode} onChange={value => updateAddress('provinceCode', value)} />
-            <AddressField label="City or municipality" value={form.cityCode} options={options.cities} placeholder="Select city" disabled={!form.provinceCode} onChange={value => updateAddress('cityCode', value)} />
-            <AddressField label="Barangay" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" disabled={!form.cityCode} onChange={value => updateAddress('barangayCode', value)} />
+            <AddressField label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" current={nextAddressLevel === 'regionCode'} onChange={value => updateAddress('regionCode', value)} />
+            <AddressField label="Province" value={form.provinceCode} options={options.provinces} placeholder="Select province" disabled={!form.regionCode} current={nextAddressLevel === 'provinceCode'} onChange={value => updateAddress('provinceCode', value)} />
+            <AddressField label="City or municipality" value={form.cityCode} options={options.cities} placeholder="Select city" disabled={!form.provinceCode} current={nextAddressLevel === 'cityCode'} onChange={value => updateAddress('cityCode', value)} />
+            <AddressField label="Barangay" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" disabled={!form.cityCode} current={nextAddressLevel === 'barangayCode'} onChange={value => updateAddress('barangayCode', value)} />
           </div>
         </section>
       </CardContent>

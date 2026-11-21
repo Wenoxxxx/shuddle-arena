@@ -1,4 +1,5 @@
 import { playerName } from '../../../../shared/player-name.mjs';
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { MailQuestion, ShieldCheck, UserX, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -38,7 +39,6 @@ export default function StaffPage() {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [message, setMessage] = useState('');
 
   const visibleStaff = staff.filter(member => {
     const matchesStatus = filter === 'all' || member.status === filter;
@@ -57,7 +57,7 @@ export default function StaffPage() {
     return () => { active = false; };
   }, []);
 
-  const edit = member => { setSelected(member); setStatus(member.status); setMessage(''); setError(''); };
+  const edit = member => { setSelected(member); setStatus(member.status); setError(''); };
   const save = async event => {
     event.preventDefault();
     setBusy(true);
@@ -66,7 +66,7 @@ export default function StaffPage() {
       setStaff((await staffApi.list()).data);
       setSelected(null);
       setError('');
-      setMessage('Staff status saved and recorded in audit history.');
+      toast.success('Staff status saved and recorded in audit history.');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   };
@@ -82,7 +82,6 @@ export default function StaffPage() {
       </>}
     </div>
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
       <CardHeader>
         <CardTitle>Staff directory</CardTitle>

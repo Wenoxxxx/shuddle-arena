@@ -277,9 +277,9 @@ The current frontend routes are:
 |---|---|
 | Public | `/` |
 | Auth | `/auth/login`, `/auth/signup`, `/auth/forgot-password`, `/auth/reset-password` |
-| Superadmin | `/superadmin/dashboard`, `users`, `staff`, `courts`, `disputes`, `tournaments`, `reports`, `audit`, `settings`, `profile` |
+| Superadmin | `/superadmin/dashboard`, `users`, `staff`, `courts`, `problems`, `tournaments`, `reports`, `audit`, `settings`, `profile` |
 | Court Owner | `/court-owner/dashboard`, `courts`, `bookings`, `schedule`, `earnings`, `staff`, `settings`, `profile` |
-| Staff | `/staff/dashboard`, `check-ins`, `schedule`, `members`, `reports`, `settings`, `profile` |
+| Staff | `/staff/dashboard`, `check-ins`, `schedule`, `members`, `verifications`, `problems`, `reports`, `settings`, `profile` |
 | Organizer | `/organizer/dashboard`, `tournaments`, `settings`, `registrations`, `payments`, `brackets`, `matches`, `schedule`, `players`, `reports`, `profile` |
 | Player | `/player/dashboard`, `book`, `bookings`, `tournaments`, `entries`, `matches`, `organizer`, `live`, `umpire`, `history`, `players/:id`, `reviews`, `settings`, `profile` |
 

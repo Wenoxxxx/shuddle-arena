@@ -22,6 +22,8 @@ import StaffSchedule from './pages/staff/Schedule';
 import StaffCourts from './pages/staff/Courts';
 import StaffMembers from './pages/staff/Members';
 import StaffReports from './pages/staff/Reports';
+import StaffVerifications from './pages/staff/Verifications';
+import ProblemsPage from './pages/views/Problems';
 import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
 import OrganizerTournaments from './pages/tournament-organizer/Tournaments';
 import OrganizerRegistrations from './pages/tournament-organizer/Registrations';
@@ -33,7 +35,6 @@ import OrganizerMatches from './pages/tournament-organizer/Matches';
 import OrganizerSchedule from './pages/tournament-organizer/Schedule';
 import OrganizerPlayers from './pages/tournament-organizer/Players';
 import OrganizerReports from './pages/tournament-organizer/Reports';
-import OrganizerSettings from './pages/tournament-organizer/Settings';
 import PlayerDashboard from './pages/player/Dashboard';
 import PlayerBookCourts from './pages/player/BookCourts';
 import PlayerMyBookings from './pages/player/MyBookings';
@@ -55,24 +56,24 @@ import PlayerHistoryDetail from './pages/player/HistoryDetail';
 import PlayerProfilePublic from './pages/player/PlayerProfile';
 import PlayerReviews from './pages/player/Reviews';
 import PlayerPickleballRules from './pages/player/PickleballRules';
-import RoleSection from './pages/views/RoleSection';
 import Profile from './pages/views/Profile';
+import Settings from './pages/views/Settings';
 import SuperadminUsers from './pages/superadmin/Users';
 import SuperadminStaff from './pages/superadmin/Staff';
-import SuperadminDisputes from './pages/superadmin/Disputes';
 import SuperadminCourts from './pages/superadmin/Courts';
 import SuperadminTournaments from './pages/superadmin/Tournaments';
 import SuperadminReports from './pages/superadmin/Reports';
 import SuperadminAudit from './pages/superadmin/Audit';
 import SuperadminRecovery from './pages/superadmin/Recovery';
 import SuperadminSettings from './pages/superadmin/Settings';
-import SuperadminVerifications from './pages/superadmin/Verifications';
 import './App.css'; // Global fonts
 
 function App() {
   return (
     <AuthProvider>
-    <Toaster richColors position="top-right" closeButton />
+    {/* Slightly larger than sonner's default so success and error messages read at a glance. */}
+    <Toaster richColors position="top-right" closeButton style={{ '--width': '400px' }}
+      toastOptions={{ style: { padding: '16px 18px', fontSize: '15px', gap: '10px' }, classNames: { title: 'font-semibold', description: 'text-sm' } }} />
     <BrowserRouter>
       <Routes>
         {/* Landing (with header/footer) */}
@@ -95,11 +96,10 @@ function App() {
           <Route path="users" element={<SuperadminUsers />} />
           <Route path="staff" element={<SuperadminStaff />} />
           <Route path="courts" element={<SuperadminCourts />} />
-          <Route path="disputes" element={<SuperadminDisputes />} />
+          <Route path="problems" element={<ProblemsPage />} />
           <Route path="tournaments" element={<SuperadminTournaments />} />
           <Route path="reports" element={<SuperadminReports />} />
           <Route path="audit" element={<SuperadminAudit />} />
-          <Route path="verifications" element={<SuperadminVerifications />} />
           <Route path="recovery" element={<SuperadminRecovery />} />
           <Route path="settings" element={<SuperadminSettings />} />
           <Route path="profile" element={<Profile role="Superadmin" />} />
@@ -112,7 +112,7 @@ function App() {
           <Route path="schedule" element={<CourtOwnerSchedule />} />
           <Route path="earnings" element={<CourtOwnerEarnings />} />
           <Route path="staff" element={<CourtOwnerStaff />} />
-          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="profile" element={<Profile role="Court owner" />} />
         </Route>
 
@@ -121,8 +121,10 @@ function App() {
           <Route path="schedule" element={<StaffSchedule />} />
           <Route path="courts" element={<StaffCourts />} />
           <Route path="members" element={<StaffMembers />} />
+          <Route path="verifications" element={<StaffVerifications />} />
+          <Route path="problems" element={<ProblemsPage />} />
           <Route path="reports" element={<StaffReports />} />
-          <Route path="settings" element={<RoleSection title="Settings" />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="profile" element={<Profile role="Staff" />} />
         </Route>
         <Route path="/organizer" element={<ProtectedRoute require="organizer"><DashboardLayout role="organizer" /></ProtectedRoute>}>
@@ -138,7 +140,8 @@ function App() {
           <Route path="players" element={<OrganizerPlayers />} />
           <Route path="earnings" element={<Navigate to="/organizer/reports" replace />} />
           <Route path="reports" element={<OrganizerReports />} />
-          <Route path="settings" element={<OrganizerSettings />} />
+          {/* The current-tournament switcher moved to the dashboard; keep old links working. */}
+          <Route path="settings" element={<Settings />} />
           <Route path="profile" element={<Profile role="Organizer" />} />
         </Route>
 
