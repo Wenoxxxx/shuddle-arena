@@ -1,10 +1,11 @@
 import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useState } from 'react';
-import { ShieldCheck, Users } from 'lucide-react';
+import { ShieldCheck, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/badge';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../components/ui/card';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
 import SearchInput from '../../components/shared/SearchInput';
@@ -33,6 +34,9 @@ export default function StaffPage() {
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteError, setInviteError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -68,8 +72,27 @@ export default function StaffPage() {
     finally { setBusy(false); }
   };
 
+  const openInvite = () => {
+    setInviting(true);
+    setInviteEmail('');
+    setInviteError('');
+    setMessage('');
+  };
+
+  const invite = async event => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const { data } = await adminApi.inviteStaff({ email: inviteEmail.trim() });
+      setStaff(current => [data, ...current]);
+      setInviting(false);
+      setMessage(`Invitation sent to ${inviteEmail}. They will receive a link to set their password.`);
+    } catch (failure) { setInviteError(failure.message); }
+    finally { setBusy(false); }
+  };
+
   return <Page>
-    <PageHeader title="Staff" description="Review arena staff assignments and record oversight actions." />
+    <PageHeader title="Staff" description="Review arena staff assignments and record oversight actions." actions={<Button onClick={openInvite}><UserPlus />Invite staff</Button>} />
     <div className="grid gap-4 sm:grid-cols-2">
       {loading ? [["Assignments shown", Users], ["Active assignments shown", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
       <StatCard title="Assignments shown" value={staff.length} icon={Users} accent="green" />
@@ -122,6 +145,24 @@ export default function StaffPage() {
             <Button type="submit" disabled={busy}>{busy ? 'Recording…' : 'Record action'}</Button>
           </DialogFooter>
         </form>}
+      </DialogContent>
+    </Dialog>
+    <Dialog open={inviting} onOpenChange={open => { if (!open && !busy) setInviting(false); }}>
+      <DialogContent className="max-w-xl">
+        <form onSubmit={invite}>
+          <DialogHeader>
+            <DialogTitle>Invite staff</DialogTitle>
+            <DialogDescription>They will get an email with a link to create their staff account. The link expires in 24 hours.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {inviteError && <p role="alert" className="text-sm text-destructive">{inviteError}</p>}
+            <div className="grid gap-2"><Label htmlFor="invite-email">Email address</Label><Input id="invite-email" type="email" required autoComplete="off" maxLength={254} value={inviteEmail} onChange={event => setInviteEmail(event.target.value)} /></div>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setInviting(false)}>Cancel</Button>
+            <Button type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send invite'}</Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   </Page>;

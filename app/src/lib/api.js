@@ -55,7 +55,7 @@ export const integrationApi = {
   list: () => apiRequest('/auth/integrations'),
   history: () => apiRequest('/auth/integrations/history'),
   status: () => apiRequest('/auth/integrations/status'),
-  requestOtp: (force = false) => apiRequest('/auth/integrations/request-otp', { method: 'POST', body: force ? { force: true } : {} }),
+  requestOtp: (force = false, purpose) => apiRequest('/auth/integrations/request-otp', { method: 'POST', body: { ...(force ? { force: true } : {}), ...(purpose ? { purpose } : {}) } }),
   resetDefaults: () => apiRequest('/auth/integrations/reset-defaults', { method: 'POST' }),
   verifyOtp: code => apiRequest('/auth/integrations/verify-otp', { method: 'POST', body: { code } }),
   verifyPin: pin => apiRequest('/auth/integrations/verify-pin', { method: 'POST', body: { pin } }),
@@ -103,9 +103,10 @@ export const leafletApi = {
 };
 
 export const adminApi = {
-  users: (page = 1, limit = 10) => apiRequest(`/admin/users?page=${page}&limit=${limit}`),
+  users: (page = 1, limit = 10, deleted = false) => apiRequest(`/admin/users?page=${page}&limit=${limit}&deleted=${deleted}`),
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  deleteUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE', body }),
   audit: (params = {}) => apiRequest(`/admin/audit?${new URLSearchParams({ limit: 25, ...params })}`),
   courts: () => apiRequest('/admin/courts'),
   createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
@@ -117,6 +118,7 @@ export const adminApi = {
   reports: params => apiRequest(`/admin/reports?${new URLSearchParams(params)}`),
   reportUrl: params => `${API_URL}/admin/reports?${new URLSearchParams({ ...params, format: 'csv' })}`,
   staff: () => apiRequest('/admin/staff'),
+  inviteStaff: body => apiRequest('/admin/staff/invite', { method: 'POST', body }),
   oversight: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/oversight`, { method: 'POST', body }),
   disputes: () => apiRequest('/admin/disputes'),
   decideDispute: (kind, id, body) => apiRequest(`/admin/disputes/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, { method: 'PATCH', body }),

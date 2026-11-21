@@ -8,7 +8,7 @@ import { text } from '../validators/common.js';
 import { email, password } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
-import { integrationConfirmation } from '../services/integration-confirmation.js';
+import { CONFIRMATION_PURPOSES, integrationConfirmation } from '../services/integration-confirmation.js';
 import { defaultsConfigured, googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationCatalog, integrationConfigured, integrationEnabled, integrationNames, integrationState, maskSecret, previewCredentials, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
 import { verifyIntegrationCredentials } from '../services/integration-verification.js';
 import { roles } from '../middleware/require-role.js';
@@ -106,7 +106,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     } });
   });
   router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit,
-    validate(z.object({ force: z.boolean().optional() }).strict()), verification.requestOtp);
+    validate(z.object({ force: z.boolean().optional(), purpose: z.enum(Object.keys(CONFIRMATION_PURPOSES)).optional() }).strict()), verification.requestOtp);
   // Leaflet has no .env default; clearing its coordinates lets each map centre on its own court.
   router.post('/integrations/reset-defaults', requireAuth, roles('superadmin'), validate(z.object({}).strict()),
     verification.requireResetApproval, async (req, res) => {

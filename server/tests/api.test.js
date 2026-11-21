@@ -244,6 +244,9 @@ describe('superadmin management', () => {
     await target.agent.get('/api/admin/users').expect(403);
     await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ status: 'suspended' }).expect(400);
     await admin.agent.patch(`/api/admin/users/${admin.user.id}`).send({ status: 'suspended', reason: 'Test self access' }).expect(403);
+    for (const combo of [['player', 'court_owner'], ['staff', 'player'], ['tournament_organizer'], ['court_owner', 'tournament_organizer']]) {
+      await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ roles: combo, reason: 'Invalid role mix' }).expect(400);
+    }
     await admin.agent.patch(`/api/admin/users/${candidate.user.id}`).send({ roles: ['superadmin'], reason: 'Test role escalation' }).expect(403)
       .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
     await confirmIntegration(admin.agent);
@@ -255,6 +258,35 @@ describe('superadmin management', () => {
     assert.equal((await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_updated' })).reason, 'Policy violation');
     await target.agent.get('/api/auth/me').expect(401);
     await admin.agent.get('/api/admin/overview').expect(200);
+  });
+
+  it('soft deletes and anonymizes an account behind a reason and second factor', async () => {
+    const admin = await account(['superadmin']);
+    const target = await account();
+    const reason = { reason: 'Account closure request' };
+    await target.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send({}).expect(400);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
+    await admin.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'FORBIDDEN'));
+    await confirmIntegration(admin.agent);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(204);
+    const deleted = await models.users.findById(target.user._id).lean();
+    assert.equal(deleted.status, 'deleted');
+    assert.equal(deleted.email, `removed+${target.user.id}@removed.invalid`);
+    assert.equal(deleted.passwordHash, undefined);
+    assert.ok(await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_deleted' }));
+    const live = await admin.agent.get('/api/admin/users?limit=100').expect(200);
+    assert.ok(!live.body.data.some(user => user._id === target.user.id));
+    const removed = await admin.agent.get('/api/admin/users?deleted=true&limit=100').expect(200);
+    assert.ok(removed.body.data.some(user => user._id === target.user.id));
+    assert.ok(removed.body.data.every(user => user.status === 'deleted'));
+    assert.ok((await admin.agent.get('/api/admin/users/stats').expect(200)).body.data.deleted >= 1);
+    await admin.agent.get('/api/admin/users?deleted=yes').expect(400);
+    await target.agent.get('/api/auth/me').expect(401);
+    await confirmIntegration(admin.agent);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(409);
   });
 
   it('records fire-and-forget activity and filters the audit log by actor role', async () => {
@@ -338,6 +370,63 @@ describe('superadmin management', () => {
     assert.equal((await models.issue_reports.findById(issue.id)).status, 'resolved');
     assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: { $ne: 'signed_in' } }), 2);
     assert.equal(await models.notifications.countDocuments({ userId: owner.user._id }), 1);
+  });
+  it('invites a new staff member by email with a one-time set-password link', async () => {
+    const admin = await account(['superadmin']);
+    const outsider = await account();
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    const originalFetch = globalThis.fetch;
+    let emailRequest;
+    globalThis.fetch = async (_url, options) => { emailRequest = JSON.parse(options.body); return Response.json({ id: 'email-id' }); };
+    try {
+      await outsider.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(403);
+      await admin.agent.post('/api/admin/staff/invite').send({ email: 'not-an-email' }).expect(400);
+      await admin.agent.post('/api/admin/staff/invite').send({ email: 'x@example.com', roles: ['superadmin'] }).expect(400);
+      await admin.agent.post('/api/admin/staff/invite').send({ email: outsider.user.email }).expect(409);
+      config.BREVO_API_KEY = '';
+      config.BREVO_FROM_EMAIL = '';
+      const unavailable = await admin.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(503);
+      assert.equal(unavailable.body.error.code, 'INTEGRATION_UNAVAILABLE');
+      assert.equal(await models.users.countDocuments({ email: 'new.staff@example.com' }), 0);
+      config.BREVO_API_KEY = 'xkeysib-test-key';
+      config.BREVO_FROM_EMAIL = 'noreply@example.com';
+      const invited = await admin.agent.post('/api/admin/staff/invite').send({ email: 'New.Staff@Example.com' }).expect(201);
+      assert.equal(invited.body.data.status, 'active');
+      assert.equal(invited.body.data.user.email, 'new.staff@example.com');
+      assert.deepEqual(invited.body.data.user.roles, ['staff']);
+      assert.doesNotMatch(JSON.stringify(invited.body), /token|tokenHash|passwordHash/);
+      assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: 'staff_invited' }), 1);
+      assert.equal(emailRequest.to[0].email, 'new.staff@example.com');
+      const token = emailRequest.textContent.match(/reset-password\?token=([a-f\d]{64})/)[1];
+      await admin.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(409);
+      await request(app).post('/api/auth/reset-password').send({ token, password: 'NewPassword123!' }).expect(200);
+      const login = await request(app).post('/api/auth/login').send({ email: 'new.staff@example.com', password: 'NewPassword123!' }).expect(200);
+      assert.ok(login.body.data.roles.includes('staff'));
+      await request(app).post('/api/auth/reset-password').send({ token, password: 'AnotherPassword123!' }).expect(400);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
+  });
+  it('removes the invited account when Brevo rejects the invitation email', async () => {
+    const admin = await account(['superadmin']);
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    const originalFetch = globalThis.fetch;
+    config.BREVO_API_KEY = 'xkeysib-test-key';
+    config.BREVO_FROM_EMAIL = 'noreply@example.com';
+    globalThis.fetch = async () => new Response('rejected', { status: 400 });
+    try {
+      const failed = await admin.agent.post('/api/admin/staff/invite').send({ email: 'unsent@example.com' }).expect(503);
+      assert.equal(failed.body.error.code, 'DELIVERY_FAILED');
+      assert.equal(await models.users.countDocuments({ email: 'unsent@example.com' }), 0);
+      assert.equal(await models.password_resets.countDocuments(), 0);
+      assert.equal(await models.admin_audit.countDocuments({ action: 'staff_invited' }), 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
   });
 });
 
@@ -520,6 +609,28 @@ describe('HTTP and authentication', () => {
       .expect('Location', 'http://localhost:5173/auth/login?error=google_unavailable');
     await confirmedPatch(admin.agent, '/api/auth/integrations/google', { enabled: true });
     await request(app).get('/api/auth/google/status').expect(200).expect(res => assert.equal(res.body.data.enabled, true));
+  });
+  it('words the confirmation email for the action being confirmed', async () => {
+    const admin = await account(['superadmin']);
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    const originalFetch = globalThis.fetch;
+    config.BREVO_API_KEY = 'xkeysib-confirmation-test';
+    config.BREVO_FROM_EMAIL = 'security@example.com';
+    let email;
+    globalThis.fetch = async (_url, options) => { email = JSON.parse(options.body); return Response.json({ id: 'confirmation-email' }); };
+    try {
+      await admin.agent.post('/api/auth/integrations/request-otp').send({ purpose: 'anything' }).expect(400);
+      await admin.agent.post('/api/auth/integrations/request-otp').send({ purpose: 'account_deletion' }).expect(200);
+      assert.equal(email.subject, 'Confirm Shuddle Arena account deletion');
+      assert.match(email.htmlContent, /Use this code to confirm deleting a user account in Shuddle Arena\./);
+      assert.doesNotMatch(email.htmlContent, /integration/);
+      await admin.agent.post('/api/auth/integrations/request-otp').send({ force: true }).expect(200);
+      assert.match(email.htmlContent, /reset the integration settings to the server defaults/);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
   });
   it('unlocks with one emailed code, then needs only the admin PIN per integration change', async () => {
     const admin = await account(['superadmin']);
