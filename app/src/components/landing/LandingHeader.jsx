@@ -1,6 +1,6 @@
 import { Button } from '../ui/Button';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import arenaLogo from '../../assets/sa-new-logo-transparent.svg';
 import arenaLogoWhite from '../../assets/sa-new-logo-transparent-white.svg';
 import { Moon, Sun } from 'lucide-react';
@@ -12,8 +12,35 @@ const navItems = [
   { label: 'Location', href: '/#locations' },
 ];
 
+// Probe line in the middle of the 60px bar: the tone flips as a section's edge passes under it.
+const PROBE_Y = 30;
+
 export default function LandingHeader({ theme = 'light', onToggleTheme = () => {} }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [overDark, setOverDark] = useState(false);
+  const { pathname } = useLocation();
+
+  // Sections with dark backgrounds opt in with data-nav-tone="dark"; the transparent bar switches to light ink over them.
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      setOverDark([...document.querySelectorAll('[data-nav-tone="dark"]')].some((section) => {
+        const { top, bottom } = section.getBoundingClientRect();
+        return top <= PROBE_Y && bottom > PROBE_Y;
+      }));
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(check); };
+    schedule();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [pathname]);
+
   const themeToggle = (
     <button type="button" className="arena-theme-toggle" onClick={onToggleTheme}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -23,12 +50,16 @@ export default function LandingHeader({ theme = 'light', onToggleTheme = () => {
   );
 
   return (
-    <header className="arena-header">
+    <header className="arena-header" data-tone={overDark ? 'dark' : undefined}>
       <div className="arena-header-bar">
       <div className="arena-container">
         <div className="arena-header-inner">
-          <Link to="/" id="header-logo-link" onClick={() => setIsMenuOpen(false)}>
-            <img src={theme === 'dark' ? arenaLogoWhite : arenaLogo} alt="Shuddle Arena" className="arena-header-logo" />
+          {/* Router ignores a link to the current page, so on "/" scroll back to the hero by hand. */}
+          <Link to="/" id="header-logo-link" onClick={() => {
+            setIsMenuOpen(false);
+            if (pathname === '/') document.getElementById('home')?.scrollIntoView();
+          }}>
+            <img src={theme === 'dark' || overDark ? arenaLogoWhite : arenaLogo} alt="Shuddle Arena" className="arena-header-logo" />
           </Link>
 
           <nav aria-label="Main navigation" className="arena-desktop-nav hidden">

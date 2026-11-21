@@ -9,6 +9,10 @@ export function resultsRouter(models, connection, auth) {
   const controller = createResultsController(models, connection);
   const manager = [auth, roles('tournament_organizer')];
 
+  // Signed-out, read-only tournament views for the landing page; the global read rate limit covers them.
+  router.get('/public/tournaments', controller.guestTournaments);
+  router.get('/public/tournaments/:id/results', controller.guestResults);
+  router.get('/public/tournaments/:id/categories/:catId/results', controller.guestCategory);
   router.get('/tournaments/:id/categories/:catId/results', auth, controller.category);
   router.get('/tournaments/:id/results', auth, controller.results);
   router.get('/tournaments/:id/champions', ...manager, controller.champions);

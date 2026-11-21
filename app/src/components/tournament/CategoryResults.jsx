@@ -15,7 +15,7 @@ const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', {
 }).format(new Date(value)) : null;
 
 /** Category standings, bracket and placements; refreshes every 3 seconds like Live scores. */
-export function useCategoryResults(tournamentId, categoryId, { poll = true } = {}) {
+export function useCategoryResults(tournamentId, categoryId, { poll = true, source = resultsApi.category } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -23,7 +23,7 @@ export function useCategoryResults(tournamentId, categoryId, { poll = true } = {
   const load = useCallback(async () => {
     if (!tournamentId || !categoryId) return;
     try {
-      const result = await resultsApi.category(tournamentId, categoryId);
+      const result = await source(tournamentId, categoryId);
       setData(result?.data ?? null);
       setError('');
     } catch (failure) {
@@ -31,7 +31,7 @@ export function useCategoryResults(tournamentId, categoryId, { poll = true } = {
     } finally {
       setLoading(false);
     }
-  }, [tournamentId, categoryId]);
+  }, [tournamentId, categoryId, source]);
 
   useEffect(() => {
     const first = window.setTimeout(load, 0);
