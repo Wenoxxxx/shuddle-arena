@@ -82,8 +82,12 @@ export async function respondToInvite(models, connection, actor, inviteeId, stat
  * Create a staff account for a new email and mail it a one-time set-password link.
  * If the email cannot be sent the account is removed again, so a retry starts clean.
  */
+/** Whether an emailed staff invite was never taken up, so inviting the same email again resends it. */
+export const awaitingSetup = user => Boolean(user.staff?.invitedBy && !user.passwordHash && !user.googleId);
+
 export async function inviteStaffByEmail(models, connection, config, actor, email) {
-  if (await models.users.exists({ email })) fail(409, 'CONFLICT', 'An account with this email already exists; change its roles instead');
+  const existing = await models.users.findOne({ email }).select('+passwordHash');
+  if (existing && !awaitingSetup(existing)) fail(409, 'CONFLICT', 'An account with this email already exists; change its roles instead');
   // Sent through Brevo directly, as password recovery is, so the invite really goes out in development too.
   const { credentials } = await resendSettings(models, config);
   if (!recoveryConfigured(credentials) || !await integrationEnabled(models, 'resend')) {
@@ -91,7 +95,13 @@ export async function inviteStaffByEmail(models, connection, config, actor, emai
   }
   const token = randomBytes(32).toString('hex');
   const now = new Date();
-  const user = await connection.transaction(async session => {
+  const user = existing ? await connection.transaction(async session => {
+    // A new link replaces any earlier one, so only the latest email works.
+    await models.password_resets.deleteMany({ userId: existing._id }, { session });
+    await models.password_resets.create([{ userId: existing._id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(now.getTime() + 24 * 3600000) }], { session });
+    await models.admin_audit.create([{ actorId: actor._id, targetId: existing._id, targetType: 'staff', action: 'staff_invite_resent', reason: `Resent invite to ${email}`, after: existing.staff.status }], { session });
+    return existing;
+  }) : await connection.transaction(async session => {
     // Names are required by the schema; the staff member replaces these placeholders after signing in.
     const created = setStaffStatus(new models.users({ email, status: 'active', roles: [], profile: { firstName: email.split('@')[0], lastName: 'Staff' } }),
       'active', { invitedBy: actor._id, invitedAt: now });
@@ -112,6 +122,10 @@ export async function inviteStaffByEmail(models, connection, config, actor, emai
       `Then sign in with ${email}. If you were not expecting this, ignore this message.`,
     ].join('\n'),
   }).then(() => true, () => false);
+  if (!sent && existing) {
+    await models.password_resets.deleteMany({ userId: user._id });
+    fail(503, 'DELIVERY_FAILED', 'Invitation email could not be sent.');
+  }
   if (!sent) {
     await Promise.all([
       models.users.deleteOne({ _id: user._id }),

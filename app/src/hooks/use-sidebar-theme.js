@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { revealThemeChange } from './theme-view-transition';
-import { applyTheme, readTheme, THEME_KEY } from './theme-storage';
+import { applyTheme, readTheme, THEME_EVENT, THEME_KEY } from './theme-storage';
 
 /**
  * Dashboard theme state, persisted to localStorage.
@@ -19,8 +19,13 @@ export function useSidebarTheme() {
     const syncTheme = event => {
       if (event.key === THEME_KEY || event.key === null) setTheme(readTheme());
     };
+    const syncSameTab = () => setTheme(readTheme());
     window.addEventListener('storage', syncTheme);
-    return () => window.removeEventListener('storage', syncTheme);
+    window.addEventListener(THEME_EVENT, syncSameTab);
+    return () => {
+      window.removeEventListener('storage', syncTheme);
+      window.removeEventListener(THEME_EVENT, syncSameTab);
+    };
   }, []);
 
   const toggleTheme = useCallback(() => {

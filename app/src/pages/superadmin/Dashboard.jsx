@@ -9,7 +9,7 @@ import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
-import { adminApi, integrationApi } from '../../lib/api';
+import { adminApi, integrationApi, problemApi } from '../../lib/api';
 import { integrationIcon, integrationKeys, integrationLabel } from '../../lib/integrations';
 
 const DONUT_COLORS = ['#0c6017', '#17842a', '#6fbf73', '#b4e9bb'];
@@ -32,11 +32,11 @@ export default function Dashboard() {
   const [reportLoading, setReportLoading] = useState(true);
   const [audience, setAudience] = useState(null);
   const [audienceLoading, setAudienceLoading] = useState(true);
-  const [openDisputes, setOpenDisputes] = useState(null);
+  const [openProblems, setOpenProblems] = useState(null);
   useEffect(() => {
     let active = true;
-    adminApi.disputes().then(({ data }) => { if (active) setOpenDisputes(data.filter(item => ['pending', 'open', 'in_progress'].includes(item.status)).length); })
-      .catch(() => { if (active) setOpenDisputes(null); });
+    problemApi.list().then(({ data }) => { if (active) setOpenProblems(data.filter(item => ['pending', 'open', 'in_progress'].includes(item.status)).length); })
+      .catch(() => { if (active) setOpenProblems(null); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -85,13 +85,13 @@ export default function Dashboard() {
     {overviewLoading && <span role="status" className="sr-only">Loading platform overview…</span>}
     <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,3fr)_minmax(0,2fr)]" aria-label="Platform statistics">
       <div className="grid min-w-0 h-full auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-2 [&_[data-slot=card]]:h-full">
-        {overviewLoading ? [["Users", Users], ["Bookings", CalendarDays], ["Paid revenue", DollarSign], ["Tournaments", Trophy], ["Courts", Building2], ["Disputes", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
+        {overviewLoading ? [["Users", Users], ["Bookings", CalendarDays], ["Paid revenue", DollarSign], ["Tournaments", Trophy], ["Courts", Building2], ["Open problems", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : <>
         <StatCard title="Users" value={String(overview?.users ?? '—')} icon={Users} accent="green" />
         <StatCard title="Bookings" value={String(overview?.bookings ?? '—')} icon={CalendarDays} accent="blue" />
         <StatCard title="Paid revenue (PHP)" value={paidRevenue == null ? '—' : `₱${paidRevenue.toLocaleString()}`} icon={DollarSign} trend={paidCount == null ? undefined : `${paidCount} paid`} accent="amber" />
         <StatCard title="Tournaments" value={String(overview?.tournaments ?? '—')} icon={Trophy} accent="purple" />
         <StatCard title="Courts" value={String(overview?.courts ?? '—')} icon={Building2} accent="teal" />
-        <Link to="/superadmin/disputes" className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><StatCard title="Open disputes" value={openDisputes == null ? '—' : String(openDisputes)} icon={ShieldCheck} accent="red" /></Link>
+        <Link to="/superadmin/problems" className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><StatCard title="Open problems" value={openProblems == null ? '—' : String(openProblems)} icon={ShieldCheck} accent="red" /></Link>
         </>}
       </div>
       <Card size="sm" className="h-full min-h-[300px]"><CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3"><div><CardTitle>Revenue and bookings</CardTitle><p className="mt-1 text-xs text-muted-foreground">Paid PHP revenue and bookings per day, last 90 days</p></div><Link to="/superadmin/reports" className="admin-dashboard-link">Full report <ArrowUpRight size={15} aria-hidden="true" /></Link></CardHeader><CardContent className="flex min-h-0 flex-1 flex-col">

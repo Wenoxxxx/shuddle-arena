@@ -4,7 +4,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Textarea } from '../../components/ui/textarea';
 import { FormSelect } from '../../components/ui/FormSelect';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -85,7 +87,7 @@ export default function PaymentReviewPage() {
   if (error) {
     return (
       <Page>
-        <PageHeader eyebrow="Entries" title="Payment review" />
+        <PageHeader title="Payment review" />
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>
         <Button size="sm" variant="outline" className="w-fit" onClick={() => navigate('/organizer/payments')}>
           <ArrowLeft size={14} /> Back to payments
@@ -93,7 +95,7 @@ export default function PaymentReviewPage() {
       </Page>
     );
   }
-  if (!review) return <Page><p className="text-sm text-muted-foreground">Loading payment…</p></Page>;
+  if (!review) return <Page><Skeleton role="status" aria-label="Loading payment" className="h-32 w-full" /></Page>;
 
   const { entry, decision, canDecide, amountMismatch } = review;
 
@@ -108,11 +110,11 @@ export default function PaymentReviewPage() {
         description={`${entry.entryCode} · ${entry.category}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
       />
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="font-display text-xl text-foreground">
+              <CardTitle>
                 {review.manual ? 'Manual cash payment' : 'Proof of payment'}
               </CardTitle>
               <CardDescription>{review.manual
@@ -166,9 +168,9 @@ export default function PaymentReviewPage() {
         </CardContent>
       </Card>
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
-          <CardTitle className="font-display text-lg text-foreground">Entry</CardTitle>
+          <CardTitle>Entry</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div><p className="text-xs uppercase text-muted-foreground">Entry status</p><p className="capitalize text-foreground">{entry.status.replaceAll('_', ' ')}</p></div>
@@ -180,20 +182,20 @@ export default function PaymentReviewPage() {
       {canDecide && <EditLockNotice lock={lock} />}
       {canDecide ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card className="border-0 bg-card shadow-sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="font-display text-lg text-foreground">Confirm payment</CardTitle>
+              <CardTitle>Confirm payment</CardTitle>
               <CardDescription>The entry becomes active and the players are told they are ready to compete.</CardDescription>
             </CardHeader>
             <CardContent>
-              <Button className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={Boolean(busy) || !lock.canEdit || amountMismatch} onClick={() => decide('confirm')}>
+              <Button disabled={Boolean(busy) || !lock.canEdit || amountMismatch} onClick={() => decide('confirm')}>
                 <Check size={15} /> {busy === 'confirm' ? 'Confirming…' : 'Confirm payment'}
               </Button>
             </CardContent>
           </Card>
-          <Card className="border-0 bg-card shadow-sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="font-display text-lg text-foreground">Reject proof</CardTitle>
+              <CardTitle>Reject proof</CardTitle>
               <CardDescription>The player can send a new proof before the deadline.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -203,12 +205,11 @@ export default function PaymentReviewPage() {
                 onValueChange={setReason}
                 options={[{ value: '', label: 'Choose a reason' }, ...PAYMENT_REJECTION_OPTIONS]}
               />
-              <textarea
+              <Textarea
                 value={note}
                 onChange={event => setNote(event.target.value)}
                 maxLength={1000}
                 placeholder={reason === 'other' ? 'Explain the rejection…' : 'Optional note to the player…'}
-                className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               />
               <Button variant="destructive" disabled={Boolean(busy) || !lock.canEdit} onClick={() => decide('reject')}>
                 <X size={15} /> {busy === 'reject' ? 'Rejecting…' : 'Reject proof'}
@@ -217,9 +218,9 @@ export default function PaymentReviewPage() {
           </Card>
         </div>
       ) : decision ? (
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardHeader>
-            <CardTitle className="font-display text-lg text-foreground">Decision</CardTitle>
+            <CardTitle>Decision</CardTitle>
             <CardDescription>This decision is final and the page is read-only.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">

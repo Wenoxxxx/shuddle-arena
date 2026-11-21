@@ -177,3 +177,12 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Sign-out dialog: one short rise on open, answering the click; skipped for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .signout-dialog { animation: signout-rise 180ms cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes signout-rise {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}

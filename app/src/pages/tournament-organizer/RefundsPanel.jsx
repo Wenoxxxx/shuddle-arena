@@ -2,7 +2,9 @@ import { Banknote, CheckCircle2, RefreshCw, Wallet, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Textarea } from '../../components/ui/textarea';
 import { FormSelect } from '../../components/ui/FormSelect';
 import { Input } from '../../components/ui/input';
 import StatCard from '../../components/dashboard/StatCard';
@@ -72,11 +74,11 @@ function DecisionForm({ refund, onDone }) {
         </label>
       </div>}
       <label className="grid min-w-0 gap-1.5 text-sm font-medium">{decision === 'denied' ? 'Reason (required)' : 'Note (optional)'}
-        <textarea className="min-h-20 min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm" maxLength={1000}
+        <Textarea className="min-h-20 min-w-0" maxLength={1000}
           required={decision === 'denied'} value={note} onChange={event => setNote(event.target.value)} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !lock.canEdit} className="bg-brand-accent text-white hover:bg-[#094d12]">{busy ? 'Saving…' : 'Save decision'}</Button>
+        <Button type="submit" disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : 'Save decision'}</Button>
       </div>
     </form>
   );
@@ -99,11 +101,11 @@ function RefundDetail({ refund, onClose, onDone }) {
     }
   }
   return (
-    <Card className="border-brand-accent/30 bg-card shadow-sm">
+    <Card className="border-brand-accent/30">
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <CardTitle className="truncate font-display text-lg" title={refund.names}>{refund.names}</CardTitle>
+            <CardTitle className="truncate" title={refund.names}>{refund.names}</CardTitle>
             <CardDescription className="break-words">{refund.entryCode} · {refund.category} · {refund.tournament}</CardDescription>
           </div>
           <Button size="icon-xs" variant="ghost" aria-label="Close refund" onClick={onClose}><X size={14} /></Button>
@@ -180,10 +182,10 @@ export default function RefundsPanel() {
           try { setSelected((await refundApi.get(selected.id))?.data ?? null); } catch { setSelected(null); }
           reload();
         }} />}
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader className="space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="font-display text-xl text-foreground">Refund queue</CardTitle>
+            <CardTitle>Refund queue</CardTitle>
             <SearchInput placeholder="Search entry code" value={query} onChange={event => setQuery(event.target.value)} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -199,7 +201,7 @@ export default function RefundsPanel() {
               <p className="text-destructive">{error}</p>
               <Button size="sm" variant="outline" onClick={reload}><RefreshCw size={14} /> Retry</Button>
             </div>
-          ) : rows === null ? <p className="py-6 text-sm text-muted-foreground">Loading refunds…</p>
+          ) : rows === null ? <Skeleton role="status" aria-label="Loading refunds" className="h-32 w-full" />
             : rows.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No refunds match these filters.</p>
               : (
                 <DataTable headers={['Entry', 'Source', 'Amount', 'Status', 'Requested', { label: 'Actions', align: 'right' }]}>

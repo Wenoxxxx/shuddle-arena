@@ -8,7 +8,10 @@ import Pager from '../../components/shared/Pager';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { FormSelect } from '../../components/ui/FormSelect';
+import DatePicker from '../../components/shared/DatePicker';
 import { Input } from '../../components/ui/input';
+import { Skeleton } from '../../components/ui/skeleton';
 import { schedulingApi, apiRequest } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
@@ -43,16 +46,13 @@ function CourtForm({ bookingsCourts, revision, onSave, saving }) {
   const [endTime, setEndTime] = useState('17:00');
   const [windows, setWindows] = useState([]);
   return <Card>
-    <CardHeader><CardTitle className="text-base">Add tournament court</CardTitle></CardHeader>
+    <CardHeader><CardTitle>Add tournament court</CardTitle></CardHeader>
     <CardContent className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <Input aria-label="Court name or number" placeholder="Court 1" value={name} onChange={event => setName(event.target.value)} />
-        <select aria-label="Linked booking court" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm"
-          value={courtListingId} onChange={event => setCourtListingId(event.target.value)}>
-          <option value="">No booking-system link</option>
-          {bookingsCourts.map(court => <option key={court._id} value={court._id}>{court.name}</option>)}
-        </select>
-        <Input aria-label="Availability date in Manila" type="date" value={date} onChange={event => setDate(event.target.value)} />
+        <FormSelect label="Linked booking court" value={courtListingId} onValueChange={setCourtListingId}
+          options={[{ value: '', label: 'No booking-system link' }, ...bookingsCourts.map(court => ({ value: court._id, label: court.name }))]} />
+        <DatePicker value={date} placeholder="Availability date (Manila)" onChange={setDate} />
         <div className="grid grid-cols-2 gap-2">
           <Input aria-label="Window starts in Manila" type="time" value={startTime} onChange={event => setStartTime(event.target.value)} />
           <Input aria-label="Window ends in Manila" type="time" value={endTime} onChange={event => setEndTime(event.target.value)} />
@@ -205,9 +205,9 @@ export default function SchedulePage() {
   }
 
   return <Page>
-    <PageHeader eyebrow="Competition" title="Schedule" description="Generate, review and publish tournament match times." />
+    <PageHeader title="Schedule" description="Generate, review and publish tournament match times." />
     {!current?.tournament && !current?.loading ? <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      Choose a current tournament in Settings to manage its schedule.
+      Choose a current tournament on the Dashboard to manage its schedule.
     </p> : (
       <div className="space-y-4">
         {currentTournament && <SubTabs tabs={TABS.map(item => item.value === 'conflicts'
@@ -217,10 +217,10 @@ export default function SchedulePage() {
         {loadError && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
           {loadError}<Button size="sm" variant="outline" onClick={() => { setLoading(true); load(); }}>Retry</Button>
         </p>}
-        {loading ? <p className="text-sm text-muted-foreground" role="status">Loading schedule…</p> : !schedule ? null : (
+        {loading ? <Skeleton role="status" aria-label="Loading schedule" className="h-64 w-full" /> : !schedule ? null : (
           <>
             {tab === 'generate' && <Card>
-              <CardHeader><CardTitle className="text-base">Generate schedule</CardTitle></CardHeader>
+              <CardHeader><CardTitle>Generate schedule</CardTitle></CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">Only matches from locked category draws are scheduled. Round-robin bracket rounds run before knockout rounds. Bye matches are skipped.</p>
                 <CourtPlanner id={tournamentId} version={schedule.tournament.scheduleRevision} summaryOnly />
@@ -297,7 +297,7 @@ export default function SchedulePage() {
 
             {tab === 'conflicts' && <>
               {unscheduledCount > 0 && <Card className="border-destructive/40">
-                <CardHeader><CardTitle className="text-base">Matches without a time ({unscheduledCount})</CardTitle></CardHeader>
+                <CardHeader><CardTitle>Matches without a time ({unscheduledCount})</CardTitle></CardHeader>
                 <CardContent className="space-y-2">
                   <p className="text-sm text-muted-foreground">These are not conflicts — they were never placed on a court. Publishing stays blocked until they all have a time.</p>
                   {unscheduled.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -333,7 +333,7 @@ export default function SchedulePage() {
 
             {tab === 'courts' && <>
               {affectedMatches.length > 0 && <Card>
-                <CardHeader><CardTitle className="text-base">Affected matches to reassign</CardTitle></CardHeader>
+                <CardHeader><CardTitle>Affected matches to reassign</CardTitle></CardHeader>
                 <CardContent className="space-y-2">
                   {affectedMatches.map(match => <p key={match._id} className="break-words text-sm text-muted-foreground">
                     {match.round} · {match.matchNumber}: {match.labelA || 'TBD'} vs {match.labelB || 'TBD'}

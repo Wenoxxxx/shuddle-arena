@@ -5,7 +5,9 @@
    (which would re-cover-scale the brand image and shift every element). */
 html:has(.auth-page) { scrollbar-gutter: stable; }
 
-.auth-page {
+/* .auth-fields lets a form outside the auth screens (e.g. Settings > Security) reuse the same password inputs. */
+.auth-page,
+.auth-fields {
   --auth-field-gap: 14px;
   --auth-label-gap: 8px;
   --auth-section-gap: 22px;
@@ -19,6 +21,8 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   --ring: var(--color-brand-accent);
   --font-display: 'Geist', system-ui, sans-serif;
   --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+.auth-page {
   min-height: 100svh;
   background: var(--color-brand-bg);
   color: var(--color-brand-text);
@@ -26,7 +30,15 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 }
 .auth-page :is(h1, h2, h3) { font-family: var(--font-display); font-weight: 500; letter-spacing: -.035em; }
 /* shadcn Input ships rounded-lg; square it to the control radius. */
-.auth-page [data-slot='input'] { border-radius: var(--auth-control-radius); }
+.auth-page [data-slot='input'],
+.auth-fields [data-slot='input'] { border-radius: var(--auth-control-radius); }
+.auth-fields [data-slot='input'] { height: var(--auth-control-height); }
+.auth-fields label { font-size: 12px; }
+.auth-fields svg { width: 16px; height: 16px; flex-shrink: 0; }
+.auth-fields .auth-checklist svg { width: 12px; height: 12px; }
+.dark .auth-fields .auth-error { color: #ffb4ab; }
+.dark .auth-fields .auth-checklist li[data-met='true'] { color: #8cd797; }
+.dark .auth-fields .auth-password-toggle:hover { color: #8cd797; }
 .auth-shell {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

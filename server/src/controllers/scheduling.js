@@ -1,9 +1,7 @@
 import { playerName } from '../../../shared/player-name.mjs';
 import { id } from '../validators/common.js';
-import { fail } from '../utils/http.js';
+import { escapeRegex, fail } from '../utils/http.js';
 import { createSchedulingService } from '../services/scheduling.js';
-
-const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Raw conflict codes never reach the UI: organisers only see the human-readable message.
 const publicConflict = conflict => Object.fromEntries(Object.entries(conflict).filter(([key]) => key !== 'type'));

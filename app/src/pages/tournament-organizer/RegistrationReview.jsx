@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Textarea } from '../../components/ui/textarea';
 import { FormSelect } from '../../components/ui/FormSelect';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -31,11 +33,11 @@ function fmtDateTime(value) {
 
 function PlayerCard({ entryId, player, onView, viewing }) {
   return (
-    <Card className="border-0 bg-card shadow-sm">
+    <Card>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
+            <CardTitle className="flex items-center gap-2">
               <PrivatePicture subjectId={player.id} entryId={entryId} profile={player} size="full" /><span className="min-w-0 break-words">{player.name}</span>
             </CardTitle>
             <CardDescription>
@@ -109,11 +111,11 @@ function GuestCard({ guest, onViewGuest, viewing, onEdit, frozen }) {
     }
   };
   return (
-    <Card className="border-0 bg-card shadow-sm">
+    <Card>
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
+            <CardTitle className="flex items-center gap-2">
               <span className="min-w-0 break-words">{guest.name}</span>
             </CardTitle>
             <CardDescription>
@@ -305,7 +307,7 @@ export default function RegistrationReviewPage() {
   if (error) {
     return (
       <Page>
-        <PageHeader eyebrow="Entries" title="Registration review" />
+        <PageHeader title="Registration review" />
         <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
         <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={() => navigate('/organizer/registrations')}>
           <ArrowLeft size={14} /> Back to registrations
@@ -314,7 +316,7 @@ export default function RegistrationReviewPage() {
     );
   }
   if (!entry) {
-    return <Page><p className="text-sm text-muted-foreground">Loading registration…</p></Page>;
+    return <Page><Skeleton role="status" aria-label="Loading registration" className="h-32 w-full" /></Page>;
   }
 
   const reviewing = entry.status === 'under_review';
@@ -341,11 +343,11 @@ export default function RegistrationReviewPage() {
         description={`${categoryLabel(entry.category)}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
       />
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <CardTitle className="font-display text-xl text-foreground">Entry summary</CardTitle>
+              <CardTitle>Entry summary</CardTitle>
               <CardDescription>Submitted {fmt(entry.submittedAt ?? entry.createdAt)}</CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -367,9 +369,9 @@ export default function RegistrationReviewPage() {
         {(entry.guests ?? []).map(guest => <GuestCard key={`${entry._id}-guest-${guest.index}`} guest={guest} onViewGuest={openGuestDocument} viewing={viewing} onEdit={editGuest} frozen={['approved', 'active'].includes(entry.status)} />)}
       </div>
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
+          <CardTitle className="flex items-center gap-2">
             <ShieldAlert size={18} /> Screening flags
           </CardTitle>
         </CardHeader>
@@ -385,23 +387,23 @@ export default function RegistrationReviewPage() {
       {reviewing && <EditLockNotice lock={lock} />}
       {reviewing ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card className="border-0 bg-card shadow-sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="font-display text-lg text-foreground">Approve entry</CardTitle>
+              <CardTitle>Approve entry</CardTitle>
               <CardDescription>
                 Approving holds a slot, issues a unique entry code, and starts the payment deadline. Identity is decided by Super Admin verification, not here.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Button className="bg-brand-accent text-white hover:bg-[#094d12]" disabled={Boolean(busy) || !lock.canEdit} onClick={() => decide('approve')}>
+              <Button disabled={Boolean(busy) || !lock.canEdit} onClick={() => decide('approve')}>
                 <Check size={15} /> {busy === 'approve' ? 'Approving…' : 'Approve entry'}
               </Button>
             </CardContent>
           </Card>
 
-          <Card className="border-0 bg-card shadow-sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="font-display text-lg text-foreground">Reject entry</CardTitle>
+              <CardTitle>Reject entry</CardTitle>
               <CardDescription>Choose the preset reason. A note is optional unless you pick Other.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -427,12 +429,11 @@ export default function RegistrationReviewPage() {
                   options={[{ value: '', label: 'Choose a guest' }, ...(entry.guests ?? []).map(guest => ({ value: String(guest.index), label: guest.name }))]}
                 />
               )}
-              <textarea
+              <Textarea
                 value={note}
                 onChange={event => setNote(event.target.value)}
                 placeholder={rejectionReason === 'other' ? 'Explain the rejection…' : 'Optional note to the player…'}
                 maxLength={1000}
-                className="min-h-24 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               />
               <Button variant="destructive" disabled={Boolean(busy) || !lock.canEdit} onClick={() => decide('reject')}>
                 <X size={15} /> {busy === 'reject' ? 'Rejecting…' : 'Reject entry'}
@@ -441,9 +442,9 @@ export default function RegistrationReviewPage() {
           </Card>
         </div>
       ) : entry.decision ? (
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardHeader>
-            <CardTitle className="font-display text-lg text-foreground">Decision</CardTitle>
+            <CardTitle>Decision</CardTitle>
             <CardDescription>This entry is locked and can no longer be approved or rejected.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
@@ -467,20 +468,19 @@ export default function RegistrationReviewPage() {
       ) : null}
 
       {canCancel && (
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardHeader>
-            <CardTitle className="font-display text-lg text-foreground">Cancel entry</CardTitle>
+            <CardTitle>Cancel entry</CardTitle>
             <CardDescription>
               Allowed until the day before the tournament. Paid entries are refunded while the draw is open. Once the draw is locked there is no refund, and the entry's unplayed matches become walkovers.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <textarea
+            <Textarea
               value={cancelReason}
               onChange={event => setCancelReason(event.target.value)}
               placeholder="Reason sent to the players…"
               maxLength={500}
-              className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
             <Button variant="destructive" disabled={Boolean(busy)} onClick={cancelEntry}>
               <X size={15} /> {busy === 'cancel' ? 'Cancelling…' : 'Cancel entry'}
@@ -490,9 +490,9 @@ export default function RegistrationReviewPage() {
       )}
 
       {entry.cancellation && (
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardHeader>
-            <CardTitle className="font-display text-lg text-foreground">{entry.cancellation.byOrganizer ? 'Cancelled by organizer' : 'Cancelled by player'}</CardTitle>
+            <CardTitle>{entry.cancellation.byOrganizer ? 'Cancelled by organizer' : 'Cancelled by player'}</CardTitle>
             <CardDescription>
               {entry.cancellation.byOrganizer
                 ? `The slot was released. ${entry.cancellation.refundStatus === 'refund_pending' ? 'A refund is pending in the refunds queue.' : 'No refund was queued.'}`
@@ -507,9 +507,9 @@ export default function RegistrationReviewPage() {
       )}
 
       {!reviewing && !entry.decision && !entry.cancellation && (
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardHeader>
-            <CardTitle className="font-display text-lg text-foreground">Locked</CardTitle>
+            <CardTitle>Locked</CardTitle>
             <CardDescription>
               This entry is {statusLabel(entry.status)} and cannot be approved or rejected again. No decision record is stored for it, so it has no entry code or payment deadline.
             </CardDescription>

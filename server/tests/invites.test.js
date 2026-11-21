@@ -209,9 +209,9 @@ describe('register another player and partner invites', () => {
       phone: '09171234567', birthdateConfirmed: true,
     }).expect(201);
     const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === twinB.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
 
     await searcher.agent.get('/api/players/partner-search').query({ q: 'Al' }).expect(422);
     const byName = await searcher.agent.get('/api/players/partner-search').query({ q: 'Alex Santos' }).expect(200);

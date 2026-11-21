@@ -8,6 +8,8 @@ import { Label } from '../../components/ui/label';
 import { SecretInput } from '../../components/ui/secret-input';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
+import { ACCOUNT_TABS, AccountSection } from '../../components/shared/AccountSettings';
 import { Skeleton } from '../../components/ui/skeleton';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
@@ -54,7 +56,7 @@ function currentValue(integration, field) {
   return entry.configured ? 'Current: saved' : '';
 }
 
-export default function SettingsPage() {
+function IntegrationsPanel() {
   const [integrations, setIntegrations] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -223,8 +225,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <Page className="mx-auto max-w-4xl">
-      <PageHeader title="Settings" description="Manage active platform integrations." />
+    <>
       <Card >
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -327,6 +328,21 @@ export default function SettingsPage() {
       </Card>
       {unlockSentTo && !unlocked && <SecondFactorDialog title="Verify to manage integrations." codeOnly sentTo={unlockSentTo} onClose={() => setUnlockSentTo('')} onVerified={() => setUnlocked(true)} />}
       {approval && <SecondFactorDialog title={approval.title} pinOnly={unlocked && !approval.forceOtp} forceOtp={approval.forceOtp} onClose={closeConfirmation} onVerified={() => { setUnlocked(true); return runApproval(); }} />}
+    </>
+  );
+}
+
+const superadminTabs = [{ value: 'integrations', label: 'Integrations' }, ...ACCOUNT_TABS];
+
+/** Superadmin settings: platform integrations plus the account sections every role has. */
+export default function SettingsPage() {
+  const [tab, setTab] = useTabParam('tab', 'integrations');
+  const current = superadminTabs.some(item => item.value === tab) ? tab : 'integrations';
+  return (
+    <Page className="mx-auto max-w-4xl">
+      <PageHeader title="Settings" description="Platform integrations, your password, appearance and about." />
+      <SubTabs tabs={superadminTabs} value={current} onChange={setTab} label="Settings sections" />
+      {current === 'integrations' ? <IntegrationsPanel /> : <AccountSection tab={current} />}
     </Page>
   );
 }

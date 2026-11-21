@@ -4,7 +4,7 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Checkbox } from '../../components/ui/checkbox';
 import { authApi, dashboardPath } from '../../lib/api';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Check, ArrowLeft } from 'lucide-react';
 import AuthLayout from '../../components/auth/AuthLayout';
@@ -40,10 +40,10 @@ export default function SignUp() {
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (step !== 3 || resendAt <= now) return;
+    if (resendAt <= now) return;
     const timer = setTimeout(() => setNow(Date.now()), 1000);
     return () => clearTimeout(timer);
-  }, [step, resendAt, now]);
+  }, [resendAt, now]);
   const resendWait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const googleReturn = new URLSearchParams(window.location.search).get('google') === 'complete';
   const [pendingGoogle, setPendingGoogle] = useState(null);
@@ -60,11 +60,51 @@ export default function SignUp() {
     }).finally(() => { if (active) setCheckingGoogle(false); });
     return () => { active = false; };
   }, [googleReturn]);
+  // Google sign-up must prove the inbox with an emailed code before it may set a password.
+  const googleCodeStep = Boolean(pendingGoogle?.codeRequired);
+  const googleCodeSent = useRef(false);
+  const sendGoogleCode = async () => {
+    setError('');
+    setIsLoading(true);
+    try {
+      await authApi.requestGoogleCode();
+      setCode('');
+      const sentAt = Date.now();
+      setNow(sentAt);
+      setResendAt(sentAt + RESEND_SECONDS * 1000);
+    } catch (failure) {
+      // A code sent moments ago (reload) is still valid; only real failures are shown.
+      if (failure.code !== 'TOO_SOON') setError(failure.message);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (!googleCodeStep || googleCodeSent.current) return;
+    googleCodeSent.current = true;
+    sendGoogleCode();
+  }, [googleCodeStep]);
+  const verifyGoogleCode = async (event) => {
+    event.preventDefault();
+    if (code.length !== 6 || isLoading) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      await authApi.verifyGoogleCode(code);
+      setPendingGoogle(previous => ({ ...previous, codeRequired: false }));
+    } catch (failure) {
+      setError(failure.message);
+      setCode('');
+    } finally {
+      setIsLoading(false);
+    }
+  };
   const oauthError = new URLSearchParams(window.location.search).get('error');
   const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
     : oauthError === 'google_account_exists' ? 'This email already has a password account. Sign in with your password; Google accounts are not linked automatically.'
-      : oauthError === 'google_role' ? 'Choose a role before continuing with Google.'
-        : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
+      : oauthError === 'google_signup_exists' ? 'This Google account already has an account. Sign in instead.'
+        : oauthError === 'google_role' ? 'Choose a role before continuing with Google.'
+          : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
   const passwordMatches = isStrongPassword(form.password) && form.password === form.confirmPassword;
   const normalizedEmail = form.email.trim().toLowerCase();
@@ -203,6 +243,33 @@ export default function SignUp() {
 
       {checkingGoogle ? (
         <p role="status" className="text-brand-text-mute text-sm">Checking your Google sign-up…</p>
+      ) : googleCodeStep ? (
+        <div>
+          <div className="auth-heading">
+            <h1 className="auth-title">Verify your email</h1>
+            <p>
+              We sent a 6-digit code to <strong className="break-all font-medium text-brand-text">{pendingGoogle.email}</strong>. Enter it to continue to password creation. It expires in 15 minutes.
+            </p>
+          </div>
+          <form id="google-code-form" onSubmit={verifyGoogleCode} noValidate className="auth-form">
+            <OtpInput id="google-signup-code" value={code} onChange={setCode} />
+            <div className="auth-actions">
+              <Button id="google-verify-btn" type="submit" disabled={code.length !== 6 || isLoading} className="auth-primary">
+                {isLoading ? (
+                  <>
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                    Checking code…
+                  </>
+                ) : (
+                  'Verify and continue'
+                )}
+              </Button>
+              <Button type="button" variant="ghost" className="auth-resend" disabled={isLoading || resendWait > 0} onClick={sendGoogleCode}>
+                {resendWait > 0 ? `Resend code in ${resendWait}s` : 'Resend code'}
+              </Button>
+            </div>
+          </form>
+        </div>
       ) : pendingGoogle ? (
         <div>
           <div className="auth-heading">

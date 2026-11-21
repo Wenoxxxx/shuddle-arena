@@ -100,7 +100,7 @@
   const C = { c1: id(), c2: id(), c3: id(), vip: id() };
   const court = (key, name, courtNumber, type, hourlyRate, status = 'available', statusNote = '') => ({
     _id: C[key], name, courtNumber, type, hourlyRate, status, statusNote, openTime: '08:00', closeTime: '22:00',
-    description: `${name}: synthetic mat, LED lighting.`, bookingRevision: int(0), locking: int(0), createdAt: at(-120), updatedAt: at(-2),
+    description: `${name}: synthetic mat, LED lighting.`, bookingRevision: int(0), createdAt: at(-120), updatedAt: at(-2),
   });
   db.courts.insertMany([
     court('c1', 'Court 01', '01', 'standard', 450),
@@ -116,7 +116,7 @@
     const amount = { c1: 450, c2: 450, c3: 800, vip: 1200 }[courtKey] * hours;
     return {
       _id: B[key], courtId: C[courtKey], ...(playerKey ? { playerId: U[playerKey] } : {}), startAt, endAt: new Date(startAt.getTime() + hours * HOUR),
-      durationMinutes: int(hours * 60), amount, status, paymentStatus, source: 'online', locking: int(0),
+      durationMinutes: int(hours * 60), amount, status, paymentStatus, source: 'online',
       createdAt: at(days - 3), updatedAt: at(Math.min(days, 0)), ...extra,
     };
   };
@@ -137,7 +137,7 @@
     return {
       _id: P[key], userId: userKey ? U[userKey] : null, type: 'booking', bookingId: B[bookingKey], registrationId: null,
       amount: target.amount, currency: 'PHP', method, provider: method === 'cash' ? 'counter' : method, status,
-      createdAt: target.createdAt, paidAt: status === 'pending' ? null : target.createdAt, locking: int(0), ...extra,
+      createdAt: target.createdAt, paidAt: status === 'pending' ? null : target.createdAt, ...extra,
     };
   };
   db.payments.insertMany([
@@ -155,12 +155,12 @@
       _id: R.bookingProcessed, type: 'booking', bookingId: B.cancelledRefunded, registrationId: null, paymentId: P.cancelledRefunded,
       requestedBy: U.eli, amount: 450, refundedAmount: 450, currency: 'PHP', source: 'booking_cancelled', reason: 'Duplicate booking',
       status: 'processed', reference: 'GC-REF-0005', note: 'Verified duplicate; refunded via GCash.', decidedBy: U.staff, decidedAt: at(-4),
-      locking: int(0), createdAt: at(-5), updatedAt: at(-4),
+      createdAt: at(-5), updatedAt: at(-4),
     },
     {
       _id: R.bookingPending, type: 'booking', bookingId: B.cancelledPending, registrationId: null, paymentId: P.cancelledPending,
       requestedBy: U.faye, amount: 450, refundedAmount: null, currency: 'PHP', source: 'booking_cancelled', reason: 'Schedule conflict',
-      status: 'pending', reference: '', note: '', decidedBy: null, decidedAt: null, locking: int(0), createdAt: at(-1), updatedAt: at(-1),
+      status: 'pending', reference: '', note: '', decidedBy: null, decidedAt: null, createdAt: at(-1), updatedAt: at(-1),
     },
   ]);
 
@@ -185,7 +185,7 @@
     scoringSettings: scoring, tieBreak: { gameDifference: true, order: ['game_difference', 'point_difference', 'points_scored'] },
     contactPerson: { name: 'Oscar Organizer', phone: '639171111111', email: 'organizer@shuddle.local' },
     seriesId: T.done, editionNumber: int(key === 'done' ? 1 : 2), previousEditionId: key === 'done' ? null : T.done,
-    scheduleRevision: int(0), registrationRevision: int(0), locking: int(0), createdAt: at(startDay - 40), updatedAt: at(-1), ...extra,
+    scheduleRevision: int(0), registrationRevision: int(0), createdAt: at(startDay - 40), updatedAt: at(-1), ...extra,
   });
   db.tournaments.insertMany([
     tournament('done', 'Shuddle Open 2026', -20, 'completed', { completedAt: manila(-20, 18), resultsLockedAt: manila(-20, 19), schedulePublishedAt: at(-23) }),
@@ -201,8 +201,8 @@
     { tournamentId: T.open, createdBy: U.organizer, code: '731054', status: 'redeemed', redeemedBy: U.coOrganizer, expiresAt: at(-3), createdAt: at(-12), redeemedAt: at(-10) },
   ]);
   db.organizer_requests.insertMany([
-    { playerId: U.organizer, message: 'I run the Saturday club ladder.', status: 'approved', reviewedBy: U.staff, locking: int(0), createdAt: at(-70), resolvedAt: at(-69) },
-    { playerId: U.hana, message: 'I want to host a juniors cup.', status: 'pending', reviewedBy: null, locking: int(0), createdAt: at(-1), resolvedAt: null },
+    { playerId: U.organizer, message: 'I run the Saturday club ladder.', status: 'approved', reviewedBy: U.staff, createdAt: at(-70), resolvedAt: at(-69) },
+    { playerId: U.hana, message: 'I want to host a juniors cup.', status: 'pending', reviewedBy: null, createdAt: at(-1), resolvedAt: null },
   ]);
 
   const K = { doneSingles: id(), openSingles: id(), openDoubles: id() };
@@ -212,7 +212,7 @@
     stageFormats: { bracket: stageFormat, knockout: stageFormat },
     _id: K[key], tournamentId: T[tournamentKey], type, gender, levelLabel: 'Open', entryFee, slotLimit: int(slotLimit),
     format: 'single_elimination', qualifyPerGroup: int(1), knockoutStartAt: 'semis', drawStatus: null, drawRevision: int(0),
-    citySeparation: false, requiresBirthCert: false, thirdPlaceMatch: false, resultsRevision: int(0), locking: int(0),
+    citySeparation: false, requiresBirthCert: false, thirdPlaceMatch: false, resultsRevision: int(0),
     createdAt: at(-40), updatedAt: at(-1), ...extra,
   });
   db.tournament_categories.insertMany([
@@ -230,7 +230,7 @@
     teamName: players.map(p => db.users.findOne({ _id: U[p] }).profile.lastName).join(' / '),
     entryCode: code, submittedAt: at(-15), decision: 'approved', decidedBy: U.organizer, decidedAt: at(-14), approvedAt: at(-14),
     paymentDeadline: tournamentKey === 'open' ? manila(12, 23) : manila(-22, 23), playerHiddenBy: [], seed: null,
-    locking: int(0), createdAt: at(-16), updatedAt: at(-1), ...extra,
+    createdAt: at(-16), updatedAt: at(-1), ...extra,
   });
   db.tournament_registrations.insertMany([
     entry('d1', 'done', 'doneSingles', ['alex'], 'active', 'paid', 'ENT-SEED01', { seed: int(1) }),
@@ -257,7 +257,7 @@
       userId: U[userKey], type: 'tournament', bookingId: null, registrationId: E[entryKey], amount: target.amount, currency: 'PHP',
       method, provider: method === 'gcash' ? 'GCash' : 'Bank transfer', providerReference: ref, status,
       createdAt: at(-13), submittedBy: U[userKey], submittedAt: at(-13), paidAt: status === 'paid' ? at(-12) : null,
-      ...(status === 'paid' ? { confirmedBy: U.organizer, confirmedAt: at(-12) } : {}), locking: int(0),
+      ...(status === 'paid' ? { confirmedBy: U.organizer, confirmedAt: at(-12) } : {}),
     };
   };
   const withdrawnPayment = id();
@@ -273,7 +273,7 @@
   db.refunds.insertOne({
     _id: R.entryPending, type: 'tournament', bookingId: null, registrationId: E.oWithdrawn, paymentId: withdrawnPayment,
     requestedBy: U.dana, amount: 500, refundedAmount: null, currency: 'PHP', source: 'withdrawal', reason: 'Injury — Sprained ankle',
-    status: 'pending', reference: '', note: '', decidedBy: null, decidedAt: null, proofFileId: null, locking: int(0), createdAt: at(-3), updatedAt: at(-3),
+    status: 'pending', reference: '', note: '', decidedBy: null, decidedAt: null, proofFileId: null, createdAt: at(-3), updatedAt: at(-3),
   });
 
   // ------------------------------------------------------------------ completed bracket (semis + final) for the 2026 edition
@@ -300,7 +300,7 @@
   const match = (key, roundNo, position, round, matchNumber, hour, extra) => ({
     _id: M[key], tournamentId: T.done, categoryId: K.doneSingles, stage: 'knockout', roundNo: int(roundNo), position: int(position),
     gameNumber: int(roundNo === 1 ? position : 3), round, matchNumber, courtId: C.c3, scheduledAt: manila(-20, hour), scheduledEndAt: manila(-20, hour + 1),
-    scheduleLocked: true, scheduleHistory: [], drawRevision: int(1), scoreSequence: int(0), locking: int(0), createdAt: at(-24), updatedAt: manila(-20, hour + 1),
+    scheduleLocked: true, scheduleHistory: [], drawRevision: int(1), scoreSequence: int(0), createdAt: at(-24), updatedAt: manila(-20, hour + 1),
     ...extra,
   });
   db.matches.insertMany([
@@ -344,7 +344,8 @@
     { courtId: C.c2, playerId: U.bea, bookingId: B.completedCounter, rating: int(5), categoryRatings: { court: int(5), lighting: int(4), facilities: int(5) }, comment: 'Great floor grip.', helpfulVotes: int(2), createdAt: at(-1), updatedAt: null },
   ]);
   db.issue_reports.insertMany([
-    { courtId: C.vip, reportedBy: U.staff, assignedTo: U.owner, title: 'VIP 01 net torn', description: 'Net tape torn near the left post.', priority: 'high', status: 'in_progress', locking: int(0), createdAt: at(-2), resolvedAt: null },
+    { courtId: C.vip, reportedBy: U.staff, assignedTo: U.owner, title: 'VIP 01 net torn', description: 'Net tape torn near the left post.', priority: 'high', category: 'facility', status: 'in_progress', createdAt: at(-2), resolvedAt: null },
+    { courtId: null, reportedBy: U.staff, assignedTo: null, title: 'Booking page times out', description: 'The schedule page spins forever on slow connections.', priority: 'medium', category: 'system', status: 'open', createdAt: at(-1), resolvedAt: null },
   ]);
   db.reports.insertMany([
     { requestedBy: U.owner, tournamentId: null, type: 'revenue', period: { from: at(-30), to: NOW, label: 'Last 30 days' }, format: 'pdf', status: 'ready', fileUrl: '', createdAt: at(-1) },
