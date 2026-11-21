@@ -232,6 +232,7 @@ const collections = {
     required: ['targetId', 'targetType', 'action', 'reason', 'createdAt'],
     properties: {
       actorId: { bsonType: ['objectId', 'null'], description: 'Null for system actions such as automatic payment expiry' },
+      actorRoles: { bsonType: 'array', items: { bsonType: 'string' }, description: 'Set when the actor account is hard deleted, so audit filters by role still find the entry' },
       targetId: { bsonType: 'objectId' },
       targetType: { enum: ['user', 'staff', 'refund', 'issue', 'booking', 'payment', 'tournament', 'tournament_category', 'registration', 'court', 'integration', 'match', 'tournament_court', 'court_block', 'umpire_assignment', 'verification', 'verification_change_request', 'team', 'account_recovery'] },
       action: { bsonType: 'string' },
@@ -302,6 +303,7 @@ const collections = {
         }
       },
       actionUrl: { bsonType: 'string', description: 'Deep link, e.g. /player/tournaments' },
+      dedupeKey: { bsonType: 'string', description: 'Set on notices that must be sent once per user, e.g. booking-ending:<bookingId>' },
       readAt: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' }
     }
@@ -995,6 +997,7 @@ const collections = {
       title: { bsonType: 'string' },
       description: { bsonType: 'string' },
       priority: { enum: ['low', 'medium', 'high', 'critical'] },
+      category: { enum: ['system', 'facility'], description: 'system goes to superadmins, facility to staff; missing means facility' },
       status: { enum: ['open', 'in_progress', 'resolved', 'closed'] },
       createdAt: { bsonType: 'date' },
       resolvedAt: { bsonType: ['date', 'null'] }
@@ -1074,6 +1077,7 @@ const indexes = [
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'notifications', keys: { userId: 1, createdAt: -1 }, options: {} },
   { collection: 'notifications', keys: { userId: 1, readAt: 1 }, options: {} },
+  { collection: 'notifications', keys: { userId: 1, dedupeKey: 1 }, options: { unique: true, partialFilterExpression: { dedupeKey: { $exists: true } } } },
   { collection: 'courts', keys: { status: 1 }, options: {} },
   { collection: 'courts', keys: { name: 1 }, options: { unique: true } },
   { collection: 'bookings', keys: { courtId: 1, startAt: 1, endAt: 1 }, options: {} },

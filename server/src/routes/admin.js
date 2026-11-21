@@ -9,7 +9,7 @@ import { email } from '../validators/auth.js';
 import { courtInput } from '../validators/facilities.js';
 import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
-import { LISTED_STAFF, inviteStaffByEmail, setStaffStatus, staffRow } from '../services/staff.js';
+import { LISTED_STAFF, awaitingSetup, inviteStaffByEmail, setStaffStatus, staffRow } from '../services/staff.js';
 import { SPORTS, organizerSportOf } from '../services/sports.js';
 import { deletePictureFiles } from '../services/profile-pictures.js';
 import { playerName } from '../../../shared/player-name.mjs';
@@ -111,6 +111,8 @@ export function adminRouter(models, connection, config, auth) {
         await models.organizer_requests.deleteMany({ playerId: targetId }, { session });
         await models.tournament_organizers.deleteMany({ userId: targetId }, { session });
         await connection.db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${String(targetId)}"` } }, { session });
+        // The actor's roles go onto their past audit entries so the audit columns still place them once the user is gone.
+        await models.admin_audit.updateMany({ actorId: targetId }, { $set: { actorRoles: user.roles } }, { session });
         const before = { status: user.status, email: user.email, roles: user.roles, name: playerName(user.profile) };
         await models.admin_audit.create([{ actorId: req.user._id, targetId, targetType: 'user', action: 'account_deleted', reason: req.input.reason, before: JSON.stringify(before), after: 'hard_deleted' }], { session });
       });
@@ -124,10 +126,10 @@ export function adminRouter(models, connection, config, auth) {
       limit: z.coerce.number().int().min(1).max(100).default(20),
       actorRole: z.enum(['superadmin', 'court_owner', 'staff', 'player']).optional(),
     }).parse(req.query);
-    const actorFilter = {};
+    let actorFilter = {};
     if (actorRole) {
       const actorIds = await models.users.find({ roles: actorRole }).select('_id').lean();
-      actorFilter.actorId = { $in: actorIds.map(user => user._id) };
+      actorFilter = { $or: [{ actorId: { $in: actorIds.map(user => user._id) } }, { actorRoles: actorRole }] };
     }
     const [records, total] = await Promise.all([
       models.admin_audit.find(actorFilter).sort({ _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
@@ -150,51 +152,18 @@ export function adminRouter(models, connection, config, auth) {
   });
   router.get('/staff', async (_req, res) => {
     const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
-      .select('email status roles profile staff createdAt').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
-    res.json({ data: users.map(user => staffRow(user, { roles: user.roles, profile: user.profile })) });
+      .select('email status roles profile staff createdAt +passwordHash googleId').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
+    res.json({ data: users.map(user => ({ ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: awaitingSetup(user) })) });
   });
   router.post('/staff/invite', validate(z.object({ email }).strict()), async (req, res) => {
     const user = await inviteStaffByEmail(models, connection, config, req.user, req.input.email);
-    res.status(201).json({ data: staffRow(user, { roles: user.roles, profile: user.profile }) });
+    res.status(201).json({ data: { ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: true } });
   });
   router.post('/staff/:id/oversight', validate(z.object({ action: z.enum(['investigated', 'warning_issued', 'referred']), reason }).strict()), async (req, res) => {
     const user = await get(models.users, req.params.id);
     if (!user.staff) fail(404, 'NOT_FOUND', 'Resource not found');
     const record = await models.admin_audit.create({ actorId: req.user._id, targetId: user._id, targetType: 'staff', action: req.input.action, reason: req.input.reason, before: user.staff.status, after: user.staff.status });
     res.status(201).json({ data: record });
-  });
-  router.get('/disputes', async (_req, res) => {
-    const [refunds, issues] = await Promise.all([
-      models.refunds.find({ type: 'booking' }).sort({ createdAt: -1 }).limit(100).lean(),
-      models.issue_reports.find().sort({ createdAt: -1 }).limit(100).lean(),
-    ]);
-    res.json({ data: [
-      ...refunds.map(item => ({ ...item, kind: 'refund' })),
-      ...issues.map(item => ({ ...item, kind: 'issue' })),
-    ].sort((a, b) => b.createdAt - a.createdAt) });
-  });
-  router.patch('/disputes/:kind/:id', validate(z.object({ status: z.string(), reason }).strict()), respectLock(models, req => ({ refund: 'refund', issue: 'issue' })[req.params.kind]), async (req, res) => {
-    const kind = z.enum(['refund', 'issue']).parse(req.params.kind);
-    const status = (kind === 'refund' ? z.enum(['approved', 'rejected']) : z.enum(['in_progress', 'resolved', 'closed'])).parse(req.input.status);
-    const model = kind === 'refund' ? models.refunds : models.issue_reports;
-    const session = await connection.startSession();
-    try {
-      let result;
-      await session.withTransaction(async () => {
-        const record = await get(model, req.params.id, session);
-        if (kind === 'refund' && record.type !== 'booking') fail(404, 'NOT_FOUND', 'Resource not found');
-        if (!['pending', 'open', 'in_progress'].includes(record.status)) fail(409, 'CONFLICT', 'Dispute cannot be changed from its current status');
-        const before = record.status;
-        record.status = status;
-        if (kind === 'refund') { record.decidedBy = req.user._id; record.note = req.input.reason; record.decidedAt = new Date(); }
-        if (kind === 'issue' && ['resolved', 'closed'].includes(status)) record.resolvedAt = new Date();
-        await record.save({ session });
-        await models.admin_audit.create([{ actorId: req.user._id, targetId: record._id, targetType: kind, action: 'dispute_' + status, reason: req.input.reason, before, after: status }], { session });
-        await models.notifications.create([{ userId: kind === 'refund' ? record.requestedBy : record.reportedBy, type: 'system', title: 'Dispute update', message: `Your ${kind} case is ${status.replace('_', ' ')}. ${req.input.reason}` }], { session });
-        result = record;
-      });
-      res.json({ data: result });
-    } finally { await session.endSession(); }
   });
   router.get('/courts', async (_req, res) => {
     const courts = await models.courts.find({}).sort({ courtNumber: 1 }).lean();
@@ -222,11 +191,20 @@ export function adminRouter(models, connection, config, auth) {
     await court.save();
     res.json({ data: court });
   });
-  router.get('/tournaments', (req, res) => list(models.tournaments, {}, req, res));
+  router.get('/tournaments', (req, res) => {
+    const { sport } = z.object({ sport: z.enum(SPORTS).optional() }).parse({ sport: req.query.sport });
+    // Tournaments from before the sport field count as badminton, as sportOf does on the client.
+    const filter = !sport ? {} : sport === 'badminton' ? { sport: { $in: ['badminton', null] } } : { sport };
+    return list(models.tournaments, filter, req, res, undefined, undefined, async rows => {
+      const organizers = await models.users.find({ _id: { $in: rows.map(row => row.organizerId) } }).select('email profile.firstName profile.lastName profile.suffix').lean();
+      const byId = new Map(organizers.map(user => [String(user._id), { email: user.email, name: playerName(user.profile) }]));
+      return rows.map(row => ({ ...row, organizer: byId.get(String(row.organizerId)) ?? null }));
+    });
+  });
 
   router.get('/overview', async (_req, res) => {
     const [users, courts, bookings, tournaments, paymentTotals, recent] = await Promise.all([
-      models.users.countDocuments(), models.courts.countDocuments(),
+      models.users.countDocuments({ status: { $ne: 'deleted' } }), models.courts.countDocuments(),
       models.bookings.countDocuments(), models.tournaments.countDocuments(),
       models.payments.aggregate([{ $match: { status: 'paid' } }, { $group: { _id: '$currency', amount: { $sum: '$amount' }, count: { $sum: 1 } } }]),
       models.admin_audit.find().sort({ createdAt: -1 }).limit(5).lean(),

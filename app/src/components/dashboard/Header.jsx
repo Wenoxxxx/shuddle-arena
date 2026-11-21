@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, ChevronDown, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, User } from 'lucide-react';
 import { notificationApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
+
+const UNREAD_POLL_MS = 60000;
 
 export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest }) {
   const navigate = useNavigate();
@@ -18,7 +20,17 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
   const basePath = roleConfig.homePath.replace(/\/[^/]+$/, '');
   const pages = roleConfig.navigationGroups.flatMap(group => group.items.map(item => ({ ...item, path: `${basePath}/${item.segment}` })));
   const results = pages.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const unread = notifications.some(item => !item.readAt);
+  const [unreadCount, setUnreadCount] = useState(0);
+  // The server count drives the dot so it shows before the menu is ever opened.
+  const refreshUnread = useCallback(() => notificationApi.unreadCount()
+    .then(({ data }) => setUnreadCount(data.count)).catch(() => {}), []);
+
+  useEffect(() => {
+    void refreshUnread();
+    const timer = window.setInterval(refreshUnread, UNREAD_POLL_MS);
+    window.addEventListener('focus', refreshUnread);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshUnread); };
+  }, [refreshUnread]);
 
   useEffect(() => {
     if (!activeMenu) return;
@@ -49,6 +61,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     try {
       const { data } = await notificationApi.list();
       setNotifications(data);
+      void refreshUnread();
     } catch (error) { setNotificationError(error.message); }
     finally { setLoading(false); }
   };
@@ -62,6 +75,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     try {
       await notificationApi.markRead(item._id);
       setNotifications(current => current.map(entry => entry._id === item._id ? { ...entry, readAt: new Date().toISOString() } : entry));
+      setUnreadCount(count => Math.max(0, count - 1));
     } catch (error) { setNotificationError(error.message); }
   };
 
@@ -90,8 +104,8 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             </div>
           )}
           <div className="relative">
-            <button type="button" onClick={toggleNotifications} aria-label="Notifications" aria-expanded={activeMenu === 'notifications'} aria-haspopup="true" className="relative flex size-9 items-center justify-center rounded-full text-brand-text-mute hover:bg-muted hover:text-brand-text">
-              <Bell size={17} />{unread && <span className="absolute right-2 top-2 size-2 rounded-full border-2 border-white bg-red-500 dark:border-card" />}
+            <button type="button" onClick={toggleNotifications} aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'} aria-expanded={activeMenu === 'notifications'} aria-haspopup="true" className="relative flex size-9 items-center justify-center rounded-full text-brand-text-mute hover:bg-muted hover:text-brand-text">
+              <Bell size={17} />{unreadCount > 0 && <span data-testid="unread-dot" aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full border-2 border-white bg-red-500 dark:border-card" />}
             </button>
             {activeMenu === 'notifications' && <div className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-2 text-card-foreground shadow-lg">
               <h2 className="px-2 py-2 text-sm font-semibold">Notifications</h2>

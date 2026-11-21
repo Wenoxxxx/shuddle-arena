@@ -7,7 +7,7 @@ const superadminNavigationGroups = [
     { name: 'Recovery', segment: 'recovery', icon: KeyRound },
     { name: 'Staff oversight', segment: 'staff', icon: ClipboardCheck },
     { name: 'Courts', segment: 'courts', icon: Home },
-    { name: 'Disputes', segment: 'disputes', icon: ShieldAlert },
+    { name: 'Problems', segment: 'problems', icon: ShieldAlert },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
   ] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }, { name: 'Audit history', segment: 'audit', icon: ClipboardList }] },
@@ -36,6 +36,7 @@ const staffNavigationGroups = [
   { label: 'Operations', items: [
     { name: 'Check-in & Schedules', segment: 'schedule', icon: CalendarDays },
     { name: 'Courts', segment: 'courts', icon: Home },
+    { name: 'Problems', segment: 'problems', icon: ShieldAlert },
   ] },
   { label: 'People', items: [
     { name: 'Members', segment: 'members', icon: Users },

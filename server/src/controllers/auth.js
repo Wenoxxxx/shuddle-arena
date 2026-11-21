@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import { fail } from '../utils/http.js';
-import { identity, rotateSession, sessionCall } from '../services/auth.js';
+import { changePassword, identity, rotateSession, sessionCall } from '../services/auth.js';
 import { recordActivity } from '../services/activity.js';
 import { googleConfigured, googleSettings, integrationEnabled } from '../services/integrations.js';
 import { signupVerification } from '../services/signup-verification.js';
@@ -150,6 +150,18 @@ export async function createAuthController(models, config) {
       res.json({ data: await identity(user, models) });
     },
     getMe: async (req, res) => res.json({ data: await identity(req.user, models) }),
+    /** Email a code so a Google-only account can set its first password. */
+    requestPasswordCode: async (req, res) => {
+      if (await models.users.exists({ _id: req.user._id, passwordHash: { $type: 'string' } })) {
+        fail(409, 'PASSWORD_SET', 'Your account already has a password. Enter it to change it.');
+      }
+      res.json({ data: await verification.requestCode(req.user.email, { existingAccount: true }) });
+    },
+    postChangePassword: async (req, res) => {
+      await changePassword(models, req, req.input, config.BCRYPT_ROUNDS, verification);
+      recordActivity(models, { actorId: req.user._id, targetId: req.user._id, targetType: 'user', action: 'password_changed' });
+      res.json({ data: { updated: true } });
+    },
     postLogout: async (req, res) => {
       await sessionCall(req.session, 'destroy');
       res.clearCookie(config.COOKIE_SECURE ? '__Host-sid' : 'sid', { path: '/', httpOnly: true, sameSite: 'lax', secure: config.COOKIE_SECURE });

@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS `verification_change_requests` (
 CREATE TABLE IF NOT EXISTS `admin_audit` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `actor_id` CHAR(24) NULL COMMENT 'Null for system actions such as automatic payment expiry',
+  `actor_roles` JSON NULL COMMENT 'Set when the actor account is hard deleted, so audit filters by role still find the entry',
   `target_id` CHAR(24) NOT NULL,
   `target_type` ENUM('user','staff','refund','issue','booking','payment','tournament','tournament_category','registration','court','integration','match','tournament_court','court_block','umpire_assignment','verification','verification_change_request','team','account_recovery') NOT NULL,
   `action` TEXT NOT NULL,
@@ -229,10 +230,12 @@ CREATE TABLE IF NOT EXISTS `notifications` (
   `related_match_id` CHAR(24) NULL,
   `related_umpire_assignment_id` CHAR(24) NULL,
   `action_url` TEXT NULL COMMENT 'Deep link, e.g. /player/tournaments',
+  `dedupe_key` VARCHAR(255) NULL COMMENT 'Set on notices that must be sent once per user, e.g. booking-ending:<bookingId>',
   `read_at` DATETIME(3) NULL,
   `created_at` DATETIME(3) NOT NULL,
   KEY `idx_notifications_user_id_created_at` (`user_id`, `created_at` DESC),
-  KEY `idx_notifications_user_id_read_at` (`user_id`, `read_at`)
+  KEY `idx_notifications_user_id_read_at` (`user_id`, `read_at`),
+  UNIQUE KEY `uq_notifications_user_id_dedupe_key` (`user_id`, `dedupe_key`)
 );
 
 CREATE TABLE IF NOT EXISTS `courts` (
@@ -776,6 +779,7 @@ CREATE TABLE IF NOT EXISTS `issue_reports` (
   `title` TEXT NOT NULL,
   `description` TEXT NOT NULL,
   `priority` ENUM('low','medium','high','critical') NOT NULL,
+  `category` ENUM('system','facility') NULL COMMENT 'system goes to superadmins, facility to staff; missing means facility',
   `status` ENUM('open','in_progress','resolved','closed') NOT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `resolved_at` DATETIME(3) NULL,

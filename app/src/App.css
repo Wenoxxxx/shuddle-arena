@@ -198,7 +198,8 @@
 }
 .dashboard-shell fieldset legend { padding-inline: 6px; }
 .dashboard-shell fieldset label { font-weight: 400; }
-.dashboard-shell [role='alert'] {
+/* Banner style for page alerts; inline auth-style field errors (.auth-error) stay plain text under their field. */
+.dashboard-shell [role='alert']:not(.auth-error) {
   border: 1px solid rgb(220 38 38 / 24%);
   border-radius: 12px;
   background: rgb(220 38 38 / 7%);

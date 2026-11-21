@@ -1,6 +1,7 @@
 import { playerName } from '../../../shared/player-name.mjs';
 import { facilityAccess, tournamentAccess } from '../middleware/authorization.js';
 import { fail, get, isAdmin } from '../utils/http.js';
+import { assertProblemScope } from './problems.js';
 
 const facility = (models, user) => facilityAccess(models, user);
 const ofTournament = field => (models, user, doc) => tournamentAccess(models, user, doc[field]);
@@ -41,7 +42,7 @@ export const LOCKABLE = {
     },
   },
   user: { model: 'users', authorize: adminOnly },
-  issue: { model: 'issue_reports', authorize: adminOnly },
+  issue: { model: 'issue_reports', authorize: (_models, user, doc) => assertProblemScope(user, 'issue', doc) },
   staff: {
     model: 'users',
     // Only accounts with a staff record are staff locks; otherwise an owner could lock any account.

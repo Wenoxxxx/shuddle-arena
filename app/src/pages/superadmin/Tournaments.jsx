@@ -9,8 +9,11 @@ import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import Pager from '../../components/shared/Pager';
 import { adminApi } from '../../lib/api';
-import { SPORT_OPTIONS, sportOf } from '../../lib/sports';
+import { SPORT_OPTIONS } from '../../lib/sports';
+
+const PAGE_SIZE = 20;
 
 export default function TournamentsPage() {
   const [tournaments, setTournaments] = useState([]);
@@ -18,14 +21,27 @@ export default function TournamentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [sport, setSport] = useState('badminton');
+  const [page, setPage] = useState(1);
+  const [sportTotal, setSportTotal] = useState(0);
+  const [counts, setCounts] = useState(null);
+  // shortcut: one limit=1 request per sport for the tab counts, upgrade to a counts endpoint if sports grow.
   useEffect(() => {
     let active = true;
-    adminApi.tournaments().then(result => { if (active) { setTournaments(result.data); setTotal(result.meta.total); } }).catch(failure => { if (active) setError(failure.message); }).finally(() => { if (active) setLoading(false); });
+    Promise.all([adminApi.tournaments({ limit: 1 }), ...SPORT_OPTIONS.map(({ value }) => adminApi.tournaments({ sport: value, limit: 1 }))])
+      .then(([all, ...bySport]) => { if (active) { setTotal(all.meta.total); setCounts(Object.fromEntries(SPORT_OPTIONS.map(({ value }, index) => [value, bySport[index].meta.total]))); } })
+      .catch(() => { if (active) setCounts(null); });
     return () => { active = false; };
   }, []);
-  const [sport, setSport] = useState('badminton');
-  const sportCount = value => tournaments.filter(item => sportOf(item) === value).length;
-  const visibleTournaments = tournaments.filter(item => sportOf(item) === sport && `${item.name} ${item.organizerId} ${item.status}`.toLowerCase().includes(query.trim().toLowerCase()));
+  useEffect(() => {
+    let active = true;
+    adminApi.tournaments({ sport, page, limit: PAGE_SIZE }).then(result => { if (active) { setTournaments(result.data); setSportTotal(result.meta.total); setError(''); } })
+      .catch(failure => { if (active) setError(failure.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [sport, page]);
+  const pageCount = Math.max(1, Math.ceil(sportTotal / PAGE_SIZE));
+  const organizerLabel = item => item.organizer?.name || item.organizer?.email || 'Deleted account';
+  const visibleTournaments = tournaments.filter(item => `${item.name} ${organizerLabel(item)} ${item.status}`.toLowerCase().includes(query.trim().toLowerCase()));
   return <Page>
     <PageHeader title="Tournaments" description="View registered platform tournaments." />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -34,7 +50,7 @@ export default function TournamentsPage() {
       <CardHeader>
         <CardTitle>Tournament directory</CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-2">Every tournament registered on the platform. <Badge variant="secondary" className="tabular-nums">{total.toLocaleString()} tournaments</Badge></CardDescription>
-        <CardAction className="col-start-1 row-start-auto w-full sm:col-start-2 sm:row-start-1 sm:w-auto"><SearchInput label="Search tournaments on this page" placeholder="Search tournaments" type="search" value={query} onChange={event => setQuery(event.target.value)} className="sm:w-64" /></CardAction>
+        <CardAction className="col-start-1 row-start-auto flex w-full flex-wrap items-center gap-2 sm:col-start-2 sm:row-start-1 sm:w-auto"><SearchInput label="Search tournaments on this page" placeholder="Search tournaments" type="search" value={query} onChange={event => setQuery(event.target.value)} className="sm:w-64" /><Pager page={page - 1} pageCount={pageCount} label={`Page ${page} of ${pageCount}`} name="tournaments page" onPrev={() => { setLoading(true); setPage(page - 1); }} onNext={() => { setLoading(true); setPage(page + 1); }} /></CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Same segmented switch as staff Check-in & Schedules: the green block slides under the active sport. */}
@@ -42,9 +58,9 @@ export default function TournamentsPage() {
           <span aria-hidden="true" className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-[4px] bg-brand-accent transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
             style={{ transform: sport === 'pickleball' ? 'translateX(100%)' : 'translateX(0)' }} />
           {SPORT_OPTIONS.map(({ value, label }) => (
-            <button key={value} type="button" role="tab" aria-selected={sport === value} onClick={() => setSport(value)}
+            <button key={value} type="button" role="tab" aria-selected={sport === value} onClick={() => { if (value !== sport) { setLoading(true); setPage(1); setSport(value); } }}
               className={`relative z-[1] inline-flex h-9 items-center justify-center gap-2 rounded-[4px] text-xs font-medium uppercase tracking-[.04em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${sport === value ? 'text-white' : 'text-muted-foreground hover:text-foreground'}`}>
-              {label}{!loading && <span className="tabular-nums opacity-80">{sportCount(value)}</span>}
+              {label}{counts && <span className="tabular-nums opacity-80">{counts[value].toLocaleString()}</span>}
             </button>
           ))}
         </div>
@@ -55,11 +71,11 @@ export default function TournamentsPage() {
               <CardAction><StatusPill tone={item.status === 'completed' ? 'success' : 'info'}>{item.status.replaceAll('_', ' ')}</StatusPill></CardAction>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span className="inline-flex min-w-0 items-center gap-1.5"><UserRound size={13} aria-hidden="true" /><span className="truncate">Organizer {item.organizerId}</span></span>
+              <span className="inline-flex min-w-0 items-center gap-1.5"><UserRound size={13} aria-hidden="true" /><span className="truncate">Organizer {organizerLabel(item)}</span></span>
               {item.startsAt && <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} aria-hidden="true" />{new Date(item.startsAt).toLocaleDateString()}</span>}
             </CardContent>
           </Card>)}</div>}
-        {!loading && visibleTournaments.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{tournaments.length === 0 ? 'No tournaments found.' : query.trim() ? 'No tournaments match this search.' : 'No tournaments for this sport yet.'}</p>}
+        {!loading && visibleTournaments.length === 0 && !error && <p className="py-8 text-center text-sm text-muted-foreground">{tournaments.length === 0 ? 'No tournaments for this sport yet.' : 'No tournaments on this page match this search.'}</p>}
       </CardContent>
     </Card>
   </Page>;

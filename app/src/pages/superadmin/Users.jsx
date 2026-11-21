@@ -1,4 +1,5 @@
 import { playerName } from '../../../../shared/player-name.mjs';
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { CalendarDays, Shield, UserRound, Users, Volleyball } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -50,7 +51,6 @@ export default function UsersPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');
-  const [message, setMessage] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [assignments, setAssignments] = useState(new Map());
   const [staffStatus, setStaffStatus] = useState('');
@@ -89,12 +89,13 @@ export default function UsersPage() {
   }, []);
 
   const goPage = next => { setLoading(true); setPage(next); };
-  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setOrganizerSport(user.organizerSport ?? 'badminton'); setReason(''); setMessage(''); setError(''); setStaffStatus(assignments.get(String(user._id))?.status ?? ''); };
+  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setOrganizerSport(user.organizerSport ?? 'badminton'); setReason(''); setError(''); setStaffStatus(assignments.get(String(user._id))?.status ?? ''); };
   const submit = async () => {
     setBusy(true);
     try {
       await adminApi.updateUser(selected._id, {
-        status, roles: selectedRoles, reason,
+        // Only send a changed status: pending is shown but cannot be set by hand.
+        ...(status !== selected.status && { status }), roles: selectedRoles, reason,
         ...(selectedRoles.includes('tournament_organizer') ? { organizerSport } : {}),
       });
       if (assignment && staffStatus !== assignment.status) await staffApi.update(assignment._id, { status: staffStatus });
@@ -108,7 +109,7 @@ export default function UsersPage() {
     setMeta(result.meta);
     setSelected(null);
     setError('');
-    setMessage(text);
+    toast.success(text);
     adminApi.userStats().then(summary => setStats(summary.data)).catch(() => setStats(null));
     loadAssignments().catch(() => {});
   };
@@ -143,7 +144,6 @@ export default function UsersPage() {
       </>}
     </div>
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
       <CardHeader>
         <CardTitle>Account directory</CardTitle>
@@ -190,7 +190,7 @@ export default function UsersPage() {
             <div className="md:col-span-2"><EditLockNotice lock={lock} /></div>
             {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}
             <div className="grid content-start gap-4">
-              <div className="grid gap-2"><Label>Account status</Label><FormSelect label="Account status" value={status} onValueChange={setStatus} options={statusOptions} /></div>
+              <div className="grid gap-2"><Label>Account status</Label><FormSelect label="Account status" value={status} onValueChange={setStatus} options={selected.status === 'pending' ? [{ value: 'pending', label: 'Pending' }, ...statusOptions] : statusOptions} /></div>
               <fieldset className="grid gap-1 rounded-xl border border-border p-3">
                 <legend className="px-1 text-sm font-medium">Roles</legend>
                 {roles.map(role => <Label key={role} className="cursor-pointer gap-3 rounded-lg px-2 py-2 font-normal capitalize transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(roleSelection(role, checked))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</Label>)}

@@ -39,7 +39,7 @@
 }
 .superadmin-shell fieldset legend { padding-inline: 6px; }
 .superadmin-shell fieldset label { font-weight: 400; }
-.superadmin-shell [role="alert"] {
+.superadmin-shell [role="alert"]:not(.auth-error) {
   border: 1px solid rgb(220 38 38 / 24%);
   border-radius: var(--arena-radius);
   background: rgb(220 38 38 / 7%);

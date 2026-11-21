@@ -6,7 +6,7 @@ import { integrationEnabled, recoveryConfigured, resendSettings } from './integr
 const hashCode = code => createHash('sha256').update(code).digest('hex');
 const MAX_ATTEMPTS = 5;
 
-/** Email OTP for password signups; verification only applies while Brevo email is configured and enabled. */
+/** Email OTP for password signups and for a signed-in Google-only account setting its first password; only enforced while Brevo email is configured and enabled. */
 export function signupVerification(models, config) {
   const mailer = async () => {
     const { credentials } = await resendSettings(models, config);
@@ -15,12 +15,15 @@ export function signupVerification(models, config) {
   return {
     /** True while signups must verify their email with a code. */
     enabled: async () => Boolean(await mailer()),
-    /** Email a fresh 6-digit code; returns `{ required: false }` when email delivery is off. */
-    requestCode: async email => {
+    /**
+     * Email a fresh 6-digit code; returns `{ required: false }` when email delivery is off.
+     * `existingAccount` is for a signed-in account adding a password, so the email-taken check and signup wording do not apply.
+     */
+    requestCode: async (email, { existingAccount = false } = {}) => {
       // shortcut: signups skip verification while email is off, enforce it always once email is mandatory for launch.
       const credentials = await mailer();
       if (!credentials) return { required: false };
-      if (await models.users.exists({ email })) fail(409, 'CONFLICT', 'An account with this email already exists.');
+      if (!existingAccount && await models.users.exists({ email })) fail(409, 'CONFLICT', 'An account with this email already exists.');
       if (await models.email_verifications.exists({ email, createdAt: { $gt: new Date(Date.now() - 60000) } })) {
         fail(429, 'TOO_SOON', 'Wait a minute before requesting another code.');
       }
@@ -29,7 +32,12 @@ export function signupVerification(models, config) {
       const record = await models.email_verifications.create({ email, codeHash: hashCode(code),
         expiresAt: new Date(Date.now() + 15 * 60000), attempts: 0 });
       try {
-        await sendBrevoEmail(credentials, {
+        await sendBrevoEmail(credentials, existingAccount ? {
+          to: email,
+          subject: 'Your Shuddle Arena password code',
+          textContent: `Your code to set a password is ${code}. It expires in 15 minutes. If you did not ask to set a password, ignore this message and your account stays as it is.`,
+          htmlContent: buildOtpEmailHtml({ heading: 'Set your password', description: 'Use this code to add a password to your Shuddle Arena account.', code, expiresIn: '15 minutes' }),
+        } : {
           to: email,
           subject: 'Your Shuddle Arena verification code',
           textContent: `Your verification code is ${code}. It expires in 15 minutes. If you did not sign up, ignore this message.`,

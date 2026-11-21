@@ -1,22 +1,13 @@
 import { useState } from 'react';
-import { Clock3, Plus, Wrench } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
-import { Skeleton } from '../../components/ui/skeleton';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { FormSelect } from '../../components/ui/FormSelect';
-import StatCard from '../../components/dashboard/StatCard';
-import Page from '../../components/shared/Page';
-import PageHeader from '../../components/shared/PageHeader';
-import StatusPill from '../../components/shared/StatusPill';
-import DataTable from '../../components/shared/DataTable';
-import { useApiQuery } from '../../hooks/use-api-query';
+import CourtsBoard from '../../components/shared/CourtsBoard';
 import { courtApi } from '../../lib/api';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
-const statusTones = { available: 'success', booked: 'info', maintenance: 'warning', inactive: 'danger' };
 const statusOptions = ['available', 'maintenance', 'inactive'].map(value => ({ value, label: value }));
 const typeOptions = ['standard', 'tournament', 'vip'].map(value => ({ value, label: value }));
 const clockOptions = Array.from({ length: 29 }, (_, index) => {
@@ -24,66 +15,27 @@ const clockOptions = Array.from({ length: 29 }, (_, index) => {
   const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
   return { value, label: value };
 });
+// Staff have no bulk rate endpoint, so "Set rate for all" stays superadmin-only.
+const api = {
+  list: async () => (await courtApi.list()).data,
+  create: courtApi.create,
+  setRate: courtApi.setRate,
+  setStatus: courtApi.setStatus,
+};
 
+/** Staff courts: the superadmin court cards plus a details dialog for description and opening hours. */
 export default function CourtsPage() {
-  const courts = useApiQuery('/courts/all');
   const [managed, setManaged] = useState(null);
-  const [error, setError] = useState('');
-
-  const addCourt = async () => {
-    setError('');
-    try {
-      await courtApi.add();
-      courts.reload();
-    } catch (failure) {
-      setError(failure.message);
-    }
-  };
-
-  return (
-    <Page>
-      <PageHeader
-        title="Courts"
-        description="Set up courts, opening hours, and maintenance status."
-        actions={<Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={addCourt}><Plus size={16} /> Add court</Button>}
-      />
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {courts.loading ? [["Total courts", Clock3], ["Available", Clock3], ["Offline", Wrench]].map(([title, icon]) => <StatCard key={title} title={title} icon={icon} />) : <>
-          <StatCard title="Total courts" value={courts.data.length} icon={Clock3} accent="green" />
-          <StatCard title="Available" value={courts.data.filter(court => court.status === 'available').length} icon={Clock3} accent="teal" trendLabel="ready for bookings" />
-          <StatCard title="Offline" value={courts.data.filter(court => ['maintenance', 'inactive'].includes(court.status)).length} icon={Wrench} accent="amber" trendLabel="maintenance + inactive" />
-        </>}
-      </div>
-
-      <Card className="border-0 bg-card shadow-sm">
-        <CardHeader>
-          <CardTitle>All courts</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {courts.loading ? <div role="status" aria-label="Loading courts" className="space-y-2">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-12 w-full rounded-xl" />)}</div>
-            : courts.error ? <p role="alert" className="text-sm text-destructive">{courts.error}</p>
-            : courts.data.length ? <DataTable headers={['Court', 'Description', 'Rate', 'Hours', 'Status', { label: 'Actions', align: 'right' }]}>
-              {courts.data.map(court => (
-                <tr key={court._id} className="transition-colors hover:bg-brand-accent/5">
-                  <td className="px-3 py-3 text-sm font-semibold text-foreground">{court.name}<span className="block text-xs font-normal text-muted-foreground">No. {court.courtNumber}</span></td>
-                  <td className="px-3 py-3 text-sm text-muted-foreground">{court.description || '—'}</td>
-                  <td className="px-3 py-3 text-sm tabular-nums text-muted-foreground">₱{Number(court.hourlyRate).toLocaleString()}/hr</td>
-                  <td className="px-3 py-3 text-sm tabular-nums text-muted-foreground">{court.openTime ?? '08:00'}–{court.closeTime ?? '22:00'}</td>
-                  <td className="px-3 py-3"><StatusPill tone={statusTones[court.status] ?? 'neutral'}>{court.status}</StatusPill></td>
-                  <td className="px-3 py-3 text-right">
-                    <Button variant="outline" size="sm" className=" hover:border-brand-accent/60 hover:text-brand-accent" onClick={() => setManaged(court)}>Manage</Button>
-                  </td>
-                </tr>
-              ))}
-            </DataTable> : <p className="py-8 text-center text-sm text-muted-foreground">No courts set up yet.</p>}
-        </CardContent>
-      </Card>
-
-      {managed && <ManageDialog court={managed} onClose={() => setManaged(null)} onSaved={() => { setManaged(null); courts.reload(); }} />}
-    </Page>
-  );
+  const [reloadSignal, setReloadSignal] = useState(0);
+  return <>
+    <CourtsBoard
+      api={api}
+      description="Set up courts, opening hours, and maintenance status."
+      reloadSignal={reloadSignal}
+      extraActions={court => <Button size="sm" variant="ghost" className="hover:text-brand-accent" onClick={() => setManaged(court)}>Edit details</Button>}
+    />
+    {managed && <ManageDialog court={managed} onClose={() => setManaged(null)} onSaved={() => { setManaged(null); setReloadSignal(value => value + 1); }} />}
+  </>;
 }
 
 function ManageDialog({ court, onClose, onSaved }) {

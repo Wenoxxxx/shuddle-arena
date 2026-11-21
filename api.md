@@ -215,7 +215,9 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | `POST /auth/google/complete` | Pending Google sign-up (session) | `{role,password,suffix?}`; 400 `CODE_REQUIRED` until `/auth/google/verify-code` succeeds while Brevo email is on; 409 `ACCOUNT_EXISTS`; 201 identity |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
-| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments,organizerSport` (`badminton` or `pickleball` for organizers, `null` otherwise), `organizerSportChosen` (false when no sport is saved yet, so the organizer can pick one) |
+| `POST /auth/change-password/request-code` | Signed in | `{}`. Only for accounts with no password yet (Google sign-ups): emails a 6-digit code (15 minutes, 5 tries) to the account email. 200 `{required:true}`, or `{required:false}` while email delivery is off. 409 `PASSWORD_SET` when the account already has a password, 429 `TOO_SOON` within a minute of the last code, 503 `DELIVERY_FAILED`, 429 after 10 requests per 15 minutes |
+| `POST /auth/change-password` | Signed in | `{currentPassword?, password, code?}`; `currentPassword` is required whenever the account has a password. An account with no password sends instead the 6-digit `code` from `/auth/change-password/request-code` (not needed while email delivery is off). Same password rules as signup. 200 `{updated:true}`; the caller gets a fresh session and every other session of the account is signed out. 400 `INVALID_PASSWORD` wrong current password, 400 `SAME_PASSWORD` unchanged, 400 `CODE_REQUIRED` / `INVALID_CODE` for a missing, wrong or expired code, 429 after 10 tries per 15 minutes |
+| `GET /auth/me` | Signed in | Identity with `id,email,profile,roles,status,label,organizerTournaments,organizerSport` (`badminton` or `pickleball` for organizers, `null` otherwise), `organizerSportChosen` (false when no sport is saved yet, so the organizer can pick one), `hasPassword` (false for a Google sign-up that has not set a password) |
 | `POST /auth/logout` | Any | `{}`; destroys session, clears cookie; 204 |
 | `POST /auth/forgot-password` | Public | `{email}`; currently 503 `NOT_CONFIGURED` |
 | `POST /auth/reset-password` | Public | `{token,password}`; accepts the 6-digit emailed code or a 64-hex link token (recovery set-password links); single use, 400 when invalid or expired |
@@ -279,13 +281,13 @@ Profile pictures use a separate private GridFS bucket. All operations require a 
 | `GET /courts` | Public | `available`/`booked` courts only |
 | `GET /courts/all` | Owner/staff | Every court, including offline |
 | `GET /courts/:id` | Public | Same visibility rules |
-| `POST /courts` | Owner/admin | `{name,courtNumber,type,hourlyRate}`; 201, initially `available` |
+| `POST /courts` | Owner/staff/admin | `{name,courtNumber,type,hourlyRate}`; 201, initially `available` |
 | `POST /courts/auto-number` | Owner/staff | Auto-names next court; 201 |
 | `PATCH /courts/:id` | Owner/staff | Partial `name,courtNumber,type,description,hourlyRate,status,statusNote` |
 | `PATCH /courts/:id/status` | Owner/staff | `{status, statusNote?}`; offline statuses require a reason |
 | `PATCH /courts/:id/rate` | Owner/staff | `{hourlyRate}`; 0–1,000,000 |
 | `GET /courts/:id/availability` | Public | Required `startAt,endAt`; returns `{courtId,startAt,endAt,available}` without player details |
-| `GET /staff` | Owner/admin | Newest 100 staff (`invited`, `active` or `inactive`) as `{_id,userId,status,createdAt,user:{_id,email,status,profile:{firstName,lastName}}}`; `_id` is the user id, `createdAt` the join or invite date; no paging meta |
+| `GET /staff` | Owner/admin | Newest 100 staff (`invited`, `active` or `inactive`) as `{_id,userId,status,createdAt,user:{_id,email,status,profile:{firstName,lastName}}}`; `_id` is the user id, `createdAt` the join or invite date; superadmin rows also carry `awaitingSetup` (emailed invite whose password was never set); no paging meta |
 | `POST /staff` | Owner/admin | `{userId}`; activates an already-provisioned staff account; 201; 409 when not provisioned or already active |
 | `PATCH /facility-staff/:id` | Owner/admin | `{status:"active"\|"inactive"}`; `:id` is the **user id**; 404 for an account without a staff record, 409 while an invite is pending or closed |
 
@@ -575,7 +577,10 @@ Standings are recomputed from stored matches on every read; there is no standing
 | `GET /reviews` | Public | Optional `courtId` |
 | `POST /reviews` | Player/organizer/admin | `{bookingId,rating,comment?}`; own completed booking, integer rating 1–5; one per booking; 201 |
 | `GET /notifications` | Signed in | Own notifications |
+| `GET /notifications/unread-count` | Signed in | `{count}` of own unread notifications. For players it first creates a one-time "Court time ending soon" notice for bookings ending within 10 minutes. The header polls this every 60 s |
 | `PATCH /notifications/:id` | Notification owner | `{read:true}` |
+
+Broadcast notifications are limited to public events: Google sign-in turned off or back on (all active users), a tournament moving from draft to open (all players), and a court hourly rate change (all players). Admin actions such as role or status changes, audit entries, credentials and review internals are never broadcast.
 | `GET /payments` | Signed in | Own payment records; all booking payments for owner/staff/admin |
 | `POST /payments` | Owner/staff/admin | `{type,bookingId|registrationId,method,provider,providerReference?}`; server derives payer, amount, and currency; creates pending payment |
 | `PATCH /payments/:id` | Authorized owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition; the booking/registration `paymentStatus` is then recomputed from its payments and refunds |
@@ -588,13 +593,18 @@ Standings are recomputed from stored matches on every read; there is no standing
 | `DELETE /drive` | Signed in | Removes the caller's stored Drive connection; 204 |
 | `POST /drive/reports?filename=&type=` | Signed in; body `application/pdf` (max 10 MB, `%PDF-` checked) | Saves the PDF to `shuddle-arena reports/M-D-YY/` in the caller's Drive and creates a `reports` record; `409 DRIVE_NOT_CONNECTED` when not connected |
 | `GET /issues` | Owner/staff (`issues`)/admin | All arena issues |
-| `POST /issues` | Owner/staff (`issues`)/admin | `{title,description,priority}`; priority low/medium/high/critical; 201 open issue |
+| `POST /issues` | Owner/staff (`issues`)/admin | `{title,description,priority,category}`; priority low/medium/high/critical; category `system` (superadmin queue) or `facility` (staff queue); 201 open issue |
+| `GET /problems` | Staff/superadmin | Superadmin: `system` issues only. Staff: `facility` issues (uncategorized ones count as facility) plus booking refunds. Items carry `kind: issue\|refund` and `category` |
+| `PATCH /problems/:kind/:id` | Staff/superadmin, own scope | `{status, reason}`; `kind` is `issue` (`in_progress\|resolved\|closed`) or `refund` (`approved\|rejected`). A problem outside the caller's scope is 404; a decided one is 409. Audits the decision and notifies the reporter |
 | `GET /users` | Admin | Paginated users without password hashes; excludes accounts left with status `deleted` by account recovery |
 | `PATCH /users/:id` | Admin | Partial `{roles,status,organizerSport}` plus `reason`; `status` is `active` or `suspended`; `organizerSport` (`badminton` or `pickleball`) sets which tournaments an organizer can create; `roles` must be exactly one of `player`, `court_owner`, `staff`, `superadmin`, or `player`+`tournament_organizer` (else `400`); cannot change own account |
-| `DELETE /users/:id` | Admin | `{reason}` (5-1000 chars); needs a fresh email-code + PIN confirmation, consumed on use. Hard deletes the user document plus personal data (identity documents and their files, profile picture, notifications, password resets, Drive connection, verification change and organizer requests, tournament organizer grants, sessions). Bookings, payments, entries and matches keep the old user id. Writes one `account_deleted` audit record whose `before` holds the email, name, roles and status. `204`. Errors: `400` bad body, `403 FORBIDDEN` own or superadmin account, `403 CONFIRMATION_REQUIRED`, `404` unknown or already deleted |
-| `POST /admin/staff/invite` | Superadmin | `{email}` (strict; lowercased). Creates an active staff account (placeholder name, no password) with a 24-hour one-time set-password token, records `staff_invited` audit, and emails `<CORS_ORIGIN>/auth/reset-password?token=<64 hex>`; the link is used with `POST /auth/reset-password`. `201` with the `GET /staff` row plus `user.roles`. Errors: `400` bad body, `403` not superadmin, `409 CONFLICT` email already has an account (change its roles instead), `503 INTEGRATION_UNAVAILABLE` Brevo email not configured or disabled (nothing created), `503 DELIVERY_FAILED` Brevo rejected the email (account removed again). Sent through Brevo directly like password recovery, so it is delivered in development too |
+| `DELETE /users/:id` | Admin | `{reason}` (5-1000 chars); needs a fresh email-code + PIN confirmation, consumed on use. Hard deletes the user document plus personal data (identity documents and their files, profile picture, notifications, password resets, Drive connection, verification change and organizer requests, tournament organizer grants, sessions). Bookings, payments, entries and matches keep the old user id. Writes one `account_deleted` audit record whose `before` holds the email, name, roles and status, and copies the user's roles onto audit entries they made as `actorRoles`. `204`. Errors: `400` bad body, `403 FORBIDDEN` own or superadmin account, `403 CONFIRMATION_REQUIRED`, `404` unknown or already deleted |
+| `POST /admin/staff/invite` | Superadmin | `{email}` (strict; lowercased). Creates an active staff account (placeholder name, no password) with a 24-hour one-time set-password token, records `staff_invited` audit, and emails `<CORS_ORIGIN>/auth/reset-password?token=<64 hex>`; the link is used with `POST /auth/reset-password`. `201` with the `GET /staff` row plus `user.roles`. Inviting an email whose invite is still `awaitingSetup` resends instead: the old link is voided, a new 24-hour link is emailed, and `staff_invite_resent` is audited (`503 DELIVERY_FAILED` leaves the account in place). Errors: `400` bad body, `403` not superadmin, `409 CONFLICT` email already has an account that set a password or uses Google (change its roles instead), `503 INTEGRATION_UNAVAILABLE` Brevo email not configured or disabled (nothing created), `503 DELIVERY_FAILED` Brevo rejected the email (account removed again). Sent through Brevo directly like password recovery, so it is delivered in development too |
+| `GET /admin/tournaments` | Superadmin | Paginated tournaments (`page,limit`), optional `sport` (`badminton` also matches tournaments without a sport; unknown → 400). Each row adds `organizer: {email,name}` or `null` when the organizer account was deleted |
+| `GET /admin/audit` | Superadmin | Paginated audit (`page,limit`), optional `actorRole` (`superadmin,court_owner,staff,player`) matching live actors with that role or entries whose `actorRoles` holds it. Rows add `actorUser` and `targetUser` (`null` once deleted) |
+| `GET /admin/overview` | Superadmin | Platform counts; `users` leaves out accounts with status `deleted` |
 
-User statuses accepted by PATCH: `active,suspended,deleted`. Roles:
+User statuses accepted by PATCH: `active,suspended`; omit `status` to keep a `pending` account pending. Roles:
 `player,staff,court_owner,tournament_organizer,superadmin`; at least one required.
 An organizer role alone does not grant access to another organizer's tournament.
 
@@ -624,7 +634,7 @@ one-click actions keep working. Guarded routes: `PATCH|DELETE /courts/:id`, `PAT
 `PATCH /organizer/withdrawals/:id/request`, `POST /organizer/registrations/:id/late-entry`,
 `PATCH /organizer/payments/:paymentId`, `PATCH /organizer/refunds/:refundId`, `PATCH /payments/:id`,
 `PATCH /refunds/:id`, `PATCH /facility-staff/:id`, `PATCH /organizer-requests/:id`, `PATCH /admin/users/:id`,
-`PATCH /admin/disputes/:kind/:id`. A player's own `PATCH /bookings/:id/cancel` is not blocked by a staff lock.
+`PATCH /problems/:kind/:id`. A player's own `PATCH /bookings/:id/cancel` is not blocked by a staff lock.
 
 ## Errors and controls
 

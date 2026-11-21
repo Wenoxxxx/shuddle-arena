@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import { withdrawalApi } from '../../lib/api';
@@ -91,7 +92,7 @@ export default function WithdrawalsPanel() {
             <p className="text-destructive">{error}</p>
             <Button size="sm" variant="outline" onClick={() => { setRows(null); load(); }}><RefreshCw size={14} /> Retry</Button>
           </div>
-        ) : rows === null ? <p className="py-6 text-sm text-muted-foreground">Loading withdrawals…</p>
+        ) : rows === null ? <Skeleton role="status" aria-label="Loading withdrawals" className="h-32 w-full" />
           : rows.length === 0 ? <p className="py-6 text-sm text-muted-foreground">{view === 'requests' ? 'No pending withdrawal requests.' : 'No withdrawn entries.'}</p>
             : rows.map(row => (
               <div key={row.id} className="min-w-0 space-y-2 rounded-xl border border-border p-3">
@@ -118,7 +119,7 @@ export default function WithdrawalsPanel() {
                 )}
                 <div className="flex flex-wrap gap-2">
                   {view === 'requests' && <>
-                    <Button size="sm" disabled={busyId === row.id} className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => decide(row)(true)}>Approve withdrawal</Button>
+                    <Button size="sm" disabled={busyId === row.id} onClick={() => decide(row)(true)}>Approve withdrawal</Button>
                     <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => decide(row)(false)}>Deny</Button>
                   </>}
                 </div>
