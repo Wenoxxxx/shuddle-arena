@@ -40,6 +40,8 @@ export const authApi = {
   googleStatus: () => apiRequest('/auth/google/status'),
   recaptcha: () => apiRequest('/auth/recaptcha'),
   pendingGoogle: () => apiRequest('/auth/google/pending'),
+  requestGoogleCode: () => apiRequest('/auth/google/request-code', { method: 'POST', body: {} }),
+  verifyGoogleCode: code => apiRequest('/auth/google/verify-code', { method: 'POST', body: { code } }),
   completeGoogle: (role, password, suffix) => apiRequest('/auth/google/complete', { method: 'POST', body: { role, password, ...(suffix && { suffix }) } }),
   me: () => apiRequest('/auth/me'),
   emailAvailable: email => apiRequest('/auth/email-available', { method: 'POST', body: { email } }),
@@ -103,7 +105,7 @@ export const leafletApi = {
 };
 
 export const adminApi = {
-  users: (page = 1, limit = 10, deleted = false) => apiRequest(`/admin/users?page=${page}&limit=${limit}&deleted=${deleted}`),
+  users: (page = 1, limit = 10) => apiRequest(`/admin/users?page=${page}&limit=${limit}`),
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   deleteUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE', body }),
@@ -359,12 +361,12 @@ export const verificationApi = {
 };
 
 export const adminVerificationApi = {
-  queue: (params = {}) => apiRequest(`/admin/verifications?${new URLSearchParams({ status: 'pending', ...params })}`),
-  decide: (id, body) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
-  documents: id => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents`),
-  documentUrl: (id, kind) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
-  changeRequests: (params = {}) => apiRequest(`/admin/change-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
-  decideChange: (id, body) => apiRequest(`/admin/change-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  queue: (params = {}) => apiRequest(`/staff/verifications?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decide: (id, body) => apiRequest(`/staff/verifications/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  documents: id => apiRequest(`/staff/verifications/${encodeURIComponent(id)}/documents`),
+  documentUrl: (id, kind) => apiRequest(`/staff/verifications/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
+  changeRequests: (params = {}) => apiRequest(`/staff/change-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decideChange: (id, body) => apiRequest(`/staff/change-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
 };
 
 export function dashboardPath(user) {

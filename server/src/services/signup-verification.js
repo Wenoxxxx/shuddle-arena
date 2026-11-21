@@ -13,6 +13,8 @@ export function signupVerification(models, config) {
     return recoveryConfigured(credentials) && await integrationEnabled(models, 'resend') ? credentials : null;
   };
   return {
+    /** True while signups must verify their email with a code. */
+    enabled: async () => Boolean(await mailer()),
     /** Email a fresh 6-digit code; returns `{ required: false }` when email delivery is off. */
     requestCode: async email => {
       // shortcut: signups skip verification while email is off, enforce it always once email is mandatory for launch.

@@ -32,6 +32,7 @@ async function account(roles, firstName = 'Test') {
   await agent.post('/api/auth/login').send({ email: user.email, password: 'test-password-123' }).expect(200);
   return { user, agent };
 }
+const courtLock = court => models.locks.findOne({ key: `courts:${court._id}` }).lean();
 const newCourt = () => models.courts.create({ name: 'Court 1', courtNumber: '1', hourlyRate: 450, type: 'standard', status: 'available' });
 
 describe('edit locks', () => {
@@ -54,10 +55,12 @@ describe('edit locks', () => {
     const renewed = await a.agent.post(`/api/locks/court/${court._id}`).send({}).expect(200);
     assert.ok(new Date(renewed.body.data.expiresAt) >= new Date(first.body.data.expiresAt));
     const stored = await models.courts.findById(court._id).lean();
-    assert.equal(stored.locking, 1);
+    assert.equal((await courtLock(court)).owner, String(a.user._id));
     assert.equal(stored.updatedAt.getTime(), court.updatedAt.getTime());
-    await models.courts.updateOne({ _id: court._id }, { $set: { lockExpiresAt: new Date(Date.now() - 1000) } }, { timestamps: false });
+    // Expired but not yet swept by the TTL monitor: still counts as open.
+    await models.locks.updateOne({ key: `courts:${court._id}` }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     await b.agent.post(`/api/locks/court/${court._id}`).send({}).expect(200);
+    assert.equal((await courtLock(court)).owner, String(b.user._id));
   });
 
   it('blocks saves by others, lets the holder save, then releases the lock', async () => {
@@ -71,8 +74,7 @@ describe('edit locks', () => {
     await new Promise(resolve => setTimeout(resolve, 100));
     const stored = await models.courts.findById(court._id).lean();
     assert.equal(stored.hourlyRate, 600);
-    assert.equal(stored.locking, 0);
-    assert.equal(stored.lockedBy, null);
+    assert.equal(await courtLock(court), null);
     await b.agent.patch(`/api/courts/${court._id}/rate`).send({ hourlyRate: 650 }).expect(200);
   });
 
@@ -81,9 +83,18 @@ describe('edit locks', () => {
     const court = await newCourt();
     await a.agent.post(`/api/locks/court/${court._id}`).send({}).expect(200);
     await b.agent.delete(`/api/locks/court/${court._id}`).send({}).expect(204);
-    assert.equal((await models.courts.findById(court._id).lean()).locking, 1);
+    assert.ok(await courtLock(court));
     await a.agent.delete(`/api/locks/court/${court._id}`).send({}).expect(204);
-    assert.equal((await models.courts.findById(court._id).lean()).locking, 0);
+    assert.equal(await courtLock(court), null);
+  });
+
+  it('shares one lock between resource names on the same record', async () => {
+    const admin = await account(['superadmin']);
+    const owner = await account(['court_owner']);
+    const staffer = await models.users.create({ email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash, profile: { firstName: 'Sam', lastName: 'Staff' }, roles: ['staff'], status: 'active', staff: { status: 'active' } });
+    await admin.agent.post(`/api/locks/user/${staffer._id}`).send({}).expect(200);
+    const blocked = await owner.agent.post(`/api/locks/staff/${staffer._id}`).send({}).expect(409);
+    assert.equal(blocked.body.error.code, 'RECORD_LOCKED');
   });
 
   it('refuses locks outside the caller scope and unknown resources', async () => {

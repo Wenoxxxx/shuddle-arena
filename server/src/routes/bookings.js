@@ -15,6 +15,7 @@ export function bookingRouter(models, connection, config, auth) {
   router.get('/courts/:id/availability', controller.getCourtsByIdAvailability);
   router.get('/bookings', auth, controller.getBookings);
   router.get('/bookings/summary', auth, roles('staff', 'court_owner'), controller.getBookingsSummary);
+  router.get('/bookings/members', auth, roles('staff', 'court_owner'), controller.getBookingsMembers);
   router.get('/bookings/revenue', auth, roles('court_owner'), controller.getBookingsRevenue);
   router.post('/bookings/walk-in', auth, roles('staff'), validate(walkInInput), controller.postWalkIns);
   router.post('/bookings', auth, roles('player', 'tournament_organizer'), validate(slotInput), controller.postBookings);

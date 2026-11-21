@@ -58,48 +58,56 @@ export const LOCKABLE = {
   },
 };
 
-const OPEN = { locking: 0, lockedBy: null, lockedAt: null, lockExpiresAt: null };
+/** `locks` row key for one record; resources sharing a collection share the lock, so `staff` and `user` cannot both edit one account. */
+export const lockKey = (resource, recordId) => `${LOCKABLE[resource].model}:${recordId}`;
 
-/** Filter for a lock that is still live at `now`; an expired lock counts as open. */
-export const liveLock = now => ({ locking: 1, lockExpiresAt: { $gt: now } });
-
-/** Edit-lock operations; lock writes pass timestamps: false so taking a lock never changes updatedAt. */
+/** Edit-lock operations backed by the `locks` collection; locked records themselves are never written, so updatedAt stays put. */
 export function createEditLocks(models, ttlSeconds = 300) {
-  async function throwLocked(doc, now) {
-    const holder = await models.users.findById(doc.lockedBy).select('profile.firstName profile.lastName profile.suffix').lean();
+  async function throwLocked(lock, now) {
+    const holder = await models.users.findById(lock.owner).select('profile.firstName profile.lastName profile.suffix').lean();
     // Display name only: never send the holder's email or other profile data.
     const name = playerName(holder?.profile) || 'Another user';
     fail(409, 'RECORD_LOCKED', `${name} is editing this record`, {
-      lockedBy: { id: String(doc.lockedBy), name },
-      expiresAt: doc.lockExpiresAt,
+      lockedBy: { id: lock.owner, name },
+      expiresAt: lock.expiresAt,
       serverNow: now,
-      remainingSeconds: Math.max(1, Math.ceil((doc.lockExpiresAt - now) / 1000)),
+      remainingSeconds: Math.max(1, Math.ceil((lock.expiresAt - now) / 1000)),
     });
   }
 
-  return {
+  const api = {
     throwLocked,
-    /** Take or renew the lock; exactly one of two simultaneous callers wins because the update is atomic. */
+    /** Live lock on the record at `now`, or null; an expired row the TTL monitor has not deleted yet counts as open. */
+    live: (resource, recordId, now) => models.locks.findOne({ key: lockKey(resource, recordId), expiresAt: { $gt: now } }).lean(),
+    /** Take or renew the lock; the unique key makes exactly one of two simultaneous callers win. */
     async acquire(resource, recordId, user) {
       const { model, authorize } = LOCKABLE[resource];
       const doc = await get(models[model], recordId);
       await authorize(models, user, doc);
+      const key = lockKey(resource, doc._id);
+      const owner = String(user._id);
       const now = new Date();
       const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
-      const held = await models[model].findOneAndUpdate(
-        { _id: doc._id, $or: [{ locking: { $ne: 1 } }, { lockExpiresAt: { $lte: now } }, { lockExpiresAt: null }, { lockedBy: user._id }] },
-        { $set: { locking: 1, lockedBy: user._id, lockedAt: now, lockExpiresAt: expiresAt } },
-        { new: true, timestamps: false, projection: { updatedAt: 1 } },
-      ).lean();
-      if (!held) {
-        const current = await models[model].findById(doc._id).select('lockedBy lockExpiresAt').lean();
+      try {
+        // Matches only an expired lock or the caller's own; a live lock held by someone else falls through to the upsert, which hits the unique key.
+        await models.locks.updateOne(
+          { key, $or: [{ owner }, { expiresAt: { $lte: now } }] },
+          { $set: { owner, expiresAt } },
+          { upsert: true },
+        );
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+        const current = await models.locks.findOne({ key }).lean();
+        // The holder released between the failed write and this read, so the lock is free: try again.
+        if (!current) return api.acquire(resource, recordId, user);
         await throwLocked(current, now);
       }
-      return { expiresAt, serverNow: now, ttlSeconds, updatedAt: held.updatedAt ?? null };
+      return { expiresAt, serverNow: now, ttlSeconds, updatedAt: doc.updatedAt ?? null };
     },
     /** Release only when the caller holds the lock; anyone else's call changes nothing. */
     async release(resource, recordId, user) {
-      await models[LOCKABLE[resource].model].updateOne({ _id: recordId, lockedBy: user._id }, { $set: OPEN }, { timestamps: false });
+      await models.locks.deleteOne({ key: lockKey(resource, recordId), owner: String(user._id) });
     },
   };
+  return api;
 }

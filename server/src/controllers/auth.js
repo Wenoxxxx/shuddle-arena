@@ -10,6 +10,11 @@ import { signupVerification } from '../services/signup-verification.js';
 export async function createAuthController(models, config) {
   const verification = signupVerification(models, config);
   const dummyHash = await bcrypt.hash('dummy-password-for-timing-only', config.BCRYPT_ROUNDS);
+  const livePendingGoogle = req => {
+    const pending = req.session.pendingGoogle;
+    if (!pending || pending.expiresAt <= Date.now()) fail(400, 'GOOGLE_EXPIRED', 'Google sign-up expired. Continue with Google again.');
+    return pending;
+  };
   const googleReady = async () => {
     const { credentials } = await googleSettings(models, config);
     return { credentials, ready: googleConfigured(credentials) && await integrationEnabled(models, 'google_auth') };
@@ -75,6 +80,8 @@ export async function createAuthController(models, config) {
           await sessionCall(req.session, 'save');
           return res.redirect(`${frontend}/auth/signup?google=complete`);
         }
+        // Started from sign-up: tell the user the account exists instead of silently signing them in.
+        if (role) return redirectError('google_signup_exists');
         if (user.status !== 'active') return redirectError('google_failed');
         await rotateSession(req, user._id);
         await models.users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
@@ -86,14 +93,24 @@ export async function createAuthController(models, config) {
         return redirectError('google_failed');
       }
     },
-    getPendingGoogle: (req, res) => {
+    getPendingGoogle: async (req, res) => {
       const pending = req.session.pendingGoogle;
-      res.json({ data: pending && pending.expiresAt > Date.now() ? { email: pending.email, role: pending.role } : null });
+      if (!pending || pending.expiresAt <= Date.now()) return res.json({ data: null });
+      res.json({ data: { email: pending.email, role: pending.role, codeRequired: !pending.codeVerified && await verification.enabled() } });
+    },
+    requestGoogleCode: async (req, res) => res.json({ data: await verification.requestCode(livePendingGoogle(req).email) }),
+    /** A correct code marks the pending Google sign-up as verified; only then may it set a password. */
+    verifyGoogleCode: async (req, res) => {
+      const pending = livePendingGoogle(req);
+      await verification.consume(pending.email, req.input.code);
+      pending.codeVerified = true;
+      await sessionCall(req.session, 'save');
+      res.json({ data: { verified: true } });
     },
     completeGoogle: async (req, res) => {
       if (!(await googleReady()).ready) fail(503, 'GOOGLE_DISABLED', 'Google sign-in is unavailable.');
-      const pending = req.session.pendingGoogle;
-      if (!pending || pending.expiresAt <= Date.now()) fail(400, 'GOOGLE_EXPIRED', 'Google sign-up expired. Continue with Google again.');
+      const pending = livePendingGoogle(req);
+      if (!pending.codeVerified && await verification.enabled()) fail(400, 'CODE_REQUIRED', 'Enter the 6-digit code we emailed you.');
       if (await models.users.findOne({ $or: [{ googleId: pending.sub }, { email: pending.email }] })) {
         fail(409, 'ACCOUNT_EXISTS', 'This account already exists. Sign in instead.');
       }

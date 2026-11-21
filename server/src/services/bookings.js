@@ -1,4 +1,5 @@
-import { fail } from '../utils/http.js';
+import { playerName } from '../../../shared/player-name.mjs';
+import { escapeRegex, fail } from '../utils/http.js';
 import { queueBookingRefund } from './payments.js';
 export const activeStatuses = ['pending', 'confirmed', 'checked_in'];
 
@@ -37,6 +38,52 @@ export async function revenueSummary(models, month) {
     refunded: total('refunded') + total('partially_refunded'),
     days: Object.values(days).sort((left, right) => left.date.localeCompare(right.date)),
     payments: Object.values(payments),
+  };
+}
+
+const VISITED = ['checked_in', 'completed'];
+const ACTIVE_DAYS = 30;
+
+/**
+ * Players who have booked at the arena with visit counts, newest visit first; derived from bookings, never stored.
+ * `q` matches every word against first or last name. `meta.active` counts players who visited in the last 30 days.
+ */
+export async function memberDirectory(models, { page, limit, q }, now = new Date()) {
+  const match = { playerId: { $type: 'objectId' } };
+  const words = (q ?? '').trim().split(/\s+/).filter(Boolean);
+  if (words.length) {
+    // shortcut: search caps at 500 matching accounts, move the name match into the pipeline with $lookup if a search ever needs more.
+    const named = await models.users.find({ $and: words.map(word => {
+      const pattern = new RegExp(escapeRegex(word), 'i');
+      return { $or: [{ 'profile.firstName': pattern }, { 'profile.lastName': pattern }] };
+    }) }).select('_id').limit(500).lean();
+    match.playerId = { $in: named.map(user => user._id) };
+  }
+  const visited = { $in: ['$status', VISITED] };
+  const [result] = await models.bookings.aggregate([
+    { $match: match },
+    { $group: {
+      _id: '$playerId',
+      bookings: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 0, 1] } },
+      visits: { $sum: { $cond: [visited, 1, 0] } },
+      noShows: { $sum: { $cond: [{ $eq: ['$status', 'no_show'] }, 1, 0] } },
+      // $max and $min skip nulls, so these only see matching bookings.
+      lastVisitAt: { $max: { $cond: [visited, '$startAt', null] } },
+      nextBookingAt: { $min: { $cond: [{ $and: [{ $in: ['$status', ['pending', 'confirmed']] }, { $gt: ['$startAt', now] }] }, '$startAt', null] } },
+    } },
+    { $sort: { lastVisitAt: -1, bookings: -1, _id: 1 } },
+    { $facet: {
+      rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+      total: [{ $count: 'count' }],
+      active: [{ $match: { lastVisitAt: { $gte: new Date(now.getTime() - ACTIVE_DAYS * 86400000) } } }, { $count: 'count' }],
+    } },
+  ]);
+  const players = await models.users.find({ _id: { $in: result.rows.map(row => row._id) } })
+    .select('profile.firstName profile.lastName profile.suffix').lean();
+  const names = new Map(players.map(player => [String(player._id), playerName(player.profile)]));
+  return {
+    data: result.rows.map(({ _id, ...row }) => ({ playerId: _id, name: names.get(String(_id)) || 'Deleted player', ...row })),
+    meta: { page, limit, total: result.total[0]?.count ?? 0, active: result.active[0]?.count ?? 0 },
   };
 }
 

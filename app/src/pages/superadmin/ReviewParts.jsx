@@ -4,7 +4,7 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatusPill from '../../components/shared/StatusPill';
 
-// Shared layout pieces for the superadmin review queues (verifications, recovery).
+// Shared layout pieces for the review queues (staff verifications, superadmin recovery).
 
 const STATUS_TONES = {
   pending: 'warning', approved_hold: 'info', applied: 'success', verified: 'success', approved: 'success',

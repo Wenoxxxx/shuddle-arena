@@ -20,7 +20,6 @@ const ORPHAN_CHECKS = [
 export const MERGED_REFUND_COLLECTIONS = ['refund_requests', 'tournament_refunds'];
 // Rows pointing at a missing user that grant or show nothing; bookings and payments are money history and stay.
 const ORPHAN_DELETES = [['notifications', 'userId'], ['tournament_organizers', 'userId']];
-const LOCK_FIELDS = ['locking', 'lockedBy', 'lockedAt', 'lockExpiresAt'];
 // An integration_audit row and the admin_audit row the same change already wrote land within this window.
 const TWIN_WINDOW_MS = 60000;
 
@@ -125,11 +124,10 @@ function duplicateKey(profile) {
 }
 
 const defined = row => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined));
-const lockFields = row => Object.fromEntries(LOCK_FIELDS.filter(key => key in row).map(key => [key, row[key]]));
 
 function bookingRefund(row) {
   return defined({
-    _id: row._id, ...lockFields(row), type: 'booking', bookingId: row.bookingId, registrationId: null,
+    _id: row._id, type: 'booking', bookingId: row.bookingId, registrationId: null,
     paymentId: row.paymentId ?? null, requestedBy: row.requestedBy ?? null, amount: row.amount,
     refundedAmount: row.status === 'processed' ? row.amount : null, currency: row.currency ?? 'PHP', source: 'booking_cancelled',
     reason: row.reason ?? '', status: row.status, reference: '', note: row.adminNote ?? '',
@@ -140,7 +138,7 @@ function bookingRefund(row) {
 
 function tournamentRefund(row) {
   return defined({
-    _id: row._id, ...lockFields(row), type: 'tournament', bookingId: null, registrationId: row.registrationId,
+    _id: row._id, type: 'tournament', bookingId: null, registrationId: row.registrationId,
     paymentId: row.paymentId ?? null, requestedBy: row.requestedBy ?? null, amount: row.amount,
     refundedAmount: row.refundedAmount ?? null, currency: row.currency ?? 'PHP', source: row.source,
     reason: row.reasonText ?? '', status: row.status, reference: row.reference ?? '', note: row.note ?? '',
