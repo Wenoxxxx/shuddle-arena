@@ -244,6 +244,9 @@ describe('superadmin management', () => {
     await target.agent.get('/api/admin/users').expect(403);
     await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ status: 'suspended' }).expect(400);
     await admin.agent.patch(`/api/admin/users/${admin.user.id}`).send({ status: 'suspended', reason: 'Test self access' }).expect(403);
+    for (const combo of [['player', 'court_owner'], ['staff', 'player'], ['tournament_organizer'], ['court_owner', 'tournament_organizer']]) {
+      await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ roles: combo, reason: 'Invalid role mix' }).expect(400);
+    }
     await admin.agent.patch(`/api/admin/users/${candidate.user.id}`).send({ roles: ['superadmin'], reason: 'Test role escalation' }).expect(403)
       .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
     await confirmIntegration(admin.agent);
@@ -255,6 +258,35 @@ describe('superadmin management', () => {
     assert.equal((await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_updated' })).reason, 'Policy violation');
     await target.agent.get('/api/auth/me').expect(401);
     await admin.agent.get('/api/admin/overview').expect(200);
+  });
+
+  it('soft deletes and anonymizes an account behind a reason and second factor', async () => {
+    const admin = await account(['superadmin']);
+    const target = await account();
+    const reason = { reason: 'Account closure request' };
+    await target.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send({}).expect(400);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
+    await admin.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'FORBIDDEN'));
+    await confirmIntegration(admin.agent);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(204);
+    const deleted = await models.users.findById(target.user._id).lean();
+    assert.equal(deleted.status, 'deleted');
+    assert.equal(deleted.email, `removed+${target.user.id}@removed.invalid`);
+    assert.equal(deleted.passwordHash, undefined);
+    assert.ok(await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_deleted' }));
+    const live = await admin.agent.get('/api/admin/users?limit=100').expect(200);
+    assert.ok(!live.body.data.some(user => user._id === target.user.id));
+    const removed = await admin.agent.get('/api/admin/users?deleted=true&limit=100').expect(200);
+    assert.ok(removed.body.data.some(user => user._id === target.user.id));
+    assert.ok(removed.body.data.every(user => user.status === 'deleted'));
+    assert.ok((await admin.agent.get('/api/admin/users/stats').expect(200)).body.data.deleted >= 1);
+    await admin.agent.get('/api/admin/users?deleted=yes').expect(400);
+    await target.agent.get('/api/auth/me').expect(401);
+    await confirmIntegration(admin.agent);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(409);
   });
 
   it('records fire-and-forget activity and filters the audit log by actor role', async () => {
@@ -338,6 +370,38 @@ describe('superadmin management', () => {
     assert.equal((await models.issue_reports.findById(issue.id)).status, 'resolved');
     assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: { $ne: 'signed_in' } }), 2);
     assert.equal(await models.notifications.countDocuments({ userId: owner.user._id }), 1);
+  });
+  it('invites a new staff member by email with a one-time set-password link', async () => {
+    const admin = await account(['superadmin']);
+    const outsider = await account();
+    await outsider.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(403);
+    await admin.agent.post('/api/admin/staff/invite').send({ email: 'not-an-email' }).expect(400);
+    await admin.agent.post('/api/admin/staff/invite').send({ email: 'x@example.com', roles: ['superadmin'] }).expect(400);
+    await admin.agent.post('/api/admin/staff/invite').send({ email: outsider.user.email }).expect(409);
+    devOutbox.length = 0;
+    const invited = await admin.agent.post('/api/admin/staff/invite').send({ email: 'New.Staff@Example.com' }).expect(201);
+    assert.equal(invited.body.data.status, 'active');
+    assert.equal(invited.body.data.user.email, 'new.staff@example.com');
+    assert.deepEqual(invited.body.data.user.roles, ['staff']);
+    assert.doesNotMatch(JSON.stringify(invited.body), /token|tokenHash|passwordHash/);
+    assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: 'staff_invited' }), 1);
+    const mail = devOutbox.find(item => item.to === 'new.staff@example.com');
+    const token = mail.textContent.match(/reset-password\?token=([a-f\d]{64})/)[1];
+    await admin.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(409);
+    await request(app).post('/api/auth/reset-password').send({ token, password: 'NewPassword123!' }).expect(200);
+    const login = await request(app).post('/api/auth/login').send({ email: 'new.staff@example.com', password: 'NewPassword123!' }).expect(200);
+    assert.ok(login.body.data.roles.includes('staff'));
+    await request(app).post('/api/auth/reset-password').send({ token, password: 'AnotherPassword123!' }).expect(400);
+  });
+  it('removes the invited account when the invitation email cannot be sent', async () => {
+    const admin = await account(['superadmin']);
+    const { inviteStaffByEmail } = await import('../src/services/staff.js');
+    // Production without Brevo credentials reports not_configured instead of using the dev outbox.
+    await assert.rejects(inviteStaffByEmail(models, connection, { ...config, NODE_ENV: 'production' }, admin.user, 'unsent@example.com'),
+      error => error.status === 503 && error.code === 'DELIVERY_FAILED');
+    assert.equal(await models.users.countDocuments({ email: 'unsent@example.com' }), 0);
+    assert.equal(await models.password_resets.countDocuments(), 0);
+    assert.equal(await models.admin_audit.countDocuments({ action: 'staff_invited' }), 0);
   });
 });
 

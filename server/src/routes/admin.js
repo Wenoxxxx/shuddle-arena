@@ -5,10 +5,11 @@ import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
+import { email } from '../validators/auth.js';
 import { courtInput } from '../validators/facilities.js';
 import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
-import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
+import { LISTED_STAFF, inviteStaffByEmail, setStaffStatus, staffRow } from '../services/staff.js';
 import { SPORTS, organizerSportOf } from '../services/sports.js';
 import { verificationDecision } from '../validators/verification.js';
 import { recoveryDecision } from '../validators/recovery.js';
@@ -17,9 +18,13 @@ import { createAdminRecoveryController } from '../controllers/admin-recovery.js'
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin']);
+const ROLE_SETS = ['player', 'player,tournament_organizer', 'court_owner', 'staff', 'superadmin'];
 const accountUpdate = z.object({
   status: z.enum(['active', 'suspended', 'deleted']).optional(),
-  roles: z.array(role).min(1).optional(),
+  // Organizer needs a player account; every other role stands alone.
+  roles: z.array(role).min(1)
+    .refine(list => ROLE_SETS.includes([...new Set(list)].sort().join(',')), 'Only player can be combined, with tournament_organizer')
+    .optional(),
   organizerSport: z.enum(SPORTS).optional(),
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined || value.organizerSport !== undefined);
@@ -30,16 +35,22 @@ export function adminRouter(models, connection, config, auth) {
   const verifications = createAdminVerificationController(models, connection, config);
   const recovery = createAdminRecoveryController(models, connection, config);
 
-  router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
+  router.get('/users', (req, res) => {
+    // Deleted accounts are listed separately so the main directory only shows live accounts.
+    const { deleted } = z.object({ deleted: z.enum(['true', 'false']).default('false') }).parse(req.query);
+    return list(models.users, { status: deleted === 'true' ? 'deleted' : { $ne: 'deleted' } }, req, res, '-passwordHash');
+  });
   router.get('/users/stats', async (_req, res) => {
-    const [total, owners, players, staff, organizers] = await Promise.all([
-      models.users.countDocuments(),
-      models.users.countDocuments({ roles: 'court_owner' }),
-      models.users.countDocuments({ roles: 'player' }),
-      models.users.countDocuments({ roles: 'staff' }),
-      models.users.countDocuments({ roles: 'tournament_organizer' }),
+    const live = { status: { $ne: 'deleted' } };
+    const [total, owners, players, staff, organizers, deleted] = await Promise.all([
+      models.users.countDocuments(live),
+      models.users.countDocuments({ ...live, roles: 'court_owner' }),
+      models.users.countDocuments({ ...live, roles: 'player' }),
+      models.users.countDocuments({ ...live, roles: 'staff' }),
+      models.users.countDocuments({ ...live, roles: 'tournament_organizer' }),
+      models.users.countDocuments({ status: 'deleted' }),
     ]);
-    res.json({ data: { total, owners, players, staff, organizers } });
+    res.json({ data: { total, owners, players, staff, organizers, deleted } });
   });
   router.patch('/users/:id', validate(accountUpdate), respectLock(models, 'user'), async (req, res) => {
     const targetId = id.parse(req.params.id);
@@ -78,6 +89,32 @@ export function adminRouter(models, connection, config, auth) {
       res.json({ data: updated });
     } finally { await session.endSession(); }
   });
+  router.delete('/users/:id', validate(z.object({ reason }).strict()), respectLock(models, 'user'), async (req, res) => {
+    const targetId = id.parse(req.params.id);
+    if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot delete your own account');
+    consumeApproval(req);
+    const session = await connection.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const user = await get(models.users, targetId, session);
+        if (user.roles.includes('superadmin')) fail(403, 'FORBIDDEN', 'Superadmin accounts must be provisioned separately');
+        if (user.status === 'deleted') fail(409, 'CONFLICT', 'Account is already deleted');
+        const before = { status: user.status, email: user.email, roles: [...user.roles] };
+        // Bookings and payments reference the user, so anonymize instead of removing the row, as recovery does.
+        user.status = 'deleted';
+        user.email = `removed+${user._id}@removed.invalid`;
+        user.passwordHash = undefined;
+        user.passwordSetAt = undefined;
+        user.googleId = undefined;
+        if (user.staff?.status === 'active') setStaffStatus(user, 'inactive');
+        await user.save({ session });
+        await connection.db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${String(user._id)}"` } }, { session });
+        const after = { status: user.status, email: user.email, roles: user.roles };
+        await models.admin_audit.create([{ actorId: req.user._id, targetId, targetType: 'user', action: 'account_deleted', reason: req.input.reason, before: JSON.stringify(before), after: JSON.stringify(after) }], { session });
+      });
+      res.status(204).end();
+    } finally { await session.endSession(); }
+  });
 
   router.get('/audit', async (req, res) => {
     const { page, limit, actorRole } = z.object({
@@ -113,6 +150,10 @@ export function adminRouter(models, connection, config, auth) {
     const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
       .select('email status roles profile staff createdAt').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
     res.json({ data: users.map(user => staffRow(user, { roles: user.roles, profile: user.profile })) });
+  });
+  router.post('/staff/invite', validate(z.object({ email }).strict()), async (req, res) => {
+    const user = await inviteStaffByEmail(models, connection, config, req.user, req.input.email);
+    res.status(201).json({ data: staffRow(user, { roles: user.roles, profile: user.profile }) });
   });
   router.post('/staff/:id/oversight', validate(z.object({ action: z.enum(['investigated', 'warning_issued', 'referred']), reason }).strict()), async (req, res) => {
     const user = await get(models.users, req.params.id);
