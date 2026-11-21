@@ -1,4 +1,6 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { fail, sameId } from '../utils/http.js';
+import { deliverTournamentEmail } from './tournament-mail.js';
 
 export const INVITE_DAYS = 7;
 // Statuses the arena staff lists show; declined, revoked and expired invites are history only.
@@ -73,4 +75,44 @@ export async function respondToInvite(models, connection, actor, inviteeId, stat
     await invitee.save({ session });
     return invitee;
   });
+}
+
+/**
+ * Create a staff account for a new email and mail it a one-time set-password link.
+ * If the email cannot be sent the account is removed again, so a retry starts clean.
+ */
+export async function inviteStaffByEmail(models, connection, config, actor, email) {
+  if (await models.users.exists({ email })) fail(409, 'CONFLICT', 'An account with this email already exists; change its roles instead');
+  const token = randomBytes(32).toString('hex');
+  const now = new Date();
+  const user = await connection.transaction(async session => {
+    // Names are required by the schema; the staff member replaces these placeholders after signing in.
+    const created = setStaffStatus(new models.users({ email, status: 'active', roles: [], profile: { firstName: email.split('@')[0], lastName: 'Staff' } }),
+      'active', { invitedBy: actor._id, invitedAt: now });
+    await created.save({ session });
+    await models.password_resets.create([{ userId: created._id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(now.getTime() + 24 * 3600000) }], { session });
+    await models.admin_audit.create([{ actorId: actor._id, targetId: created._id, targetType: 'staff', action: 'staff_invited', reason: `Invited ${email} by email`, after: 'active' }], { session });
+    return created;
+  });
+  const sent = await deliverTournamentEmail(models, config, {
+    to: email,
+    subject: 'You have been invited to Shuddle Arena staff',
+    textContent: [
+      'A Shuddle Arena administrator invited you to join the staff.',
+      '',
+      `Create your password here to activate your account (works once, expires in 24 hours):`,
+      `${config.CORS_ORIGIN ?? ''}/auth/reset-password?token=${token}`,
+      '',
+      `Then sign in with ${email}. If you were not expecting this, ignore this message.`,
+    ].join('\n'),
+  }).catch(() => ({ delivered: false }));
+  if (!sent.delivered && !sent.dev) {
+    await Promise.all([
+      models.users.deleteOne({ _id: user._id }),
+      models.password_resets.deleteMany({ userId: user._id }),
+      models.admin_audit.deleteMany({ targetId: user._id, action: 'staff_invited' }),
+    ]);
+    fail(503, 'DELIVERY_FAILED', 'Invitation email could not be sent.');
+  }
+  return user;
 }
