@@ -951,7 +951,7 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 .arena-dash .reveal { animation: glass-rise .45s ease-out both; animation-delay: calc(var(--reveal-index, 0) * 60ms); }
 .arena-dash .route-fade { animation: glass-rise .3s ease-out both; }
 
-/* Circular icon badge for stat cards. */
+/* Circular icon badge for stat cards: soft duotone tint with a subtle pulse. */
 .arena-dash .stat-badge {
   display: grid;
   place-items: center;
@@ -960,9 +960,12 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   border-radius: 9999px;
   background: color-mix(in srgb, var(--arena-ink) 12%, transparent);
   color: var(--arena-ink);
-  transition: transform .2s ease-out, box-shadow .2s ease-out;
+  animation: badge-pulse 2.8s ease-in-out infinite;
 }
-.arena-dash .glass-card:hover .stat-badge { transform: scale(1.06); box-shadow: 0 0 0 6px color-mix(in srgb, var(--arena-ink) 10%, transparent); }
+@keyframes badge-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--arena-ink) 14%, transparent); }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 7px transparent; }
+}
 
 /* Sliding pill tabs. */
 .arena-dash .pill-tabs { position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: 9999px; background: color-mix(in srgb, var(--muted) 70%, transparent); }
@@ -1028,4 +1031,5 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   .arena-dash .shimmer::after { animation: none; }
   .arena-dash .donut-arc, .arena-dash .bar-fill, .arena-dash .pill-tabs .pill-indicator,
   .arena-dash .glass-card, .arena-dash .stat-badge { transition: none; }
+  .arena-dash .stat-badge { animation: none; }
 }

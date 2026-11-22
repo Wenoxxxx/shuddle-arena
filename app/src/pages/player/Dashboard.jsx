@@ -1,5 +1,5 @@
 import { playerName } from '../../../../shared/player-name.mjs';
-import { CalendarDays, ClipboardList, Clock, Swords, Trophy } from 'lucide-react';
+import { CalendarBlank, ClipboardText, Clock, Medal, Sword, Trophy } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StatCard from '../../components/dashboard/StatCard';
@@ -91,16 +91,16 @@ export default function Dashboard() {
         : !state.loading ? (
         <>
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Player statistics">
-            <StatCard title="Active entries" value={String(activeEntries)} icon={ClipboardList} revealIndex={0} />
+            <StatCard title="Active entries" value={String(activeEntries)} icon={ClipboardText} revealIndex={0} />
             <StatCard title="Tournaments joined" value={String(state.summary?.tournaments ?? 0)} icon={Trophy} revealIndex={1} />
-            <StatCard title="Matches won" value={String(state.summary?.wins ?? 0)} icon={Swords} accent="green" revealIndex={2} />
-            <StatCard title="Matches lost" value={String(state.summary?.losses ?? 0)} icon={Swords} accent="red" revealIndex={3} />
+            <StatCard title="Matches won" value={String(state.summary?.wins ?? 0)} icon={Medal} accent="green" revealIndex={2} />
+            <StatCard title="Matches lost" value={String(state.summary?.losses ?? 0)} icon={Sword} accent="red" revealIndex={3} />
           </div>
           <div className="grid items-start gap-4 xl:grid-cols-3">
             <SectionCard title="Next match" viewAll={{ to: '/player/matches', label: 'Matches' }} revealIndex={4}>
               {state.next ? (
                 <div className="flex min-w-0 items-start gap-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent"><CalendarDays size={17} /></div>
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent"><CalendarBlank size={17} /></div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-foreground" title={state.next.tournament}>{state.next.tournament}</p>
                     <p className="break-words text-sm text-muted-foreground">vs {state.next.opponent.join(' / ') || 'opponent to be decided'} · {state.next.opponentTeam}</p>
@@ -112,7 +112,7 @@ export default function Dashboard() {
                     </span>
                   )}
                 </div>
-              ) : <EmptyState icon={CalendarDays} title="No upcoming tournament match." action={{ to: '/player/tournaments', label: 'Browse tournaments' }} />}
+              ) : <EmptyState icon={CalendarBlank} title="No upcoming tournament match." action={{ to: '/player/tournaments', label: 'Browse tournaments' }} />}
             </SectionCard>
             <SectionCard title="Record" viewAll={{ to: '/player/history?tab=record', label: 'Full record' }} revealIndex={5}>
               {wins + losses === 0 ? <EmptyState icon={Trophy} title="Your match record will appear after your first tournament result." />
@@ -121,7 +121,7 @@ export default function Dashboard() {
             </SectionCard>
             <SectionCard title="Needs your action" viewAll={{ to: '/player/entries', label: 'My entries' }} revealIndex={6}
               action={needsAction.length > 0 && <span className="live-pulse text-sm font-semibold tabular-nums text-red-600 dark:text-red-400">{needsAction.length}</span>}>
-              {needsAction.length === 0 ? <EmptyState icon={ClipboardList} title="Nothing to do right now." />
+              {needsAction.length === 0 ? <EmptyState icon={ClipboardText} title="Nothing to do right now." />
                 : <ol className="space-y-1">{needsAction.slice(0, 5).map((entry, index) => (
                   <li key={entry._id} className="reveal" style={{ '--reveal-index': index }}>
                     <ListItemCard
