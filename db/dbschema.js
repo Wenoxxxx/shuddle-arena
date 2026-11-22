@@ -110,6 +110,14 @@ const collections = {
       },
       status: { enum: ['pending', 'active', 'suspended', 'deleted'] },
       emailVerifiedAt: { bsonType: ['date', 'null'] },
+      terms: {
+        bsonType: 'object',
+        description: 'Consent to the Terms of Service and Privacy Policy, kept with the accepted version and timestamp',
+        properties: {
+          version: { bsonType: 'string', description: 'Version of the accepted Terms of Service and Privacy Policy' },
+          acceptedAt: { bsonType: 'date', description: 'When the user accepted that version' }
+        }
+      },
       lastLoginAt: { bsonType: ['date', 'null'] },
       requestRevision: { bsonType: 'int', description: 'Serializes concurrent organizer requests' },
       staff: {
