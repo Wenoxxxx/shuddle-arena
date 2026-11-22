@@ -22,8 +22,9 @@ export default function ListItemCard({ icon: Icon, avatar, title, titleHref, met
 /** Friendly empty state with an icon and an action link. Replaces plain "nothing" text. */
 export function EmptyState({ icon: Icon, title, action }) {
   const ref = useRef(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   useLayoutEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
     const node = ref.current;
     if (!node) return undefined;
     const observer = new IntersectionObserver(entries => {

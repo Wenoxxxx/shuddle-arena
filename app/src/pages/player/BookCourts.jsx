@@ -48,7 +48,7 @@ function AvailabilityTable({ courts, selections, onSelect, earlier, today }) {
   const columns = `70px repeat(${courts.length}, minmax(0, 1fr))`;
   return <div className="booking-scroll" tabIndex={0} role="region" aria-label="Hourly court availability">
     <div className="min-w-[560px] p-3">
-      <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: columns }}>
+      <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground booking-grid-head" style={{ gridTemplateColumns: columns }}>
         <span>Time</span>
         {courts.map(court => <span key={court._id} className="min-w-0 truncate" title={[court.name, courtInfo(court)].join(' · ')}>
           {court.name}
@@ -57,7 +57,7 @@ function AvailabilityTable({ courts, selections, onSelect, earlier, today }) {
       </div>
       <div className="grid gap-2" style={{ gridTemplateColumns: columns, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
         {hours.map((hour, index) => (
-          <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center font-display text-sm font-medium tabular-nums text-muted-foreground">{String(hour).padStart(2, '0')}:00</span>
+          <span key={hour} style={{ gridRow: index + 1 }} className="booking-grid-time flex items-center font-display text-sm font-medium tabular-nums text-muted-foreground">{String(hour).padStart(2, '0')}:00</span>
         ))}
         {courts.map((court, courtIndex) => hours.map((hour, hourIndex) => {
           const slot = court.slots[hour];

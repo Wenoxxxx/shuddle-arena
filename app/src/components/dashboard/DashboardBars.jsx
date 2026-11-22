@@ -29,7 +29,7 @@ export default function DashboardBars({ rows }) {
               <span className="min-w-0 truncate font-medium">{row.label}</span>
               <span className="shrink-0 tabular-nums text-muted-foreground">{row.value.toLocaleString()}</span>
             </div>
-            <div className="bar-track mt-1 h-2" role="img" aria-label={`${row.label}: ${row.value} of ${row.total} (${percent}%)`}>
+            <div className="bar-track mt-1 h-2" role="progressbar" aria-label={row.label} aria-valuenow={row.value} aria-valuemin={0} aria-valuemax={row.total || 1}>
               <span className={`bar-fill ${TONES[row.tone] ?? TONES.gray}`} data-striped={row.striped ? 'true' : undefined} style={{ width: ready ? `${percent}%` : '0%' }} />
             </div>
           </li>
