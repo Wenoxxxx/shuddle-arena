@@ -1256,6 +1256,18 @@ describe('arena scope and bookings', () => {
     const manual = await staff.agent.post('/api/bookings/walk-in').send({ ...move(slot(court)), guestName: 'Move Me' }).expect(201);
     await staff.agent.patch(`/api/bookings/${manual.body.data._id}`).send(move(move(slot(court)))).expect(200);
   });
+  it('shows listed tournaments with court blocks as ongoing in the calendar', async () => {
+    const { court } = await venue();
+    const player = await account();
+    const organizer = await account();
+    const input = slot(court);
+    const tournament = await models.tournaments.create({ organizerId: organizer.user._id, name: 'Listed Cup', status: 'open' });
+    await models.court_blocks.create({ tournamentId: tournament._id, courtId: court._id, startAt: new Date(input.startAt), endAt: new Date(input.endAt), status: 'active' });
+    const date = new Date(new Date(input.startAt).getTime() + 8 * 3600000).toISOString().slice(0, 10);
+    const res = await player.agent.get(`/api/bookings/availability?date=${date}`).expect(200);
+    assert.ok(res.body.ongoingTournaments.some(event => event.name === 'Listed Cup'));
+    assert.ok(res.body.data.flatMap(court => court.slots).some(slot => slot.state === 'tournament' && String(slot.tournamentId) === String(tournament._id)));
+  });
   it('lets staff tag bookings with player colors', async () => {    const { court } = await venue();
     const member = await account();
     const staff = await account(['staff']);
