@@ -49,6 +49,8 @@ Registration review shows each entrant's picture or initials beside their name. 
 
 ### 11. Matches
 
+Tournament blocks appear as **Tournament** cells in the player booking calendar. Select one to open the tournament.
+
 The player tab is **Matches** (the old "My matches" name and the separate tournament schedule page are gone; old schedule links redirect). One page per tournament: a tournament picker, inner day tabs generated from the court-planner days ("Day 1 - Aug 22", …; today by default while running, else Day 1). A filter bar searches player, team, category and court, filters by category, court and status, and toggles "My matches" (on by default when the player has an entry in the tournament). Pages hold 20 matches sorted by scheduled time then court, and refresh every few seconds. Matches involving the signed-in player carry WON/LOST badges. Only published schedules are visible. Players never see unscheduled matches; the organizer-only Unscheduled list holds what did not fit, and publishing is blocked until it is empty ("N matches still need a time").
 
 Every match has a scheduled time, including knockout matches with placeholder sides and bye-fed matches (scheduled right after their feeder plus one slot). Standings and live scoring use the category’s stage rules.

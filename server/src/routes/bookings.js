@@ -1,3 +1,5 @@
+import { validCalendarDate } from '../../../shared/booking-calendar.mjs';
+import { readCalendar } from '../services/booking-calendar.js';
 import { Router } from 'express';
 import { respectLock } from '../middleware/edit-lock.js';
 import { z } from 'zod';
@@ -13,6 +15,13 @@ export function bookingRouter(models, connection, config, auth) {
   const controller = createBookingsController(models, connection, config);
   const booking = respectLock(models, 'booking');
   router.get('/courts/:id/availability', controller.getCourtsByIdAvailability);
+  router.get('/bookings/availability', auth, async (req, res) => {
+    const { date, sport } = z.object({
+      date: z.string().refine(value => validCalendarDate(value), 'Choose a date within the next 30 days'),
+      sport: z.enum(['badminton', 'pickleball']).optional(),
+    }).parse(req.query);
+    res.json({ data: await readCalendar(models, date, sport) });
+  });
   router.get('/bookings', auth, controller.getBookings);
   router.get('/bookings/summary', auth, roles('staff', 'court_owner'), controller.getBookingsSummary);
   router.get('/bookings/members', auth, roles('staff', 'court_owner'), controller.getBookingsMembers);

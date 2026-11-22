@@ -100,6 +100,7 @@
   const C = { c1: id(), c2: id(), c3: id(), vip: id() };
   const court = (key, name, courtNumber, type, hourlyRate, status = 'available', statusNote = '') => ({
     _id: C[key], name, courtNumber, type, hourlyRate, status, statusNote, openTime: '08:00', closeTime: '22:00',
+    sport: key === 'c3' ? 'pickleball' : 'badminton',
     description: `${name}: synthetic mat, LED lighting.`, bookingRevision: int(0), createdAt: at(-120), updatedAt: at(-2),
   });
   db.courts.insertMany([
