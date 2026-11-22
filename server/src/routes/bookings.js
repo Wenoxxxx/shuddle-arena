@@ -31,7 +31,7 @@ export function bookingRouter(models, connection, config, auth) {
   router.get('/bookings/members', auth, roles('staff', 'court_owner'), controller.getBookingsMembers);
   router.get('/bookings/revenue', auth, roles('court_owner'), controller.getBookingsRevenue);
   router.post('/bookings/walk-in', auth, roles('staff'), validate(walkInInput), controller.postWalkIns);
-  router.post('/bookings', auth, roles('player', 'tournament_organizer'), validate(z.union([slotInput, z.object({ slots: z.array(slotInput).min(1) }).strict()])), controller.postBookings);
+  router.post('/bookings', auth, roles('player', 'tournament_organizer'), validate(z.union([slotInput, z.object({ slots: z.array(slotInput).min(1).max(10) }).strict()])), controller.postBookings);
   router.patch('/bookings/:id', auth, roles('staff'), validate(slotInput), booking, controller.patchBookingsById);
   router.patch('/bookings/:id/color', auth, roles('staff'), validate(z.object({ color: bookingColor }).strict()), booking, controller.patchBookingsByIdColor);
   for (const [action, from, to, timeField] of [
