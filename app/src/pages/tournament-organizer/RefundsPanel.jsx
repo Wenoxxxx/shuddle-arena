@@ -16,6 +16,7 @@ import { refundApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const PAGE_SIZE = 20;
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
@@ -25,6 +26,7 @@ const STATUS_TONES = { pending: 'warning', refunded: 'success', denied: 'danger'
 
 function DecisionForm({ refund, onDone }) {
   const [decision, setDecision] = useState('refunded');
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [amount, setAmount] = useState(String(refund.amount ?? ''));
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
@@ -35,7 +37,7 @@ function DecisionForm({ refund, onDone }) {
   async function submit(event) {
     event.preventDefault();
     const label = decision === 'refunded' ? `Record a refund of ${money(amount)}?` : 'Deny this refund?';
-    if (!window.confirm(`${label} This decision is final and cannot be edited.`)) return;
+    if (!await requestConfirm({ title: decision === 'refunded' ? 'Record refund?' : 'Deny refund?', message: `${label} This decision is final and cannot be edited.`, confirmLabel: decision === 'refunded' ? 'Record refund' : 'Deny refund', tone: 'danger' })) return;
     const form = new FormData();
     form.append('decision', decision);
     if (decision === 'refunded') {
@@ -59,6 +61,7 @@ function DecisionForm({ refund, onDone }) {
 
   return (
     <form onSubmit={submit} className="grid gap-3">
+      {confirmDialog}
       <EditLockNotice lock={lock} />
       <FormSelect label="Decision" value={decision} onValueChange={setDecision}
         options={[{ value: 'refunded', label: 'Record refund' }, { value: 'denied', label: 'Deny refund' }]} />

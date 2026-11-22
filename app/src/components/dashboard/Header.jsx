@@ -70,6 +70,9 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     if (item.actionUrl === '/player/entries' && item.related?.registrationId) {
       setActiveMenu(null);
       navigate(`/player/entries?entryId=${encodeURIComponent(item.related.registrationId)}`);
+    } else if (typeof item.actionUrl === 'string' && item.actionUrl.startsWith('/')) {
+      setActiveMenu(null);
+      navigate(item.actionUrl);
     }
     if (item.readAt) return;
     try {

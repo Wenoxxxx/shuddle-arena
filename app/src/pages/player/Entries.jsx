@@ -1,14 +1,17 @@
-import { CalendarDays, Check, CreditCard, ShieldAlert, Swords, Trash2, Trophy, UserRound, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, Check, CreditCard, ShieldAlert, Swords, Trash2, UserRound, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent } from '../../components/ui/card';
 import { FormSelect } from '../../components/ui/FormSelect';
+import CollectionViewToggle from '../../components/shared/CollectionViewToggle';
+import { useConfirm } from '../../hooks/use-confirm';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
+import { useCollectionView } from '../../hooks/use-collection-view';
 import { entryApi } from '../../lib/api';
 import { CANCEL_REASONS } from '../../lib/registrations';
 import WithdrawDialog from './WithdrawDialog';
@@ -53,6 +56,8 @@ function Entries({ entryId }) {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelNote, setCancelNote] = useState('');
   const [page, setPage] = useState(0);
+  const [collectionView, setCollectionView] = useCollectionView('player-entries');
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     const { data } = await entryApi.mine(entryId ? { entryId } : undefined);
@@ -100,7 +105,7 @@ function Entries({ entryId }) {
   };
 
   const removeEntry = async entry => {
-    if (!window.confirm('Remove this entry from My entries? The organizer keeps its record.')) return;
+    if (!await requestConfirm({ title: 'Remove this entry?', message: 'Remove this entry from My entries? The organizer keeps its record.', confirmLabel: 'Remove', tone: 'danger' })) return;
     setBusy(entry._id);
     try {
       await entryApi.archive(entry._id);
@@ -145,11 +150,12 @@ function Entries({ entryId }) {
   const pageEntries = entries.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
   return (
-    <Page>
+    <Page className="dashboard-overview">
       <PageHeader
         eyebrow="Compete"
         title="My entries"
         description="Track your tournament entries, respond to partner invites, and cancel before the deadline."
+        actions={entries.length > 0 && <CollectionViewToggle view={collectionView} onChange={setCollectionView} label="Entry layout" />}
       />
       {entryId && <Link to="/player/entries" className="text-sm font-medium text-brand-accent hover:underline">View all entries</Link>}
 
@@ -168,23 +174,19 @@ function Entries({ entryId }) {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4">
+        <div className="card-collection grid gap-4 lg:grid-cols-2" data-view={collectionView}>
           {pageEntries.map(entry => (
-            <Card key={entry._id} className="border-0 bg-card shadow-sm">
-              <CardHeader>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <CardTitle className="flex items-center gap-2 font-display text-lg text-foreground">
-                      <Trophy size={18} className="shrink-0" /> <span className="break-words">{entry.tournament?.name ?? 'Tournament'}</span>
-                    </CardTitle>
-                    <CardDescription className="mt-1 break-words">{categoryLabel(entry.category)}</CardDescription>
-                  </div>
-                  <StatusPill tone={STATUS_TONES[entry.status] ?? 'neutral'} className="capitalize">
-                    {String(entry.status).replaceAll('_', ' ')}
-                  </StatusPill>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
+            <Card key={entry._id} className="entry-summary-card">
+              <details open={entryId ? true : undefined}>
+                <summary className="entry-summary">
+                  <span className="min-w-0">
+                    <span className="block break-words font-display font-semibold">{entry.tournament?.name ?? 'Tournament'}</span>
+                    <span className="block break-words text-sm text-muted-foreground">{categoryLabel(entry.category)}</span>
+                  </span>
+                  <StatusPill tone={STATUS_TONES[entry.status] ?? 'neutral'} className="capitalize">{String(entry.status).replaceAll('_', ' ')}</StatusPill>
+                  <span className="entry-disclosure"><span className="when-closed">View more details</span><span className="when-open">Hide details</span><ChevronDown size={15} aria-hidden="true" /></span>
+                </summary>
+                <CardContent className="space-y-3 border-t border-border py-3">
                 <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
                   {(entry.players ?? []).length > 0 && (
                     <span className="min-w-0 break-words">Player{(entry.players ?? []).length > 1 ? 's' : ''}: {(entry.players ?? []).map(player => player.name).filter(Boolean).join(' & ')}</span>
@@ -328,7 +330,8 @@ function Entries({ entryId }) {
                     )}
                   </div>
                 )}
-              </CardContent>
+                </CardContent>
+              </details>
             </Card>
           ))}
         </div>
@@ -350,6 +353,7 @@ function Entries({ entryId }) {
         <WithdrawDialog entry={withdrawTarget} onClose={() => setWithdrawTarget(null)}
           onDone={() => { setWithdrawTarget(null); load(); }} />
       )}
+      {confirmDialog}
 
       {cancelTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
