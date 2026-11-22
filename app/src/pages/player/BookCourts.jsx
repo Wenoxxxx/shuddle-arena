@@ -9,7 +9,6 @@ import { apiRequest } from '../../lib/api';
 import { manilaDate, rangesFromHours, slotStart, toggleHour, validCalendarDate } from '../../../../shared/booking-calendar.mjs';
 import './booking-calendar.css';
 
-const periods = [['Morning', 0, 12], ['Afternoon', 12, 18], ['Evening', 18, 24]];
 const time = hour => (hour % 12 || 12) + (hour % 24 < 12 ? ' am' : ' pm');
 const peso = value => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value);
 const courtInfo = court => [court.sport || 'Sport unspecified', court.type === 'vip' ? 'VIP' : court.type].filter(Boolean).join(' · ');
@@ -39,27 +38,44 @@ function useAvailability(date) {
 }
 
 function AvailabilityTable({ courts, selections, onSelect, earlier, today }) {
-  const hours = Array.from({ length: 24 }, (_, hour) => hour).filter(hour => courts.some(court =>
-    hour >= Math.floor(Number(court.openTime.slice(0, 2))) && hour < Math.ceil(Number(court.closeTime.slice(0, 2)) + Number(court.closeTime.slice(3)) / 60)) &&
-    (!today || earlier || courts.some(court => !['closed', 'past'].includes(court.slots[hour].state))));
+  const opensAt = court => Math.floor(Number(court.openTime.slice(0, 2)));
+  const closesAt = court => Math.ceil(Number(court.closeTime.slice(0, 2)) + Number(court.closeTime.slice(3)) / 60);
+  const first = Math.min(...courts.map(opensAt));
+  const last = Math.max(...courts.map(closesAt));
+  const hours = Array.from({ length: last - first }, (_, index) => first + index)
+    .filter(hour => !today || earlier || courts.some(court => !['closed', 'past'].includes(court.slots[hour].state)));
   if (!hours.length) return <p>No courts available on this date</p>;
+  const columns = `70px repeat(${courts.length}, minmax(0, 1fr))`;
   return <div className="booking-scroll" tabIndex={0} role="region" aria-label="Hourly court availability">
-    <table><thead><tr><th scope="col">Time</th>{courts.map(court => <th key={court._id} scope="col"
-      title={[court.name, courtInfo(court)].join(' · ')}><strong>{court.name}</strong><small>{courtInfo(court)}</small></th>)}</tr></thead>
-      {periods.map(([period, from, to]) => {
-        const rows = hours.filter(hour => hour >= from && hour < to);
-        return rows.length > 0 && <tbody key={period}><tr className="booking-period"><th scope="rowgroup">{period}</th><td colSpan={courts.length} /></tr>
-          {rows.map(hour => <tr key={hour}><th scope="row">{time(hour)}</th>{courts.map(court => {
-            const slot = court.slots[hour];
-            const selected = slot.state === 'open' && selections.some(item => item.courtId === court._id && item.hour === hour);
-            const label = [court.name, time(hour) + ' – ' + time(hour + 1), selected ? 'selected' : slot.state].join(', ');
-            return <td key={court._id}>{slot.state === 'tournament'
-              ? <Link className="booking-cell" data-state="tournament" aria-label={label} title="No courts available - tournament ongoing" to={'/player/tournaments/' + slot.tournamentId}>Tournament ↗</Link>
-              : <button className="booking-cell" data-state={selected ? 'selected' : slot.state} disabled={slot.state !== 'open'}
-                aria-label={label} aria-pressed={selected} onClick={() => onSelect(court, hour)}>
-                {selected ? 'Selected' : ['past', 'closed'].includes(slot.state) ? '—' : slot.state}</button>}</td>;
-          })}</tr>)}</tbody>;
-      })}</table></div>;
+    <div className="min-w-[560px]">
+      <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: columns }}>
+        <span>Time</span>
+        {courts.map(court => <span key={court._id} className="min-w-0 truncate" title={[court.name, courtInfo(court)].join(' · ')}>
+          {court.name}
+          <span className="block truncate text-[10px] font-medium normal-case tracking-normal text-muted-foreground">{court.openTime}–{court.closeTime}</span>
+        </span>)}
+      </div>
+      <div className="grid gap-2" style={{ gridTemplateColumns: columns, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
+        {hours.map((hour, index) => (
+          <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center font-display text-sm font-medium tabular-nums text-muted-foreground">{String(hour).padStart(2, '0')}:00</span>
+        ))}
+        {courts.map((court, courtIndex) => hours.map((hour, hourIndex) => {
+          const slot = court.slots[hour];
+          const cell = { gridColumn: courtIndex + 2, gridRow: hourIndex + 1 };
+          const selected = slot.state === 'open' && selections.some(item => item.courtId === court._id && item.hour === hour);
+          const label = [court.name, time(hour) + ' – ' + time(hour + 1), selected ? 'selected' : slot.state].join(', ');
+          if (slot.state === 'tournament') {
+            return <Link key={court._id + '-' + hour} className="booking-cell" style={cell} data-state="tournament" aria-label={label} title="No courts available - tournament ongoing" to={'/player/tournaments/' + slot.tournamentId}>Tournament ↗</Link>;
+          }
+          if (['past', 'closed'].includes(slot.state)) {
+            return <span key={court._id + '-' + hour} style={cell} className="flex items-center truncate rounded-xl bg-gray-100 px-3 text-xs font-semibold text-gray-400">Closed</span>;
+          }
+          return <button key={court._id + '-' + hour} className="booking-cell" style={cell} data-state={selected ? 'selected' : slot.state} disabled={slot.state !== 'open'}
+            aria-label={label} aria-pressed={selected} onClick={() => onSelect(court, hour)}>
+            {selected ? 'Selected' : slot.state}</button>;
+        }))}
+      </div>
+    </div></div>;
 }
 
 export default function BookCourtsPage() {
