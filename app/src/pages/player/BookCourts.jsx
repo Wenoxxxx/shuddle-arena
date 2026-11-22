@@ -11,14 +11,14 @@ import { manilaDate, selectHours, slotStart, validCalendarDate } from '../../../
 import './booking-calendar.css';
 
 const views = [['Grid', Grid2X2], ['List', List], ['Calendar', CalendarDays]];
-const sports = ['all', 'badminton', 'pickleball'];
+
 const periods = [['Morning', 0, 12], ['Afternoon', 12, 18], ['Evening', 18, 24]];
 const time = hour => (hour % 12 || 12) + (hour % 24 < 12 ? ' am' : ' pm');
 const peso = value => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value);
 const courtInfo = court => [court.sport || 'Sport unspecified', court.type === 'vip' ? 'VIP' : court.type].filter(Boolean).join(' · ');
 
-function useAvailability(date, sport) {
-  const path = '/bookings/availability?' + new URLSearchParams({ date, ...(sport === 'all' ? {} : { sport }) });
+function useAvailability(date) {
+  const path = '/bookings/availability?' + new URLSearchParams({ date });
   const [result, setResult] = useState(null);
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -27,8 +27,8 @@ function useAvailability(date, sport) {
       controller?.abort();
       const request = new AbortController();
       controller = request;
-      apiRequest(path, { signal: request.signal }).then(({ data }) => {
-        if (!request.signal.aborted) setResult({ path, data });
+      apiRequest(path, { signal: request.signal }).then(({ data, ongoingTournaments = [] }) => {
+        if (!request.signal.aborted) setResult({ path, data, ongoingTournaments });
       }).catch(error => {
         if (!request.signal.aborted) setResult({ path, error: error.message });
       });
@@ -68,7 +68,7 @@ function AvailabilityTable({ courts, highlighted, selection, onSelect, earlier, 
 export default function BookCourtsPage() {
   const [view, setView] = useState('Calendar');
   const [date, setDate] = useState(() => manilaDate());
-  const [sport, setSport] = useState('all');
+
   const [courtId, setCourtId] = useState('');
   const [highlight, setHighlight] = useState('');
   const [earlier, setEarlier] = useState(false);
@@ -76,7 +76,7 @@ export default function BookCourtsPage() {
   const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
-  const { result, refresh } = useAvailability(date, sport);
+  const { result, refresh } = useAvailability(date);
   const courts = (result?.data || []).filter(court => !courtId || court._id === courtId);
   const court = courts.find(item => item._id === selection?.courtId);
   const valid = court && court.slots.slice(selection.start, selection.end).every(slot => slot.state === 'open');
@@ -101,14 +101,16 @@ export default function BookCourtsPage() {
     } finally { setSaving(false); }
   }
   return <Page className="booking-page"><PageHeader eyebrow="Play" title="Book a Court" description="Choose a court and an open time for your session." />
+    {result?.ongoingTournaments?.length > 0 && <aside className="booking-live" aria-labelledby="booking-live-title">
+      <h2 id="booking-live-title">TOURNAMENT ONGOING</h2>
+      <ul>{result.ongoingTournaments.map(event => <li key={event._id}><Link to={'/player/tournaments/' + event._id}>{event.name}</Link></li>)}</ul>
+    </aside>}
     <div className="booking-toolbar"><div role="group" aria-label="Court layout" className="booking-switch">{views.map(([name, Icon]) =>
       <button key={name} aria-pressed={view === name} onClick={() => setView(name)}><Icon size={16} aria-hidden="true" />{name}</button>)}</div>
       <small>Times in Asia/Manila (UTC+8)</small></div>
     <section className="booking-panel" aria-label="Court availability">
       <div className="booking-controls"><label>Date<Input type="date" min={manilaDate()} max={manilaDate(new Date(), 30)} value={date}
         onChange={event => { if (validCalendarDate(event.target.value)) { clearSelection(); setDate(event.target.value); setEarlier(false); } }} /></label>
-        <div><span>Sport</span><div className="booking-switch" role="group" aria-label="Sport">{sports.map(value =>
-          <button key={value} aria-pressed={sport === value} onClick={() => { clearSelection(); setSport(value); setCourtId(''); setHighlight(''); }}>{value}</button>)}</div></div>
         <label>Filter courts<select value={courtId} onChange={event => { clearSelection(); setCourtId(event.target.value); }}>
           <option value="">All courts</option>{result?.data?.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label></div>
       {!result ? <p role="status">Loading availability…</p> : result.error ? <p role="alert">{result.error} <Button onClick={refresh}>Retry</Button></p>
@@ -118,7 +120,7 @@ export default function BookCourtsPage() {
           <AvailabilityTable courts={courts} highlighted={highlight} selection={valid ? selection : null} onSelect={choose} earlier={earlier} today={date === manilaDate()} /></>
           : <div className="booking-cards" data-view={view}>{courts.map(item => <article key={item._id}><div><h2>{item.name}</h2><small>{courtInfo(item)}</small></div>
             <p>{item.hourlyRate == null ? 'Rate unavailable' : peso(item.hourlyRate) + ' / hour'}</p>
-            <Button size="sm" onClick={() => { clearSelection(); setView('Calendar'); setSport(item.sport || 'all'); setHighlight(item._id); }}>Choose time</Button></article>)}</div>}
+            <Button size="sm" onClick={() => { clearSelection(); setView('Calendar'); setHighlight(item._id); }}>Choose time</Button></article>)}</div>}
     </section>
     {notice && <p role="status">{notice} {notice === 'Booking requested.' && <Link className="underline" to="/player/bookings">My Bookings</Link>}</p>}
     {selection && result?.data && !valid && <p role="status">This time was just taken</p>}

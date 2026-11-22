@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { manilaDate } from '../../shared/booking-calendar.mjs';
 
-test('a player reviews a range on mobile and keeps the date and sport after a conflict', async ({ page }) => {
+test('a player reviews a range on mobile and keeps the date after a conflict', async ({ page }) => {
   const date = manilaDate(new Date(), 1);
   const requests = [];
   let taken = false;
@@ -23,7 +23,7 @@ test('a player reviews a range on mobile and keeps the date and sport after a co
       expect(route.request().postDataJSON().startAt).toBe(date + 'T02:00:00.000Z');
       return route.fulfill({ status: 409, json: { error: { code: 'CONFLICT', message: 'Taken' } } });
     }
-    return route.fulfill({ json: { data } });
+    return route.fulfill({ json: { data, ongoingTournaments: [{ _id: 'cup', name: 'Arena Cup' }] } });
   });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/player/book');
@@ -31,7 +31,9 @@ test('a player reviews a range on mobile and keeps the date and sport after a co
   await page.getByLabel('Date', { exact: true }).fill(date);
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await page.getByRole('button', { name: 'Choose time' }).first().click();
-  await expect(page.getByRole('button', { name: 'pickleball', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'Sport', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'TOURNAMENT ONGOING' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Arena Cup' })).toHaveAttribute('href', '/player/tournaments/cup');
   const scroll = page.getByRole('region', { name: 'Hourly court availability' });
   await expect(scroll).toBeVisible();
   expect(await scroll.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
@@ -45,5 +47,5 @@ test('a player reviews a range on mobile and keeps the date and sport after a co
   await expect(page.getByText('This time was just taken')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Court 0, 10 am – 11 am, booked' })).toBeDisabled();
   await expect(page.getByLabel('Date', { exact: true })).toHaveValue(date);
-  expect(requests.at(-1)).toContain('sport=pickleball');
+  expect(requests.at(-1)).toBe('?date=' + date);
 });

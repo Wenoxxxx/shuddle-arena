@@ -20,7 +20,11 @@ export function bookingRouter(models, connection, config, auth) {
       date: z.string().refine(value => validCalendarDate(value), 'Choose a date within the next 30 days'),
       sport: z.enum(['badminton', 'pickleball']).optional(),
     }).parse(req.query);
-    res.json({ data: await readCalendar(models, date, sport) });
+    const [data, ongoingTournaments] = await Promise.all([
+      readCalendar(models, date, sport),
+      models.tournaments.find({ status: 'ongoing' }).select('name').sort({ name: 1 }).lean(),
+    ]);
+    res.json({ data, ongoingTournaments });
   });
   router.get('/bookings', auth, controller.getBookings);
   router.get('/bookings/summary', auth, roles('staff', 'court_owner'), controller.getBookingsSummary);
