@@ -16,6 +16,7 @@ import { schedulingApi, apiRequest } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const PAGE_SIZE = 20;
 const COURT_PAGE_SIZE = 10;
@@ -85,6 +86,7 @@ export default function SchedulePage() {
   const [page, setPage] = useState(1);
   const [courtPage, setCourtPage] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [editing, setEditing] = useState('');
   const matchLock = useEditLock('match', editing || null);
   const [selectedMatches, setSelectedMatches] = useState([]);
@@ -151,7 +153,7 @@ export default function SchedulePage() {
       const slot = preview?.data ?? preview;
       const when = manilaParts(slot.scheduledAt);
       const label = `Move ${conflict.match ?? 'this match'} to ${slot.courtName} on ${when.year}-${when.month}-${when.day} ${when.hour}:${when.minute} (Manila)?`;
-      if (!window.confirm(label)) return;
+      if (!await requestConfirm({ title: 'Move this match?', message: label, confirmLabel: 'Move' })) return;
       await schedulingApi.moveEarliest(tournamentId, conflict.matchId, { scheduleRevision: schedule.tournament.scheduleRevision });
       toast.success('Match moved to its earliest valid time');
       await load();
@@ -205,6 +207,7 @@ export default function SchedulePage() {
   }
 
   return <Page>
+    {confirmDialog}
     <PageHeader title="Schedule" description="Generate, review and publish tournament match times." />
     {!current?.tournament && !current?.loading ? <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       Choose a current tournament on the Dashboard to manage its schedule.
@@ -360,7 +363,7 @@ export default function SchedulePage() {
                         <p className="break-words text-xs text-muted-foreground">{windows.join(' · ')} (Manila)</p>
                       </div>
                       {court.status === 'active' && <Button size="sm" variant="outline" disabled={busy}
-                        onClick={() => window.confirm(`Cancel ${court.name}? Affected matches need reassignment.`) && act('cancelCourt', court._id)}>
+                        onClick={async () => { if (await requestConfirm({ title: `Cancel ${court.name}?`, message: 'Affected matches need reassignment.', confirmLabel: 'Cancel court', tone: 'danger' })) act('cancelCourt', court._id); }}>
                         Cancel court
                       </Button>}
                     </CardContent></Card>;

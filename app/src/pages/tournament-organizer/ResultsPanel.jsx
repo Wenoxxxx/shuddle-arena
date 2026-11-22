@@ -6,6 +6,7 @@ import {
   BracketSection, Placements, ResultsState, StandingsTables, useCategoryResults,
 } from '../../components/tournament/CategoryResults';
 import { resultsApi } from '../../lib/api';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const listLines = items => items.map(item => `• ${item}`).join('\n');
 
@@ -37,6 +38,7 @@ export default function ResultsPanel({ tournament, onMutate }) {
   const [error, setError] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -62,7 +64,7 @@ export default function ResultsPanel({ tournament, onMutate }) {
       } catch (failure) {
         if (failure.code !== 'CONFIRMATION_REQUIRED') throw failure;
         const unfinished = failure.details?.unfinished ?? [];
-        if (!window.confirm(`${failure.message}\n\n${listLines(unfinished.map(item => `${item.label}: ${item.reason}`))}\n\nComplete the tournament and lock all results?`)) return;
+        if (!await requestConfirm({ title: 'Complete the tournament?', message: `${failure.message}\n\n${listLines(unfinished.map(item => `${item.label}: ${item.reason}`))}\n\nLock all results?`, confirmLabel: 'Complete tournament', tone: 'danger' })) return;
         await resultsApi.complete(tournament._id, { confirm: true });
       }
       toast.success('Tournament completed. Final results are published and locked.');
@@ -82,6 +84,7 @@ export default function ResultsPanel({ tournament, onMutate }) {
 
   return (
     <div className="space-y-5">
+      {confirmDialog}
       <div className="flex flex-col gap-3 rounded-xl border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           {finished} of {summary.categories.length} categor{summary.categories.length === 1 ? 'y' : 'ies'} completed.
