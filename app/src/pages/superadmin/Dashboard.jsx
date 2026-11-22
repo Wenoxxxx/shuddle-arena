@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
-import { Buildings, CalendarBlank, CurrencyDollar, ShieldCheck, Trophy, Users } from '@phosphor-icons/react';
+import { ArrowUpRight, Building2, CalendarDays, DollarSign, ShieldCheck, Trophy, Users } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
@@ -96,12 +95,12 @@ export default function Dashboard() {
     {overviewLoading && <span role="status" className="sr-only">Loading platform overview…</span>}
     <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(260px,1fr)]" aria-label="Platform statistics" aria-busy={overviewLoading} aria-live="polite">
       <div className="grid min-w-0 auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-2 xl:grid-cols-6 [&_[data-slot=card]]:h-full">
-        {overviewSkeleton ? [["Users", Users], ["Bookings", CalendarBlank], ["Paid revenue", CurrencyDollar], ["Tournaments", Trophy], ["Courts", Buildings], ["Open problems", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : !overviewLoading ? <>
+        {overviewSkeleton ? [["Users", Users], ["Bookings", CalendarDays], ["Paid revenue", DollarSign], ["Tournaments", Trophy], ["Courts", Building2], ["Open problems", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : !overviewLoading ? <>
         <StatCard title="Users" value={String(overview?.users ?? '—')} icon={Users} accent="green" revealIndex={0} />
-        <StatCard title="Bookings" value={String(overview?.bookings ?? '—')} icon={CalendarBlank} accent="blue" revealIndex={1} />
-        <StatCard title="Paid revenue (PHP)" value={paidRevenue == null ? '—' : `₱${paidRevenue.toLocaleString()}`} icon={CurrencyDollar} trend={paidCount == null ? undefined : `${paidCount} paid`} accent="amber" revealIndex={2} />
+        <StatCard title="Bookings" value={String(overview?.bookings ?? '—')} icon={CalendarDays} accent="blue" revealIndex={1} />
+        <StatCard title="Paid revenue (PHP)" value={paidRevenue == null ? '—' : `₱${paidRevenue.toLocaleString()}`} icon={DollarSign} trend={paidCount == null ? undefined : `${paidCount} paid`} accent="amber" revealIndex={2} />
         <StatCard title="Tournaments" value={String(overview?.tournaments ?? '—')} icon={Trophy} accent="purple" revealIndex={3} />
-        <StatCard title="Courts" value={String(overview?.courts ?? '—')} icon={Buildings} accent="teal" revealIndex={4} />
+        <StatCard title="Courts" value={String(overview?.courts ?? '—')} icon={Building2} accent="teal" revealIndex={4} />
         <Link to="/superadmin/problems" className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><StatCard title="Open problems" value={openProblems == null ? '—' : String(openProblems)} icon={ShieldCheck} accent="red" revealIndex={5} /></Link>
         </> : null}
       </div>
