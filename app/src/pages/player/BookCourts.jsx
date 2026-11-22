@@ -129,10 +129,14 @@ export default function BookCourtsPage() {
     </section>
     {notice && <p role="status">{notice} {notice === 'Booking requested.' && <Link className="underline" to="/player/bookings">My Bookings</Link>}</p>}
     {ranges.length > 0 && result?.data && !valid && !notice && <p role="status">This time was just taken</p>}
-    {items.length > 0 && <div className="booking-summary"><div><strong>{date} &middot; {total}</strong><ul>{items.map(item => <li key={item.key}>{item.court?.name || 'Court'} &middot; {time(item.start)} &ndash; {time(item.end)} &middot; {peso(item.amount)} {item.court && !item.available && '(unavailable)'} <button className="underline" aria-label={'Remove ' + item.court?.name + ' ' + time(item.start) + ' to ' + time(item.end)} onClick={() => removeRange(item.key)}>Remove</button></li>)}</ul></div><div><Button variant="ghost" onClick={clearSelection}>Clear</Button>
+    {items.length > 0 && <div className="booking-summary"><div><strong>{date} &middot; {total}</strong><ul>{items.map(item => <li key={item.key}><strong>{item.court?.name || 'Court'}</strong> &middot; {time(item.start)} &ndash; {time(item.end)} ({item.end - item.start} hr{item.end - item.start === 1 ? '' : 's'}) &middot; {peso(item.amount)} {item.court && !item.available && '(unavailable)'} <button className="underline" aria-label={'Remove ' + item.court?.name + ' ' + time(item.start) + ' to ' + time(item.end)} onClick={() => removeRange(item.key)}>Remove</button></li>)}</ul></div><div><Button variant="ghost" onClick={clearSelection}>Clear</Button>
       <Button disabled={!valid} onClick={() => setConfirm(true)}>Request booking</Button></div></div>}
     <Dialog open={Boolean(confirm && valid)} onOpenChange={open => { if (!saving) setConfirm(open); }}>
-      <DialogContent><DialogHeader><DialogTitle>Confirm booking request</DialogTitle><DialogDescription>{date} (Asia/Manila) &middot; {total}<br />{items.map(item => <span className="block" key={item.key}>{item.court?.name} &middot; {time(item.start)} &ndash; {time(item.end)} &middot; {peso(item.amount)}</span>)}</DialogDescription></DialogHeader>
-        <DialogBody><Button disabled={saving} onClick={reserve}>{saving ? 'Requesting…' : 'Request booking'}</Button></DialogBody></DialogContent>
+      <DialogContent><DialogHeader><DialogTitle>Confirm booking request</DialogTitle><DialogDescription>{date} (Asia/Manila)</DialogDescription></DialogHeader>
+        <DialogBody><ul>{items.map(item => <li key={item.key} className="flex items-baseline justify-between gap-3 py-1">
+          <span><strong>{item.court?.name}</strong><br /><span className="text-sm text-muted-foreground">{time(item.start)} &ndash; {time(item.end)} &middot; {item.end - item.start} hr{item.end - item.start === 1 ? '' : 's'}</span></span>
+          <span className="font-semibold tabular-nums">{peso(item.amount)}</span></li>)}
+          <li className="mt-1 flex items-baseline justify-between gap-3 border-t border-border pt-2"><strong>Total</strong><strong className="tabular-nums">{total}</strong></li></ul>
+          <Button disabled={saving} onClick={reserve}>{saving ? 'Requesting…' : 'Request booking'}</Button></DialogBody></DialogContent>
     </Dialog></Page>;
 }
