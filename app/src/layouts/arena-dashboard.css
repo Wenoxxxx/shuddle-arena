@@ -561,26 +561,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   }
 }
 
-/* Gradient stat card accent bar on hover */
-.arena-dash .stat-card {
-  position: relative;
-  overflow: hidden;
-}
-.arena-dash .stat-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--color-brand-accent), color-mix(in srgb, var(--color-brand-accent) 25%, transparent));
-  opacity: 0;
-  transition: opacity .3s;
-}
-.arena-dash .stat-card:hover::before {
-  opacity: 1;
-}
-
 /* ─── Extended Micro-interactions & Polish ─────────────────────────────── */
 
 /* Enhanced skeleton shimmer pulse */
