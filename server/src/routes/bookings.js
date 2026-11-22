@@ -1,4 +1,4 @@
-import { validCalendarDate } from '../../../shared/booking-calendar.mjs';
+import { slotStart, validCalendarDate } from '../../../shared/booking-calendar.mjs';
 import { readCalendar } from '../services/booking-calendar.js';
 import { Router } from 'express';
 import { respectLock } from '../middleware/edit-lock.js';
@@ -20,11 +20,20 @@ export function bookingRouter(models, connection, config, auth) {
       date: z.string().refine(value => validCalendarDate(value), 'Choose a date within the next 30 days'),
       sport: z.enum(['badminton', 'pickleball']).optional(),
     }).parse(req.query);
-    const [data, ongoingTournaments] = await Promise.all([
+    const [data, ongoingTournaments, blockedIds] = await Promise.all([
       readCalendar(models, date, sport),
       models.tournaments.find({ status: 'ongoing' }).select('name').sort({ name: 1 }).lean(),
+      // A listed tournament day-plans courts before it goes ongoing; its blocks still take the courts.
+      models.court_blocks.distinct('tournamentId', {
+        status: 'active', tournamentId: { $ne: null },
+        startAt: { $lt: slotStart(date, 24) }, endAt: { $gt: slotStart(date, 0) },
+      }),
     ]);
-    res.json({ data, ongoingTournaments });
+    const extraIds = blockedIds.filter(id => !ongoingTournaments.some(event => String(event._id) === String(id)));
+    const extra = extraIds.length
+      ? await models.tournaments.find({ _id: { $in: extraIds } }).select('name').sort({ name: 1 }).lean()
+      : [];
+    res.json({ data, ongoingTournaments: [...ongoingTournaments, ...extra] });
   });
   router.get('/bookings', auth, controller.getBookings);
   router.get('/bookings/summary', auth, roles('staff', 'court_owner'), controller.getBookingsSummary);
