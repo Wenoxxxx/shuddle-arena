@@ -20,7 +20,9 @@ test('a player reviews a range on mobile and keeps the date after a conflict', a
     }
     if (url.pathname.endsWith('/bookings') && route.request().method() === 'POST') {
       taken = true;
-      expect(route.request().postDataJSON().startAt).toBe(date + 'T02:00:00.000Z');
+      const { slots } = route.request().postDataJSON();
+      expect(slots.map(slot => slot.courtId)).toEqual(['0', '1']);
+      expect(slots[0].startAt).toBe(date + 'T02:00:00.000Z');
       return route.fulfill({ status: 409, json: { error: { code: 'CONFLICT', message: 'Taken' } } });
     }
     return route.fulfill({ json: { data, ongoingTournaments: [{ _id: 'cup', name: 'Arena Cup' }] } });
@@ -40,9 +42,10 @@ test('a player reviews a range on mobile and keeps the date after a conflict', a
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Court 0, 10 am – 11 am, open' }).click();
   await page.getByRole('button', { name: 'Court 0, 11 am – 12 pm, open' }).click();
+  await page.getByRole('button', { name: /^Court 1, 10 am.*open$/ }).click();
   await page.getByRole('button', { name: 'Request booking' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('900.00');
+  await expect(dialog).toContainText('1,350.00');
   await dialog.getByRole('button', { name: 'Request booking' }).click();
   await expect(page.getByText('This time was just taken')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Court 0, 10 am – 11 am, booked' })).toBeDisabled();

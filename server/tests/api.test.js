@@ -1144,6 +1144,19 @@ describe('arena scope and bookings', () => {
     assert.equal(managed.body.data.length, 1);
     await request(app).get('/api/courts').expect(200);
   });
+  it('reserves two courts at once and rolls back the whole request on conflict', async () => {
+    const { court } = await venue();
+    const second = await models.courts.create({ name: 'Second', courtNumber: '2', status: 'available', hourlyRate: 600 });
+    const player = await account();
+    const slots = [slot(court), slot(second)];
+    await player.agent.post('/api/bookings').send(slots[1]).expect(201);
+    const conflict = await player.agent.post('/api/bookings').send({ slots });
+    assert.equal(conflict.status, 409, JSON.stringify(conflict.body));
+    assert.equal(await models.bookings.countDocuments({ courtId: court._id }), 0);
+    const later = slots.map(input => ({ ...input, startAt: input.endAt, endAt: new Date(Date.parse(input.endAt) + 3600000).toISOString() }));
+    const result = await player.agent.post('/api/bookings').send({ slots: later }).expect(201);
+    assert.deepEqual(result.body.data.map(row => row.amount).sort(), [450, 600]);
+  });
   it('serializes simultaneous overlaps, snapshots pricing, permits adjacency and scopes history', async () => {
     const { court } = await venue();
     const player = await account();

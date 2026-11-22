@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
 import { slotInput } from '../validators/bookings.js';
-import { activeStatuses, memberDirectory, monthRange, revenueSummary, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
+import { activeStatuses, memberDirectory, monthRange, revenueSummary, reserveCourt, reserveCourts, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
 import { recordActivity } from '../services/activity.js';
 
 const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
@@ -100,9 +100,11 @@ export function createBookingsController(models, connection, _config) {
       res.status(201).json({ data: created });
     },
     postBookings: async (req, res) => {
-      const booking = await reserveCourt(models, connection, req.user, req.input);
-      recordActivity(models, { actorId: req.user._id, targetId: booking._id, targetType: 'booking', action: 'booking_created' });
-      res.status(201).json({ data: booking });
+      const bookings = await reserveCourts(models, connection, req.user, req.input.slots ?? [req.input]);
+      for (const booking of bookings) {
+        recordActivity(models, { actorId: req.user._id, targetId: booking._id, targetType: 'booking', action: 'booking_created' });
+      }
+      res.status(201).json({ data: req.input.slots ? bookings : bookings[0] });
     },
     patchBookingsById: async (req, res) => {
       const booking = await get(models.bookings, req.params.id);
