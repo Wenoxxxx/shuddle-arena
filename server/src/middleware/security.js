@@ -1,8 +1,9 @@
 import { rateLimit } from 'express-rate-limit';
 import { ApiError } from '../utils/http.js';
 
-export const limit = (windowMs, max) => rateLimit({
+export const limit = (windowMs, max, keyFn) => rateLimit({
   windowMs, limit: max, standardHeaders: 'draft-8', legacyHeaders: false,
+  ...(keyFn ? { keyGenerator: keyFn } : {}),
   message: { error: { code: 'RATE_LIMITED', message: 'Too many requests; try again later' } },
 });
 

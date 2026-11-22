@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { fail } from '../utils/http.js';
 import { text } from '../validators/common.js';
-import { email, password } from '../validators/auth.js';
+import { email, password, termsVersion } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
 import { CONFIRMATION_PURPOSES, integrationConfirmation } from '../services/integration-confirmation.js';
@@ -15,6 +15,7 @@ import { notifyUsers } from '../services/notifications.js';
 import { roles } from '../middleware/require-role.js';
 import { recaptchaGuard } from '../middleware/recaptcha.js';
 import { limit } from '../middleware/security.js';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { createAdminRecoveryController } from '../controllers/admin-recovery.js';
 
 export async function authRouter(models, config, requireAuth, authLimit) {
@@ -25,6 +26,10 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   const verification = integrationConfirmation(models, config);
   const recaptcha = recaptchaGuard(models, config);
   const integrationLimit = limit(15 * 60000, 30);
+  // The email-code endpoints get their own bucket keyed by IP and address: a campus or
+  // hosting proxy shares one IP, and one person's retries must not lock out everyone else.
+  const codeRequestKey = req => `${ipKeyGenerator(req.ip)}:${String(req.body?.email || req.session?.pendingGoogle?.email || '').toLowerCase()}`;
+  const codeRequestLimit = limit(15 * 60000, 10, codeRequestKey);
   const confirmationInput = z.object({ pin: z.string().regex(/^\d{6}$/, 'Enter the 6-digit admin PIN') }).strict();
   const otpInput = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
   // Any newly typed value is checked as part of the full set it produces; pure resets to server defaults are trusted.
@@ -197,18 +202,18 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/google', controller.startGoogle);
   router.get('/google/callback', controller.finishGoogle);
   router.get('/google/pending', controller.getPendingGoogle);
-  router.post('/google/request-code', limit(15 * 60000, 10), validate(z.object({}).strict()), controller.requestGoogleCode);
-  router.post('/google/verify-code', authLimit, validate(otpInput), controller.verifyGoogleCode);
-  router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password, suffix: nameSuffix }).strict()), controller.completeGoogle);
+  router.post('/google/request-code', codeRequestLimit, validate(z.object({}).strict()), controller.requestGoogleCode);
+  router.post('/google/verify-code', codeRequestLimit, validate(otpInput), controller.verifyGoogleCode);
+  router.post('/google/complete', codeRequestLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password, suffix: nameSuffix, termsVersion: termsVersion.optional() }).strict()), controller.completeGoogle);
 
   router.post('/email-available', limit(15 * 60000, 30), validate(z.object({ email }).strict()), controller.checkEmail);
   // The code request already passed reCAPTCHA, so the final signup with that code skips it.
-  router.post('/signup/request-code', limit(15 * 60000, 10), recaptcha, validate(z.object({ email }).strict()), controller.requestSignupCode);
+  router.post('/signup/request-code', codeRequestLimit, recaptcha, validate(z.object({ email }).strict()), controller.requestSignupCode);
   router.post('/signup', authLimit, (req, res, next) => (typeof req.body?.code === 'string' ? next() : recaptcha(req, res, next)), (req, _res, next) => {
     if (req.body?.role && !['player', 'court_owner'].includes(req.body.role)) fail(422, 'VALIDATION_ERROR', 'Only players and court owners may sign up');
     next();
   }, validate(z.object({ firstName: text.max(100), lastName: text.max(100), suffix: nameSuffix, email, password, role: z.enum(['player', 'court_owner']),
-    code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postSignup);
+    termsVersion: termsVersion.optional(), code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postSignup);
   router.post('/login', authLimit, recaptcha, validate(z.object({ email, password: z.string().min(1).max(256) }).strict()), controller.postLogin);
   router.get('/me', requireAuth, controller.getMe);
   // Own limiter so changing a password does not use up the shared sign-in budget.

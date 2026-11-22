@@ -4,7 +4,7 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Checkbox } from '../../components/ui/checkbox';
 import { authApi, dashboardPath } from '../../lib/api';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Check, ArrowLeft } from 'lucide-react';
 import AuthLayout from '../../components/auth/AuthLayout';
@@ -15,9 +15,39 @@ import PasswordChecklist from '../../components/auth/PasswordChecklist';
 import OtpInput from '../../components/auth/OtpInput';
 import { isStrongPassword } from '../../lib/password-rules';
 import { useIntegrationStatus } from '../../lib/use-integration-status';
+import LegalDialog from '../../components/legal/LegalDocument';
+import { TERMS_VERSION } from '../../lib/legal-documents';
 
 const MIN_PASSWORD_LENGTH = 8;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CODE_REQUEST_MEMORY = 'shuddle-code-requested';
+const CODE_LIFETIME_MS = 15 * 60000;
+
+// Remember that a code was already emailed for this address in this tab, so a reload does not
+// spend another request on the server's per-address request limit.
+function codeRequestedFor(email) {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(CODE_REQUEST_MEMORY) || 'null');
+    return Boolean(stored) && stored.email === email && Date.now() - stored.at < CODE_LIFETIME_MS;
+  } catch {
+    return false;
+  }
+}
+
+function rememberCodeRequest(email) {
+  try {
+    sessionStorage.setItem(CODE_REQUEST_MEMORY, JSON.stringify({ email, at: Date.now() }));
+  } catch {
+    // Private mode can refuse storage; the flow still works without the memory.
+  }
+}
+
+// A rate limit or a duplicate request must not read as a dead end: the code already sent still works.
+function codeRequestMessage(failure, email) {
+  if (failure.code === 'TOO_SOON') return 'We sent a code a moment ago. Check your inbox and spam folder.';
+  if (failure.code === 'RATE_LIMITED') return `Too many code requests from this network. The code sent to ${email} is still valid — enter it below.`;
+  return failure.message;
+}
 // Everyone signs up as a player; organizer access unlocks later via approval or invite.
 const SIGNUP_ROLE = 'player';
 const RESEND_SECONDS = 60;
@@ -27,6 +57,8 @@ export default function SignUp() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ firstName: '', lastName: '', suffix: '', email: '', password: '', confirmPassword: '' });
   const [agreed, setAgreed] = useState(false);
+  // Which legal document the modal shows, or null when it is closed.
+  const [legalDoc, setLegalDoc] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isCreated, setIsCreated] = useState(false);
   const [error, setError] = useState('');
@@ -36,7 +68,12 @@ export default function SignUp() {
   // The server verifies signup emails only while email delivery (Brevo) is on.
   const verifyEmail = useIntegrationStatus('resend', null) === true;
   const totalSteps = verifyEmail ? 3 : 2;
+  // The email code comes before the password, so the code step sits in the middle.
+  const otpStep = 2;
+  const passwordStep = verifyEmail ? 3 : 2;
   const [code, setCode] = useState('');
+  // True once a code has been emailed for the current address.
+  const [codeSent, setCodeSent] = useState(false);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -48,42 +85,46 @@ export default function SignUp() {
   const googleReturn = new URLSearchParams(window.location.search).get('google') === 'complete';
   const [pendingGoogle, setPendingGoogle] = useState(null);
   const [checkingGoogle, setCheckingGoogle] = useState(googleReturn);
+  // Google sign-up must prove the inbox with an emailed code before it may set a password.
+  const googleCodeStep = Boolean(pendingGoogle?.codeRequired);
+  const googleCodeSent = useRef(false);
+  const sendGoogleCode = useCallback(async (email) => {
+    setError('');
+    setIsLoading(true);
+    try {
+      await authApi.requestGoogleCode();
+      setCode('');
+      rememberCodeRequest(email);
+      const sentAt = Date.now();
+      setNow(sentAt);
+      setResendAt(sentAt + RESEND_SECONDS * 1000);
+    } catch (failure) {
+      setError(codeRequestMessage(failure, email));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
   useEffect(() => {
     if (!googleReturn) return;
     let active = true;
     authApi.pendingGoogle().then(({ data }) => {
       if (!active) return;
       setPendingGoogle(data);
-      if (!data) setError('Google sign-up expired. Continue with Google again.');
+      if (!data) {
+        setError('Google sign-up expired. Continue with Google again.');
+        return;
+      }
+      // Code requests are limited, so only ask when this tab has not asked for this address yet;
+      // a reload reuses the code that was already emailed.
+      if (data.codeRequired && !googleCodeSent.current && !codeRequestedFor(data.email)) {
+        googleCodeSent.current = true;
+        sendGoogleCode(data.email);
+      }
     }).catch(() => {
       if (active) setError('Could not restore Google sign-up. Please try again.');
     }).finally(() => { if (active) setCheckingGoogle(false); });
     return () => { active = false; };
-  }, [googleReturn]);
-  // Google sign-up must prove the inbox with an emailed code before it may set a password.
-  const googleCodeStep = Boolean(pendingGoogle?.codeRequired);
-  const googleCodeSent = useRef(false);
-  const sendGoogleCode = async () => {
-    setError('');
-    setIsLoading(true);
-    try {
-      await authApi.requestGoogleCode();
-      setCode('');
-      const sentAt = Date.now();
-      setNow(sentAt);
-      setResendAt(sentAt + RESEND_SECONDS * 1000);
-    } catch (failure) {
-      // A code sent moments ago (reload) is still valid; only real failures are shown.
-      if (failure.code !== 'TOO_SOON') setError(failure.message);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-  useEffect(() => {
-    if (!googleCodeStep || googleCodeSent.current) return;
-    googleCodeSent.current = true;
-    sendGoogleCode();
-  }, [googleCodeStep]);
+  }, [googleReturn, sendGoogleCode]);
   const verifyGoogleCode = async (event) => {
     event.preventDefault();
     if (code.length !== 6 || isLoading) return;
@@ -131,15 +172,21 @@ export default function SignUp() {
   const canSubmit = Boolean(
     agreed && !isLoading && form.firstName.trim() && form.lastName.trim()
     && emailValid && passwordMatches
-    && (!captchaRequired || Boolean(captchaToken))
+    // With email verification on, the code proves the address and replaces reCAPTCHA.
+    && (verifyEmail || !captchaRequired || Boolean(captchaToken))
   );
   const googleReady = Boolean(pendingGoogle && agreed && !isLoading && passwordMatches);
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  const continueToPassword = (event) => {
+  const continueToNextStep = (event) => {
     event.preventDefault();
-    if (detailsValid) setStep(2);
+    if (!detailsValid) return;
+    setError('');
+    // A new address needs its own code, so the code step always starts unsent.
+    setCode('');
+    setCodeSent(false);
+    setStep(verifyEmail ? otpStep : passwordStep);
   };
 
   const finishGoogle = async (event) => {
@@ -148,7 +195,7 @@ export default function SignUp() {
     setIsLoading(true);
     setError('');
     try {
-      const { data } = await authApi.completeGoogle(SIGNUP_ROLE, form.password, form.suffix);
+      const { data } = await authApi.completeGoogle(SIGNUP_ROLE, form.password, form.suffix, TERMS_VERSION);
       window.location.assign(dashboardPath(data));
     } catch (failure) {
       setError(failure.message);
@@ -161,12 +208,17 @@ export default function SignUp() {
       setEmailCheck({ email: normalizedEmail, available: false });
       setStep(1);
       setError('An account with this email already exists. Sign in instead.');
+    } else if (failure.code === 'INVALID_CODE' || failure.code === 'CODE_REQUIRED') {
+      // The server checks the code when the account is created, so a bad code sends the user back.
+      setCode('');
+      setStep(otpStep);
+      setError(failure.message);
     } else setError(failure.message);
   };
 
   const createAccount = async (verificationCode) => {
     const { firstName, lastName, email, password } = form;
-    await authApi.signup({ firstName, lastName, ...(form.suffix && { suffix: form.suffix }), email, password, role: SIGNUP_ROLE,
+    await authApi.signup({ firstName, lastName, ...(form.suffix && { suffix: form.suffix }), email, password, role: SIGNUP_ROLE, termsVersion: TERMS_VERSION,
       ...(verificationCode ? { code: verificationCode } : captchaToken ? { recaptchaToken: captchaToken } : {}) });
     setIsCreated(true);
   };
@@ -174,10 +226,35 @@ export default function SignUp() {
   const sendCode = async () => {
     await authApi.requestSignupCode(normalizedEmail, captchaToken);
     setCode('');
-    setStep(3);
+    setCodeSent(true);
     const sentAt = Date.now();
     setNow(sentAt);
     setResendAt(sentAt + RESEND_SECONDS * 1000);
+  };
+
+  const requestCode = async (event) => {
+    event.preventDefault();
+    if (isLoading) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      await sendCode();
+      rememberCodeRequest(normalizedEmail);
+    } catch (failure) {
+      setError(codeRequestMessage(failure, normalizedEmail));
+    } finally {
+      // Each reCAPTCHA token is single-use, so always ask for a fresh one.
+      setCaptchaReset(value => value + 1);
+      setIsLoading(false);
+    }
+  };
+
+  // The code itself is checked by the server when the account is created.
+  const continueToPassword = (event) => {
+    event.preventDefault();
+    if (code.length !== 6) return;
+    setError('');
+    setStep(passwordStep);
   };
 
   const handleSubmit = async (e) => {
@@ -186,8 +263,7 @@ export default function SignUp() {
     setIsLoading(true);
     setError('');
     try {
-      if (verifyEmail) await sendCode();
-      else await createAccount();
+      await createAccount(verifyEmail ? code : undefined);
     } catch (failure) {
       showFailure(failure);
     } finally {
@@ -197,33 +273,35 @@ export default function SignUp() {
     }
   };
 
-  const verifyCode = async (event) => {
-    event.preventDefault();
-    if (code.length !== 6 || isLoading) return;
-    setIsLoading(true);
-    setError('');
-    try {
-      await createAccount(code);
-    } catch (failure) {
-      showFailure(failure);
-      setCode('');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const resendCode = async () => {
     setError('');
-    // A new code needs a fresh reCAPTCHA, which lives on the password step.
-    if (captchaRequired) {
-      setStep(2);
-      setError('Complete the reCAPTCHA check, then send a new code.');
+    // A new code needs a fresh reCAPTCHA, which sits above the code field.
+    if (captchaRequired && !captchaToken) {
+      setError('Complete the reCAPTCHA check, then resend the code.');
       return;
     }
     setIsLoading(true);
-    try { await sendCode(); } catch (failure) { showFailure(failure); } finally { setIsLoading(false); }
+    try { await sendCode(); rememberCodeRequest(normalizedEmail); }
+    catch (failure) { setError(codeRequestMessage(failure, normalizedEmail)); }
+    finally { setCaptchaReset(value => value + 1); setIsLoading(false); }
   };
 
+  // Clickwrap consent: the document names open the full text in a modal, the checkbox stays unchecked by default.
+  const consentRow = (id) => (
+    <div className="auth-consent">
+      <Checkbox id={id} checked={agreed} onCheckedChange={setAgreed}
+        aria-label="I agree to the Terms of Service and Privacy Policy" />
+      <span className="auth-consent-label">
+        I agree to the{' '}
+        <button type="button" className="auth-consent-link" onClick={() => setLegalDoc('terms')}>Terms of Service</button>{' '}
+        and{' '}
+        <button type="button" className="auth-consent-link" onClick={() => setLegalDoc('privacy')}>Privacy Policy</button>
+      </span>
+    </div>
+  );
+  const legalDialog = (
+    <LegalDialog document={legalDoc} open={Boolean(legalDoc)} onOpenChange={open => { if (!open) setLegalDoc(null); }} />
+  );
   const googleSection = (
     <div className="auth-social">
       <div className="auth-divider"><span />or<span /></div>
@@ -240,6 +318,7 @@ export default function SignUp() {
     <AuthLayout mode="signup">
       {error && <p role="alert" className="auth-error">{error}</p>}
       {oauthMessage && <p role="alert" className="auth-error">{oauthMessage}</p>}
+      {legalDialog}
 
       {checkingGoogle ? (
         <p role="status" className="text-brand-text-mute text-sm">Checking your Google sign-up…</p>
@@ -264,7 +343,7 @@ export default function SignUp() {
                   'Verify and continue'
                 )}
               </Button>
-              <Button type="button" variant="ghost" className="auth-resend" disabled={isLoading || resendWait > 0} onClick={sendGoogleCode}>
+              <Button type="button" variant="ghost" className="auth-resend" disabled={isLoading || resendWait > 0} onClick={() => sendGoogleCode(pendingGoogle.email)}>
                 {resendWait > 0 ? `Resend code in ${resendWait}s` : 'Resend code'}
               </Button>
             </div>
@@ -298,10 +377,7 @@ export default function SignUp() {
               minLength={MIN_PASSWORD_LENGTH}
             />
             {form.confirmPassword && form.password !== form.confirmPassword && <p role="alert" className="auth-error">Passwords don't match</p>}
-            <div className="auth-consent">
-              <Checkbox id="google-signup-terms" checked={agreed} onCheckedChange={setAgreed} />
-              <Label htmlFor="google-signup-terms" className="auth-consent-label">I agree to the Terms of Service and Privacy Policy</Label>
-            </div>
+            {consentRow('google-signup-terms')}
             <Button type="submit" disabled={!googleReady} className="auth-primary">
               {isLoading ? (
                 <>
@@ -346,14 +422,14 @@ export default function SignUp() {
             <p className="auth-progress-label" aria-hidden="true">Step {step} of {totalSteps}</p>
           </div>
 
-          {/* Both steps share one grid cell so the panel height never jumps between them. */}
+          {/* All steps share one grid cell so the panel height never jumps between them. */}
           <div className="auth-steps">
             <div className="auth-step" aria-hidden={step !== 1} inert={step !== 1}>
               <div className="auth-heading">
                 <h1 className="auth-title">Create account</h1>
               </div>
 
-              <form id="signup-details-form" onSubmit={continueToPassword} noValidate className="auth-form">
+              <form id="signup-details-form" onSubmit={continueToNextStep} noValidate className="auth-form">
                 {/* Name row */}
                 <div className="auth-name-row">
                   <div>
@@ -430,13 +506,53 @@ export default function SignUp() {
               {organizerNote}
             </div>
 
-            <div className="auth-step" aria-hidden={step !== 2} inert={step !== 2}>
+            {verifyEmail && (
+              <div className="auth-step" aria-hidden={step !== otpStep} inert={step !== otpStep}>
+                <div className="auth-heading">
+                  <Button id="signup-code-back-btn" variant="ghost" type="button" onClick={() => setStep(1)} className="auth-change-role">
+                    <ArrowLeft aria-hidden="true" />
+                    Back
+                  </Button>
+                  <h1 className="auth-title">Verify your email</h1>
+                  <p>
+                    {codeSent ? (
+                      <>We sent a 6-digit code to <strong className="break-all font-medium text-brand-text">{normalizedEmail}</strong>. It expires in 15 minutes.</>
+                    ) : (
+                      <>Enter the 6-digit code we email to <strong className="break-all font-medium text-brand-text">{normalizedEmail}</strong>. It expires in 15 minutes.</>
+                    )}
+                  </p>
+                </div>
+                {/* The code request is what reCAPTCHA guards, so the check sits on this step. */}
+                <RecaptchaCheckbox onToken={setCaptchaToken} onRequiredChange={setCaptchaRequired} resetSignal={captchaReset} visible />
+                <form id="signup-code-form" onSubmit={continueToPassword} noValidate className="auth-form">
+                  <OtpInput id="signup-code" value={code} onChange={setCode} />
+                  <div className="auth-actions">
+                    <Button id="signup-verify-btn" type="submit" disabled={code.length !== 6 || isLoading} className="auth-primary">
+                      Continue to password
+                    </Button>
+                    {/* The box stays usable even when a request is refused, so a code that
+                        already arrived can still be entered. */}
+                    {codeSent ? (
+                      <Button type="button" variant="ghost" className="auth-resend" disabled={isLoading || resendWait > 0} onClick={resendCode}>
+                        {resendWait > 0 ? `Resend code in ${resendWait}s` : 'Resend code'}
+                      </Button>
+                    ) : (
+                      <Button id="signup-send-code-btn" type="button" variant="ghost" className="auth-resend" disabled={isLoading || (captchaRequired && !captchaToken)} onClick={requestCode}>
+                        {isLoading ? 'Sending code…' : 'Send verification code'}
+                      </Button>
+                    )}
+                  </div>
+                </form>
+              </div>
+            )}
+
+            <div className="auth-step" aria-hidden={step !== passwordStep} inert={step !== passwordStep}>
               <div className="auth-heading">
                 <Button
                   id="signup-back-btn"
                   variant="ghost"
                   type="button"
-                  onClick={() => setStep(1)}
+                  onClick={() => setStep(verifyEmail ? otpStep : 1)}
                   className="auth-change-role"
                 >
                   <ArrowLeft aria-hidden="true" />
@@ -477,17 +593,10 @@ export default function SignUp() {
                   </p>
                 </PasswordField>
 
-                <RecaptchaCheckbox onToken={setCaptchaToken} onRequiredChange={setCaptchaRequired} resetSignal={captchaReset} visible={captchaVisible} />
+                {/* Without email verification the signup itself carries the reCAPTCHA token. */}
+                {!verifyEmail && <RecaptchaCheckbox onToken={setCaptchaToken} onRequiredChange={setCaptchaRequired} resetSignal={captchaReset} visible={captchaVisible} />}
                 {/* Terms */}
-                <div className="auth-consent">
-                  <Checkbox id="signup-terms" checked={agreed} onCheckedChange={setAgreed} />
-                  <Label htmlFor="signup-terms" className="auth-consent-label">
-                    I agree to the{' '}
-                    <a href="#" className="text-brand-accent hover:underline font-medium">Terms of Service</a>{' '}
-                    and{' '}
-                    <a href="#" className="text-brand-accent hover:underline font-medium">Privacy Policy</a>
-                  </Label>
-                </div>
+                {consentRow('signup-terms')}
 
                 {/* Submit */}
                 <div className="auth-actions">
@@ -500,42 +609,11 @@ export default function SignUp() {
                     {isLoading ? (
                       <>
                         <Loader2 className="animate-spin" aria-hidden="true" />
-                        {verifyEmail ? 'Sending code…' : 'Creating account…'}
-                      </>
-                    ) : (
-                      verifyEmail ? 'Send verification code' : 'Create account'
-                    )}
-                  </Button>
-                </div>
-              </form>
-            </div>
-
-            <div className="auth-step" aria-hidden={step !== 3} inert={step !== 3}>
-              <div className="auth-heading">
-                <Button id="signup-code-back-btn" variant="ghost" type="button" onClick={() => setStep(2)} className="auth-change-role">
-                  <ArrowLeft aria-hidden="true" />
-                  Back
-                </Button>
-                <h1 className="auth-title">Verify your email</h1>
-                <p>
-                  We sent a 6-digit code to <strong className="break-all font-medium text-brand-text">{normalizedEmail}</strong>. It expires in 15 minutes.
-                </p>
-              </div>
-              <form id="signup-code-form" onSubmit={verifyCode} noValidate className="auth-form">
-                <OtpInput id="signup-code" value={code} onChange={setCode} />
-                <div className="auth-actions">
-                  <Button id="signup-verify-btn" type="submit" disabled={code.length !== 6 || isLoading} className="auth-primary">
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="animate-spin" aria-hidden="true" />
                         Creating account…
                       </>
                     ) : (
-                      'Verify and create account'
+                      'Create account'
                     )}
-                  </Button>
-                  <Button type="button" variant="ghost" className="auth-resend" disabled={isLoading || resendWait > 0} onClick={resendCode}>
-                    {resendWait > 0 ? `Resend code in ${resendWait}s` : 'Resend code'}
                   </Button>
                 </div>
               </form>

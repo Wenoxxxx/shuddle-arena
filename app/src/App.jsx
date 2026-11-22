@@ -24,6 +24,7 @@ import StaffMembers from './pages/staff/Members';
 import StaffReports from './pages/staff/Reports';
 import StaffVerifications from './pages/staff/Verifications';
 import ProblemsPage from './pages/views/Problems';
+import Legal from './pages/views/Legal';
 import OrganizerDashboard from './pages/tournament-organizer/Dashboard';
 import OrganizerTournaments from './pages/tournament-organizer/Tournaments';
 import OrganizerRegistrations from './pages/tournament-organizer/Registrations';
@@ -82,6 +83,8 @@ function App() {
           {/* Guest, view-only tournament pages; no sign-in. */}
           <Route path="tournaments/:sport" element={<GuestTournaments />} />
           <Route path="tournaments/:sport/:id" element={<GuestTournaments />} />
+          {/* Public legal documents, linked from the footer and the signup consent row. */}
+          <Route path="legal/:doc" element={<Legal />} />
         </Route>
 
         {/* Auth (standalone, no header/footer) */}
