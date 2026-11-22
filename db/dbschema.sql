@@ -242,6 +242,7 @@ CREATE TABLE IF NOT EXISTS `courts` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `name` VARCHAR(255) NOT NULL COMMENT 'Court 01 / Court A / VIP 01',
   `court_number` TEXT NOT NULL COMMENT 'String: 01, A, VIP 01',
+  `sport` ENUM('badminton','pickleball') NULL,
   `booking_revision` INT NULL COMMENT 'Transaction serialization counter for slot reservations',
   `type` ENUM('standard','tournament','vip') NULL,
   `description` TEXT NULL COMMENT 'Court details shown to staff and players',

@@ -1,0 +1,39 @@
+.booking-page { min-width: 0; max-width: min(100%, 1280px); }
+.booking-toolbar, .booking-controls, .booking-key, .booking-summary, .booking-switch { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.booking-toolbar, .booking-summary { justify-content: space-between; }
+.booking-page small, .booking-key { color: var(--muted-foreground); font-size: .8rem; }
+.booking-panel, .booking-summary { background: var(--card); border: 1px solid var(--border); border-radius: .85rem; padding: clamp(.65rem, 2vw, 1.25rem); }
+.booking-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.booking-controls { align-items: end; }
+.booking-controls label, .booking-controls > div { display: grid; gap: .3rem; font-size: .85rem; font-weight: 600; }
+.booking-controls select { background: var(--background); border: 1px solid var(--border); border-radius: .5rem; min-height: 2.5rem; max-width: 100%; padding: 0 .6rem; }
+.booking-switch { gap: .15rem; background: var(--muted); padding: .2rem; border-radius: .6rem; width: fit-content; }
+.booking-switch button { display: inline-flex; align-items: center; gap: .4rem; padding: .5rem .7rem; border-radius: .4rem; text-transform: capitalize; }
+.booking-switch button[aria-pressed=true], .booking-cell[data-state=selected], .booking-key i[data-state=selected] { background: var(--primary); color: var(--primary-foreground); }
+.booking-key span { display: inline-flex; align-items: center; gap: .35rem; text-transform: capitalize; }
+.booking-key button { text-decoration: underline; margin-inline-start: auto; }
+.booking-key i { width: .8rem; height: .8rem; border: 1px solid var(--border); border-radius: .2rem; }
+.booking-scroll { max-height: min(65dvh, 42rem); overflow: auto; isolation: isolate; border: 1px solid var(--border); border-radius: .6rem; }
+.booking-scroll table { width: 100%; border-spacing: 0; border-collapse: separate; }
+.booking-scroll td, .booking-scroll th { border-bottom: 1px solid var(--border); padding: .3rem; }
+.booking-scroll th { text-align: left; background: var(--card); }
+.booking-scroll thead th { position: sticky; top: 0; z-index: 2; padding: .65rem; background: var(--muted); }
+.booking-scroll th:first-child { position: sticky; left: 0; z-index: 1; min-width: 5rem; font-size: .8rem; }
+.booking-scroll thead th:first-child { z-index: 3; }
+.booking-scroll th strong, .booking-scroll th small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 14rem; text-transform: capitalize; }
+.booking-scroll th[data-highlight=true] { box-shadow: inset 0 -3px var(--primary); }
+.booking-period th, .booking-period td { background: var(--muted); }
+.booking-cell { display: block; text-align: center; min-width: 7rem; width: 100%; padding: .5rem; border-radius: .35rem; text-transform: capitalize; font-size: .85rem; }
+.booking-cell[data-state=open], .booking-key i[data-state=open] { background: color-mix(in srgb, var(--primary) 9%, var(--card)); }
+.booking-cell[data-state=open]:hover { box-shadow: inset 0 0 0 1px var(--primary); }
+.booking-cell[data-state=selected] { border: 2px solid var(--primary); }
+.booking-cell[data-state=booked], .booking-key i[data-state=booked] { background: var(--muted); color: var(--muted-foreground); }
+.booking-cell[data-state=tournament], .booking-key i[data-state=tournament] { background: #ede9fe; color: #51318b; }
+.booking-summary { position: sticky; bottom: .5rem; z-index: 4; box-shadow: 0 4px 16px #0002; }
+.booking-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: .75rem; }
+.booking-cards article { display: grid; gap: .65rem; justify-items: start; padding: .85rem; border: 1px solid var(--border); border-radius: .6rem; }
+.booking-cards h2 { font-weight: 650; }
+.booking-cards small { text-transform: capitalize; }
+.booking-cards[data-view=List] { grid-template-columns: 1fr; }
+.booking-cards[data-view=List] article { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+
