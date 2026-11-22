@@ -14,6 +14,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import { paymentApi } from '../../lib/api';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import { useConfirm } from '../../hooks/use-confirm';
 import { PAYMENT_REJECTION_OPTIONS, paymentTone } from '../../lib/payments';
 
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
@@ -32,6 +33,7 @@ export default function PaymentReviewPage() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
   const [opening, setOpening] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const lock = useEditLock('payment', review?.canDecide ? paymentId : null);
 
   const load = useCallback(async () => {
@@ -63,7 +65,7 @@ export default function PaymentReviewPage() {
   }
 
   async function decide(action) {
-    if (action === 'confirm' && !window.confirm(`Confirm payment of ${money(review.amount)} for ${review.entry.entryCode}?`)) return;
+    if (action === 'confirm' && !await requestConfirm({ title: 'Confirm this payment?', message: `Confirm payment of ${money(review.amount)} for ${review.entry.entryCode}?`, confirmLabel: 'Confirm payment' })) return;
     if (action === 'reject') {
       if (!reason) { toast.error('Choose a rejection reason'); return; }
       if (reason === 'other' && !note.trim()) { toast.error('Add a note for the rejection'); return; }
@@ -101,6 +103,7 @@ export default function PaymentReviewPage() {
 
   return (
     <Page>
+      {confirmDialog}
       <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate('/organizer/payments')}>
         <ArrowLeft size={14} /> Back to payments
       </Button>

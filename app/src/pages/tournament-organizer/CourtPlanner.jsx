@@ -4,6 +4,7 @@ import { FormSelect } from '../../components/ui/FormSelect';
 import { Input } from '../../components/ui/input';
 import { Skeleton } from '../../components/ui/skeleton';
 import Pager from '../../components/shared/Pager';
+import { useConfirm } from '../../hooks/use-confirm';
 import { schedulingApi } from '../../lib/api';
 
 const dayFields = ['date','count','startTime','endTime','lunchStart','lunchEnd','dinnerStart','dinnerEnd'];
@@ -18,6 +19,7 @@ export default function CourtPlanner({ id,version,onRestChange,summaryOnly=false
   const [fit,setFit]=useState(null), [preview,setPreview]=useState(null), [day,setDay]=useState(null);
   const [error,setError]=useState(''), [busy,setBusy]=useState(false), [reload,setReload]=useState(0);
   const [page,setPage]=useState(0);
+  const [requestConfirm, confirmDialog]=useConfirm();
   useEffect(()=>{
     let active=true;
     schedulingApi.fit(id,summaryOnly).then(r=>{ if(active){setFit(r.data);setError('');setPage(0);} }).catch(e=>{if(active)setError(e.message);});
@@ -30,7 +32,7 @@ export default function CourtPlanner({ id,version,onRestChange,summaryOnly=false
     return ()=>{active=false;clearTimeout(timer);};
   },[id,day]);
   async function apply(change,description) {
-    if (!window.confirm(description)) return;
+    if (!await requestConfirm({ title: 'Apply this change?', message: description, confirmLabel: 'Apply' })) return;
     setBusy(true);
     try {
       await schedulingApi.configure(id,{...change,scheduleRevision:fit.revision});
@@ -40,6 +42,7 @@ export default function CourtPlanner({ id,version,onRestChange,summaryOnly=false
   }
   const shown=(day && preview) || fit;
   return <section className="space-y-3">
+    {confirmDialog}
     <h3 className="text-sm font-semibold text-foreground">{summaryOnly ? 'Schedule fit' : 'Daily court planner'}</h3>
     {error && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error} <Button size="sm" variant="outline" onClick={()=>setReload(n=>n+1)}>Retry</Button></p>}
     {!shown ? <Skeleton role="status" aria-label="Loading court windows" className="h-24 w-full" /> : <>

@@ -1,20 +1,24 @@
-import { AlertTriangle, ArrowUpRight, Banknote, ClipboardList, Radio, Trophy, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, Banknote, ClipboardList, Radio, Trophy, Undo2, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '../../components/ui/Button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { FormSelect } from '../../components/ui/FormSelect';
 import { Label } from '../../components/ui/label';
-import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
+import PillTabs from '../../components/dashboard/PillTabs';
+import SectionCard from '../../components/dashboard/SectionCard';
+import ListItemCard, { EmptyState } from '../../components/dashboard/ListItemCard';
+import DashboardBars from '../../components/dashboard/DashboardBars';
+import { ChartSkeleton, ListRowsSkeleton } from '../../components/dashboard/SkeletonBlocks';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { reportsApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { useSkeletonTiming } from '../../hooks/use-skeleton-timing';
 
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : '';
@@ -28,9 +32,9 @@ const STAT_TILES = [
 // Payment states run settled to waiting, so they take one brand-green ramp dark to light (ordinal, not categorical).
 // The light step is under 3:1 on the card, so every chart using it also shows a legend with counts and a tooltip.
 const PAYMENT_SERIES = [
-  { key: 'paid', label: 'Paid', color: '#0c6017' },
-  { key: 'toVerify', label: 'To verify', color: '#4f9d58' },
-  { key: 'unpaid', label: 'Unpaid', color: '#b5dcb9' },
+  { key: 'paid', label: 'Paid', color: 'var(--dashboard-payment-paid)' },
+  { key: 'toVerify', label: 'To verify', color: 'var(--dashboard-payment-verify)' },
+  { key: 'unpaid', label: 'Unpaid', color: 'var(--dashboard-payment-unpaid)' },
 ];
 const shortLabel = label => label.length > 22 ? `${label.slice(0, 21)}…` : label;
 
@@ -48,27 +52,40 @@ function PaymentLegend({ totals }) {
   );
 }
 
-/** One "done of total" figure; a bar reads faster than a chart for a single ratio. */
-function ProgressMeter({ label, done, total }) {
-  const percent = total ? Math.round((done / total) * 100) : 0;
+function CategoryPayments({ categories, totals }) {
+  const [filter, setFilter] = useState('all');
+  const series = filter === 'all' ? PAYMENT_SERIES : PAYMENT_SERIES.filter(item => item.key === filter);
+  const choices = [{ key: 'all', label: 'All' }, ...PAYMENT_SERIES.map(item => ({
+    key: item.key, label: `${item.label} · ${totals[item.key].toLocaleString()}`,
+  }))];
+
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-muted-foreground">{label}</span>
-        <span className="font-semibold tabular-nums text-foreground">{done}<span className="font-normal text-muted-foreground"> / {total}</span></span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-sm bg-muted" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total || 1} aria-valuenow={done}>
-        <div className="h-full rounded-sm bg-brand-accent motion-safe:transition-[width]" style={{ width: `${percent}%` }} />
+    <div className="space-y-3">
+      <PillTabs label="Category payment status" choices={choices} value={filter} onChange={setFilter} />
+      <div className="dashboard-insight w-full min-w-0" style={{ height: Math.max(160, categories.length * 38 + 38) }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart accessibilityLayer data={categories} layout="vertical" margin={{ top: 8, right: 12, bottom: 0, left: 2 }} barCategoryGap={10}>
+            <CartesianGrid horizontal={false} stroke="var(--arena-line)" />
+            <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} />
+            <YAxis type="category" dataKey="label" width={120} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickFormatter={shortLabel} />
+            <Tooltip cursor={{ fill: 'var(--muted)' }} contentStyle={{ background: 'var(--card)', borderColor: 'var(--arena-line)', color: 'var(--foreground)' }}
+              formatter={(value, key) => [Number(value).toLocaleString(), PAYMENT_SERIES.find(item => item.key === key)?.label ?? key]} />
+            {series.map((item, index) => (
+              <Bar key={item.key} dataKey={item.key} stackId="entries" fill={item.color} isAnimationActive={true}
+                radius={index === series.length - 1 ? [0, 4, 4, 0] : 0} />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </div>
   );
 }
 
 // Same tile as superadmin's linked "Open problems" card; amber marks work waiting on the organizer.
-function ActionStat({ to, title, value, icon, hint, accent }) {
+function ActionStat({ to, title, value, icon, hint, accent, revealIndex }) {
   return (
     <Link to={to} className="block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      <StatCard title={title} value={String(value)} icon={icon} trendLabel={hint} accent={value > 0 ? accent : 'green'} />
+      <StatCard title={title} value={String(value)} icon={icon} trendLabel={hint} accent={value > 0 ? accent : 'green'} revealIndex={revealIndex} />
     </Link>
   );
 }
@@ -97,19 +114,6 @@ function TournamentSwitcher({ current }) {
       <Label htmlFor="current-tournament">Current tournament</Label>
       <FormSelect id="current-tournament" label="Current tournament" value={current.tournament?.id ?? ''} disabled={busy} onValueChange={switchTo} options={options} />
     </div>
-  );
-}
-
-function ListSkeleton() {
-  return <ol aria-hidden="true" className="space-y-2">{Array.from({ length: 4 }, (_, index) => <li key={index} className="flex items-center justify-between gap-4 rounded-lg border border-border/60 px-2.5 py-2"><div className="w-2/3 space-y-1.5"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/2" /></div><Skeleton className="h-5 w-14 rounded-full" /></li>)}</ol>;
-}
-
-function PanelHeader({ title, description, to, link }) {
-  return (
-    <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-      <div><CardTitle>{title}</CardTitle><p className="mt-1 text-xs text-muted-foreground">{description}</p></div>
-      <Link to={to} className="admin-dashboard-link">{link} <ArrowUpRight size={15} aria-hidden="true" /></Link>
-    </CardHeader>
   );
 }
 
@@ -151,6 +155,8 @@ export default function Dashboard() {
   // Ignore a report left over from the previously selected tournament.
   const shown = report.id === tournamentId ? report : { data: null, error: '' };
   const reportLoading = Boolean(tournamentId) && !shown.data && !shown.error;
+  const skeleton = useSkeletonTiming(loading);
+  const reportSkeleton = useSkeletonTiming(reportLoading);
   const categories = (shown.data?.categories ?? []).map(category => ({
     label: category.label, paid: category.paid, toVerify: category.toVerify, unpaid: category.unpaid,
   }));
@@ -162,94 +168,63 @@ export default function Dashboard() {
   const totals = shown.data?.totals;
 
   return (
-    <Page>
-      <PageHeader title="Dashboard" description="What needs you now in your current tournament. You work in one tournament at a time, and every organizer page follows the one you pick here."
+    <Page className="dashboard-overview">
+      <PageHeader overview title="Tournament overview" description="Entries, payments, and match progress for your current tournament."
         actions={current?.tournaments?.length > 0 && <TournamentSwitcher current={current} />} />
       {loading && <span role="status" className="sr-only">Loading dashboard…</span>}
       {/* auto-rows-fr plus full-height links and cards keep every tile the same height, even when a label wraps or a tile has a hint. */}
       <div className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6 [&_[data-slot=card]]:h-full" aria-label="Work waiting on you">
-        {loading ? STAT_TILES.map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : data && <>
-          <ActionStat to="/organizer/registrations?tab=pending" title="Registrations to review" value={data.counts.registrationsAwaiting} icon={ClipboardList} accent="amber" />
-          <ActionStat to="/organizer/payments?tab=to_verify" title="Payments to verify" value={data.counts.paymentsToVerify} icon={Wallet} accent="amber" />
-          <ActionStat to="/organizer/payments?tab=refunds" title="Refunds pending" value={data.counts.refundsPending} icon={Banknote} hint={money(data.counts.refundsPendingAmount)} accent="amber" />
-          <ActionStat to="/organizer/registrations?tab=withdrawals" title="Withdrawal requests" value={data.counts.withdrawalRequests} icon={Undo2} accent="amber" />
-          <ActionStat to="/organizer/schedule" title="Schedule conflicts" value={data.counts.scheduleConflicts} icon={AlertTriangle} accent="red"
+        {skeleton ? STAT_TILES.map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : !loading && data && <>
+          <ActionStat to="/organizer/registrations?tab=pending" title="Registrations to review" value={data.counts.registrationsAwaiting} icon={ClipboardList} accent="amber" revealIndex={0} />
+          <ActionStat to="/organizer/payments?tab=to_verify" title="Payments to verify" value={data.counts.paymentsToVerify} icon={Wallet} accent="amber" revealIndex={1} />
+          <ActionStat to="/organizer/payments?tab=refunds" title="Refunds pending" value={data.counts.refundsPending} icon={Banknote} hint={money(data.counts.refundsPendingAmount)} accent="amber" revealIndex={2} />
+          <ActionStat to="/organizer/registrations?tab=withdrawals" title="Withdrawal requests" value={data.counts.withdrawalRequests} icon={Undo2} accent="amber" revealIndex={3} />
+          <ActionStat to="/organizer/schedule" title="Schedule conflicts" value={data.counts.scheduleConflicts} icon={AlertTriangle} accent="red" revealIndex={4}
             hint={data.conflicts.map(item => `${item.name}: ${item.conflicts}`).join(' · ')} />
-          <ActionStat to="/organizer/matches" title="Live matches" value={data.counts.liveMatches} icon={Radio} accent="blue" />
+          <ActionStat to="/organizer/matches" title="Live matches" value={data.counts.liveMatches} icon={Radio} accent="blue" revealIndex={5} />
         </>}
       </div>
       {current?.error && <p role="alert" className="text-sm text-destructive">{current.error}</p>}
-      {current?.loading ? <Skeleton className="h-[74px] w-full" />
+      {current?.loading ? <ChartSkeleton label="Loading current tournament" />
         : !tournament ? (
-          <Card size="sm" className="border-dashed">
-            <CardHeader>
-              <CardTitle>No current tournament</CardTitle>
-              <CardDescription>Create a tournament to start managing entries, payments, draws and results.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button size="sm" nativeButton={false} render={<Link to="/organizer/tournaments" />}>Create tournament</Button>
-            </CardContent>
-          </Card>
+          <SectionCard title="No current tournament" subtitle="Create a tournament to start managing entries, payments, draws and results." variant="highlight" revealIndex={6}>
+            <EmptyState icon={Trophy} title="No tournament selected yet." action={{ to: '/organizer/tournaments', label: 'Create tournament' }} />
+          </SectionCard>
         ) : (
           <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
-            <Card size="sm" className="h-full">
-              <CardHeader className="flex flex-row items-start gap-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><Trophy size={17} aria-hidden="true" /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">Current tournament</p>
-                  <CardTitle className="break-words">{tournament.name}</CardTitle>
-                </div>
-                <StatusPill tone={STATUS_TONES[tournament.status]} className="shrink-0 capitalize">{tournament.status}</StatusPill>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {reportLoading ? <div className="space-y-4" aria-hidden="true">{[0, 1, 2].map(index => <Skeleton key={index} className="h-8 w-full" />)}</div>
-                  : totals ? <>
-                    <ProgressMeter label="Matches scheduled" done={totals.matchesScheduled} total={totals.matches} />
-                    <ProgressMeter label="Results in" done={totals.matchesCompleted} total={totals.matches} />
-                    <ProgressMeter label="Categories finished" done={totals.categoriesCompleted} total={shown.data.categories.length} />
+            <SectionCard title={tournament.name} subtitle="Current tournament"
+              viewAll={{ to: '/organizer/tournaments', label: 'All tournaments' }} variant="green" revealIndex={6}>
+              <div className="mb-3"><StatusPill tone={STATUS_TONES[tournament.status]} className="shrink-0 capitalize">{tournament.status}</StatusPill></div>
+                {reportSkeleton ? <div className="space-y-4" aria-hidden="true">{[0, 1, 2].map(index => <ChartSkeleton key={index} label="Loading tournament progress" />)}</div>
+                  : totals ? <div className="space-y-4">
+                    <DashboardBars rows={[
+                      { label: 'Matches scheduled', value: totals.matchesScheduled, total: totals.matches, tone: 'green' },
+                      { label: 'Results in', value: totals.matchesCompleted, total: totals.matches, tone: 'blue' },
+                      { label: 'Categories finished', value: totals.categoriesCompleted, total: shown.data.categories.length, tone: 'purple' },
+                    ]} />
                     <dl className="grid grid-cols-2 gap-3 border-t border-border/70 pt-4">
                       <div><dt className="text-xs text-muted-foreground">Collected</dt><dd className="font-display text-xl font-bold tabular-nums text-brand-accent">{money(totals.collected)}</dd></div>
                       <div><dt className="text-xs text-muted-foreground">Net after refunds</dt><dd className="font-display text-xl font-bold tabular-nums text-foreground">{money(totals.net)}</dd></div>
                     </dl>
-                  </> : <p className="text-sm text-muted-foreground">{shown.error ? 'Tournament progress is unavailable right now.' : 'No progress to show yet.'}</p>}
-              </CardContent>
-            </Card>
+                  </div> : <p className="text-sm text-muted-foreground">{shown.error ? 'Tournament progress is unavailable right now.' : 'No progress to show yet.'}</p>}
+            </SectionCard>
 
-            <Card size="sm" className="h-full min-w-0">
-              <PanelHeader title="Entries by category" description="Each bar splits a category's entries by payment status" to="/organizer/reports" link="Full report" />
-              <CardContent className="space-y-3">
-                {reportLoading ? <Skeleton className="h-56 w-full" />
-                  : !categories.length ? <p className="py-10 text-center text-sm text-muted-foreground">No categories yet. <Link to="/organizer/tournaments" className="admin-dashboard-link">Add categories</Link></p>
-                  : <>
-                    <PaymentLegend totals={paymentTotals} />
-                    <div className="w-full min-w-0" style={{ height: Math.max(160, categories.length * 40 + 32) }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={categories} layout="vertical" margin={{ top: 4, right: 8, bottom: 0, left: 0 }} barCategoryGap={10}>
-                          <CartesianGrid horizontal={false} strokeDasharray="3 3" opacity={0.4} />
-                          <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 11 }} />
-                          <YAxis type="category" dataKey="label" width={140} tickLine={false} axisLine={false} tick={{ fontSize: 11 }} tickFormatter={shortLabel} />
-                          <Tooltip cursor={{ fill: 'var(--muted)' }} formatter={(value, name) => [Number(value).toLocaleString(), PAYMENT_SERIES.find(series => series.key === name)?.label ?? name]} />
-                          {PAYMENT_SERIES.map((series, index) => (
-                            <Bar key={series.key} dataKey={series.key} stackId="entries" fill={series.color} stroke="var(--card)" strokeWidth={2}
-                              radius={index === PAYMENT_SERIES.length - 1 ? [0, 4, 4, 0] : 0} />
-                          ))}
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </>}
-              </CardContent>
-            </Card>
+            <SectionCard title="Entries by category" subtitle="Compare categories or focus on one payment status"
+              viewAll={{ to: '/organizer/reports', label: 'Full report' }} revealIndex={7}>
+                {reportSkeleton ? <ChartSkeleton label="Loading entries by category" />
+                  : !categories.length ? <EmptyState icon={ClipboardList} title="No categories yet." action={{ to: '/organizer/tournaments', label: 'Add categories' }} />
+                  : <CategoryPayments key={tournamentId} categories={categories} totals={paymentTotals} />}
+            </SectionCard>
 
-            <Card size="sm" className="h-full">
-              <PanelHeader title="Payment status" description="All entries in this tournament" to="/organizer/payments" link="Payments" />
-              <CardContent>
-                {reportLoading ? <Skeleton className="h-56 w-full" />
+            <SectionCard title="Payment status" subtitle="All entries in this tournament"
+              viewAll={{ to: '/organizer/payments', label: 'Payments' }} revealIndex={8}>
+                {reportSkeleton ? <ChartSkeleton label="Loading payment status" />
                   : !entryTotal ? <p className="py-10 text-center text-sm text-muted-foreground">No entries yet.</p>
                   : <div className="space-y-3">
                     <div className="relative h-48">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
-                          <Pie data={donut} dataKey="value" nameKey="label" innerRadius={58} outerRadius={84} paddingAngle={2} stroke="var(--card)" strokeWidth={2}>
+                          <Pie data={donut} dataKey="value" nameKey="label" innerRadius={58} outerRadius={84} paddingAngle={2} stroke="var(--card)" strokeWidth={2} isAnimationActive={true}>
                             {donut.map(item => <Cell key={item.key} fill={item.color} />)}
                           </Pie>
                           <Tooltip formatter={value => [Number(value).toLocaleString(), 'Entries']} />
@@ -262,47 +237,38 @@ export default function Dashboard() {
                     </div>
                     <PaymentLegend totals={paymentTotals} />
                   </div>}
-              </CardContent>
-            </Card>
+            </SectionCard>
           </div>
         )}
       {error && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error}<Button size="sm" variant="outline" onClick={load}>Retry</Button></p>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card size="sm" className="min-w-0">
-          <PanelHeader title="Today’s matches" description="Live and upcoming, Manila time" to="/organizer/matches" link="Matches" />
-          <CardContent>
-            {loading ? <ListSkeleton /> : !data?.today.length ? <p className="py-8 text-center text-sm text-muted-foreground">No live or upcoming matches today.</p>
-              : <ol className="space-y-2">{data.today.map(match => (
-                <li key={match.id} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground" title={match.sides.join(' vs ')}>{match.sides.join(' vs ')}</p>
-                    <p className="truncate text-xs text-muted-foreground" title={`${match.tournament} · ${match.round}`}>{match.tournament} · {match.round}</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {match.status === 'live' ? <StatusPill tone="danger">Live</StatusPill> : <p className="text-sm tabular-nums text-foreground">{manilaTime(match.scheduledAt)}</p>}
-                    <p className="text-xs text-muted-foreground">{match.court}</p>
-                  </div>
+        <SectionCard title="Today’s matches" subtitle="Live and upcoming, Manila time"
+          viewAll={{ to: '/organizer/matches', label: 'Matches' }} revealIndex={9}>
+            {skeleton ? <ListRowsSkeleton label="Loading today’s matches" rows={4} /> : !data?.today.length ? <EmptyState icon={Radio} title="No live or upcoming matches today." />
+              : <ol className="space-y-1">{data.today.map((match, index) => (
+                <li key={match.id} className="reveal" style={{ '--reveal-index': Math.min(index, 5) }}>
+                  <ListItemCard
+                    title={`${match.sides.join(' vs ')}`}
+                    meta={`${match.tournament} · ${match.round} · ${match.court}`}
+                    right={match.status === 'live' ? <StatusPill tone="danger">Live</StatusPill> : <span className="text-sm tabular-nums">{manilaTime(match.scheduledAt)}</span>}
+                  />
                 </li>
               ))}</ol>}
-          </CardContent>
-        </Card>
-        <Card size="sm" className="min-w-0">
-          <PanelHeader title="My tournaments" description="Open one to see its report" to="/organizer/tournaments" link="All tournaments" />
-          <CardContent>
-            {loading ? <ListSkeleton /> : !data?.tournaments.length ? <p className="py-8 text-center text-sm text-muted-foreground">No tournaments yet. <Link to="/organizer/tournaments" className="admin-dashboard-link">Create one</Link></p>
-              : <ol className="space-y-2">{data.tournaments.slice(0, 8).map(item => (
-                <li key={item.id}>
-                  <Link to={`/organizer/reports?tournament=${item.id}`} className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-2 transition-colors hover:border-brand-accent/40 hover:bg-brand-accent/5">
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-foreground" title={item.name}>{item.name}</span>
-                      <span className="block text-xs text-muted-foreground">{manilaDate(item.startsAt)}{item.schedulePublished ? ' · schedule published' : ''}</span>
-                    </span>
-                    <StatusPill tone={STATUS_TONES[item.status]} className="shrink-0 capitalize">{item.status}</StatusPill>
-                  </Link>
+        </SectionCard>
+        <SectionCard title="My tournaments" subtitle="Open one to see its report"
+          viewAll={{ to: '/organizer/tournaments', label: 'All tournaments' }} revealIndex={10}>
+            {skeleton ? <ListRowsSkeleton label="Loading tournaments" rows={4} /> : !data?.tournaments.length ? <EmptyState icon={Trophy} title="No tournaments yet." action={{ to: '/organizer/tournaments', label: 'Create one' }} />
+              : <ol className="space-y-1">{data.tournaments.slice(0, 8).map((item, index) => (
+                <li key={item.id} className="reveal" style={{ '--reveal-index': Math.min(index, 5) }}>
+                  <ListItemCard
+                    to={`/organizer/reports?tournament=${item.id}`}
+                    title={item.name}
+                    meta={`${manilaDate(item.startsAt)}${item.schedulePublished ? ' · schedule published' : ''}`}
+                    right={<StatusPill tone={STATUS_TONES[item.status]} className="shrink-0 capitalize">{item.status}</StatusPill>}
+                  />
                 </li>
               ))}</ol>}
-          </CardContent>
-        </Card>
+        </SectionCard>
       </div>
     </Page>
   );

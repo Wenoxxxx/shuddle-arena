@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
 import { tournamentApi, withdrawalApi } from '../../lib/api';
 import { manilaDateTimeInput, manilaDateTimeToIso } from '../../lib/manila-time';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 
@@ -12,6 +13,7 @@ const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
  * and resume a postponed tournament. All times are Asia/Manila.
  */
 export default function TournamentStatusActions({ tournament, onMutate }) {
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [mode, setMode] = useState(null);
   const [startsAt, setStartsAt] = useState(manilaDateTimeInput(tournament.startsAt) ?? '');
   const [endsAt, setEndsAt] = useState(manilaDateTimeInput(tournament.endsAt) ?? '');
@@ -25,7 +27,7 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
   async function postpone(event) {
     event.preventDefault();
     if (!startsAt || !endsAt) { toast.error('Set the new start and end'); return; }
-    if (!window.confirm('Postpone the tournament? The published schedule is withdrawn, court blocks are released and all players are notified. Entries stay.')) return;
+    if (!await requestConfirm({ title: 'Postpone the tournament?', message: 'The published schedule is withdrawn, court blocks are released and all players are notified. Entries stay.', confirmLabel: 'Postpone' })) return;
     setBusy(true);
     try {
       await withdrawalApi.postpone(tournament._id, {
@@ -47,7 +49,7 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
       } catch (error) {
         if (error.code !== 'CONFIRMATION_REQUIRED') throw error;
         const details = error.details ?? {};
-        if (!window.confirm(`${error.message}\n\nPaid entries: ${details.paidEntries ?? 0}\nTo refund (before policy): ${money(details.toRefund)}\n\nCancel the tournament? This cannot be undone.`)) return;
+        if (!await requestConfirm({ title: 'Cancel the tournament?', message: `${error.message}\n\nPaid entries: ${details.paidEntries ?? 0}\nTo refund (before policy): ${money(details.toRefund)}\n\nThis cannot be undone.`, confirmLabel: 'Cancel tournament', tone: 'danger' })) return;
         await withdrawalApi.cancelTournament(tournament._id, { reason: reason.trim(), confirm: true });
       }
       toast.success('Tournament cancelled. Refunds are queued under Payments → Refunds.');
@@ -57,7 +59,7 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
   }
 
   async function resume() {
-    if (!window.confirm('Resume this tournament with its new dates? Registration stays closed. Generate and publish a new schedule afterwards.')) return;
+    if (!await requestConfirm({ title: 'Resume this tournament?', message: 'Registration stays closed. Generate and publish a new schedule afterwards.', confirmLabel: 'Resume' })) return;
     setBusy(true);
     try {
       await tournamentApi.update(tournament._id, { status: 'closed' });
@@ -68,6 +70,7 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
 
   return (
     <div className="space-y-3">
+      {confirmDialog}
       <div className="flex flex-wrap gap-2">
         {canResume && <Button size="sm" variant="outline" disabled={busy} onClick={resume}>Resume tournament</Button>}
         {canPostpone && <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode(mode === 'postpone' ? null : 'postpone')}>Postpone</Button>}

@@ -1144,6 +1144,19 @@ describe('arena scope and bookings', () => {
     assert.equal(managed.body.data.length, 1);
     await request(app).get('/api/courts').expect(200);
   });
+  it('reserves two courts at once and rolls back the whole request on conflict', async () => {
+    const { court } = await venue();
+    const second = await models.courts.create({ name: 'Second', courtNumber: '2', status: 'available', hourlyRate: 600 });
+    const player = await account();
+    const slots = [slot(court), slot(second)];
+    await player.agent.post('/api/bookings').send(slots[1]).expect(201);
+    const conflict = await player.agent.post('/api/bookings').send({ slots });
+    assert.equal(conflict.status, 409, JSON.stringify(conflict.body));
+    assert.equal(await models.bookings.countDocuments({ courtId: court._id }), 0);
+    const later = slots.map(input => ({ ...input, startAt: input.endAt, endAt: new Date(Date.parse(input.endAt) + 3600000).toISOString() }));
+    const result = await player.agent.post('/api/bookings').send({ slots: later }).expect(201);
+    assert.deepEqual(result.body.data.map(row => row.amount).sort(), [450, 600]);
+  });
   it('serializes simultaneous overlaps, snapshots pricing, permits adjacency and scopes history', async () => {
     const { court } = await venue();
     const player = await account();
@@ -1232,8 +1245,30 @@ describe('arena scope and bookings', () => {
     assert.equal(stored.hourlyRate, 500);
     await player.agent.patch(`/api/courts/${court._id}`).send({ description: 'Hacked' }).expect(403);
   });
-  it('lets staff tag bookings with player colors', async () => {
+  it('blocks staff from moving online bookings but allows walk-in moves', async () => {
     const { court } = await venue();
+    const player = await account();
+    const staff = await account(['staff']);
+    const move = input => ({ courtId: input.courtId, startAt: input.endAt, endAt: new Date(new Date(input.endAt).getTime() + 3600000).toISOString() });
+    const online = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    await staff.agent.patch(`/api/bookings/${online.body.data._id}`).send(move(slot(court))).expect(403);
+    assert.equal((await models.bookings.findById(online.body.data._id).lean()).status, 'pending');
+    const manual = await staff.agent.post('/api/bookings/walk-in').send({ ...move(slot(court)), guestName: 'Move Me' }).expect(201);
+    await staff.agent.patch(`/api/bookings/${manual.body.data._id}`).send(move(move(slot(court)))).expect(200);
+  });
+  it('shows listed tournaments with court blocks as ongoing in the calendar', async () => {
+    const { court } = await venue();
+    const player = await account();
+    const organizer = await account();
+    const input = slot(court);
+    const tournament = await models.tournaments.create({ organizerId: organizer.user._id, name: 'Listed Cup', status: 'open' });
+    await models.court_blocks.create({ tournamentId: tournament._id, courtId: court._id, startAt: new Date(input.startAt), endAt: new Date(input.endAt), status: 'active' });
+    const date = new Date(new Date(input.startAt).getTime() + 8 * 3600000).toISOString().slice(0, 10);
+    const res = await player.agent.get(`/api/bookings/availability?date=${date}`).expect(200);
+    assert.ok(res.body.ongoingTournaments.some(event => event.name === 'Listed Cup'));
+    assert.ok(res.body.data.flatMap(court => court.slots).some(slot => slot.state === 'tournament' && String(slot.tournamentId) === String(tournament._id)));
+  });
+  it('lets staff tag bookings with player colors', async () => {    const { court } = await venue();
     const member = await account();
     const staff = await account(['staff']);
     const booking = await staff.agent.post('/api/bookings/walk-in').send({ ...slot(court), playerEmail: member.user.email }).expect(201);
