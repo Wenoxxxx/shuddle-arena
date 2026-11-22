@@ -207,12 +207,12 @@ explicitly noted. No generic collection CRUD endpoint is exposed.
 | Method/path | Access | Body/result |
 | --- | --- | --- |
 | `GET /health` | Public | `{data:{status:"ok"}}`; 503 if disconnected |
-| `POST /auth/signup/request-code` | Public | `{email}`; emails a 6-digit signup code valid 15 minutes; 200 `{data:{required:true}}`, or `{required:false}` while Brevo email is off; 409 `CONFLICT` if registered; 429 `TOO_SOON` within 60s of the last code; 503 `DELIVERY_FAILED`; 10 requests per 15 minutes/IP; reCAPTCHA when enabled |
-| `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; 409 `CONFLICT` if registered; 201 identity |
+| `POST /auth/signup/request-code` | Public | `{email}`; emails a 6-digit signup code valid 15 minutes; 200 `{data:{required:true}}`, or `{required:false}` while Brevo email is off; 409 `CONFLICT` if registered; 429 `TOO_SOON` within 60s of the last code; 503 `DELIVERY_FAILED`; 10 requests per 15 minutes per IP and address; reCAPTCHA when enabled |
+| `POST /auth/signup` | Public | `{firstName,lastName,suffix?,email,password,role,code?,termsVersion?}`; role is `player` or `court_owner`; while Brevo email is on, `code` is required (400 `CODE_REQUIRED` / `INVALID_CODE`; a code locks after 5 wrong tries) and replaces reCAPTCHA; `termsVersion` is the accepted Terms of Service version, stored with the acceptance timestamp on the account; 409 `CONFLICT` if registered; 201 identity |
 | `GET /auth/google/pending` | Pending Google sign-up (session) | `{email,role,codeRequired}` or `null` when none or expired (10 minutes). `codeRequired` is true until the emailed code is verified while Brevo email is on |
-| `POST /auth/google/request-code` | Pending Google sign-up (session) | Body `{}`; emails a 6-digit code to the Google email, same rules as `/auth/signup/request-code`; 400 `GOOGLE_EXPIRED` without a pending sign-up; 10 requests per 15 minutes/IP |
-| `POST /auth/google/verify-code` | Pending Google sign-up (session) | `{code}`; marks the pending sign-up verified → 200 `{verified:true}`; 400 `INVALID_CODE` (a code locks after 5 wrong tries) or `GOOGLE_EXPIRED` |
-| `POST /auth/google/complete` | Pending Google sign-up (session) | `{role,password,suffix?}`; 400 `CODE_REQUIRED` until `/auth/google/verify-code` succeeds while Brevo email is on; 409 `ACCOUNT_EXISTS`; 201 identity |
+| `POST /auth/google/request-code` | Pending Google sign-up (session) | Body `{}`; emails a 6-digit code to the Google email, same rules as `/auth/signup/request-code`; 400 `GOOGLE_EXPIRED` without a pending sign-up; 10 requests per 15 minutes per IP and address |
+| `POST /auth/google/verify-code` | Pending Google sign-up (session) | `{code}`; marks the pending sign-up verified → 200 `{verified:true}`; 400 `INVALID_CODE` (a code locks after 5 wrong tries) or `GOOGLE_EXPIRED`; 10 requests per 15 minutes per IP and address |
+| `POST /auth/google/complete` | Pending Google sign-up (session) | `{role,password,suffix?,termsVersion?}`; `termsVersion` is stored with the acceptance timestamp as proof of consent; 400 `CODE_REQUIRED` until `/auth/google/verify-code` succeeds while Brevo email is on; 409 `ACCOUNT_EXISTS`; 201 identity; 10 requests per 15 minutes per IP and address |
 | `POST /auth/email-available` | Public | `{email}`; 200 `{data:{available}}`; 30 checks per 15 minutes/IP; 400 `VALIDATION_ERROR` for a malformed email |
 | `POST /auth/login` | Public | `{email,password}`; 200 identity and rotated session cookie |
 | `POST /auth/change-password/request-code` | Signed in | `{}`. Only for accounts with no password yet (Google sign-ups): emails a 6-digit code (15 minutes, 5 tries) to the account email. 200 `{required:true}`, or `{required:false}` while email delivery is off. 409 `PASSWORD_SET` when the account already has a password, 429 `TOO_SOON` within a minute of the last code, 503 `DELIVERY_FAILED`, 429 after 10 requests per 15 minutes |
@@ -663,8 +663,10 @@ Helmet headers, exact-origin credentialed CORS, write-origin/Fetch-Metadata
 checks, strict Zod request validation, scoped database queries, bcrypt password
 hashes, and MongoDB validators are enabled. Per IP, API reads allow 120 requests
 per minute. Writes and `/auth` traffic each have an independent allowance of 300
-requests per 15 minutes. Signup/login/recovery share 5 per 15 minutes/IP; invite
-creation/redemption share 10/hour/IP; umpire code attempts allow 20 per
+requests per 15 minutes. Signup/login/recovery share 5 per 15 minutes/IP; the
+email-code endpoints (signup and Google) allow 10 per 15 minutes per IP and
+address, so one person's retries cannot lock out everyone behind a shared IP;
+invite creation/redemption share 10/hour/IP; umpire code attempts allow 20 per
 15 minutes/IP plus the assignment lockout. Counters are in-process; use a shared
 limiter store before running multiple API instances exposed to the internet.
 

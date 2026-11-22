@@ -117,7 +117,8 @@ export async function createAuthController(models, config) {
       const user = await models.users.create({ email: pending.email, googleId: pending.sub,
         passwordHash: await bcrypt.hash(req.input.password, config.BCRYPT_ROUNDS), passwordSetAt: new Date(),
         roles: [req.input.role], profile: { firstName: pending.firstName, lastName: pending.lastName,
-          ...(req.input.suffix && { suffix: req.input.suffix }) }, status: 'active', emailVerifiedAt: new Date() });
+          ...(req.input.suffix && { suffix: req.input.suffix }) }, status: 'active', emailVerifiedAt: new Date(),
+        ...(req.input.termsVersion ? { terms: { version: req.input.termsVersion, acceptedAt: new Date() } } : {}) });
       await rotateSession(req, user._id);
       await models.users.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } });
       recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_up' });
@@ -136,6 +137,8 @@ export async function createAuthController(models, config) {
         email: input.email, passwordHash: await bcrypt.hash(input.password, config.BCRYPT_ROUNDS),
         roles: [input.role], profile: { firstName: input.firstName, lastName: input.lastName, ...(input.suffix && { suffix: input.suffix }) }, status: 'active',
         ...(verified ? { emailVerifiedAt: new Date() } : {}),
+        // Keep the accepted Terms version and when it was accepted as proof of consent.
+        ...(input.termsVersion ? { terms: { version: input.termsVersion, acceptedAt: new Date() } } : {}),
       });
       recordActivity(models, { actorId: user._id, targetId: user._id, targetType: 'user', action: 'signed_up' });
       res.status(201).json({ data: await identity(user, models) });

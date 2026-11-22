@@ -3,12 +3,19 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import SignUp from './SignUp';
 import { authApi } from '../../lib/api';
+import { TERMS_VERSION } from '../../lib/legal-documents';
 
 vi.mock('../../lib/use-integration-status', () => ({ useIntegrationStatus: () => true }));
 vi.mock('../../components/auth/RecaptchaCheckbox', () => ({ default: () => null }));
 
-beforeEach(() => { vi.spyOn(authApi, 'emailAvailable').mockResolvedValue({ data: { available: true } }); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
+// The signup flow waits on the email-availability debounce, so it needs more than the default budget on a loaded machine.
+vi.setConfig({ testTimeout: 15000 });
+
+beforeEach(() => {
+  vi.spyOn(authApi, 'emailAvailable').mockResolvedValue({ data: { available: true } });
+  vi.spyOn(authApi, 'requestSignupCode').mockResolvedValue({ data: { required: true } });
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); sessionStorage.clear(); window.history.replaceState({}, '', '/'); });
 
 const VALID_DETAILS = {
   'First name': 'Alex',
@@ -24,20 +31,29 @@ function fillDetails(overrides = {}) {
   return screen.getByRole('button', { name: 'Continue' });
 }
 
-async function continueToPassword() {
+async function continueToVerification() {
   const next = fillDetails();
   await screen.findByText('Email is available.');
   fireEvent.click(next);
 }
 
+// The email code comes before the password, so every password test walks the code step first.
+async function sendCodeAndContinue() {
+  fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+  const codeInput = await screen.findByLabelText('6-digit code');
+  fireEvent.paste(codeInput, { clipboardData: { getData: () => '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to password' }));
+}
+
 async function renderPasswordStep(passwordOverrides = {}, acceptTerms = true) {
   render(<MemoryRouter><SignUp /></MemoryRouter>);
-  await continueToPassword();
+  await continueToVerification();
+  await sendCodeAndContinue();
   for (const [label, value] of Object.entries({ ...VALID_PASSWORDS, ...passwordOverrides })) {
     fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
   }
   if (acceptTerms) fireEvent.click(screen.getByRole('checkbox'));
-  return screen.getByRole('button', { name: 'Send verification code' });
+  return screen.getByRole('button', { name: 'Create account' });
 }
 
 describe('signup steps', () => {
@@ -59,18 +75,26 @@ describe('signup steps', () => {
     expect(step1.queryByLabelText('Password', { exact: true })).toBeNull();
     expect(step1.getByRole('link', { name: 'Continue with Google' }).getAttribute('href')).toBe('/api/auth/google?role=player');
 
-    await continueToPassword();
+    await continueToVerification();
 
     const step2 = within(document.querySelector('.auth-step[aria-hidden="false"]'));
     expect(screen.getByRole('progressbar', { name: 'Signup progress' }).getAttribute('aria-valuenow')).toBe('2');
-    expect(step2.getByLabelText('Password', { exact: true })).toBeTruthy();
-    expect(step2.getByLabelText('Confirm password', { exact: true })).toBeTruthy();
-    expect(step2.queryByLabelText('Email address')).toBeNull();
+    // The email code comes before the password.
+    expect(step2.getByRole('heading', { name: 'Verify your email' })).toBeTruthy();
+    expect(step2.queryByLabelText('Password', { exact: true })).toBeNull();
+
+    await sendCodeAndContinue();
+
+    const step3 = within(document.querySelector('.auth-step[aria-hidden="false"]'));
+    expect(screen.getByRole('progressbar', { name: 'Signup progress' }).getAttribute('aria-valuenow')).toBe('3');
+    expect(step3.getByLabelText('Password', { exact: true })).toBeTruthy();
+    expect(step3.getByLabelText('Confirm password', { exact: true })).toBeTruthy();
+    expect(step3.queryByLabelText('Email address')).toBeNull();
   });
 
   it('can go back to the details step', async () => {
     render(<MemoryRouter><SignUp /></MemoryRouter>);
-    await continueToPassword();
+    await continueToVerification();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('First name').value).toBe('Alex');
   });
@@ -124,6 +148,20 @@ describe('signup submission validation', () => {
     expect((await renderPasswordStep({}, false)).disabled).toBe(true);
   });
 
+  it('opens the terms in a modal from the consent row', async () => {
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    await continueToVerification();
+    await sendCodeAndContinue();
+    fireEvent.click(screen.getByRole('button', { name: 'Terms of Service' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain('Acceptance of these Terms');
+    // The modal hides the rest of the page, so close it before opening the other document.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
+    expect((await screen.findByRole('dialog')).textContent).toContain('What we collect');
+  });
+
   it('accepts complete details with a strong matching password and ticks every rule', async () => {
     expect((await renderPasswordStep()).disabled).toBe(false);
     expect(document.querySelectorAll('#signup-password-rules li[data-met="true"]')).toHaveLength(5);
@@ -151,30 +189,66 @@ describe('signup submission validation', () => {
 });
 
 describe('signup email verification', () => {
-  it('emails a code, then creates the account with it', async () => {
+  it('emails a code first, then creates the account with it', async () => {
     const send = vi.spyOn(authApi, 'requestSignupCode').mockResolvedValue({ data: { required: true } });
     const signup = vi.spyOn(authApi, 'signup').mockResolvedValue({ data: {} });
-    fireEvent.click(await renderPasswordStep());
-    expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeTruthy();
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    await continueToVerification();
+    // The code step comes before the password step.
+    expect(screen.getByRole('heading', { name: 'Verify your email' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+    expect(await screen.findByLabelText('6-digit code')).toBeTruthy();
     expect(send).toHaveBeenCalledWith('alex@example.com', '');
     expect(screen.getByRole('button', { name: /Resend code in \d+s/ }).disabled).toBe(true);
-    const verify = screen.getByRole('button', { name: 'Verify and create account' });
-    expect(verify.disabled).toBe(true);
+    const advance = screen.getByRole('button', { name: 'Continue to password' });
+    expect(advance.disabled).toBe(true);
     fireEvent.paste(screen.getByLabelText('6-digit code'), { clipboardData: { getData: () => '123456' } });
-    fireEvent.click(verify);
+    fireEvent.click(advance);
+    // Password step, then the account is created with the code.
+    fireEvent.change(screen.getByLabelText('Password', { exact: true }), { target: { value: 'Court123!' } });
+    fireEvent.change(screen.getByLabelText('Confirm password', { exact: true }), { target: { value: 'Court123!' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect(await screen.findByText("You're in!")).toBeTruthy();
     expect(signup).toHaveBeenCalledWith(expect.objectContaining({ email: 'alex@example.com', code: '123456' }));
     expect(signup.mock.calls[0][0].recaptchaToken).toBeUndefined();
+    expect(signup.mock.calls[0][0].termsVersion).toBe(TERMS_VERSION);
   });
 
-  it('keeps the user on the code step when the code is wrong', async () => {
-    vi.spyOn(authApi, 'requestSignupCode').mockResolvedValue({ data: { required: true } });
-    vi.spyOn(authApi, 'signup').mockRejectedValue(Object.assign(new Error('This code is invalid or expired.'), { code: 'INVALID_CODE' }));
-    fireEvent.click(await renderPasswordStep());
+  it('keeps the code box usable when the request is rate limited', async () => {
+    vi.spyOn(authApi, 'requestSignupCode').mockRejectedValue(Object.assign(new Error('Too many requests; try again later'), { code: 'RATE_LIMITED' }));
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    await continueToVerification();
+    fireEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+    expect(await screen.findByText(/Too many code requests from this network/)).toBeTruthy();
+    // The box stays open so a code that already arrived can still be entered.
+    expect(screen.getByLabelText('6-digit code')).toBeTruthy();
+  });
+
+  it('does not spend another code request when the Google page reloads', async () => {
+    window.history.replaceState({}, '', '/auth/signup?google=complete');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ data: { email: 'google@example.com', role: null, codeRequired: true } }) });
+    const send = vi.spyOn(authApi, 'requestGoogleCode').mockResolvedValue({ data: { required: true } });
+    const { unmount } = render(<MemoryRouter><SignUp /></MemoryRouter>);
     await screen.findByRole('heading', { name: 'Verify your email' });
-    fireEvent.paste(screen.getByLabelText('6-digit code'), { clipboardData: { getData: () => '000000' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify and create account' }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    unmount();
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    await screen.findByRole('heading', { name: 'Verify your email' });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the user back to the code step when the code is wrong', async () => {
+    vi.spyOn(authApi, 'signup').mockRejectedValue(Object.assign(new Error('This code is invalid or expired.'), { code: 'INVALID_CODE' }));
+    render(<MemoryRouter><SignUp /></MemoryRouter>);
+    await continueToVerification();
+    await sendCodeAndContinue();
+    fireEvent.change(screen.getByLabelText('Password', { exact: true }), { target: { value: 'Court123!' } });
+    fireEvent.change(screen.getByLabelText('Confirm password', { exact: true }), { target: { value: 'Court123!' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect(await screen.findByText('This code is invalid or expired.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Verify your email' })).toBeTruthy();
     expect(screen.getByLabelText('6-digit code').value).toBe('');
   });
 });

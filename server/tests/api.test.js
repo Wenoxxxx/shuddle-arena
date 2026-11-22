@@ -169,6 +169,13 @@ describe('signup email verification', () => {
     await request(app).post('/api/auth/signup').send({ ...body, code: '123456' }).expect(400);
     await request(app).post('/api/auth/signup').send(body).expect(201);
   });
+  it('keeps the accepted terms version and timestamp as proof of consent', async () => {
+    const body = { firstName: 'Terms', lastName: 'Player', email: 'terms@example.com', password: 'Password123!', role: 'player', termsVersion: '2026-11-22' };
+    const created = await request(app).post('/api/auth/signup').send(body).expect(201);
+    const user = await models.users.findById(created.body.data.id);
+    assert.equal(user.terms.version, '2026-11-22');
+    assert.ok(user.terms.acceptedAt instanceof Date);
+  });
 });
 const slot = court => {
   // 10:00 Manila on tomorrow's UTC date: always in the future and inside default court hours.
