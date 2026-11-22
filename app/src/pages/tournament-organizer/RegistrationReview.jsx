@@ -14,6 +14,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import { registrationApi, entryApi, organizerGuestApi } from '../../lib/api';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import { useConfirm } from '../../hooks/use-confirm';
 import {
   DOCUMENT_REJECTION_REASONS, ENTRY_STATUS_TONES, PAYMENT_TONES, REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS,
   categoryLabel, entryName, statusLabel,
@@ -180,6 +181,7 @@ export default function RegistrationReviewPage() {
   const [busy, setBusy] = useState('');
   const [viewing, setViewing] = useState('');
   const [cancelReason, setCancelReason] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
   const lock = useEditLock('registration', entry?.status === 'under_review' ? entry._id : null);
 
   const load = useCallback(async () => {
@@ -255,7 +257,7 @@ export default function RegistrationReviewPage() {
         toast.error('Add a note for the rejection');
         return;
       }
-    } else if (!window.confirm(`Approve ${entryName(entry)}?`)) return;
+    } else if (!await requestConfirm({ title: `Approve ${entryName(entry)}?`, message: '', confirmLabel: 'Approve' })) return;
 
     setBusy(action);
     try {
@@ -291,7 +293,7 @@ export default function RegistrationReviewPage() {
         await registrationApi.cancel(entry._id, { reason });
       } catch (failure) {
         if (failure.code !== 'CONFIRMATION_REQUIRED') throw failure;
-        if (!window.confirm(failure.message)) return;
+        if (!await requestConfirm({ title: 'Cancel this entry?', message: failure.message, confirmLabel: 'Cancel entry', tone: 'danger' })) return;
         await registrationApi.cancel(entry._id, { reason, confirm: true });
       }
       toast.success('Entry cancelled');
@@ -334,6 +336,7 @@ export default function RegistrationReviewPage() {
 
   return (
     <Page>
+      {confirmDialog}
       <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate('/organizer/registrations')}>
         <ArrowLeft size={14} /> Back to registrations
       </Button>

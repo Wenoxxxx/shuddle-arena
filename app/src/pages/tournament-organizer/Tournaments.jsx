@@ -18,6 +18,8 @@ import DatePicker from '../../components/shared/DatePicker';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
+import CollectionViewToggle from '../../components/shared/CollectionViewToggle';
+import { useCollectionView } from '../../hooks/use-collection-view';
 import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
@@ -26,6 +28,7 @@ import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
+import { useConfirm } from '../../hooks/use-confirm';
 import SchedulingSettings from './SchedulingSettings';
 import ResultsPanel from './ResultsPanel';
 import TournamentStatusActions from './TournamentStatusActions';
@@ -352,6 +355,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   const [editingId, setEditingId] = useState(null);
   const categoryLock = useEditLock('category', editingId);
   const [saving, setSaving] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -396,7 +400,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   }
 
   async function handleDelete(catId) {
-    if (!window.confirm('Remove this category?')) return;
+    if (!await requestConfirm({ title: 'Remove this category?', message: 'The category and its settings are removed.', confirmLabel: 'Remove', tone: 'danger' })) return;
     try {
       await tournamentApi.deleteCategory(tournamentId, catId);
       toast.success('Category removed');
@@ -408,6 +412,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
 
   return (
     <div className="space-y-3">
+      {confirmDialog}
       <div className="flex items-center justify-between">
         <SectionTitle>Categories</SectionTitle>
         {isDraft && !adding && (
@@ -469,6 +474,7 @@ function EntriesPanel({ tournamentId }) {
   const [categoryIndex, setCategoryIndex] = useState(0);
   const [confirmedOnly, setConfirmedOnly] = useState(false);
   const [page, setPage] = useState(0);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     let active = true;
@@ -515,7 +521,7 @@ function EntriesPanel({ tournamentId }) {
   }
 
   async function hideCancelledEntry(entry) {
-    if (!window.confirm('Remove this cancelled entry from the organizer list? Its record and history will remain.')) return;
+    if (!await requestConfirm({ title: 'Hide this entry?', message: 'Remove this cancelled entry from the organizer list? Its record and history will remain.', confirmLabel: 'Hide', tone: 'danger' })) return;
     try {
       await registrationApi.archive(entry._id);
       setEntries(current => current?.filter(item => String(item._id) !== String(entry._id)) ?? []);
@@ -527,6 +533,7 @@ function EntriesPanel({ tournamentId }) {
 
   return (
     <div className="space-y-3">
+      {confirmDialog}
       <SectionTitle>Registered players</SectionTitle>
       {entries === null ? (
         <Skeleton role="status" aria-label="Loading" className="h-32 w-full" />
@@ -614,6 +621,7 @@ function CoManagersPanel({ tournamentId }) {
   const [results, setResults] = useState([]);
   const [adding, setAdding] = useState(false);
   const debounceRef = useRef(null);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -657,7 +665,7 @@ function CoManagersPanel({ tournamentId }) {
   }
 
   async function handleRevoke(userId) {
-    if (!window.confirm('Remove this co-manager?')) return;
+    if (!await requestConfirm({ title: 'Remove this co-manager?', message: 'The co-manager loses access to this tournament.', confirmLabel: 'Remove', tone: 'danger' })) return;
     try {
       await tournamentApi.revokeOrganizer(tournamentId, userId);
       toast.success('Co-manager removed');
@@ -669,6 +677,7 @@ function CoManagersPanel({ tournamentId }) {
 
   return (
     <div className="space-y-3">
+      {confirmDialog}
       <SectionTitle>Co-managers</SectionTitle>
       <div className="space-y-2">
         <Input placeholder="Search player by name or email…" value={query}
@@ -1233,6 +1242,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 // ── main page ─────────────────────────────────────────────────────────────────
 
 export default function TournamentsPage() {
+  const [collectionView, setCollectionView] = useCollectionView('organizer-tournaments');
   const current = useCurrentTournament();
   const [tournaments, setTournaments] = useState(null);
   const [view, setView] = useState('list'); // 'list' | 'detail' | 'create'
@@ -1346,15 +1356,16 @@ export default function TournamentsPage() {
       <PageHeader
         title="Tournaments"
         description="Create events and manage them from draft to finals."
-        actions={
+        actions={<>
+          {tournaments?.length > 0 && <CollectionViewToggle view={collectionView} onChange={setCollectionView} label="Tournament layout" />}
           <Button className="w-fit" onClick={() => setView('create')}>
             <Plus size={16} /> Create tournament
           </Button>
-        }
+        </>}
       />
 
       {tournaments === null ? (
-        <div role="status" aria-label="Loading tournaments" className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-44 w-full" /><Skeleton className="h-44 w-full" /></div>
+        <div role="status" aria-label="Loading tournaments" className="card-collection grid gap-4 lg:grid-cols-2" data-view={collectionView}><Skeleton className="h-44 w-full" /><Skeleton className="h-44 w-full" /></div>
       ) : tournaments.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
@@ -1362,7 +1373,7 @@ export default function TournamentsPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="card-collection grid gap-4 lg:grid-cols-2" data-view={collectionView} data-list-rows>
           {pageTournaments.map(t => (
             <Card key={t._id}>
               <CardHeader>

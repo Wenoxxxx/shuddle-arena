@@ -13,6 +13,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { drawApi, tournamentApi, withdrawalApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { useConfirm } from '../../hooks/use-confirm';
 import { BracketSection, ResultsState, StandingsTables, useCategoryResults } from '../../components/tournament/CategoryResults';
 
 const activeStatuses = new Set(['open', 'closed', 'ongoing']);
@@ -56,6 +57,7 @@ export default function BracketsPage() {
   const [draw, setDraw] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [entryA, setEntryA] = useState('');
   const [entryB, setEntryB] = useState('');
   const [seedValues, setSeedValues] = useState({});
@@ -167,7 +169,12 @@ export default function BracketsPage() {
     const message = action === 'refund'
       ? `Leave ${entry.entryCode} (${entry.name}) out of the draw? The entry is cancelled, a refund is queued and the players are notified.`
       : 'Reset this draw? This clears the bracket and its schedule (the published schedule is withdrawn and players are notified). Generate and lock the draw again to include the late entry.';
-    if (!window.confirm(message)) return;
+    if (!await requestConfirm({
+      title: action === 'refund' ? `Leave ${entry.entryCode} out?` : 'Reset this draw?',
+      message,
+      confirmLabel: action === 'refund' ? 'Leave out' : 'Reset draw',
+      tone: 'danger',
+    })) return;
     setBusy(true);
     try {
       await withdrawalApi.lateEntry(entry.id, { action, confirm: true });
@@ -223,6 +230,7 @@ export default function BracketsPage() {
 
   return (
     <Page>
+      {confirmDialog}
       <PageHeader title="Tournament draws" description="Generate, review, and lock category draws." />
       <Card>
         <CardContent className="grid gap-3 pt-5 sm:grid-cols-2">
@@ -274,18 +282,18 @@ export default function BracketsPage() {
             {!matches.length
               ? <Button disabled={busy || loading} onClick={() => act('generate')}><Shuffle size={16} /> Generate draw</Button>
               : <>
-                {draft && <Button disabled={busy || loading} onClick={() => {
-                  if (window.confirm('Replace current draft draw?')) act('regenerate', true);
+                {draft && <Button disabled={busy || loading} onClick={async () => {
+                  if (await requestConfirm({ title: 'Replace draft draw?', message: 'The current draft draw is replaced.', confirmLabel: 'Regenerate' })) act('regenerate', true);
                 }}><Shuffle size={16} /> Regenerate</Button>}
-                {draft && <Button disabled={busy || loading} variant="outline" onClick={() => {
+                {draft && <Button disabled={busy || loading} variant="outline" onClick={async () => {
                   const needsConfirm = draw.registrationOpen || draw.paymentWarnings > 0;
                   const message = needsConfirm
-                    ? `Lock draw? Registration open: ${draw.registrationOpen ? 'yes' : 'no'}. Approved/payment-submitted entries: ${draw.paymentWarnings}.`
-                    : 'Lock draw? Managers can no longer move entries or change seeds.';
-                  if (window.confirm(message)) act('lock', needsConfirm);
+                    ? `Registration open: ${draw.registrationOpen ? 'yes' : 'no'}. Approved/payment-submitted entries: ${draw.paymentWarnings}.`
+                    : 'Managers can no longer move entries or change seeds.';
+                  if (await requestConfirm({ title: 'Lock draw?', message, confirmLabel: 'Lock draw' })) act('lock', needsConfirm);
                 }}>Lock draw</Button>}
-                <Button disabled={busy || loading} variant="outline" onClick={() => {
-                  if (window.confirm('Reset draw and unlock it?')) act('reset', true);
+                <Button disabled={busy || loading} variant="outline" onClick={async () => {
+                  if (await requestConfirm({ title: 'Reset draw?', message: 'The draw is reset and unlocked.', confirmLabel: 'Reset', tone: 'danger' })) act('reset', true);
                 }}>Reset</Button>
               </>}
             <span className="text-sm text-muted-foreground">Status: {draw?.drawStatus ?? 'not generated'} · Revision {draw?.drawRevision ?? 0}</span>

@@ -14,6 +14,7 @@ import DataTable from '../../components/shared/DataTable';
 import Pager from '../../components/shared/Pager';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { registrationApi } from '../../lib/api';
+import { useConfirm } from '../../hooks/use-confirm';
 import { useCurrentTournament } from '../../app/current-tournament';
 import WithdrawalsPanel from './WithdrawalsPanel';
 import {
@@ -50,6 +51,7 @@ export default function RegistrationsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
   const [hidingId, setHidingId] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     if (!tournamentId) return undefined;
@@ -77,7 +79,7 @@ export default function RegistrationsPage() {
   }
 
   async function hideCancelledEntry(entry) {
-    if (!window.confirm('Remove this cancelled entry from the organizer list? Its record and history will remain.')) return;
+    if (!await requestConfirm({ title: 'Hide this entry?', message: 'Remove this cancelled entry from the organizer list? Its record and history will remain.', confirmLabel: 'Hide', tone: 'danger' })) return;
     setHidingId(entry._id);
     try {
       await registrationApi.archive(entry._id);
@@ -138,6 +140,7 @@ export default function RegistrationsPage() {
 
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
         title="Registrations"
         description="Players who registered for your current tournament."

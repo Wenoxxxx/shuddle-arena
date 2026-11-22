@@ -8,6 +8,7 @@ import { Input } from '../../components/ui/input';
 import MatchCard from '../../components/tournament/MatchCard';
 import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
 import { umpirePlayerApi } from '../../lib/api';
+import { useConfirm } from '../../hooks/use-confirm';
 
 function CoinToss({ match, assignmentId, onSave, busy }) {
   const [serverSide, setServerSide] = useState('A');
@@ -124,6 +125,7 @@ export default function UmpirePage() {
   const [saved, setSaved] = useState('');
   const [retryAction, setRetryAction] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [warning, setWarning] = useState('');
   const [tick, setTick] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -235,10 +237,10 @@ export default function UmpirePage() {
         } catch (failure) {
           const lines = (failure.details?.matches ?? []).map(item => `• ${item.round}: ${item.labelA} vs ${item.labelB}${item.score ? ` (${item.score})` : ''} · ${item.status}`).join('\n');
           if (failure.code === 'DOWNSTREAM_STARTED' && !payload.resetDownstream
-            && window.confirm(`${failure.message}\n\nReset these later matches?\n${lines}`)) {
+            && await requestConfirm({ title: 'Reset later matches?', message: `${failure.message}\n\n${lines}`, confirmLabel: 'Reset and save', tone: 'danger' })) {
             payload = { ...payload, resetDownstream: true };
           } else if (failure.code === 'CONFIRMATION_REQUIRED' && !payload.confirm
-            && window.confirm(`${failure.message}\n\n${lines || '• no other unplayed matches'}`)) {
+            && await requestConfirm({ title: 'Save anyway?', message: `${failure.message}\n\n${lines || '• no other unplayed matches'}`, confirmLabel: 'Save anyway' })) {
             payload = { ...payload, confirm: true };
           } else throw failure;
         }
@@ -269,6 +271,7 @@ export default function UmpirePage() {
     : '—';
 
   return <Page>
+    {confirmDialog}
     <PageHeader eyebrow="Play" title="Umpire area" description="Your assigned court and its matches only. All times use Asia/Manila." />
     {!dashboard ? <>
       {assignmentError && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
@@ -334,8 +337,8 @@ export default function UmpirePage() {
         <CardContent className="space-y-4">
           <p className="break-words text-sm text-muted-foreground">{selectedMatch.sides.map(side => `${side.names.join(' / ')} · ${side.team}`).join(' vs ')}</p>
           {['scheduled', 'live'].includes(selectedMatch.status) && <div className="flex flex-wrap gap-2">
-            {['A', 'B'].map((side, index) => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => {
-              if (window.confirm(`Record ${sideLabel(selectedMatch, index)} as withdrawn from this match and award the opponent the win?`)) {
+            {['A', 'B'].map((side, index) => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={async () => {
+              if (await requestConfirm({ title: 'Record withdrawal?', message: `Record ${sideLabel(selectedMatch, index)} as withdrawn from this match and award the opponent the win?`, confirmLabel: 'Record withdrawal', tone: 'danger' })) {
                 request('withdraw', { losingSide: side });
               }
             }}>Withdraw side {side}</Button>)}

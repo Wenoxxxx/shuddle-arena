@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../app/auth';
 import { dashboardPath } from '../lib/api';
 import Sidebar from '../components/dashboard/Sidebar';
@@ -12,6 +12,7 @@ import './arena-dashboard.css';
 
 export default function DashboardLayout({ role = 'superadmin' }) {
   const { currentUser, loading, error, refresh, logout } = useAuth();
+  const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [signOutRequest, setSignOutRequest] = useState(0);
@@ -54,7 +55,9 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           />
 
           <main ref={contentRef} className={`dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6 ${role === 'superadmin' ? 'superadmin-shell' : ''}`}>
-            <Outlet />
+            <div key={location.pathname} className="route-fade">
+              <Outlet />
+            </div>
           </main>
           <FloatingScrollbar scrollRef={contentRef} />
         </div>

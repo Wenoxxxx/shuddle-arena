@@ -100,48 +100,59 @@ export function withinCourtHours(court, startAt, durationMinutes) {
 
 /** Reserve a priced slot atomically; conflicting reservations fail with 409. Walk-ins are staff-logged, confirmed, and may start now. */
 export async function reserveCourt(models, connection, user, input, walkIn = false) {
+  return connection.transaction(session => reserveSlot(models, session, user, input, walkIn));
+}
+
+export function reserveCourts(models, connection, user, slots) {
+  const ordered = [...slots].sort((a, b) => a.courtId.localeCompare(b.courtId));
+  return connection.getClient().withSession(session => session.withTransaction(async () => {
+    const bookings = [];
+    for (const slot of ordered) bookings.push(await reserveSlot(models, session, user, slot, false));
+    return bookings;
+  }));
+}
+
+async function reserveSlot(models, session, user, input, walkIn) {
   const { courtId, startAt, endAt } = input;
   const durationMinutes = (endAt - startAt) / 60000;
   if ((!walkIn && startAt <= new Date()) || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) fail(400, 'VALIDATION_ERROR', 'Book a future slot of 30–480 whole minutes');
-  return connection.transaction(async session => {
-    // Every contender writes the same court first. Mongo retries write conflicts,
-    // so even simultaneous requests on different API instances recheck overlaps.
-    const court = await models.courts.findOneAndUpdate({ _id: courtId, status: { $in: ['available', 'booked'] } }, { $inc: { bookingRevision: 1 } }, { new: true, session });
-    if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
-    if (!await models.courts.exists({ _id: court._id, status: 'available' })) fail(409, 'CONFLICT', 'Court is unavailable');
-    if (court.hourlyRate == null || court.hourlyRate < 0) fail(409, 'CONFLICT', 'Court pricing is not configured');
-    if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
-    const overlap = await models.bookings.exists({ courtId, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).session(session);
-    if (overlap) fail(409, 'CONFLICT', 'This court is already booked during that time');
-    const tournamentBlock = await models.court_blocks.findOne({
-      courtId, status: 'active', startAt: { $lt: endAt }, endAt: { $gt: startAt },
-    }).session(session).lean();
-    if (tournamentBlock) {
-      fail(409, 'TOURNAMENT_BLOCKED', 'No courts available - tournament ongoing', {
-        actionUrl: `/player/matches?tournament=${tournamentBlock.tournamentId}`,
-      });
-    }
-    let who;
-    if (walkIn) {
-      const memberEmail = input.playerEmail?.trim();
-      if (memberEmail) {
-        const member = await models.users.findOne({ email: memberEmail, status: 'active' }).session(session);
-        if (!member) fail(404, 'NOT_FOUND', 'No active member with that email');
-        who = { playerId: member._id, notes: input.notes, status: 'confirmed', source: 'walk_in' };
-      } else {
-        who = { guestName: input.guestName.trim(), notes: input.notes, status: 'confirmed', source: 'walk_in' };
-      }
+  // Every contender writes the same court first. Mongo retries write conflicts,
+  // so even simultaneous requests on different API instances recheck overlaps.
+  const court = await models.courts.findOneAndUpdate({ _id: courtId, status: { $in: ['available', 'booked'] } }, { $inc: { bookingRevision: 1 } }, { new: true, session });
+  if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
+  if (!await models.courts.exists({ _id: court._id, status: 'available' })) fail(409, 'CONFLICT', 'Court is unavailable');
+  if (court.hourlyRate == null || court.hourlyRate < 0) fail(409, 'CONFLICT', 'Court pricing is not configured');
+  if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
+  const overlap = await models.bookings.exists({ courtId, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).session(session);
+  if (overlap) fail(409, 'CONFLICT', 'This court is already booked during that time');
+  const tournamentBlock = await models.court_blocks.findOne({
+    courtId, status: 'active', startAt: { $lt: endAt }, endAt: { $gt: startAt },
+  }).session(session).lean();
+  if (tournamentBlock) {
+    fail(409, 'TOURNAMENT_BLOCKED', 'No courts available - tournament ongoing', {
+      actionUrl: `/player/matches?tournament=${tournamentBlock.tournamentId}`,
+    });
+  }
+  let who;
+  if (walkIn) {
+    const memberEmail = input.playerEmail?.trim();
+    if (memberEmail) {
+      const member = await models.users.findOne({ email: memberEmail, status: 'active' }).session(session);
+      if (!member) fail(404, 'NOT_FOUND', 'No active member with that email');
+      who = { playerId: member._id, notes: input.notes, status: 'confirmed', source: 'walk_in' };
     } else {
-      who = { playerId: user._id, status: 'pending', source: 'online' };
+      who = { guestName: input.guestName.trim(), notes: input.notes, status: 'confirmed', source: 'walk_in' };
     }
-    const [created] = await models.bookings.create([{
-      courtId, startAt, endAt, durationMinutes,
-      amount: Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100,
-      paymentStatus: 'unpaid', ...who,
-    }], { session });
-    if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
-    return created;
-  });
+  } else {
+    who = { playerId: user._id, status: 'pending', source: 'online' };
+  }
+  const [created] = await models.bookings.create([{
+    courtId, startAt, endAt, durationMinutes,
+    amount: Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100,
+    paymentStatus: 'unpaid', ...who,
+  }], { session });
+  if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
+  return created;
 }
 
 /** Cancel a pending/confirmed booking and queue any paid refund in one transaction. */
@@ -158,6 +169,7 @@ export async function cancelBooking(models, connection, user, booking, reason) {
 export async function rescheduleBooking(models, connection, booking, input) {
   const { courtId, startAt, endAt } = input;
   const durationMinutes = (endAt - startAt) / 60000;
+  if (booking.source === 'online') fail(403, 'FORBIDDEN', 'Online bookings cannot be moved by staff. Ask the player to cancel and rebook.');
   if (startAt <= new Date() || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) {
     fail(400, 'VALIDATION_ERROR', 'Choose a future slot of 30–480 whole minutes');
   }

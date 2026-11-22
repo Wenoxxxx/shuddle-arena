@@ -314,6 +314,7 @@ const collections = {
     properties: {
       name: { bsonType: 'string', description: 'Court 01 / Court A / VIP 01' },
       courtNumber: { bsonType: 'string', description: 'String: 01, A, VIP 01' },
+      sport: { enum: ['badminton', 'pickleball'], description: 'Court sport, when assigned' },
       bookingRevision: { bsonType: 'int', description: 'Transaction serialization counter for slot reservations' },
       type: { enum: ['standard', 'tournament', 'vip'] },
       description: { bsonType: 'string', description: 'Court details shown to staff and players' },
