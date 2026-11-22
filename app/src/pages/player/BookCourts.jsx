@@ -47,7 +47,7 @@ function AvailabilityTable({ courts, selections, onSelect, earlier, today }) {
   if (!hours.length) return <p>No courts available on this date</p>;
   const columns = `70px repeat(${courts.length}, minmax(0, 1fr))`;
   return <div className="booking-scroll" tabIndex={0} role="region" aria-label="Hourly court availability">
-    <div className="min-w-[560px]">
+    <div className="min-w-[560px] p-3">
       <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: columns }}>
         <span>Time</span>
         {courts.map(court => <span key={court._id} className="min-w-0 truncate" title={[court.name, courtInfo(court)].join(' · ')}>
