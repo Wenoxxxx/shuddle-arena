@@ -15,6 +15,8 @@ export default function LandingFooter() {
           <span>&copy; {new Date().getFullYear()} AAGO Systems</span>
           <nav aria-label="Footer">
             <Link to="/auth/login" id="footer-login-link">Sign in</Link>
+            <Link to="/legal/terms">Terms of Service</Link>
+            <Link to="/legal/privacy">Privacy Policy</Link>
             {/* Router links so guest pages go home without a reload; LandingLayouts scrolls to the hash. */}
             <Link to="/#locations">Location</Link>
             <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to top</button>

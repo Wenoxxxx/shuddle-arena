@@ -288,6 +288,14 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   user-select: none;
 }
 
+/* Document names inside the consent row open the legal text. */
+.auth-consent-link {
+  font-weight: 500;
+  color: var(--color-brand-accent);
+  cursor: pointer;
+}
+.auth-consent-link:hover { text-decoration: underline; }
+
 /* Google renders the standard v2 checkbox in an iframe. Style its host without
    reaching into Google's cross-origin document. */
 .auth-recaptcha {
