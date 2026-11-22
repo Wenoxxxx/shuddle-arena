@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 const TONES = {
   green: 'bg-brand-accent',
   blue: 'bg-blue-500',
@@ -9,9 +11,14 @@ const TONES = {
 
 /**
  * Labeled progress bars, like an invoice-overview panel.
- * rows: [{ label, value, total, tone }].
+ * rows: [{ label, value, total, tone, striped? }]. Width animates on mount.
  */
 export default function DashboardBars({ rows }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [rows]);
   return (
     <ul className="space-y-3">
       {rows.map(row => {
@@ -22,8 +29,8 @@ export default function DashboardBars({ rows }) {
               <span className="min-w-0 truncate font-medium">{row.label}</span>
               <span className="shrink-0 tabular-nums text-muted-foreground">{row.value.toLocaleString()}</span>
             </div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${row.label}: ${row.value} of ${row.total} (${percent}%)`}>
-              <div className={`h-full rounded-full ${TONES[row.tone] ?? TONES.gray}`} style={{ width: `${percent}%` }} />
+            <div className="bar-track mt-1 h-2" role="img" aria-label={`${row.label}: ${row.value} of ${row.total} (${percent}%)`}>
+              <span className={`bar-fill ${TONES[row.tone] ?? TONES.gray}`} data-striped={row.striped ? 'true' : undefined} style={{ width: ready ? `${percent}%` : '0%' }} />
             </div>
           </li>
         );
