@@ -41,7 +41,7 @@ function useAvailability(date) {
   return { result: result?.path === path ? result : null, refresh: () => setVersion(value => value + 1) };
 }
 
-function AvailabilityTable({ courts, highlighted, selection, onSelect, earlier, today }) {
+function AvailabilityTable({ courts, highlighted, selections, onSelect, earlier, today }) {
   const hours = Array.from({ length: 24 }, (_, hour) => hour).filter(hour => courts.some(court =>
     hour >= Math.floor(Number(court.openTime.slice(0, 2))) && hour < Math.ceil(Number(court.closeTime.slice(0, 2)) + Number(court.closeTime.slice(3)) / 60)) &&
     (!today || earlier || courts.some(court => !['closed', 'past'].includes(court.slots[hour].state))));
@@ -54,7 +54,8 @@ function AvailabilityTable({ courts, highlighted, selection, onSelect, earlier, 
         return rows.length > 0 && <tbody key={period}><tr className="booking-period"><th scope="rowgroup">{period}</th><td colSpan={courts.length} /></tr>
           {rows.map(hour => <tr key={hour}><th scope="row">{time(hour)}</th>{courts.map(court => {
             const slot = court.slots[hour];
-            const selected = selection?.courtId === court._id && hour >= selection.start && hour < selection.end;
+            const selection = selections[court._id];
+            const selected = slot.state === 'open' && selection?.courtId === court._id && hour >= selection.start && hour < selection.end;
             const label = [court.name, time(hour) + ' – ' + time(hour + 1), selected ? 'selected' : slot.state].join(', ');
             return <td key={court._id}>{slot.state === 'tournament'
               ? <Link className="booking-cell" data-state="tournament" aria-label={label} title="No courts available - tournament ongoing" to={'/player/tournaments/' + slot.tournamentId}>Tournament ↗</Link>
@@ -72,35 +73,54 @@ export default function BookCourtsPage() {
   const [courtId, setCourtId] = useState('');
   const [highlight, setHighlight] = useState('');
   const [earlier, setEarlier] = useState(false);
-  const [selection, setSelection] = useState(null);
+  const [selections, setSelections] = useState({});
   const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const { result, refresh } = useAvailability(date);
   const courts = (result?.data || []).filter(court => !courtId || court._id === courtId);
-  const court = courts.find(item => item._id === selection?.courtId);
-  const valid = court && court.slots.slice(selection.start, selection.end).every(slot => slot.state === 'open');
-  const summary = valid && [court.name, date, time(selection.start) + ' – ' + time(selection.end), peso(court.hourlyRate * (selection.end - selection.start))].join(' · ');
-  function clearSelection() { setSelection(null); setConfirm(false); setNotice(''); }
+  const ranges = Object.values(selections);
+  const items = ranges.map(range => {
+    const court = result?.data?.find(item => item._id === range.courtId);
+    const available = court?.slots.slice(range.start, range.end).every(slot => slot.state === 'open');
+    return { ...range, court, available, amount: (court?.hourlyRate ?? 0) * (range.end - range.start) };
+  });
+  const valid = items.length > 0 && items.every(item => item.available);
+  const total = peso(items.reduce((sum, item) => sum + item.amount, 0));
+  function clearSelection() { setSelections({}); setConfirm(false); setNotice(''); }
+  function removeCourt(id) {
+    setSelections(previous => {
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  }
   function choose(court, hour) {
-    try { setSelection(selectHours(court, hour, selection)); setNotice(''); }
+    try {
+      const range = selectHours(court, hour, selections[court._id]);
+      setSelections(previous => ({ ...previous, [court._id]: range }));
+      setNotice('');
+    }
     catch (error) { setNotice(error.message); }
   }
   async function reserve() {
     if (!valid || saving) return;
     setSaving(true);
     try {
-      await apiRequest('/bookings', { method: 'POST', body: { courtId: court._id, startAt: slotStart(date, selection.start), endAt: slotStart(date, selection.end) } });
+      const slots = ranges.map(range => ({
+        courtId: range.courtId, startAt: slotStart(date, range.start), endAt: slotStart(date, range.end),
+      }));
+      await apiRequest('/bookings', { method: 'POST', body: slots.length === 1 ? slots[0] : { slots } });
       clearSelection();
       setNotice('Booking requested.');
       refresh();
     } catch (error) {
       setConfirm(false);
-      if (error.status === 409) { setSelection(null); setNotice('This time was just taken'); refresh(); }
+      if (error.status === 409) { setNotice('This time was just taken'); refresh(); }
       else setNotice(error.message);
     } finally { setSaving(false); }
   }
-  return <Page className="booking-page"><PageHeader eyebrow="Play" title="Book a Court" description="Choose a court and an open time for your session." />
+  return <Page className="booking-page"><PageHeader eyebrow="Play" title="Book a Court" description="Select open hours on one or more courts, then review your booking." />
     {result?.ongoingTournaments?.length > 0 && <aside className="booking-live" aria-labelledby="booking-live-title">
       <h2 id="booking-live-title">TOURNAMENT ONGOING</h2>
       <ul>{result.ongoingTournaments.map(event => <li key={event._id}><Link to={'/player/tournaments/' + event._id}>{event.name}</Link></li>)}</ul>
@@ -111,23 +131,23 @@ export default function BookCourtsPage() {
     <section className="booking-panel" aria-label="Court availability">
       <div className="booking-controls"><label>Date<Input type="date" min={manilaDate()} max={manilaDate(new Date(), 30)} value={date}
         onChange={event => { if (validCalendarDate(event.target.value)) { clearSelection(); setDate(event.target.value); setEarlier(false); } }} /></label>
-        <label>Filter courts<select value={courtId} onChange={event => { clearSelection(); setCourtId(event.target.value); }}>
+        <label>Filter courts<select value={courtId} onChange={event => { setCourtId(event.target.value); }}>
           <option value="">All courts</option>{result?.data?.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label></div>
       {!result ? <p role="status">Loading availability…</p> : result.error ? <p role="alert">{result.error} <Button onClick={refresh}>Retry</Button></p>
         : !courts.length ? <p>No courts available on this date</p> : view === 'Calendar' ? <>
           <div className="booking-key">{['open', 'booked', 'tournament', 'past / closed', 'selected'].map(state => <span key={state}><i data-state={state} />{state}</span>)}
             {date === manilaDate() && <button aria-pressed={earlier} onClick={() => setEarlier(!earlier)}>{earlier ? 'Hide earlier times' : 'Show earlier times'}</button>}</div>
-          <AvailabilityTable courts={courts} highlighted={highlight} selection={valid ? selection : null} onSelect={choose} earlier={earlier} today={date === manilaDate()} /></>
+          <AvailabilityTable courts={courts} highlighted={highlight} selections={selections} onSelect={choose} earlier={earlier} today={date === manilaDate()} /></>
           : <div className="booking-cards" data-view={view}>{courts.map(item => <article key={item._id}><div><h2>{item.name}</h2><small>{courtInfo(item)}</small></div>
             <p>{item.hourlyRate == null ? 'Rate unavailable' : peso(item.hourlyRate) + ' / hour'}</p>
-            <Button size="sm" onClick={() => { clearSelection(); setView('Calendar'); setHighlight(item._id); }}>Choose time</Button></article>)}</div>}
+            <Button size="sm" onClick={() => { setView('Calendar'); setHighlight(item._id); }}>Choose time</Button></article>)}</div>}
     </section>
     {notice && <p role="status">{notice} {notice === 'Booking requested.' && <Link className="underline" to="/player/bookings">My Bookings</Link>}</p>}
-    {selection && result?.data && !valid && <p role="status">This time was just taken</p>}
-    {valid && view === 'Calendar' && <div className="booking-summary"><strong>{summary}</strong><div><Button variant="ghost" onClick={clearSelection}>Clear</Button>
-      <Button onClick={() => setConfirm(true)}>Request booking</Button></div></div>}
+    {ranges.length > 0 && result?.data && !valid && !notice && <p role="status">This time was just taken</p>}
+    {items.length > 0 && view === 'Calendar' && <div className="booking-summary"><div><strong>{date} &middot; {total}</strong><ul>{items.map(item => <li key={item.courtId}>{item.court?.name || 'Court'} &middot; {time(item.start)} &ndash; {time(item.end)} &middot; {peso(item.amount)} {item.court && !item.available && '(unavailable)'} <button className="underline" aria-label={'Remove ' + item.court?.name} onClick={() => removeCourt(item.courtId)}>Remove</button></li>)}</ul></div><div><Button variant="ghost" onClick={clearSelection}>Clear</Button>
+      <Button disabled={!valid} onClick={() => setConfirm(true)}>Request booking</Button></div></div>}
     <Dialog open={Boolean(confirm && valid)} onOpenChange={open => { if (!saving) setConfirm(open); }}>
-      <DialogContent><DialogHeader><DialogTitle>Confirm booking request</DialogTitle><DialogDescription>{summary} (Asia/Manila)</DialogDescription></DialogHeader>
+      <DialogContent><DialogHeader><DialogTitle>Confirm booking request</DialogTitle><DialogDescription>{date} (Asia/Manila) &middot; {total}<br />{items.map(item => <span className="block" key={item.courtId}>{item.court?.name} &middot; {time(item.start)} &ndash; {time(item.end)} &middot; {peso(item.amount)}</span>)}</DialogDescription></DialogHeader>
         <DialogBody><Button disabled={saving} onClick={reserve}>{saving ? 'Requesting…' : 'Request booking'}</Button></DialogBody></DialogContent>
     </Dialog></Page>;
 }
