@@ -2,6 +2,10 @@
 .booking-toolbar, .booking-controls, .booking-key, .booking-summary, .booking-switch { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .booking-toolbar, .booking-summary { justify-content: space-between; }
 .booking-page small, .booking-key { color: var(--muted-foreground); font-size: .8rem; }
+.booking-live { padding: clamp(1rem, 3vw, 2rem); border-radius: .85rem; background: var(--primary); color: var(--primary-foreground); }
+.booking-live h2 { font: 700 clamp(1.45rem, 4vw, 2.75rem)/1.1 var(--font-display, sans-serif); }
+.booking-live ul { margin-top: .55rem; overflow-wrap: anywhere; }
+.booking-live a { text-decoration: underline; text-underline-offset: .2em; }
 .booking-panel, .booking-summary { background: var(--card); border: 1px solid var(--border); border-radius: .85rem; padding: clamp(.65rem, 2vw, 1.25rem); }
 .booking-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .booking-controls { align-items: end; }
