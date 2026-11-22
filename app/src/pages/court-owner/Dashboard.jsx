@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
-import { CalendarBlank, Clock, CurrencyDollar, Pulse } from '@phosphor-icons/react';
+import { Activity, ArrowUpRight, CalendarDays, Clock, DollarSign } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
 import StatCard from '../../components/dashboard/StatCard';
@@ -63,11 +62,11 @@ export default function Dashboard() {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Arena statistics" aria-busy={loading} aria-live="polite">
-        {skeleton ? [['Bookings today', CalendarBlank], ['Paid today', CurrencyDollar], ['Courts online', Pulse], ['Booked hours this month', Clock]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />)
+        {skeleton ? [['Bookings today', CalendarDays], ['Paid today', DollarSign], ['Courts online', Activity], ['Booked hours this month', Clock]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />)
           : !loading ? <>
-            <StatCard title="Bookings today" value={String(live.length)} icon={CalendarBlank} accent="blue" trendLabel={`${upcoming.length} still ahead`} revealIndex={0} />
-            <StatCard title="Paid today (PHP)" value={peso(paidToday)} icon={CurrencyDollar} accent="amber" trendLabel="from today's bookings" revealIndex={1} />
-            <StatCard title="Courts online" value={`${online} / ${courts.data.length}`} icon={Pulse} accent="teal" trendLabel="available or booked" revealIndex={2} />
+            <StatCard title="Bookings today" value={String(live.length)} icon={CalendarDays} accent="blue" trendLabel={`${upcoming.length} still ahead`} revealIndex={0} />
+            <StatCard title="Paid today (PHP)" value={peso(paidToday)} icon={DollarSign} accent="amber" trendLabel="from today's bookings" revealIndex={1} />
+            <StatCard title="Courts online" value={`${online} / ${courts.data.length}`} icon={Activity} accent="teal" trendLabel="available or booked" revealIndex={2} />
             <StatCard title="Booked hours this month" value={summary.error ? '—' : monthHours.toLocaleString('en-PH', { maximumFractionDigits: 1 })} icon={Clock} accent="green" trendLabel="active bookings" revealIndex={3} />
           </> : null}
       </section>
@@ -88,7 +87,7 @@ export default function Dashboard() {
                 right={<StatusBadge status={court.status} />}
               />
             </li>
-          ))}</ol> : <EmptyState icon={Pulse} title="No courts configured yet." action={{ to: '/court-owner/courts', label: 'Set up courts' }} />}
+          ))}</ol> : <EmptyState icon={Activity} title="No courts configured yet." action={{ to: '/court-owner/courts', label: 'Set up courts' }} />}
         </SectionCard>
       </div>
 
@@ -103,7 +102,7 @@ export default function Dashboard() {
               />
             </li>
           ))}</ol>
-        ) : <EmptyState icon={CalendarBlank} title="No more bookings today." action={{ to: '/court-owner/bookings', label: 'View all bookings' }} />}
+        ) : <EmptyState icon={CalendarDays} title="No more bookings today." action={{ to: '/court-owner/bookings', label: 'View all bookings' }} />}
       </SectionCard>
     </Page>
   );

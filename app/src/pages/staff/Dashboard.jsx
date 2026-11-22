@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useState } from 'react';
-import { CheckCircle, Pulse, Ticket, UserCheck } from '@phosphor-icons/react';
+import { Activity, CircleCheck, TicketX, UserCheck } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../../components/ui/chart';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -68,11 +68,11 @@ function StaffBoard() {
 
       <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]" aria-label="Arena statistics" aria-busy={loading} aria-live="polite">
         <div className="grid min-w-0 auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-2 [&_[data-slot=card]]:h-full">
-          {skeleton ? [["Expected arrivals", UserCheck], ["Checked in", CheckCircle], ["No-shows", Ticket], ["Active courts", Pulse]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : !loading ? <>
+          {skeleton ? [["Expected arrivals", UserCheck], ["Checked in", CircleCheck], ["No-shows", TicketX], ["Active courts", Activity]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : !loading ? <>
           <StatCard title="Expected arrivals" value={String(expected)} icon={UserCheck} accent="blue" trendLabel="pending + confirmed" revealIndex={0} />
-          <StatCard title="Checked in" value={String(checkedIn)} icon={CheckCircle} accent="green" trendLabel="on court now" revealIndex={1} />
-          <StatCard title="No-shows" value={String(noShows)} icon={Ticket} accent="amber" trendLabel="needs follow-up" revealIndex={2} />
-          <StatCard title="Active courts" value={`${activeCourts} / ${courts.data.length}`} icon={Pulse} accent="teal" trendLabel="ready now" revealIndex={3} />
+          <StatCard title="Checked in" value={String(checkedIn)} icon={CircleCheck} accent="green" trendLabel="on court now" revealIndex={1} />
+          <StatCard title="No-shows" value={String(noShows)} icon={TicketX} accent="amber" trendLabel="needs follow-up" revealIndex={2} />
+          <StatCard title="Active courts" value={`${activeCourts} / ${courts.data.length}`} icon={Activity} accent="teal" trendLabel="ready now" revealIndex={3} />
           </> : null}
         </div>
         <SectionCard title="Today's load by hour" subtitle={peakHour.bookings ? `Peak at ${peakHour.hour} · ${peakHour.bookings} starting` : 'No bookings scheduled yet today'}
@@ -87,7 +87,7 @@ function StaffBoard() {
                 <Bar dataKey="bookings" fill="var(--color-bookings)" radius={[8, 8, 4, 4]} maxBarSize={22} isAnimationActive={true} />
               </BarChart>
             </ChartContainer>
-          ) : <EmptyState icon={Pulse} title="No bookings today." />}
+          ) : <EmptyState icon={Activity} title="No bookings today." />}
         </SectionCard>
         <SectionCard title="Courts" subtitle={`${activeCourts} of ${courts.data.length} ready · Select a court to filter the queue`}
           viewAll={{ to: '/staff/courts', label: 'Manage courts' }} revealIndex={5}>
@@ -95,11 +95,11 @@ function StaffBoard() {
             <li key={entry.id} className="reveal min-w-0" style={{ '--reveal-index': index }}><button type="button"
               className="glass-card h-full w-full p-3 text-left" data-tint={entry.id === courtId ? 'highlight' : undefined} aria-label={`${entry.name}, ${entry.bookings} bookings today`}
               aria-pressed={entry.id === courtId} aria-controls="staff-check-in-queue" onClick={() => setCourtId(id => id === entry.id ? '' : entry.id)}>
-              <span className="flex items-center gap-2 text-sm font-medium text-foreground"><Pulse size={15} className={`shrink-0 text-brand-accent${entry.bookings > 0 ? ' court-dot-active' : ''}`} /><span className="min-w-0 truncate">{entry.name}</span></span>
+              <span className="flex items-center gap-2 text-sm font-medium text-foreground"><Activity size={15} className={`shrink-0 text-brand-accent${entry.bookings > 0 ? ' court-dot-active' : ''}`} /><span className="min-w-0 truncate">{entry.name}</span></span>
               <span className="mt-2 block font-display text-3xl font-bold tabular-nums leading-none text-foreground">{entry.bookings}</span>
               <span className="mt-1 block text-xs text-muted-foreground">booking{entry.bookings === 1 ? '' : 's'} today</span>
             </button></li>
-          ))}</ol> : <EmptyState icon={Pulse} title="No courts configured yet." />}
+          ))}</ol> : <EmptyState icon={Activity} title="No courts configured yet." />}
         </SectionCard>
       </div>
 

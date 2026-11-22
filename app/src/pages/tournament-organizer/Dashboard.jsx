@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, ClipboardText, Money, Radio, Trophy, Warning, Wallet } from '@phosphor-icons/react';
+import { AlertTriangle, Banknote, ClipboardList, Radio, Trophy, Undo2, Wallet } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -25,8 +25,8 @@ const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone:
 const manilaDate = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' }).format(new Date(value)) : '—';
 const STATUS_TONES = { draft: 'neutral', open: 'info', closed: 'warning', ongoing: 'success', completed: 'brand', postponed: 'neutral', cancelled: 'danger' };
 const STAT_TILES = [
-  ['Registrations to review', ClipboardText], ['Payments to verify', Wallet], ['Refunds pending', Money],
-  ['Withdrawal requests', ArrowCounterClockwise], ['Schedule conflicts', Warning], ['Live matches', Radio],
+  ['Registrations to review', ClipboardList], ['Payments to verify', Wallet], ['Refunds pending', Banknote],
+  ['Withdrawal requests', Undo2], ['Schedule conflicts', AlertTriangle], ['Live matches', Radio],
 ];
 
 // Payment states run settled to waiting, so they take one brand-green ramp dark to light (ordinal, not categorical).
@@ -175,11 +175,11 @@ export default function Dashboard() {
       {/* auto-rows-fr plus full-height links and cards keep every tile the same height, even when a label wraps or a tile has a hint. */}
       <div className="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6 [&_[data-slot=card]]:h-full" aria-label="Work waiting on you">
         {skeleton ? STAT_TILES.map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : !loading && data && <>
-          <ActionStat to="/organizer/registrations?tab=pending" title="Registrations to review" value={data.counts.registrationsAwaiting} icon={ClipboardText} accent="amber" revealIndex={0} />
+          <ActionStat to="/organizer/registrations?tab=pending" title="Registrations to review" value={data.counts.registrationsAwaiting} icon={ClipboardList} accent="amber" revealIndex={0} />
           <ActionStat to="/organizer/payments?tab=to_verify" title="Payments to verify" value={data.counts.paymentsToVerify} icon={Wallet} accent="amber" revealIndex={1} />
-          <ActionStat to="/organizer/payments?tab=refunds" title="Refunds pending" value={data.counts.refundsPending} icon={Money} hint={money(data.counts.refundsPendingAmount)} accent="amber" revealIndex={2} />
-          <ActionStat to="/organizer/registrations?tab=withdrawals" title="Withdrawal requests" value={data.counts.withdrawalRequests} icon={ArrowCounterClockwise} accent="amber" revealIndex={3} />
-          <ActionStat to="/organizer/schedule" title="Schedule conflicts" value={data.counts.scheduleConflicts} icon={Warning} accent="red" revealIndex={4}
+          <ActionStat to="/organizer/payments?tab=refunds" title="Refunds pending" value={data.counts.refundsPending} icon={Banknote} hint={money(data.counts.refundsPendingAmount)} accent="amber" revealIndex={2} />
+          <ActionStat to="/organizer/registrations?tab=withdrawals" title="Withdrawal requests" value={data.counts.withdrawalRequests} icon={Undo2} accent="amber" revealIndex={3} />
+          <ActionStat to="/organizer/schedule" title="Schedule conflicts" value={data.counts.scheduleConflicts} icon={AlertTriangle} accent="red" revealIndex={4}
             hint={data.conflicts.map(item => `${item.name}: ${item.conflicts}`).join(' · ')} />
           <ActionStat to="/organizer/matches" title="Live matches" value={data.counts.liveMatches} icon={Radio} accent="blue" revealIndex={5} />
         </>}
@@ -212,7 +212,7 @@ export default function Dashboard() {
             <SectionCard title="Entries by category" subtitle="Compare categories or focus on one payment status"
               viewAll={{ to: '/organizer/reports', label: 'Full report' }} revealIndex={7}>
                 {reportSkeleton ? <ChartSkeleton label="Loading entries by category" />
-                  : !categories.length ? <EmptyState icon={ClipboardText} title="No categories yet." action={{ to: '/organizer/tournaments', label: 'Add categories' }} />
+                  : !categories.length ? <EmptyState icon={ClipboardList} title="No categories yet." action={{ to: '/organizer/tournaments', label: 'Add categories' }} />
                   : <CategoryPayments key={tournamentId} categories={categories} totals={paymentTotals} />}
             </SectionCard>
 
