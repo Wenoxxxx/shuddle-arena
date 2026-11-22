@@ -1245,8 +1245,18 @@ describe('arena scope and bookings', () => {
     assert.equal(stored.hourlyRate, 500);
     await player.agent.patch(`/api/courts/${court._id}`).send({ description: 'Hacked' }).expect(403);
   });
-  it('lets staff tag bookings with player colors', async () => {
+  it('blocks staff from moving online bookings but allows walk-in moves', async () => {
     const { court } = await venue();
+    const player = await account();
+    const staff = await account(['staff']);
+    const move = input => ({ courtId: input.courtId, startAt: input.endAt, endAt: new Date(new Date(input.endAt).getTime() + 3600000).toISOString() });
+    const online = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    await staff.agent.patch(`/api/bookings/${online.body.data._id}`).send(move(slot(court))).expect(403);
+    assert.equal((await models.bookings.findById(online.body.data._id).lean()).status, 'pending');
+    const manual = await staff.agent.post('/api/bookings/walk-in').send({ ...move(slot(court)), guestName: 'Move Me' }).expect(201);
+    await staff.agent.patch(`/api/bookings/${manual.body.data._id}`).send(move(move(slot(court)))).expect(200);
+  });
+  it('lets staff tag bookings with player colors', async () => {    const { court } = await venue();
     const member = await account();
     const staff = await account(['staff']);
     const booking = await staff.agent.post('/api/bookings/walk-in').send({ ...slot(court), playerEmail: member.user.email }).expect(201);

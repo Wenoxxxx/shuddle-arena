@@ -33,6 +33,7 @@ const statusTones = { pending: 'warning', confirmed: 'info', checked_in: 'succes
 /** Create a walk-in or edit a booking's court and time, or cancel it with a reason. */
 export default function BookingDialog({ day, courts, booking, initial, onClose, onSaved }) {
   const editing = Boolean(booking);
+  const onlineBooked = editing && booking.source === 'online';
   const paymentStatus = booking?.paymentStatus ?? 'unpaid';
   const [form, setForm] = useState(() => ({
     courtId: booking?.courtId ?? initial?.courtId ?? courts.find(isBookableCourt)?._id ?? '',
@@ -182,9 +183,10 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
 
               <fieldset className="min-w-0 space-y-4">
                 <legend className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Court and time</legend>
+                {onlineBooked && <p className="rounded-lg border border-border bg-muted px-3 py-2.5 text-sm text-muted-foreground">Booked online by the player. Staff cannot move it. The player cancels and rebooks instead.</p>}
                 <div className="space-y-1.5">
                   <Label>Court</Label>
-                  <FormSelect label="Court" value={form.courtId} onValueChange={update('courtId')}
+                  <FormSelect label="Court" value={form.courtId} onValueChange={update('courtId')} disabled={onlineBooked}
                     options={courts.filter(court => isBookableCourt(court) || String(court._id) === String(booking?.courtId))
                       .map(court => ({ value: court._id, label: isBookableCourt(court) ? court.name : `${court.name} (offline)` }))} />
                   {selectedCourt && <p className="text-xs text-muted-foreground">Open {selectedCourt.openTime ?? '08:00'}–{selectedCourt.closeTime ?? '22:00'} · ₱{Number(selectedCourt.hourlyRate).toLocaleString()}/hr</p>}
@@ -192,11 +194,11 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Start time</Label>
-                    <FormSelect label="Start time" value={form.startTime} onValueChange={update('startTime')} options={startTimes.map(time => ({ value: time, label: time }))} />
+                    <FormSelect label="Start time" value={form.startTime} onValueChange={update('startTime')} options={startTimes.map(time => ({ value: time, label: time }))} disabled={onlineBooked} />
                   </div>
                   <div className="space-y-1.5">
                     <Label>Duration</Label>
-                    <FormSelect label="Duration" value={form.duration} onValueChange={update('duration')} options={durations} />
+                    <FormSelect label="Duration" value={form.duration} onValueChange={update('duration')} options={durations} disabled={onlineBooked} />
                   </div>
                 </div>
               </fieldset>
@@ -223,7 +225,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
             </p>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Close</Button>
-              <Button type="submit" disabled={busy || !lock.canEdit || Boolean(conflict)}>
+              <Button type="submit" disabled={busy || !lock.canEdit || Boolean(conflict) || onlineBooked}>
                 {busy ? 'Saving…' : editing ? 'Save changes' : 'Create booking'}
               </Button>
             </div>

@@ -169,6 +169,7 @@ export async function cancelBooking(models, connection, user, booking, reason) {
 export async function rescheduleBooking(models, connection, booking, input) {
   const { courtId, startAt, endAt } = input;
   const durationMinutes = (endAt - startAt) / 60000;
+  if (booking.source === 'online') fail(403, 'FORBIDDEN', 'Online bookings cannot be moved by staff. Ask the player to cancel and rebook.');
   if (startAt <= new Date() || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) {
     fail(400, 'VALIDATION_ERROR', 'Choose a future slot of 30–480 whole minutes');
   }
