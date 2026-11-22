@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 const STROKES = {
   green: 'var(--color-brand-accent)',
   blue: '#3b82f6',
@@ -13,6 +15,11 @@ const STROKES = {
  */
 export default function DashboardDonut({ segments, centerValue, centerLabel }) {
   const total = segments.reduce((sum, segment) => sum + segment.value, 0);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [segments]);
   const radius = 50;
   const circumference = 2 * Math.PI * radius;
   let filled = 0;
@@ -30,9 +37,9 @@ export default function DashboardDonut({ segments, centerValue, centerLabel }) {
           <circle cx="60" cy="60" r={radius} fill="none" strokeWidth="14" className="stroke-muted" />
           {total > 0 && arcs.map(arc => arc.value > 0 && (
             <circle key={arc.label} cx="60" cy="60" r={radius} fill="none" strokeWidth="14"
-              strokeLinecap="butt" stroke={STROKES[arc.tone] ?? STROKES.gray}
-              strokeDasharray={`${arc.length} ${circumference - arc.length}`}
-              strokeDashoffset={-arc.offset} />
+              strokeLinecap="butt" stroke={STROKES[arc.tone] ?? STROKES.gray} className="donut-arc"
+              strokeDasharray={ready ? `${arc.length} ${circumference - arc.length}` : `0 ${circumference}`}
+              strokeDashoffset={ready ? -arc.offset : 0} />
           ))}
         </svg>
         <div className="absolute inset-0 grid place-items-center text-center">
