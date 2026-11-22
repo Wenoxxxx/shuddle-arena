@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calendarCourts } from '../src/services/booking-calendar.js';
-import { manilaDate, selectHours, slotStart, validCalendarDate } from '../../shared/booking-calendar.mjs';
+import { manilaDate, rangesFromHours, selectHours, slotStart, toggleHour, validCalendarDate } from '../../shared/booking-calendar.mjs';
 
 const date = '2026-11-22';
 const now = slotStart(date, 8);
@@ -35,4 +35,21 @@ test('selection respects gaps, maximum duration, reverse order and a change of c
   assert.throws(() => selectHours(court, 19, selectHours(court, 17)), /open/);
   assert.equal(selectHours(court, 9, first).start, 9);
   assert.deepEqual(selectHours(other, 15, first), { courtId: '1', anchor: 15, start: 15, end: 16 });
+});
+
+test('calendar-only selection toggles disjoint times on the same court', () => {
+  const [court] = calendarCourts(date, courts, [interval(18, 19)], [], undefined, now);
+  let selected = toggleHour(court, 13, []);
+  selected = toggleHour(court, 14, selected);
+  selected = toggleHour(court, 16, selected);
+  assert.deepEqual(rangesFromHours(selected), [
+    { courtId: court._id, start: 13, end: 15 },
+    { courtId: court._id, start: 16, end: 17 },
+  ]);
+  selected = toggleHour(court, 13, selected);
+  assert.deepEqual(rangesFromHours(selected), [
+    { courtId: court._id, start: 14, end: 15 },
+    { courtId: court._id, start: 16, end: 17 },
+  ]);
+  assert.throws(() => toggleHour(court, 18, selected), /open/);
 });
