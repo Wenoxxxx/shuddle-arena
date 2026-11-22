@@ -5,7 +5,7 @@ import { getNextMatch } from '../../lib/next-match';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { Button } from '../../components/ui/Button';
-import { tournamentApi, liveScoreApi, entryApi } from '../../lib/api';
+import { liveScoreApi, entryApi } from '../../lib/api';
 
 function Score({ games, currentGame, status }) {
   return <div className="flex flex-wrap items-center gap-2">
@@ -26,27 +26,26 @@ export default function LiveScoresPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       if (selectedMatchId) {
         const result = await liveScoreApi.match(selectedMatchId);
         setMatchDetail(result?.data ?? null);
       } else {
         const entries = await entryApi.mine();
-        const ids = [...new Set((entries?.data ?? []).map(entry => String(entry.tournamentId)).filter(Boolean))];
-        setJoinedAny(ids.length > 0);
-        if (!ids.length) {
-          setSections([]);
-        } else {
-          const listed = await tournamentApi.list({ page: 1, limit: 100 });
-          const joined = (listed?.data ?? []).filter(tournament => ids.includes(String(tournament._id)));
-          const results = await Promise.all(joined.map(async tournament => ({
-            tournament,
-            matches: (await liveScoreApi.tournament(tournament._id, { page: 1, limit: 50, status: 'live' }).catch(() => null))?.data ?? [],
-          })));
-          setSections(results.filter(section => section.matches.length > 0));
+        const joined = [];
+        for (const entry of entries?.data ?? []) {
+          if (entry.tournament && !joined.some(tournament => String(tournament._id) === String(entry.tournament._id))) {
+            joined.push(entry.tournament);
+          }
         }
+        setJoinedAny(joined.length > 0);
+        const results = await Promise.all(joined.map(async tournament => ({
+          tournament,
+          matches: (await liveScoreApi.tournament(tournament._id, { page: 1, limit: 50, status: 'live' }).catch(() => null))?.data ?? [],
+        })));
+        setSections(results.filter(section => section.matches.length > 0));
         setMatchDetail(null);
       }
       setError('');
@@ -60,7 +59,7 @@ export default function LiveScoresPage() {
   }, [load]);
 
   useEffect(() => {
-    const timer = window.setInterval(load, 3000);
+    const timer = window.setInterval(() => load(true), 3000);
     return () => window.clearInterval(timer);
   }, [load]);
 
