@@ -53,7 +53,7 @@ const SECTIONS = [
 /** Plain-language pickleball rules for players, linked from pickleball tournaments. */
 export default function PickleballRulesPage() {
   return <Page>
-    <PageHeader eyebrow="Compete" title="Pickleball rules" description="How pickleball matches are played and scored in Shuddle Arena tournaments." />
+    <PageHeader title="Pickleball rules" description="How pickleball matches are played and scored in Shuddle Arena tournaments." />
     <div className="grid gap-4 md:grid-cols-2">
       {SECTIONS.map(section => <Card key={section.title}>
         <CardHeader><CardTitle className="text-base">{section.title}</CardTitle></CardHeader>

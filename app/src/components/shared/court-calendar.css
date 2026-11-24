@@ -51,6 +51,48 @@
   font-weight: 700;
 }
 
+.court-calendar .react-calendar__navigation {
+  display: flex;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.court-calendar .react-calendar__navigation button {
+  min-height: 2.25rem;
+}
+
+.court-calendar .react-calendar__month-view__weekdays {
+  text-align: center;
+  padding-bottom: 0.25rem;
+}
+
+.court-calendar .react-calendar__tile {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.15s;
+}
+
+.court-calendar :is(.react-calendar__year-view, .react-calendar__decade-view, .react-calendar__century-view) .react-calendar__tile {
+  padding: 0.85rem 0.25rem;
+}
+
+.court-calendar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.court-calendar button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* Month or year that holds the selected day, in the zoomed-out views. */
+.court-calendar .react-calendar__tile--hasActive {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+  font-weight: 700;
+}
+
 .court-calendar .react-calendar__tile--active,
 .court-calendar .react-calendar__tile--active:enabled:hover,
 .court-calendar .react-calendar__tile--active:enabled:focus {

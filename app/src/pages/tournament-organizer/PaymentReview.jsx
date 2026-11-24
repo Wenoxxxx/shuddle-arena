@@ -108,9 +108,8 @@ export default function PaymentReviewPage() {
         <ArrowLeft size={14} /> Back to payments
       </Button>
       <PageHeader
-        eyebrow={entry.tournamentName}
         title={entry.players.join(' & ')}
-        description={`${entry.entryCode} · ${entry.category}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
+        description={`${entry.tournamentName ? `${entry.tournamentName} · ` : ''}${entry.entryCode} · ${entry.category}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
       />
 
       <Card>

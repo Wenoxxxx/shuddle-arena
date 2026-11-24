@@ -74,7 +74,6 @@ export default function OrganizerPage() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Play"
         title="Organizer"
         description="Run your own tournament or join one as a co-organizer."
       />

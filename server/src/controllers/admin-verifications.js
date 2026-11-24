@@ -85,7 +85,7 @@ export function createAdminVerificationController(models, connection, config) {
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
-      const filter = status === 'all' ? {} : { 'profile.verificationStatus': status };
+      const filter = { status: { $ne: 'deleted' }, ...(status !== 'all' && { 'profile.verificationStatus': status }) };
       if (status === 'pending') filter['profile.verificationSubmittedAt'] = { $ne: null };
       const [users, total] = await Promise.all([
         models.users.find(filter)
@@ -101,6 +101,7 @@ export function createAdminVerificationController(models, connection, config) {
         const keys = [...new Set(users.map(user => user.profile?.identityKey).filter(Boolean))];
         if (keys.length) {
           const others = await models.users.find({
+            status: { $ne: 'deleted' },
             'profile.verificationStatus': 'pending',
             'profile.identityKey': { $in: keys },
           }).select('profile').lean();

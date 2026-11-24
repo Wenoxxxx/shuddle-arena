@@ -18,7 +18,7 @@ export function staffInvitationRouter(models, connection, auth) {
       limit: z.coerce.number().int().min(1).max(100).default(20),
     }).parse(req.query);
     const manager = req.user.roles.includes('court_owner') || isAdmin(req.user);
-    const filter = manager ? { 'staff.invitedAt': { $ne: null } } : { _id: req.user._id, 'staff.invitedAt': { $ne: null } };
+    const filter = manager ? { 'staff.invitedAt': { $ne: null }, status: { $ne: 'deleted' } } : { _id: req.user._id, 'staff.invitedAt': { $ne: null } };
     const [users, total] = await Promise.all([
       models.users.find(filter).select('staff').sort({ 'staff.invitedAt': -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       models.users.countDocuments(filter),
