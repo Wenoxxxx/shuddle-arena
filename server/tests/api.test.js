@@ -291,6 +291,14 @@ describe('superadmin management', () => {
     const reason = { reason: 'Account closure request' };
     await models.notifications.create({ userId: target.user._id, type: 'system', title: 'Hi', message: 'Hello' });
     const ownAction = await models.admin_audit.create({ actorId: target.user._id, targetId: target.user._id, targetType: 'user', action: 'profile_updated', reason: 'Changed own name' });
+    const assignment = await models.umpire_assignments.create({
+      tournamentId: new mongoose.Types.ObjectId(), tournamentCourtId: new mongoose.Types.ObjectId(), day: '2030-01-01', playerId: target.user._id,
+      invitedBy: admin.user._id, status: 'invited', codeHash: 'hash', codeSalt: 'salt', codeExpiresAt: new Date('2030-01-02'), wrongAttempts: 0,
+    });
+    const recovery = await models.account_recovery_requests.create({
+      requesterId: target.user._id, newEmail: target.user.email, firstName: 'Test', lastName: 'User', birthdate: new Date('2000-01-01'),
+      idFileId: new mongoose.Types.ObjectId(), status: 'approved_hold',
+    });
     await target.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403);
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send({}).expect(400);
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(403)
@@ -301,6 +309,8 @@ describe('superadmin management', () => {
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(204);
     assert.equal(await models.users.findById(target.user._id).lean(), null);
     assert.equal(await models.notifications.countDocuments({ userId: target.user._id }), 0);
+    assert.equal((await models.umpire_assignments.findById(assignment._id).lean()).status, 'revoked');
+    assert.equal((await models.account_recovery_requests.findById(recovery._id).lean()).status, 'cancelled');
     const audit = await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_deleted' }).lean();
     assert.equal(JSON.parse(audit.before).email, target.user.email);
     // The deleted user's own actions still show in their role's audit column.

@@ -110,6 +110,12 @@ export function adminRouter(models, connection, config, auth) {
         await models.verification_change_requests.deleteMany({ userId: targetId }, { session });
         await models.organizer_requests.deleteMany({ playerId: targetId }, { session });
         await models.tournament_organizers.deleteMany({ userId: targetId }, { session });
+        // Frees the court day for another umpire.
+        await models.umpire_assignments.updateMany({ playerId: targetId, status: { $in: ['invited', 'accepted', 'active'] } },
+          { $set: { status: 'revoked', unlockedAt: null, lockedUntil: null }, $inc: { scoreRevision: 1 } }, { session });
+        // An open recovery would otherwise still move the old account to the deleted user's email.
+        await models.account_recovery_requests.updateMany({ requesterId: targetId, status: { $in: ['pending', 'approved_hold'] } },
+          { $set: { status: 'cancelled', decisionNote: 'Requester account deleted' } }, { session });
         await connection.db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${String(targetId)}"` } }, { session });
         // The actor's roles go onto their past audit entries so the audit columns still place them once the user is gone.
         await models.admin_audit.updateMany({ actorId: targetId }, { $set: { actorRoles: user.roles } }, { session });
@@ -151,7 +157,7 @@ export function adminRouter(models, connection, config, auth) {
     })), meta: { page, limit, total } });
   });
   router.get('/staff', async (_req, res) => {
-    const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
+    const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF }, status: { $ne: 'deleted' } })
       .select('email status roles profile staff createdAt +passwordHash googleId').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
     res.json({ data: users.map(user => ({ ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: awaitingSetup(user) })) });
   });

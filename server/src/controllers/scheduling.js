@@ -1,3 +1,4 @@
+import { withoutDeletedEntries } from '../services/deleted-users.js';
 import { playerName } from '../../../shared/player-name.mjs';
 import { id } from '../validators/common.js';
 import { escapeRegex, fail } from '../utils/http.js';
@@ -75,6 +76,7 @@ export function createSchedulingController(models, connection) {
           { playerIds: { $in: users.map(user => user._id) } },
         ];
       }
+      Object.assign(filter, await withoutDeletedEntries(models, { tournamentId }));
       const page = Number(query.page ?? 1);
       const limit = Number(query.limit ?? 20);
       const [entries, total] = await Promise.all([
