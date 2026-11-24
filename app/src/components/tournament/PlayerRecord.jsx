@@ -42,7 +42,7 @@ export default function PlayerRecord({ playerId = null }) {
       <div className="flex min-w-0 items-center gap-2"><InitialsAvatar name={data.player.name} /><span className="truncate">{data.player.name}</span></div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[['Tournaments', data.summary.tournaments], ['Entries', data.summary.entries], ['Won', data.summary.wins], ['Lost', data.summary.losses]].map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-border p-3">
+          <div key={label} className="rounded-[8px] border border-border p-3">
             <p className="text-xs uppercase text-muted-foreground">{label}</p>
             <p className="text-xl font-semibold tabular-nums text-foreground">{value}</p>
           </div>
@@ -50,7 +50,7 @@ export default function PlayerRecord({ playerId = null }) {
       </div>
       {data.data.length === 0 ? <p className="text-sm text-muted-foreground">{data.player.own ? 'No tournament entries yet.' : 'No public tournament results yet.'}</p>
         : data.data.map((entry, index) => (
-          <details key={`${entry.tournament.id}-${entry.category}-${index}`} className="group min-w-0 rounded-xl border border-border p-3">
+          <details key={`${entry.tournament.id}-${entry.category}-${index}`} className="group min-w-0 rounded-[8px] border border-border p-3">
             <summary className="flex min-w-0 cursor-pointer list-none flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <span className="min-w-0">
                 <span className="block truncate font-medium text-foreground" title={entry.tournament.name}>{entry.tournament.name}</span>

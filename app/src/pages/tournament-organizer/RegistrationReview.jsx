@@ -12,6 +12,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { registrationApi, entryApi, organizerGuestApi } from '../../lib/api';
+import { prefetchPictures } from '../../hooks/use-picture-url';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 import { useConfirm } from '../../hooks/use-confirm';
@@ -197,6 +198,11 @@ export default function RegistrationReviewPage() {
   useEffect(() => {
     let active = true;
     registrationApi.detail(id)
+      .then(async result => {
+        // Full-size reads are audited, so every opening of the page reads them again.
+        await prefetchPictures(result.data.players.map(player => player.id), { size: 'full', entryId: result.data._id, force: true });
+        return result;
+      })
       .then(({ data }) => { if (active) { setEntry(data); setError(''); } })
       .catch(failure => { if (active) setError(failure.message); });
     return () => { active = false; };

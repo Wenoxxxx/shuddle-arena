@@ -24,7 +24,7 @@ export default function PickleballScoreboard({ match, rules, busy, request }) {
   };
 
   return <div className="space-y-3">
-    <div className="rounded-xl bg-muted/30 p-4 text-center">
+    <div className="rounded-[8px] bg-muted/30 p-4 text-center">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Game {state.currentGame} · {state.rallyScoring ? 'Rally scoring' : 'Side-out scoring'}
       </p>

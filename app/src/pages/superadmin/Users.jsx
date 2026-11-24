@@ -12,6 +12,7 @@ import { Label } from '../../components/ui/label';
 import { TableCell, TableRow } from '../../components/ui/table';
 import { Textarea } from '../../components/ui/textarea';
 import SearchInput from '../../components/shared/SearchInput';
+import UserAvatar from '../../components/profile/UserAvatar';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
@@ -23,6 +24,7 @@ import DataTable from '../../components/shared/DataTable';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import { adminApi, staffApi } from '../../lib/api';
 import { SPORT_OPTIONS } from '../../lib/sports';
+import { prefetchPictures } from '../../hooks/use-picture-url';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
@@ -33,6 +35,13 @@ const roleSelection = (role, checked) => role === 'tournament_organizer'
   : (checked ? [role] : []);
 const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }];
 const staffStatusOptions = [{ value: 'active', label: 'Active' }, { value: 'invited', label: 'Invited' }, { value: 'inactive', label: 'Inactive' }];
+
+/** One page of accounts, with their pictures ready before the rows show. */
+async function loadUsers(page) {
+  const result = await adminApi.users(page, 10);
+  await prefetchPictures(result.data.map(user => user._id));
+  return result;
+}
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
@@ -67,7 +76,7 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true;
-    adminApi.users(page, 10).then(result => { if (active) { setUsers(result.data); setMeta(result.meta); setError(''); } })
+    loadUsers(page).then(result => { if (active) { setUsers(result.data); setMeta(result.meta); setError(''); } })
       .catch(failure => { if (active) setError(failure.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -104,7 +113,7 @@ export default function UsersPage() {
     finally { setBusy(false); }
   };
   const refresh = async text => {
-    const result = await adminApi.users(page, 10);
+    const result = await loadUsers(page);
     setUsers(result.data);
     setMeta(result.meta);
     setSelected(null);
@@ -166,7 +175,7 @@ export default function UsersPage() {
             const fullName = playerName(user.profile);
             return <TableRow key={user._id} className="hover:bg-brand-accent/5">
               <TableCell className="px-3"><div className="flex items-center gap-3">
-                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-accent/10 text-xs font-semibold uppercase text-brand-accent">{(fullName || user.email).slice(0, 2)}</span>
+                <UserAvatar subjectId={user._id} name={fullName || user.email} profile={user.profile} className="size-9 text-xs" />
                 <div className="min-w-0"><p className="text-sm font-semibold text-card-foreground">{fullName || 'Unnamed account'}</p><p className="break-all text-xs text-muted-foreground">{user.email}</p></div>
               </div></TableCell>
               <TableCell className="px-3 whitespace-normal"><div className="flex flex-wrap gap-1">{user.roles.map(role => <Badge key={role} variant="outline" className="capitalize">{role.replaceAll('_', ' ')}{role === 'staff' && assignments.get(String(user._id)) ? ` · ${assignments.get(String(user._id)).status}` : ''}</Badge>)}</div></TableCell>

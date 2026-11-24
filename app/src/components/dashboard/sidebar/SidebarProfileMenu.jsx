@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronsUpDown, LogOut, User } from 'lucide-react';
+import UserAvatar from '../../profile/UserAvatar';
 
 /**
  * User card with popover menu (profile / sign out).
- * @param {{displayName: string, roleLabel: string, userEmail: string, profilePath: string, onSignOutRequest: () => void}} props
+ * @param {{userId?: string, displayName: string, roleLabel: string, userEmail: string, profilePath: string, onSignOutRequest: () => void}} props
  */
-export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, profilePath, onSignOutRequest }) {
+export default function SidebarProfileMenu({ userId, displayName, roleLabel, userEmail, profilePath, onSignOutRequest }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
 
@@ -37,8 +38,8 @@ export default function SidebarProfileMenu({ displayName, roleLabel, userEmail, 
         aria-expanded={open}
         className="sv1-tip flex h-11 w-full items-center gap-2 rounded-lg px-1.5 text-left transition-colors hover:bg-muted lg:h-9"
       >
-        <span className="sv1-profile-avatar grid h-7 w-7 flex-none place-items-center rounded-lg bg-brand-text text-xs font-bold text-white lg:h-6 lg:w-6 lg:text-[11px]">
-          {initial}
+        <span className="sv1-profile-avatar grid h-7 w-7 flex-none place-items-center overflow-hidden rounded-full bg-brand-text text-xs font-bold text-white lg:h-6 lg:w-6 lg:text-[11px]">
+          <UserAvatar subjectId={userId} className="size-full" fallback={initial} />
         </span>
         <span className="sv1-fade min-w-0 flex-1 leading-4">
           <b className="block truncate text-xs font-semibold text-brand-text lg:text-[11px]">{displayName}</b>

@@ -16,7 +16,7 @@ export function LockedOrganizer() {
         title="Organizer access locked"
         description="This workspace unlocks once you become a tournament organizer."
       />
-      <div className="flex min-h-[200px] items-center justify-center rounded-2xl border border-dashed border-border bg-card p-3 text-center">
+      <div className="flex min-h-[200px] items-center justify-center rounded-[8px] border border-dashed border-border bg-card p-3 text-center">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-accent">Locked</p>
           <h1 className="mt-2 font-display text-2xl font-bold text-brand-text">Organizer only</h1>
