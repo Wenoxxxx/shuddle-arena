@@ -16,6 +16,11 @@
   --dashboard-payment-paid: #0c6017;
   --dashboard-payment-verify: #4f9d58;
   --dashboard-payment-unpaid: #b5dcb9;
+  --payment-paid: #1a7f2b;
+  --payment-pending: #eda100;
+  --payment-unpaid: #cf3030;
+  --payment-refunded: #2a78d6;
+  --payment-partially-refunded: #e87ba4;
   --arena-control-radius: var(--arena-radius);
   --arena-inner-radius: var(--arena-radius);
   --arena-surface-radius: var(--arena-radius);
@@ -37,6 +42,11 @@
   --dashboard-payment-paid: #4f9d58;
   --dashboard-payment-verify: #8cd797;
   --dashboard-payment-unpaid: #cbe8ce;
+  --payment-paid: #00833c;
+  --payment-pending: #c98500;
+  --payment-unpaid: #d93c4c;
+  --payment-refunded: #3987e5;
+  --payment-partially-refunded: #d55181;
   --background: var(--color-brand-bg);
   --card: #172219;
   --muted: #1f2f23;
@@ -125,7 +135,7 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
   line-height: 1.05;
   letter-spacing: -.035em;
 }
-.arena-dash .dashboard-shell .page-header-lead { font-size: 14px; line-height: 1.6; max-width: 60ch; }
+.arena-dash .dashboard-shell .page-header-lead { font-size: 14px; line-height: 1.4; max-width: 60ch; }
 
 /* Sticky: the box keeps its full height so condensing never shifts the content below it.
    Only the bar (the row from md up, the title below md) stays visible and clickable. */
@@ -133,7 +143,7 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
 .arena-dash [data-page-header] > *,
 .arena-dash .page-header-row > * { pointer-events: auto; }
 .arena-dash .page-header-row,
-.arena-dash .page-header-title { position: relative; padding-block: .5rem; }
+.arena-dash .page-header-title { position: relative; padding-block: .25rem; }
 .arena-dash [data-page-header] h1 { transform-origin: left center; }
 .arena-dash [data-page-header][data-stuck] h1 { transform: scale(.62); }
 .arena-dash [data-page-header][data-stuck] .page-header-lead { opacity: 0; transform: translateY(-10px); pointer-events: none; }
@@ -975,7 +985,9 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   to { opacity: 1; transform: translateY(0); }
 }
 .arena-dash .reveal { animation: glass-rise .45s ease-out both; animation-delay: calc(var(--reveal-index, 0) * 60ms); }
-.arena-dash .route-fade { animation: glass-rise .3s ease-out both; }
+/* Opacity only, and not held after it ends: a transform here would trap fixed dialogs inside the page
+   and make their autofocus scroll it. */
+.arena-dash .route-fade { animation: glass-fade .3s ease-out backwards; }
 
 /* Circular icon badge for stat cards: soft duotone tint with a subtle pulse. */
 .arena-dash .stat-badge {
@@ -1023,6 +1035,12 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   background-image: linear-gradient(45deg, rgb(255 255 255 / 22%) 25%, transparent 25%, transparent 50%, rgb(255 255 255 / 22%) 50%, rgb(255 255 255 / 22%) 75%, transparent 75%);
   background-size: .8rem .8rem;
 }
+
+/* Payment status: one bar split by status, with surface gaps between the parts. */
+.arena-dash .payment-bar { display: flex; gap: 2px; height: .75rem; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--muted) 80%, transparent); }
+.arena-dash .payment-bar:not(:empty) { background: none; }
+.arena-dash .payment-bar > span { flex: 1 1 0; min-width: 4px; transition: flex-grow .6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .arena-dash .payment-bar > span { transition: none; } }
 
 /* Digit scramble: random digits overlay the real (hidden) text, so layout never moves. */
 .arena-dash .stat-scramble { position: relative; display: inline-block; }
