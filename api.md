@@ -279,13 +279,14 @@ Profile pictures use a separate private GridFS bucket. All operations require a 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /courts` | Public | `available`/`booked` courts only |
-| `GET /courts/all` | Owner/staff | Every court, including offline |
+| `GET /courts/all` | Owner/staff/admin | Every court, including offline |
 | `GET /courts/:id` | Public | Same visibility rules |
 | `POST /courts` | Owner/staff/admin | `{name,courtNumber,type,hourlyRate}`; 201, initially `available` |
-| `POST /courts/auto-number` | Owner/staff | Auto-names next court; 201 |
-| `PATCH /courts/:id` | Owner/staff | Partial `name,courtNumber,type,description,hourlyRate,status,statusNote` |
-| `PATCH /courts/:id/status` | Owner/staff | `{status, statusNote?}`; offline statuses require a reason |
-| `PATCH /courts/:id/rate` | Owner/staff | `{hourlyRate}`; 0–1,000,000 |
+| `POST /courts/auto-number` | Owner/staff/admin | Auto-names next court; 201 |
+| `PATCH /courts/rates` | Owner/staff/admin | `{hourlyRate}`; sets every court, audits each changed court and sends players one rate notice when any changed; returns `{updated}` |
+| `PATCH /courts/:id` | Owner/staff/admin | Partial `name,courtNumber,type,description,hourlyRate,openTime,closeTime,status,statusNote`; a changed rate notifies players |
+| `PATCH /courts/:id/status` | Owner/staff/admin | `{status, statusNote?}`; offline statuses require a reason |
+| `PATCH /courts/:id/rate` | Owner/staff/admin | `{hourlyRate}`; 0–1,000,000 |
 | `GET /courts/:id/availability` | Public | Required `startAt,endAt`; returns `{courtId,startAt,endAt,available}` without player details |
 | `GET /staff` | Owner/admin | Newest 100 staff (`invited`, `active` or `inactive`) as `{_id,userId,status,createdAt,user:{_id,email,status,profile:{firstName,lastName}}}`; `_id` is the user id, `createdAt` the join or invite date; superadmin rows also carry `awaitingSetup` (emailed invite whose password was never set); no paging meta |
 | `POST /staff` | Owner/admin | `{userId}`; activates an already-provisioned staff account; 201; 409 when not provisioned or already active |
@@ -297,7 +298,7 @@ Staff invitation option (existing active account, no email delivery): `POST /sta
 
 Court types: `standard,tournament,vip`. Hourly rates: 0–1,000,000 PHP.
 Court PATCH status: `available,maintenance,inactive`. Taking a court offline
-requires `statusNote`. Existing bookings are retained, not silently cancelled.
+requires `statusNote`; setting it to `available` clears the note. `description` may be empty. Existing bookings are retained, not silently cancelled.
 Staff have no per-permission scopes; a staff record only has a status. Operational access follows the staff role.
 Direct assignment still requires an administrator-provisioned staff role. New invitation acceptance can grant staff role to an existing active account; a superadmin can also invite a brand-new email with `POST /admin/staff/invite`, which creates the staff account and emails a one-time set-password link.
 
@@ -603,6 +604,10 @@ Broadcast notifications are limited to public events: Google sign-in turned off 
 | `PATCH /users/:id` | Admin | Partial `{roles,status,organizerSport}` plus `reason`; `status` is `active` or `suspended`; `organizerSport` (`badminton` or `pickleball`) sets which tournaments an organizer can create; `roles` must be exactly one of `player`, `court_owner`, `staff`, `superadmin`, or `player`+`tournament_organizer` (else `400`); cannot change own account |
 | `DELETE /users/:id` | Admin | `{reason}` (5-1000 chars); needs a fresh email-code + PIN confirmation, consumed on use. Hard deletes the user document plus personal data (identity documents and their files, profile picture, notifications, password resets, Drive connection, verification change and organizer requests, tournament organizer grants, sessions), revokes open umpire assignments and cancels open recovery requests. People lists for every role (members, staff, organizer requests, tournament players, official players) leave deleted accounts out; entries with a remaining partner or guest stay. Organizer registrations hide a deleted player's entry only once it no longer holds a slot. Bookings, payments, entries and matches keep the old user id. Writes one `account_deleted` audit record whose `before` holds the email, name, roles and status, and copies the user's roles onto audit entries they made as `actorRoles`. `204`. Errors: `400` bad body, `403 FORBIDDEN` own or superadmin account, `403 CONFIRMATION_REQUIRED`, `404` unknown or already deleted |
 | `POST /admin/staff/invite` | Superadmin | `{email}` (strict; lowercased). Creates an active staff account (placeholder name, no password) with a 24-hour one-time set-password token, records `staff_invited` audit, and emails `<CORS_ORIGIN>/auth/reset-password?token=<64 hex>`; the link is used with `POST /auth/reset-password`. `201` with the `GET /staff` row plus `user.roles`. Inviting an email whose invite is still `awaitingSetup` resends instead: the old link is voided, a new 24-hour link is emailed, and `staff_invite_resent` is audited (`503 DELIVERY_FAILED` leaves the account in place). Errors: `400` bad body, `403` not superadmin, `409 CONFLICT` email already has an account that set a password or uses Google (change its roles instead), `503 INTEGRATION_UNAVAILABLE` Brevo email not configured or disabled (nothing created), `503 DELIVERY_FAILED` Brevo rejected the email (account removed again). Sent through Brevo directly like password recovery, so it is delivered in development too |
+| `GET /admin/owners` | Superadmin | Newest 100 court owners as `{_id,userId,status,createdAt,user:{_id,email,status,profile,roles},awaitingSetup}`; `_id` is the user id, `status` is the account status with `suspended` shown as `inactive`, deleted accounts left out; no paging meta |
+| `POST /admin/owners/invite` | Superadmin | `{email}`; same flow, resend rule and errors as `POST /admin/staff/invite`, but creates a `court_owner` account and audits `owner_invited` / `owner_invite_resent`. `201` with the `GET /admin/owners` row. An unused invite resends only for its own role; inviting it for the other role, or while the account is inactive, is `409 CONFLICT` |
+| `PATCH /admin/staff/:id/status` | Superadmin | `{status,reason}`; `status` is `active` or `inactive`, `reason` 5-1000 chars. Sets `staff.status`, which adds or removes the staff role, and audits `staff_status_updated`. Returns the staff row. Errors: `400` bad id or body, `403` superadmin account, `404` no staff record, `409` already in that status or an open or closed invite |
+| `PATCH /admin/owners/:id/status` | Superadmin | Same body and errors for a court owner; `inactive` suspends the account (signed out, cannot sign in), `active` restores it. Audits `owner_status_updated` and returns the owner row |
 | `GET /admin/tournaments` | Superadmin | Paginated tournaments (`page,limit`), optional `sport` (`badminton` also matches tournaments without a sport; unknown → 400). Each row adds `organizer: {email,name}` or `null` when the organizer account was deleted |
 | `GET /admin/audit` | Superadmin | Paginated audit (`page,limit`), optional `actorRole` (`superadmin,court_owner,staff,player`) matching live actors with that role or entries whose `actorRoles` holds it. Rows add `actorUser` and `targetUser` (`null` once deleted) |
 | `GET /admin/overview` | Superadmin | Platform counts; `users` leaves out accounts with status `deleted` |
@@ -631,12 +636,12 @@ data returned, never an email.
 Edit routes on those records answer 409 `RECORD_LOCKED` (same details) while another user holds a live lock,
 and release the caller's own lock after a successful write. A record nobody has locked stays editable, so
 one-click actions keep working. Guarded routes: `PATCH|DELETE /courts/:id`, `PATCH /courts/:id/{status,rate,hours}`,
-`PATCH /admin/courts/:id/{rate,status}`, `PATCH /bookings/:id`, `/color`, `/confirm`, `/check-in`, `/check-out`, `/reopen`,
+`PATCH /bookings/:id`, `/color`, `/confirm`, `/check-in`, `/check-out`, `/reopen`,
 `PATCH|DELETE /tournaments/:id`, `PATCH|DELETE /tournaments/:id/categories/:catId`,
 `PATCH /tournaments/:id/schedule/:matchId`, `PATCH /organizer/registrations/:id` and `/archive`,
 `PATCH /organizer/withdrawals/:id/request`, `POST /organizer/registrations/:id/late-entry`,
 `PATCH /organizer/payments/:paymentId`, `PATCH /organizer/refunds/:refundId`, `PATCH /payments/:id`,
-`PATCH /refunds/:id`, `PATCH /facility-staff/:id`, `PATCH /organizer-requests/:id`, `PATCH /admin/users/:id`,
+`PATCH /refunds/:id`, `PATCH /facility-staff/:id`, `PATCH /organizer-requests/:id`, `PATCH /admin/users/:id`, `PATCH /admin/{staff,owners}/:id/status`,
 `PATCH /problems/:kind/:id`. A player's own `PATCH /bookings/:id/cancel` is not blocked by a staff lock.
 
 ## Errors and controls
