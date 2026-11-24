@@ -6,7 +6,7 @@ const roles = [
   { title: 'Court owners', summary: 'Set court hours, follow bookings and see how your courts are doing.', items: ['Court hours and schedules', 'Staff accounts', 'Revenue reports'] },
 ];
 
-// Feeds the spotlight position and tilt angles to CSS; mouse only, so touch scrolling never tilts a card.
+// Feeds the spotlight position to CSS; mouse only, so touch scrolling never moves it.
 function track(event) {
   if (event.pointerType !== 'mouse') return;
   const card = event.currentTarget;
@@ -15,13 +15,6 @@ function track(event) {
   const y = (event.clientY - box.top) / box.height;
   card.style.setProperty('--x', `${x * 100}%`);
   card.style.setProperty('--y', `${y * 100}%`);
-  card.style.setProperty('--rx', `${(0.5 - y) * 6}deg`);
-  card.style.setProperty('--ry', `${(x - 0.5) * 6}deg`);
-}
-
-function settle(event) {
-  event.currentTarget.style.setProperty('--rx', '0deg');
-  event.currentTarget.style.setProperty('--ry', '0deg');
 }
 
 export default function Services() {
@@ -31,9 +24,8 @@ export default function Services() {
         <h2>Made for everyone on court.</h2>
         <div className="arena-role-grid">
           {roles.map(({ title, summary, items }, index) => (
-            // The article carries the scroll reveal; the inner card carries hover tilt, so their transforms never fight.
             <article key={title} className="arena-role">
-              <div className="arena-role-card" onPointerMove={track} onPointerLeave={settle}>
+              <div className="arena-role-card" onPointerMove={track}>
                 <span className="arena-role-num" aria-hidden="true">0{index + 1}</span>
                 <h3>{title}</h3>
                 <p>{summary}</p>

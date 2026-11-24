@@ -120,7 +120,7 @@ export function StandingsTables({ brackets = [], qualifyPerGroup = 1, showQualif
 function Placement({ label, entries }) {
   if (!entries?.length) return null;
   return (
-    <div className="min-w-0 rounded-xl border border-border p-3">
+    <div className="min-w-0 rounded-[8px] border border-border p-3">
       <p className="text-xs font-medium uppercase text-muted-foreground">{label}</p>
       {entries.map((entry, index) => (
         <p key={index} className={`${truncate} max-w-full text-sm ${entry.mine ? 'font-semibold text-brand-accent' : 'text-foreground'}`} title={`${entry.name} · ${entry.team}`}>

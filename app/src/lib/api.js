@@ -286,7 +286,8 @@ export const profileApi = {
   pictureUrl: async (id, size, entryId) => {
     const params = new URLSearchParams({ size, ...(entryId && { entryId }) });
     const { data } = await apiRequest(`/profile/pictures/${encodeURIComponent(id)}/url?${params}`);
-    return data ? `${API_URL}${data.path}` : '';
+    // Bytes are held as an object URL: the signed link expires and its response is no-store.
+    return data ? URL.createObjectURL(await apiRequest(data.path, { blob: true })) : '';
   },
   uploadPicture: (id, file) => {
     const body = new FormData();

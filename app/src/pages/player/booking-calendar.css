@@ -2,11 +2,11 @@
 .booking-toolbar, .booking-controls, .booking-key, .booking-summary, .booking-switch { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .booking-toolbar, .booking-summary { justify-content: space-between; }
 .booking-page small, .booking-key { color: var(--muted-foreground); font-size: .8rem; }
-.booking-live { padding: clamp(1rem, 3vw, 2rem); border-radius: .85rem; background: var(--primary); color: var(--primary-foreground); }
+.booking-live { padding: clamp(1rem, 3vw, 2rem); border-radius: var(--arena-radius, 8px); background: var(--primary); color: var(--primary-foreground); }
 .booking-live h2 { font: 700 clamp(1.45rem, 4vw, 2.75rem)/1.1 var(--font-display, sans-serif); }
 .booking-live ul { margin-top: .55rem; overflow-wrap: anywhere; }
 .booking-live a { text-decoration: underline; text-underline-offset: .2em; }
-.booking-panel, .booking-summary { background: color-mix(in srgb, var(--card) 85%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--arena-ink, var(--primary)) 10%, transparent); border-radius: 22px; box-shadow: 0 1px 2px rgb(18 47 32 / 5%), 0 12px 32px -12px rgb(18 47 32 / 14%); padding: clamp(.65rem, 2vw, 1.25rem); }
+.booking-panel, .booking-summary { background: color-mix(in srgb, var(--card) 85%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--arena-ink, var(--primary)) 10%, transparent); border-radius: var(--arena-radius, 8px); box-shadow: 0 1px 2px rgb(18 47 32 / 5%), 0 12px 32px -12px rgb(18 47 32 / 14%); padding: clamp(.65rem, 2vw, 1.25rem); }
 .booking-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .booking-controls { align-items: end; }
 .booking-controls label, .booking-controls > div { display: grid; gap: .3rem; font-size: .85rem; font-weight: 600; }
@@ -17,7 +17,7 @@
 .booking-key span { display: inline-flex; align-items: center; gap: .35rem; text-transform: capitalize; }
 .booking-key button { text-decoration: underline; margin-inline-start: auto; }
 .booking-key i { width: .8rem; height: .8rem; border: 1px solid var(--border); border-radius: .2rem; }
-.booking-scroll { max-height: min(65dvh, 42rem); overflow: auto; isolation: isolate; border: 1px solid color-mix(in srgb, var(--arena-ink, var(--primary)) 10%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--card) 70%, transparent); }
+.booking-scroll { max-height: min(65dvh, 42rem); overflow: auto; isolation: isolate; border: 1px solid color-mix(in srgb, var(--arena-ink, var(--primary)) 10%, transparent); border-radius: var(--arena-radius, 8px); background: color-mix(in srgb, var(--card) 70%, transparent); }
 .booking-scroll table { width: 100%; border-spacing: 0; border-collapse: separate; }
 .booking-scroll td, .booking-scroll th { border-bottom: 1px solid var(--border); padding: .3rem; }
 .booking-scroll th { text-align: left; background: var(--card); }
@@ -40,7 +40,7 @@
 .booking-scroll .booking-grid-head { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--muted) 88%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .booking-scroll .booking-grid-time { position: sticky; left: 0; z-index: 1; }
 .booking-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: .75rem; }
-.booking-cards article { display: grid; gap: .65rem; justify-items: start; padding: .85rem; border: 1px solid var(--border); border-radius: .6rem; }
+.booking-cards article { display: grid; gap: .65rem; justify-items: start; padding: .85rem; border: 1px solid var(--border); border-radius: var(--arena-radius, 8px); }
 .booking-cards h2 { font-weight: 650; }
 .booking-cards small { text-transform: capitalize; }
 .booking-cards[data-view=List] { grid-template-columns: 1fr; }

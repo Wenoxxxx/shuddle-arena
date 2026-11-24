@@ -4,10 +4,11 @@ import { Bell, ChevronDown, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, S
 import { notificationApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
+import UserAvatar from '../profile/UserAvatar';
 
 const UNREAD_POLL_MS = 60000;
 
-export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest }) {
+export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest, userId = '' }) {
   const navigate = useNavigate();
   const currentTournament = useCurrentTournament();
   const { theme, toggleTheme } = useSidebarTheme();
@@ -123,7 +124,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
           <div className="h-8 w-px bg-border" />
           <div className="relative">
             <button type="button" onClick={() => setActiveMenu(activeMenu === 'profile' ? null : 'profile')} aria-label="Account menu" aria-expanded={activeMenu === 'profile'} aria-haspopup="true" className="flex items-center gap-1.5 rounded-full border border-border bg-card px-1.5 py-1 text-left hover:bg-muted">
-              <span className="flex size-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent"><User size={16} /></span>
+              <UserAvatar subjectId={userId} className="size-7" fallback={<span className="flex size-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent"><User size={16} /></span>} />
               <span className="hidden space-y-0.5 md:block"><span className="block text-xs font-semibold leading-tight text-brand-text">{roleConfig.displayName}</span><span className="block text-[10px] leading-tight text-brand-text-mute">{roleConfig.label}</span></span>
               <ChevronDown size={16} className="hidden text-brand-text-mute md:block" />
             </button>

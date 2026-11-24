@@ -13,7 +13,7 @@ export default function ListItemCard({ icon: Icon, avatar, title, titleHref, met
       {right && <span className="shrink-0">{right}</span>}
     </>
   );
-  const classes = 'reveal flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-transform duration-200 hover:-translate-y-px';
+  const classes = 'reveal flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors duration-200 hover:bg-muted/50';
   const style = revealIndex !== undefined ? { '--reveal-index': revealIndex } : undefined;
   if (to || titleHref) return <Link to={to ?? titleHref} className={classes} style={style}>{content}</Link>;
   return <div className={classes} style={style}>{content}</div>;
