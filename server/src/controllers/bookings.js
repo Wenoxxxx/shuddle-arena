@@ -61,7 +61,7 @@ export function createBookingsController(models, connection, _config) {
         data: bookings.map(booking => ({
           ...booking,
           courtName: courtNames.get(String(booking.courtId)) || 'Court',
-          playerName: booking.guestName || playerNames.get(String(booking.playerId)) || 'Player',
+          playerName: booking.guestName || playerNames.get(String(booking.playerId)) || 'Deleted player',
         })),
         meta: { page: query.page, limit: query.limit, total },
       });
