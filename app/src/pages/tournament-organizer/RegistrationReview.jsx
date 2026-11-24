@@ -347,9 +347,8 @@ export default function RegistrationReviewPage() {
         <ArrowLeft size={14} /> Back to registrations
       </Button>
       <PageHeader
-        eyebrow={entry.tournament?.name ?? 'Registration'}
         title={entryName(entry)}
-        description={`${categoryLabel(entry.category)}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
+        description={`${entry.tournament?.name ? `${entry.tournament.name} · ` : ''}${categoryLabel(entry.category)}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
       />
 
       <Card>

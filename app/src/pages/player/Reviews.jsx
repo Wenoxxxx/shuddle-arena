@@ -28,7 +28,6 @@ export default function ReviewsPage() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Feedback"
         title="Reviews"
         description="Rate the courts you play on and read your history."
       />

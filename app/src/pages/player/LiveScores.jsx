@@ -69,7 +69,7 @@ export default function LiveScoresPage() {
   const visibleCount = visibleSections.reduce((total, section) => total + section.matches.length, 0);
 
   return <Page className="dashboard-overview">
-    <PageHeader eyebrow="Compete" title="Live scores" description="Live matches from the tournaments you joined refresh every three seconds." />
+    <PageHeader title="Live scores" description="Live matches from the tournaments you joined refresh every three seconds." />
     {selectedMatchId && <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted-foreground">Following one match.</p>
       {matchDetail?.serve && <p className="w-full text-sm font-semibold" aria-live="polite">

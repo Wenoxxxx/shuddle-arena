@@ -65,7 +65,7 @@ export default function TournamentsPage() {
           ))}
         </div>
         {loading ? <div role="status" aria-label="Loading tournaments" className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-2"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></CardContent></Card>)}</div>
-          : visibleTournaments.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{visibleTournaments.map(item => <Card key={item._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+          : visibleTournaments.length > 0 && <div className="grid gap-3 sm:grid-cols-2">{visibleTournaments.map(item => <Card key={item._id} size="sm" className="min-w-0">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent"><Trophy size={15} aria-hidden="true" /></span><span className="truncate">{item.name}</span></CardTitle>
               <CardAction><StatusPill tone={item.status === 'completed' ? 'success' : 'info'}>{item.status.replaceAll('_', ' ')}</StatusPill></CardAction>

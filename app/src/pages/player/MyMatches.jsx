@@ -103,7 +103,7 @@ export default function MatchesPage() {
   const setFilter = (name, value) => { setFilters(current => ({ ...current, [name]: value })); setPage(1); };
 
   return <Page>
-    <PageHeader eyebrow="Play" title="Matches" description="Published tournament matches, grouped by day." />
+    <PageHeader title="Matches" description="Published tournament matches, grouped by day." />
     <div className="mx-auto w-full max-w-3xl space-y-4">
       <label className="grid gap-1 text-sm">Tournament
         <select aria-label="Tournament" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3"

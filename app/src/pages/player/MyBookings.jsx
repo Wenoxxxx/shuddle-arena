@@ -40,7 +40,7 @@ export default function MyBookingsPage() {
   const target = bookings.find(booking => booking._id === selected);
   return (
     <Page>
-      <PageHeader eyebrow="Play" title="My Bookings" description="Your reservations and payment status." actions={<>
+      <PageHeader title="My Bookings" description="Your reservations and payment status." actions={<>
         {bookings.length > 0 && <CollectionViewToggle view={collectionView} onChange={setCollectionView} label="Booking layout" />}
         <Link className="inline-flex h-9 items-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/80" to="/player/book">Book a court</Link>
       </>} />

@@ -462,7 +462,7 @@ export default function Profile({ role = 'User' }) {
           </TabsContent>
         </Tabs> : detailsForm}
 
-        <aside className="grid gap-5 lg:sticky lg:top-4">
+        <aside className="grid gap-5 lg:sticky lg:top-20">
           <Card size="sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><ClipboardCheck size={16} className="text-brand-accent" aria-hidden="true" /> {isPlayer ? 'Tournament readiness' : 'Profile completeness'}</CardTitle>
