@@ -22,7 +22,7 @@ export default function MatchCard({ match, category, selected = false, compact =
   const pad = compact ? 'px-3' : 'px-4';
   const nextText = next ? `Next: ${next.category ?? category ?? ''} - ${formatNextSide(next.sides?.[0])} vs ${formatNextSide(next.sides?.[1])}` : '';
   return <article aria-label={[category, match.round].filter(Boolean).join(' · ')}
-    className={`min-w-0 divide-y divide-border rounded-xl border bg-card ${pad} text-foreground shadow-sm ${selected ? 'border-brand-accent ring-2 ring-brand-accent/40' : 'border-border'}`}>
+    className={`min-w-0 divide-y divide-border rounded-[8px] border bg-card ${pad} text-foreground shadow-sm ${selected ? 'border-brand-accent ring-2 ring-brand-accent/40' : 'border-border'}`}>
     <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-xs font-semibold uppercase tracking-wide">
       {when ? <><time dateTime={match.scheduledAt}>{dateFormat.format(when)} · {timeFormat.format(when)}</time>
         <span className="max-w-full truncate rounded px-2 py-1" style={{

@@ -99,8 +99,8 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
 .arena-dash .sv1-pill { background: var(--color-brand-accent); border-radius: var(--arena-control-radius); }
 .arena-dash .sv1-pill > span { display: none; }
 .arena-dash .sv1-ghost { background: var(--arena-tile); border-radius: var(--arena-control-radius); }
-/* .sv1 prefix keeps these controls at 4px over their rounded-lg classes. */
-.arena-dash .sv1 :is(.sv1-item, .sv1-profile-avatar, [aria-haspopup='menu']) { border-radius: var(--arena-control-radius); }
+/* .sv1 prefix keeps these controls at 4px over their rounded-lg classes. The profile avatar stays round. */
+.arena-dash .sv1 :is(.sv1-item, [aria-haspopup='menu']) { border-radius: var(--arena-control-radius); }
 .arena-dash .sv1-item[aria-current='page'],
 .arena-dash .sv1-item[aria-current='page'] svg { color: #fff; }
 .arena-dash .sv1-group-label { letter-spacing: .06em; }
@@ -135,7 +135,6 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
 /* Stat tiles read as a scoreboard: tinted, borderless, big numerals. */
 /* [data-slot] raises specificity above the rounded-xl mapping in section 6. */
 .arena-dash [data-slot='card'].stat-card { background: var(--arena-tile); border-color: transparent; border-radius: var(--arena-inner-radius); }
-.arena-dash .stat-card:hover { box-shadow: none; border-color: var(--arena-line); }
 .arena-dash .stat-card-label {
   font-size: 11px;
   font-weight: 500;
@@ -356,18 +355,7 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 .arena-dash .dashboard-overview a:focus-visible > .stat-card { border-color: var(--arena-ink); }
 
 @media (hover: hover) and (pointer: fine) {
-  .arena-dash .card-collection > [data-slot='card']:has(a[href], button:enabled):hover,
-  .arena-dash .dashboard-overview a:hover > .stat-card { border-color: var(--arena-ink); }
-
   @media (prefers-reduced-motion: no-preference) {
-    .arena-dash .card-collection > [data-slot='card']:has(a[href], button:enabled),
-    .arena-dash .dashboard-overview a > .stat-card {
-      transition: border-color .2s, transform .28s var(--arena-ease);
-    }
-
-    .arena-dash .card-collection > [data-slot='card']:has(a[href], button:enabled):hover,
-    .arena-dash .dashboard-overview a:hover > .stat-card { transform: translateY(-2px); }
-
     .arena-dash .dashboard-overview .admin-dashboard-link:hover svg { translate: 2px -2px; }
   }
 }
@@ -385,20 +373,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   .arena-dash .dashboard-overview > *:nth-child(4) { animation-delay: 180ms; }
   .arena-dash .dashboard-overview > *:nth-child(5) { animation-delay: 240ms; }
   .arena-dash .dashboard-overview > *:nth-child(n+6) { animation-delay: 300ms; }
-
-  /* Stat card number counter pop */
-  .arena-dash .stat-card-value {
-    animation: stat-pop .5s var(--arena-ease) backwards;
-    animation-delay: .15s;
-  }
-  @keyframes stat-pop {
-    from { opacity: 0; transform: scale(.85) translateY(6px); }
-  }
-
-  /* Interactive card surface transitions */
-  .arena-dash [data-slot='card']:not(.stat-card) {
-    transition: border-color .25s, transform .32s var(--arena-ease), box-shadow .32s;
-  }
 
   /* Progress bar grow animation */
   .arena-dash [role='progressbar'] > div {
@@ -434,16 +408,19 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   }
 }
 
-/* Card hover glow effect */
+/* Card hover: green outline and soft shadow, no movement. Doubled :hover outranks each card's resting styles. */
+.arena-dash :is(.glass-card, [data-slot='card']) { transition: border-color .18s ease-out, box-shadow .18s ease-out; }
 @media (hover: hover) and (pointer: fine) {
-  .arena-dash [data-slot='card']:not(.stat-card):hover {
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-brand-accent) 25%, transparent),
-                0 8px 24px -8px color-mix(in srgb, var(--color-brand-accent) 12%, transparent);
+  .arena-dash :is(.glass-card, [data-slot='card']):hover:hover {
+    border-color: var(--arena-ink);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--arena-ink) 30%, transparent), 0 10px 24px -10px rgb(12 70 25 / 28%);
   }
-  .dark .arena-dash [data-slot='card']:not(.stat-card):hover {
-    box-shadow: 0 0 0 1px rgb(140 215 151 / 20%),
-                0 8px 24px -8px rgb(140 215 151 / 8%);
+  .dark .arena-dash :is(.glass-card, [data-slot='card']):hover:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--arena-ink) 30%, transparent), 0 10px 24px -10px rgb(0 0 0 / 65%);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena-dash :is(.glass-card, [data-slot='card']) { transition: none; }
 }
 
 /* Dashboard insight gradient shimmer on hover */
@@ -683,7 +660,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 
 /* Number/money display scale pop on update */
 @media (prefers-reduced-motion: no-preference) {
-  .arena-dash .stat-card-value,
   .arena-dash dl dd {
     transition: transform .3s var(--arena-ease);
   }
@@ -923,12 +899,11 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 
 .arena-dash .glass-card {
   border: 1px solid color-mix(in srgb, var(--arena-ink) 10%, transparent);
-  border-radius: 24px;
+  border-radius: var(--arena-surface-radius);
   background: color-mix(in srgb, var(--card) 82%, transparent);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   box-shadow: 0 1px 2px rgb(18 47 32 / 5%), 0 12px 32px -12px rgb(18 47 32 / 14%);
-  transition: transform .2s ease-out, box-shadow .2s ease-out;
 }
 .arena-dash .glass-card[data-tint='green'] {
   background: linear-gradient(150deg, color-mix(in srgb, var(--arena-ink) 10%, var(--card)), color-mix(in srgb, var(--card) 85%, transparent));
@@ -940,7 +915,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   border-color: color-mix(in srgb, var(--arena-ink) 28%, transparent);
   background: linear-gradient(150deg, color-mix(in srgb, var(--arena-ink) 16%, var(--card)), color-mix(in srgb, var(--card) 88%, transparent));
 }
-.arena-dash .glass-card.lift:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgb(18 47 32 / 6%), 0 20px 44px -14px rgb(18 47 32 / 22%); }
 .arena-dash .glass-card:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--arena-ink) 45%, transparent), 0 12px 32px -12px rgb(18 47 32 / 14%); }
 
 /* Page entrance: stagger via --reveal-index, transform + opacity only. */
@@ -998,6 +972,16 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   background-size: .8rem .8rem;
 }
 
+/* Digit scramble: random digits overlay the real (hidden) text, so layout never moves. */
+.arena-dash .stat-scramble { position: relative; display: inline-block; }
+.arena-dash .stat-scramble[data-scramble] { -webkit-text-fill-color: transparent; }
+.arena-dash .stat-scramble[data-scramble]::after {
+  content: attr(data-scramble) / '';
+  position: absolute;
+  inset: 0;
+  -webkit-text-fill-color: currentColor;
+}
+
 /* Donut sweep: arcs transition from zero length on mount. */
 .arena-dash .donut-arc { transition: stroke-dasharray .6s ease-out, stroke-dashoffset .6s ease-out; }
 
@@ -1030,6 +1014,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   .arena-dash .reveal, .arena-dash .route-fade, .arena-dash .cross-fade { animation: none; }
   .arena-dash .shimmer::after { animation: none; }
   .arena-dash .donut-arc, .arena-dash .bar-fill, .arena-dash .pill-tabs .pill-indicator,
-  .arena-dash .glass-card, .arena-dash .stat-badge { transition: none; }
+  .arena-dash .stat-badge { transition: none; }
   .arena-dash .stat-badge { animation: none; }
 }
