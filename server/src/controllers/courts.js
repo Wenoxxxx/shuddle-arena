@@ -5,6 +5,10 @@ import { notifyUsers } from '../services/notifications.js';
 
 /** Request handlers for courts; single arena, no facilities collection. */
 export function createCourtsController(models) {
+  const rateChanged = (subject, hourlyRate) => notifyUsers(models, { roles: 'player' }, {
+    type: 'booking', title: 'Court rate updated', message: `${subject} now PHP ${hourlyRate.toLocaleString('en-US')} per hour for new bookings.`,
+    actionUrl: '/player/book',
+  });
 
   return {
     getCourts: async (req, res) => {
@@ -63,8 +67,11 @@ export function createCourtsController(models) {
       const court = await get(models.courts, req.params.id);
       await facilityAccess(models, req.user);
       if (['maintenance', 'inactive'].includes(req.input.status) && !req.input.statusNote) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a statusNote');
+      const previousRate = court.hourlyRate;
       Object.assign(court, req.input);
+      if (req.input.status === 'available') court.statusNote = '';
       await court.save();
+      if (previousRate !== court.hourlyRate) await rateChanged(`${court.name} is`, court.hourlyRate);
       recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_updated', reason: court.name });
       res.json({ data: court });
     },
@@ -78,16 +85,24 @@ export function createCourtsController(models) {
       recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_status_updated', reason: court.status });
       res.json({ data: court });
     },
+    patchCourtsRates: async (req, res) => {
+      await facilityAccess(models, req.user);
+      const { hourlyRate } = req.input;
+      const changed = await models.courts.find({ hourlyRate: { $ne: hourlyRate } }).select('name').lean();
+      await models.courts.updateMany({ _id: { $in: changed.map(court => court._id) } }, { $set: { hourlyRate } });
+      if (changed.length) await rateChanged('Every court is', hourlyRate);
+      for (const court of changed) {
+        recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_rate_updated', reason: court.name });
+      }
+      res.json({ data: { updated: changed.length } });
+    },
     patchCourtsByIdRate: async (req, res) => {
       const court = await get(models.courts, req.params.id);
       await facilityAccess(models, req.user);
       const previousRate = court.hourlyRate;
       court.hourlyRate = req.input.hourlyRate;
       await court.save();
-      if (previousRate !== court.hourlyRate) await notifyUsers(models, { roles: 'player' }, {
-        type: 'booking', title: 'Court rate updated', message: `${court.name} is now PHP ${court.hourlyRate.toLocaleString('en-US')} per hour for new bookings.`,
-        actionUrl: '/player/book',
-      });
+      if (previousRate !== court.hourlyRate) await rateChanged(`${court.name} is`, court.hourlyRate);
       recordActivity(models, { actorId: req.user._id, targetId: court._id, targetType: 'court', action: 'court_rate_updated', reason: court.name });
       res.json({ data: court });
     }
