@@ -32,7 +32,11 @@ test('a player reviews a range on mobile and keeps the date after a conflict', a
   });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/player/book');
-  await page.getByLabel('Date', { exact: true }).fill(date);
+  const day = new Date(date + 'T00:00:00');
+  const picker = page.locator('#booking-day');
+  await picker.click();
+  if (date.slice(0, 7) !== manilaDate().slice(0, 7)) await page.getByRole('button', { name: '›', exact: true }).click();
+  await page.getByRole('button', { name: day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) }).click();
   await expect(page.getByRole('heading', { name: 'TOURNAMENT ONGOING' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Arena Cup' })).toHaveAttribute('href', '/player/tournaments/cup');
   const scroll = page.getByRole('region', { name: 'Hourly court availability' });
@@ -49,6 +53,6 @@ test('a player reviews a range on mobile and keeps the date after a conflict', a
   await dialog.getByRole('button', { name: 'Request booking' }).click();
   await expect(page.getByText('This time was just taken')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Court 0, 10 am – 11 am, booked' })).toBeDisabled();
-  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(date);
+  await expect(picker).toContainText(day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }));
   expect(requests.at(-1)).toBe('?date=' + date);
 });

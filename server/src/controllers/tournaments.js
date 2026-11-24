@@ -1,3 +1,4 @@
+import { deletedUserIds, withoutDeletedEntries } from '../services/deleted-users.js';
 import { playerName } from '../../../shared/player-name.mjs';
 import { bestOfThree, scoringLockReason, stageRules } from '../services/category-formats.js';
 import { randomInt } from 'node:crypto';
@@ -758,6 +759,9 @@ export function createTournamentsController(models, connection, config) {
         tournamentId: query.tournamentId ? query.tournamentId : { $in: managedIds },
       });
 
+      // An entry that still holds a slot stays listed so the organizer can act on it.
+      Object.assign(filter, await withoutDeletedEntries(models, { tournamentId: tournamentFilter }, { status: { $nin: LIVE_ENTRY_STATUSES } }));
+
       const [entries, total, pendingPartnerCount] = await Promise.all([
         models.tournament_registrations.find(filter).select(registrationSelect)
           .sort({ submittedAt: -1, createdAt: -1, _id: -1 })
@@ -1100,7 +1104,7 @@ export function createTournamentsController(models, connection, config) {
       res.status(201).json({ data: request });
     },
 
-    getOrganizerRequests: (req, res) => {
+    getOrganizerRequests: async (req, res) => {
       const reviewer = req.user.roles.includes('staff') || isAdmin(req.user);
       // Reviewers see who asked; a player only ever lists their own requests.
       const withNames = async rows => {
@@ -1108,7 +1112,10 @@ export function createTournamentsController(models, connection, config) {
         const names = new Map(players.map(player => [String(player._id), playerName(player.profile)]));
         return rows.map(row => ({ ...row, playerName: names.get(String(row.playerId)) || 'Deleted player' }));
       };
-      return list(models.organizer_requests, reviewer ? {} : { playerId: req.user._id }, req, res, undefined, undefined, reviewer ? withNames : undefined);
+      const filter = reviewer
+        ? { playerId: { $nin: await deletedUserIds(models, await models.organizer_requests.distinct('playerId')) } }
+        : { playerId: req.user._id };
+      return list(models.organizer_requests, filter, req, res, undefined, undefined, reviewer ? withNames : undefined);
     },
 
     patchOrganizerRequestsById: async (req, res) => {

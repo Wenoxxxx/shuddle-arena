@@ -272,7 +272,7 @@ export default function UmpirePage() {
 
   return <Page>
     {confirmDialog}
-    <PageHeader eyebrow="Play" title="Umpire area" description="Your assigned court and its matches only. All times use Asia/Manila." />
+    <PageHeader title="Umpire area" description="Your assigned court and its matches only. All times use Asia/Manila." />
     {!dashboard ? <>
       {assignmentError && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
         {assignmentError}<Button size="sm" variant="outline" onClick={loadAssignments}>Retry</Button>

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/input';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog';
+import DatePicker from '../../components/shared/DatePicker';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { apiRequest } from '../../lib/api';
-import { manilaDate, rangesFromHours, slotStart, toggleHour, validCalendarDate } from '../../../../shared/booking-calendar.mjs';
+import { manilaDate, rangesFromHours, slotStart, toggleHour } from '../../../../shared/booking-calendar.mjs';
 import './booking-calendar.css';
 
 const time = hour => (hour % 12 || 12) + (hour % 24 < 12 ? ' am' : ' pm');
@@ -126,15 +126,15 @@ export default function BookCourtsPage() {
       else setNotice(error.message);
     } finally { setSaving(false); }
   }
-  return <Page className="booking-page"><PageHeader eyebrow="Play" title="Book a Court" description="Select open hours on one or more courts and times, then review your booking." />
+  return <Page className="booking-page"><PageHeader title="Book a Court" description="Select open hours on one or more courts and times, then review your booking." />
     {result?.ongoingTournaments?.length > 0 && <aside className="booking-live" aria-labelledby="booking-live-title">
       <h2 id="booking-live-title">TOURNAMENT ONGOING</h2>
       <ul>{result.ongoingTournaments.map(event => <li key={event._id}><Link to={'/player/tournaments/' + event._id}>{event.name}</Link></li>)}</ul>
     </aside>}
     <div className="booking-toolbar"><small>Times in Asia/Manila (UTC+8)</small></div>
     <section className="booking-panel" aria-label="Court availability">
-      <div className="booking-controls"><label>Date<Input type="date" min={manilaDate()} max={manilaDate(new Date(), 30)} value={date}
-        onChange={event => { if (validCalendarDate(event.target.value)) { clearSelection(); setDate(event.target.value); setEarlier(false); } }} /></label>
+      <div className="booking-controls"><div className="w-48"><label htmlFor="booking-day">Date</label><DatePicker id="booking-day" label="Date" required min={manilaDate()} max={manilaDate(new Date(), 30)} value={date}
+        onChange={next => { clearSelection(); setDate(next); setEarlier(false); }} /></div>
         <label>Filter courts<select value={courtId} onChange={event => { setCourtId(event.target.value); }}>
           <option value="">All courts</option>{result?.data?.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}</select></label></div>
       {!result ? <p role="status">Loading availability…</p> : result.error ? <p role="alert">{result.error} <Button onClick={refresh}>Retry</Button></p>
