@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../app/auth';
 import { dashboardPath } from '../lib/api';
@@ -17,6 +17,8 @@ export default function DashboardLayout({ role = 'superadmin' }) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [signOutRequest, setSignOutRequest] = useState(0);
   const contentRef = useRef(null);
+  // The scroll pane outlives each route, so a new page would open at the last one's position.
+  useLayoutEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [location.pathname]);
   const roleConfig = { ...getRoleConfig(role), displayName: currentUser?.label };
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
