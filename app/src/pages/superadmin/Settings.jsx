@@ -7,6 +7,7 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { SecretInput } from '../../components/ui/secret-input';
 import Page from '../../components/shared/Page';
+import Pager from '../../components/shared/Pager';
 import PageHeader from '../../components/shared/PageHeader';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { ACCOUNT_TABS, AccountSection } from '../../components/shared/AccountSettings';
@@ -56,9 +57,12 @@ function currentValue(integration, field) {
   return entry.configured ? 'Current: saved' : '';
 }
 
+const HISTORY_PAGE_SIZE = 10;
+
 function IntegrationsPanel() {
   const [integrations, setIntegrations] = useState(null);
   const [history, setHistory] = useState([]);
+  const [historyPage, setHistoryPage] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -98,6 +102,7 @@ function IntegrationsPanel() {
     const [{ data }, { data: changes }] = await Promise.all([integrationApi.list(), integrationApi.history()]);
     setIntegrations(data);
     setHistory(changes);
+    setHistoryPage(0); // The change just made is on the first page.
     return data;
   };
 
@@ -224,6 +229,8 @@ function IntegrationsPanel() {
     </form>;
   };
 
+  const historyPages = Math.ceil(history.length / HISTORY_PAGE_SIZE);
+
   return (
     <>
       <Card >
@@ -287,6 +294,7 @@ function IntegrationsPanel() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Activity size={19} className="text-brand-accent" /> Integration activity</CardTitle>
           <CardDescription>Recent changes, newest first. Times shown in your local timezone.</CardDescription>
+          {historyPages > 1 && <CardAction><Pager page={historyPage} pageCount={historyPages} label={`Page ${historyPage + 1} of ${historyPages}`} name="integration activity page" onPrev={() => setHistoryPage(historyPage - 1)} onNext={() => setHistoryPage(historyPage + 1)} /></CardAction>}
         </CardHeader>
         <CardContent>
           {historyLoading ? (
@@ -299,7 +307,7 @@ function IntegrationsPanel() {
             </div>
           ) : (
             <ol className="space-y-3">
-              {history.map(entry => {
+              {history.slice(historyPage * HISTORY_PAGE_SIZE, (historyPage + 1) * HISTORY_PAGE_SIZE).map(entry => {
                 const label = integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key);
                 const credentialsChanged = entry.action === 'credentials_updated';
                 const Icon = credentialsChanged ? KeyRound : entry.enabled ? Power : PowerOff;

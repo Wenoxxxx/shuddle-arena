@@ -28,11 +28,11 @@ export default function PageHeader({ title, description, actions, center = false
   return (
     <>
       <span ref={sentinelRef} aria-hidden="true" className="absolute" />
-      <div data-page-header data-stuck={stuck || undefined} className="flex flex-col gap-1.5">
+      <div data-page-header data-stuck={stuck || undefined} className="flex flex-col">
         {/* Below md the row dissolves so the lead can sit between title and actions. */}
         <div className="page-header-row max-md:contents md:flex md:items-center md:justify-between md:gap-4">
           <div className="page-header-title min-w-0">{heading}</div>
-          {actions && <div className="page-header-actions flex w-full min-w-0 flex-wrap items-center gap-2 max-md:order-last md:w-auto md:max-w-full md:justify-end">{actions}</div>}
+          {actions && <div className="page-header-actions flex w-full min-w-0 flex-wrap items-center gap-2 max-md:order-last max-md:mt-2 md:w-auto md:max-w-full md:justify-end">{actions}</div>}
         </div>
         {lead}
       </div>
