@@ -1,5 +1,5 @@
 import GlassCard from './GlassCard';
-import { useCountUp } from '../../hooks/use-count-up';
+import { useScramble } from '../../hooks/use-scramble';
 
 const ACCENT_ICON = {
   green: 'text-brand-accent',
@@ -10,18 +10,9 @@ const ACCENT_ICON = {
   red: 'text-red-600 dark:text-red-400',
 };
 
-const toNumber = value => {
-  const parsed = Number(String(value).replace(/[^0-9.]/g, ''));
-  return Number.isFinite(parsed) && String(value).match(/\d/) ? parsed : null;
-};
-
 export default function StatCard({ title, value, icon: Icon, trend, trendLabel, accent = 'green', revealIndex }) {
   const tone = trend?.startsWith('+') ? 'bg-green-100 text-green-700' : trend?.startsWith('-') ? 'bg-red-100 text-red-700' : 'bg-muted text-muted-foreground';
-  const numeric = toNumber(value);
-  const counted = useCountUp(numeric ?? 0, current => {
-    const rounded = Math.round(current).toLocaleString('en-PH');
-    return numeric === null ? value : String(value).replace(/[\d,]+(\.\d+)?/, rounded);
-  });
+  const valueRef = useScramble(String(value ?? ''));
 
   return (
     <GlassCard className="stat-card card-tint flex h-full flex-col gap-1.5 p-4 sm:p-5" revealIndex={revealIndex}>
@@ -31,7 +22,7 @@ export default function StatCard({ title, value, icon: Icon, trend, trendLabel, 
       </div>
 
       <h3 className="stat-card-value font-display text-3xl font-bold tracking-tight tabular-nums text-brand-accent">
-        {numeric === null ? value : counted}
+        <span ref={valueRef} className="stat-scramble">{value}</span>
       </h3>
 
       <div className="mt-auto flex min-h-5 flex-wrap items-center gap-1.5">

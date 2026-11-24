@@ -7,7 +7,7 @@ import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import DashboardTrend from '../../components/dashboard/DashboardTrend';
 import SectionCard from '../../components/dashboard/SectionCard';
 import ListItemCard, { EmptyState } from '../../components/dashboard/ListItemCard';
-import DashboardBars from '../../components/dashboard/DashboardBars';
+import DashboardDonut from '../../components/dashboard/DashboardDonut';
 import { ChartSkeleton, ListRowsSkeleton } from '../../components/dashboard/SkeletonBlocks';
 import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
@@ -83,10 +83,10 @@ export default function Dashboard() {
   const paidCount = overview ? overview.paymentTotals.reduce((sum, item) => sum + item.count, 0) : null;
   const paidRevenue = overview ? overview.paymentTotals.filter(item => item._id === 'PHP').reduce((sum, item) => sum + item.amount, 0) : null;
   const audienceData = audience ? [
-    { name: 'Players', value: audience.players, tone: 'green' },
-    { name: 'Owners', value: audience.owners, tone: 'blue' },
-    { name: 'Organizers', value: audience.organizers, tone: 'purple' },
-    { name: 'Staff', value: audience.staff, tone: 'amber' },
+    { label: 'Players', value: audience.players, tone: 'green' },
+    { label: 'Owners', value: audience.owners, tone: 'blue' },
+    { label: 'Organizers', value: audience.organizers, tone: 'purple' },
+    { label: 'Staff', value: audience.staff, tone: 'amber' },
   ].sort((a, b) => b.value - a.value) : [];
   return <Page className="admin-dashboard dashboard-overview">
     <PageHeader overview title="Platform overview" description="A live snapshot of accounts, venues, bookings, and administrative activity."
@@ -118,7 +118,7 @@ export default function Dashboard() {
                 <p className="font-display text-3xl tabular-nums tracking-tight">{audience.total.toLocaleString()}</p>
                 <p className="text-xs text-muted-foreground">Total accounts</p>
               </div>
-              <DashboardBars rows={audienceData.map(entry => ({ label: entry.name, value: entry.value, total: audience.total, tone: entry.tone }))} />
+              <DashboardDonut pie segments={audienceData} />
             </div>
           ) : <p className="py-8 text-center text-sm text-muted-foreground">Account totals are unavailable.</p>}
         {overview && !overviewLoading ? <p className="mt-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">{overview.courts} courts · <Link to="/superadmin/courts" className="font-medium text-brand-accent hover:underline">Courts</Link></p> : null}
