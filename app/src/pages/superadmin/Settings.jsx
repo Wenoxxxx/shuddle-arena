@@ -250,7 +250,7 @@ function IntegrationsPanel() {
              const customisable = ['google', 'resend', 'recaptcha', 'leaflet'].includes(key);
              return <div key={key}>
               {integrationMeta[key]?.group && key === integrationDisplayKeys(integrations).find(candidate => integrationMeta[candidate]?.group === integrationMeta[key]?.group) && <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-[0.15em] text-brand-text-mute first:mt-0">{integrationMeta[key].group}</h3>}
-              <Card size="sm" className={editor === key ? 'ring-brand-accent/40' : 'transition-shadow hover:ring-brand-accent/30'}>
+              <Card size="sm" className={editor === key ? 'ring-brand-accent/40' : undefined}>
                 <CardHeader>
                   <div className="flex min-w-0 items-start gap-3">
                     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={19} aria-hidden="true" /></span>

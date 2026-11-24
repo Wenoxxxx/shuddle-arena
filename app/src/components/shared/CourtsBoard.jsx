@@ -104,7 +104,7 @@ export default function CourtsBoard({ api, description, extraActions, reloadSign
       </CardHeader>
       <CardContent>
         {loading ? <div role="status" aria-label="Loading courts" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-5 w-2/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-8 w-1/2" /><Skeleton className="h-9 w-full" /></CardContent></Card>)}</div>
-          : courts.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{courts.map(court => <Card key={court._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+          : courts.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{courts.map(court => <Card key={court._id} size="sm" className="min-w-0">
             <CardHeader>
               <CardTitle className="font-display text-lg">{court.name}</CardTitle>
               <CardDescription className="capitalize">Court {court.courtNumber} · {court.type}{court.openTime && <span className="tabular-nums"> · {court.openTime}–{court.closeTime}</span>}</CardDescription>

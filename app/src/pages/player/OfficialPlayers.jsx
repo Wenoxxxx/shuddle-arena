@@ -142,11 +142,10 @@ export default function OfficialPlayersPage() {
       </Button>
       <PageHeader
         center
-        eyebrow={tournamentName || 'Tournament'}
         title="Tournament players"
         description={rows === null
           ? 'Loading players…'
-          : `Browse all ${players.length} participating players, view their events, or click a player to inspect their full profile.`}
+          : `${tournamentName ? `${tournamentName} · ` : ''}Browse all ${players.length} participating players, view their events, or click a player to inspect their full profile.`}
       />
 
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}

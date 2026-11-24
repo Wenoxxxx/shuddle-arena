@@ -119,7 +119,7 @@ export default function StaffPage() {
         <div className="grid gap-4 md:grid-cols-2">{loading ? <div role="status" aria-label="Loading staff assignments" className="contents">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-3 w-full" /><Skeleton className="h-9 w-32" /></CardContent></Card>)}</div> : visibleStaff.map(item => {
           const name = playerName(item.user?.profile) || 'Unassigned staff';
           const email = item.user?.email;
-          return <Card key={item._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+          return <Card key={item._id} size="sm" className="min-w-0">
             <CardHeader>
               <CardTitle>{name}</CardTitle>
               <CardDescription className="break-all text-xs">{email}</CardDescription>

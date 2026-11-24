@@ -75,7 +75,7 @@ export function PlayerTournamentDetail() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Compete" title="Tournament details" />
+      <PageHeader title="Tournament details" />
 
       <Button variant="link" size="sm" className="w-fit h-auto p-0 text-brand-accent" onClick={() => navigate(-1)}>
         <ArrowLeft size={14} /> Back
@@ -310,7 +310,6 @@ export default function TournamentsPage() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Compete"
         title="Tournaments"
         description="Browse badminton events and find your next competition."
       />

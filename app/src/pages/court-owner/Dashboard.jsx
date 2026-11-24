@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowUpRight, CalendarDays, Clock, DollarSign } from 'lucide-react';
+import { Activity, ArrowUpRight, CalendarDays, Clock, DollarSign, Wallet } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/Button';
 import StatCard from '../../components/dashboard/StatCard';
@@ -38,15 +38,17 @@ export default function Dashboard() {
   // shortcut: first 100 bookings of the day only, add server-side totals if an arena exceeds that
   const bookings = useApiQuery(`/bookings?date=${today}&limit=100`);
   const summary = useApiQuery(`/bookings/summary?month=${today.slice(0, 7)}`);
+  const revenue = useApiQuery(`/bookings/revenue?month=${today.slice(0, 7)}`);
   const [now] = useState(() => Date.now());
-  const loading = courts.loading || bookings.loading;
+  const loading = courts.loading || bookings.loading || summary.loading || revenue.loading;
   const skeleton = useSkeletonTiming(loading);
   const chartSkeleton = useSkeletonTiming(summary.loading);
-  const error = courts.error || bookings.error || summary.error;
+  const error = courts.error || bookings.error || summary.error || revenue.error;
 
   const live = bookings.data.filter(booking => !['cancelled', 'no_show'].includes(booking.status));
   const upcoming = live.filter(booking => new Date(booking.endAt).getTime() >= now).sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
   const paidToday = live.filter(booking => booking.paymentStatus === 'paid').reduce((sum, booking) => sum + Number(booking.amount ?? 0), 0);
+  const paidBookings = revenue.data.payments?.find(item => item.status === 'paid')?.count ?? 0;
   const online = courts.data.filter(court => ['available', 'booked'].includes(court.status)).length;
   const monthDays = summary.data.map(day => ({ ...day, hours: day.bookedMinutes / 60 }));
   const monthHours = monthDays.reduce((sum, day) => sum + day.hours, 0);
@@ -62,12 +64,12 @@ export default function Dashboard() {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label="Arena statistics" aria-busy={loading} aria-live="polite">
-        {skeleton ? [['Bookings today', CalendarDays], ['Paid today', DollarSign], ['Courts online', Activity], ['Booked hours this month', Clock]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />)
+        {skeleton ? [['Bookings today', CalendarDays], ['Booked hours this month', Clock], ['Paid today (PHP)', DollarSign], ['Revenue this month (PHP)', Wallet]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />)
           : !loading ? <>
             <StatCard title="Bookings today" value={String(live.length)} icon={CalendarDays} accent="blue" trendLabel={`${upcoming.length} still ahead`} revealIndex={0} />
-            <StatCard title="Paid today (PHP)" value={peso(paidToday)} icon={DollarSign} accent="amber" trendLabel="from today's bookings" revealIndex={1} />
-            <StatCard title="Courts online" value={`${online} / ${courts.data.length}`} icon={Activity} accent="teal" trendLabel="available or booked" revealIndex={2} />
-            <StatCard title="Booked hours this month" value={summary.error ? '—' : monthHours.toLocaleString('en-PH', { maximumFractionDigits: 1 })} icon={Clock} accent="green" trendLabel="active bookings" revealIndex={3} />
+            <StatCard title="Booked hours this month" value={summary.error ? '—' : monthHours.toLocaleString('en-PH', { maximumFractionDigits: 1 })} icon={Clock} accent="green" trendLabel="active bookings" revealIndex={1} />
+            <StatCard title="Paid today (PHP)" value={peso(paidToday)} icon={DollarSign} accent="amber" trendLabel="from today's bookings" revealIndex={2} />
+            <StatCard title="Revenue this month (PHP)" value={revenue.error ? '—' : peso(revenue.data.collected ?? 0)} icon={Wallet} accent="teal" trendLabel={revenue.error ? 'unavailable' : `${paidBookings} paid ${paidBookings === 1 ? 'booking' : 'bookings'}`} revealIndex={3} />
           </> : null}
       </section>
 
@@ -78,7 +80,7 @@ export default function Dashboard() {
               : <DashboardTrend rows={monthDays} from={monthStart} to={lastDay.toISOString().slice(0, 10)} metrics={chartMetrics} />}
         </SectionCard>
 
-        <SectionCard title="Courts" subtitle="Status and bookings today" viewAll={{ to: '/court-owner/courts', label: 'Manage' }} revealIndex={5}>
+        <SectionCard title="Courts" subtitle={loading || courts.error ? 'Status and bookings today' : `${online} of ${courts.data.length} online · bookings today`} viewAll={{ to: '/court-owner/courts', label: 'Manage' }} revealIndex={5}>
           {skeleton ? <ListRowsSkeleton label="Loading courts" rows={3} /> : courts.data.length ? <ol className="space-y-1">{courts.data.map((court, index) => (
             <li key={court._id} className="reveal" style={{ '--reveal-index': index }}>
               <ListItemCard
