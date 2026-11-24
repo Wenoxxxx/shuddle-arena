@@ -39,11 +39,12 @@ export function pictureRouter(models, connection, config, auth) {
     res.json({ data: { path: `/profile/pictures/${subjectId}/content?${params}`, expiresAt: new Date(expires * 1000) } });
   });
   router.get(`${base}/content`, auth, authorize, async (req, res) => {
-    const { fileId, audit, claims, subjectId, entryId } = req.picture;
+    const { fileId, audit, claims, subjectId, entryId, size } = req.picture;
     if (!fileId || !verifyDocumentToken(config, { ...claims, token: req.query.token })) {
       fail(403, 'FORBIDDEN', 'This picture link is invalid or expired');
     }
-    if (audit) await models.admin_audit.create({
+    // Thumbnails only fill list rows, so only a full-size read is worth an audit row.
+    if (audit && size === 'full') await models.admin_audit.create({
       actorId: req.user._id, targetId: subjectId, targetType: 'user', action: 'profile_picture_viewed',
       reason: entryId ? `Registration review ${entryId}` : 'Super Admin profile picture view', before: '', after: '',
     });

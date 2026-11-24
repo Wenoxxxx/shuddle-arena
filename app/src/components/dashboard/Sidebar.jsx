@@ -22,7 +22,7 @@ function basePathFor(homePath) {
  * profile popover (the theme switch lives in Header).
  * Keeps dashboard contract: role routes, mobile drawer, collapse, sign-out dialog.
  */
-export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, signOutRequest = 0, userEmail = '' }) {
+export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, signOutRequest = 0, userEmail = '', userId = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -251,6 +251,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
          <div className="mt-auto shrink-0 border-t border-border pt-2">
            <div>
             <SidebarProfileMenu
+              userId={userId}
               displayName={displayName}
               roleLabel={roleConfig.label}
               userEmail={userEmail}

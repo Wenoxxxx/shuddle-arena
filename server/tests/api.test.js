@@ -2471,6 +2471,10 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     await admin.agent.get('/api' + link).expect(403);
     const thumb = await organizer.agent.get('/api' + link).expect(200);
     assert.equal((await sharp(thumb.body).metadata()).width, 96);
+    // A thumbnail in a list is not audited; opening the full picture is.
+    assert.equal(await models.admin_audit.countDocuments({ action: 'profile_picture_viewed', actorId: organizer.user._id, targetId: player.user._id }), 0);
+    const fullLink = (await organizer.agent.get(base + '/url?size=full&entryId=' + entry._id).expect(200)).body.data.path;
+    await organizer.agent.get('/api' + fullLink).expect(200);
     assert.equal(await models.admin_audit.countDocuments({ action: 'profile_picture_viewed', actorId: organizer.user._id, targetId: player.user._id }), 1);
     const adminLink = (await admin.agent.get(base + '/url').expect(200)).body.data.path;
     await admin.agent.get('/api' + adminLink).expect(200);

@@ -1,29 +1,24 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ImageUp, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { profileApi } from '../../lib/api';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { refreshPictures, usePictureUrl } from '../../hooks/use-picture-url';
+import { Skeleton } from '../ui/skeleton';
 import InitialsAvatar from './InitialsAvatar';
 
 const menuItem = 'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:opacity-50';
 
 /** Profile picture (signed URL) with initials fallback; `editable` adds a pencil button for upload, replace and remove. */
 export default function PrivatePicture({ subjectId, entryId, profile, editable = false, size = 'thumb', className = '' }) {
-  const [url, setUrl] = useState('');
-  const [failed, setFailed] = useState(false);
+  const { url, error: urlError, loading, key } = usePictureUrl(subjectId, { size, entryId });
+  const [brokenKey, setBrokenKey] = useState(null);
+  const failed = brokenKey === key;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [revision, setRevision] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const input = useRef(null);
   const hint = useId();
   const dimensions = size === 'full' ? 'size-24 text-2xl ring-4 ring-card' : 'size-12 text-base';
-  useEffect(() => {
-    let active = true;
-    if (subjectId) profileApi.pictureUrl(subjectId, size, entryId)
-      .then(value => { if (active) { setUrl(value); setFailed(false); setError(''); } })
-      .catch(failure => { if (active) setError(failure.message); });
-    return () => { active = false; };
-  }, [subjectId, entryId, size, revision]);
 
   async function change(file) {
     setError('');
@@ -32,8 +27,7 @@ export default function PrivatePicture({ subjectId, entryId, profile, editable =
     try {
       if (file) await profileApi.uploadPicture(subjectId, file);
       else await profileApi.removePicture(subjectId);
-      setUrl('');
-      setRevision(value => value + 1);
+      await refreshPictures(subjectId);
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
@@ -41,9 +35,9 @@ export default function PrivatePicture({ subjectId, entryId, profile, editable =
   return <div className={`flex min-w-0 flex-col gap-2 ${className}`}>
     <div className="relative w-fit shrink-0">
       {url && !failed
-        ? <img src={url} crossOrigin="use-credentials" referrerPolicy="no-referrer" alt="Profile picture" onError={() => setFailed(true)}
+        ? <img src={url} alt="Profile picture" decoding="sync" onError={() => setBrokenKey(key)}
             className={`shrink-0 rounded-full object-cover ${dimensions}`} />
-        : <InitialsAvatar profile={profile} name={profile?.name} className={dimensions} />}
+        : loading ? <Skeleton className={`shrink-0 rounded-full ${dimensions}`} /> : <InitialsAvatar profile={profile} name={profile?.name} className={dimensions} />}
       {editable && subjectId && <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger render={<button type="button" aria-label="Edit profile picture" disabled={busy}
           className="absolute -bottom-0.5 -right-0.5 grid size-8 place-items-center rounded-full border-2 border-card bg-brand-accent text-white shadow-sm transition-colors hover:bg-[#094d12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-70" />}>
@@ -69,5 +63,6 @@ export default function PrivatePicture({ subjectId, entryId, profile, editable =
       if (file) void change(file);
     }} />}
     {error && <p role="alert" className="max-w-xs break-words text-xs text-destructive">{error}</p>}
+    {urlError && <p role="alert" className="max-w-xs break-words text-xs text-destructive">{urlError}</p>}
   </div>;
 }

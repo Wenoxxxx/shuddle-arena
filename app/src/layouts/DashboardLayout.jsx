@@ -43,6 +43,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           onToggleCollapse={toggleSidebarCollapse}
           signOutRequest={signOutRequest}
           userEmail={currentUser.email}
+          userId={currentUser.id}
         />
 
         <div className="dash-column relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-[#101a13] transition-all duration-200">
@@ -52,6 +53,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
             onMenuClick={toggleSidebar}
             onToggleCollapse={toggleSidebarCollapse}
             isSidebarCollapsed={isSidebarCollapsed}
+            userId={currentUser.id}
           />
 
           <main ref={contentRef} className={`dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6 ${role === 'superadmin' ? 'superadmin-shell' : ''}`}>
