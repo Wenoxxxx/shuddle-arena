@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { profileApi } from '../../lib/api';
+import { setPictureViewer } from '../../hooks/use-picture-url';
 import InitialsAvatar from './InitialsAvatar';
 import PrivatePicture from './PrivatePicture';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); setPictureViewer(crypto.randomUUID()); vi.restoreAllMocks(); });
 
 it('uses fixed initials for public players and never requests their pictures', () => {
   const link = vi.spyOn(profileApi, 'pictureUrl');
@@ -21,7 +22,7 @@ it('uploads, replaces and removes a managed picture and falls back if the image 
   const upload = vi.spyOn(profileApi, 'uploadPicture').mockImplementation(async () => { url = '/signed-picture'; });
   vi.spyOn(profileApi, 'removePicture').mockImplementation(async () => { url = ''; });
   render(<PrivatePicture subjectId="managed" profile={profile} editable />);
-  expect(screen.getByText('JS')).toBeTruthy();
+  expect(await screen.findByText('JS')).toBeTruthy();
   const file = new File(['picture'], 'picture.jpg', { type: 'image/jpeg' });
   const choose = () => fireEvent.change(screen.getByLabelText('Profile picture file'), { target: { files: [file] } });
   choose();

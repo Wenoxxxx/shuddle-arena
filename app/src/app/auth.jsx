@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authApi } from '../lib/api';
+import { prefetchPictures, setPictureViewer } from '../hooks/use-picture-url';
 import { applyTheme } from '../hooks/theme-storage';
 
 const AuthContext = createContext(null);
@@ -8,11 +9,14 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const refresh = useCallback(() => authApi.me().then(({ data }) => {
+  const refresh = useCallback(() => authApi.me().then(async ({ data }) => {
+      setPictureViewer(data.id);
+      await prefetchPictures([data.id]);
       setCurrentUser(data);
       setError(null);
       return data;
     }).catch(failure => {
+      setPictureViewer();
       setCurrentUser(null);
       setError(failure.status === 401 ? null : failure.message);
       return null;
@@ -23,6 +27,7 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     await authApi.logout();
     applyTheme('light');
+    setPictureViewer();
     setCurrentUser(null);
   }, []);
   const value = useMemo(() => ({ currentUser, loading, error, refresh, logout }), [currentUser, loading, error, refresh, logout]);

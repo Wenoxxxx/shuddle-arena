@@ -21,6 +21,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import DatePicker from '../../components/shared/DatePicker';
 import DriveFolderButton from '../../components/shared/DriveFolderButton';
+import { prefetchPictures } from '../../hooks/use-picture-url';
 import { driveApi, profileApi, verificationApi } from '../../lib/api';
 import PlayerRecord from '../../components/tournament/PlayerRecord';
 import VerificationStatus from '../../components/verification/VerificationStatus';
@@ -164,7 +165,7 @@ export default function Profile({ role = 'User' }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([profileApi.get(), profileApi.documents(), profileApi.teams(), profileApi.regions(), verificationApi.status().catch(() => ({ data: null }))])
+    Promise.all([profileApi.get().then(async result => { await prefetchPictures([result.data.id], { size: 'full' }); return result; }), profileApi.documents(), profileApi.teams(), profileApi.regions(), verificationApi.status().catch(() => ({ data: null }))])
       .then(([account, docs, teamNames, regions, verificationStatus]) => {
         if (!active) return;
         setProfile(account.data);
@@ -313,7 +314,7 @@ export default function Profile({ role = 'User' }) {
   ];
   const identityLocked = verification && ['pending', 'verified'].includes(verification.status);
 
-  const detailsForm = <Card>
+  const detailsForm = <Card className="pb-0">
     <CardHeader className="border-b">
       <CardTitle>Profile details</CardTitle>
       <CardDescription>Birthdate and sex are required before entering tournaments.</CardDescription>
