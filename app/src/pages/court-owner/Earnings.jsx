@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { BadgeDollarSign, Download, ExternalLink, FileText, RotateCcw, Wallet } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
-import DashboardBars from '../../components/dashboard/DashboardBars';
 import DashboardTrend from '../../components/dashboard/DashboardTrend';
+import PaymentBreakdown from '../../components/dashboard/PaymentBreakdown';
 import SectionCard from '../../components/dashboard/SectionCard';
 import { ChartSkeleton } from '../../components/dashboard/SkeletonBlocks';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
+import DriveFolderButton from '../../components/shared/DriveFolderButton';
 import DatePicker from '../../components/shared/DatePicker';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -26,11 +27,11 @@ const trendMetrics = [
 ];
 // Fixed order so the breakdown reads the same every month, even when a status has no bookings.
 const paymentRows = [
-  { status: 'paid', label: 'Paid', tone: 'green' },
-  { status: 'pending', label: 'Pending', tone: 'amber' },
-  { status: 'unpaid', label: 'Unpaid', tone: 'red' },
-  { status: 'refunded', label: 'Refunded', tone: 'gray' },
-  { status: 'partially_refunded', label: 'Partially refunded', tone: 'purple' },
+  { status: 'paid', label: 'Paid' },
+  { status: 'pending', label: 'Pending' },
+  { status: 'unpaid', label: 'Unpaid' },
+  { status: 'refunded', label: 'Refunded' },
+  { status: 'partially_refunded', label: 'Partially refunded' },
 ];
 const reportStatusTones = { ready: 'success', queued: 'neutral', processing: 'info', failed: 'danger' };
 
@@ -52,14 +53,13 @@ export default function EarningsPage() {
   const revenue = useApiQuery(`/bookings/revenue?month=${month}`);
   const before = useApiQuery(`/bookings/revenue?month=${previousMonth(month)}`);
   const reports = useApiQuery('/reports?limit=10');
-  const { requestDownload, saveToDrive, notice, dialog } = useReportDownload();
+  const { requestDownload, notice, dialog } = useReportDownload();
 
   const loading = revenue.loading;
   // Bookings can be paid ahead of their date, so keep the whole month in view.
   const chartEnd = monthEnd(month);
   const data = loading ? {} : revenue.data;
   const payments = paymentRows.map(row => ({ ...row, count: 0, amount: 0, ...data.payments?.find(item => item.status === row.status) }));
-  const paymentTotal = payments.reduce((sum, row) => sum + row.amount, 0);
   const paidCount = payments[0].count;
   const outstandingCount = payments[1].count + payments[2].count;
 
@@ -87,7 +87,6 @@ export default function EarningsPage() {
     ],
     filename: `earnings-report-${month}`,
   };
-  const generate = () => saveToDrive(report).then(reports.reload);
 
   return (
     <Page>
@@ -96,8 +95,8 @@ export default function EarningsPage() {
         description="Booking revenue, payment status, and saved reports for your arena."
         actions={<>
           <div className="w-44"><DatePicker mode="month" required label="Month" value={month} max={thisMonth} onChange={setMonth} /></div>
-          <Button variant="outline" className="w-fit" disabled={loading || Boolean(revenue.error)} onClick={() => requestDownload(report)}><Download size={16} aria-hidden="true" /> Export PDF</Button>
-          <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" disabled={loading || Boolean(revenue.error)} onClick={generate}><FileText size={16} aria-hidden="true" /> Generate report</Button>
+          <DriveFolderButton connectPath="/court-owner/profile" />
+          <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" disabled={loading || Boolean(revenue.error)} onClick={() => requestDownload({ ...report, onSaved: reports.reload })}><Download size={16} aria-hidden="true" /> Export PDF</Button>
         </>}
       />
       <ReportNotice notice={notice} />
@@ -120,17 +119,7 @@ export default function EarningsPage() {
         </SectionCard>
 
         <SectionCard title="Payment status" subtitle={`Where booking money stands, ${monthName(month)}`}>
-          {loading ? <ChartSkeleton label="Loading payment status" /> : (
-            <div className="space-y-4">
-              <div role="status">
-                <p className="font-display text-3xl tabular-nums tracking-tight">{peso(paymentTotal)}</p>
-                <p className="text-xs text-muted-foreground">Total booking value</p>
-              </div>
-              <DashboardBars format={peso} rows={payments
-                .filter(row => row.count || ['paid', 'pending', 'unpaid'].includes(row.status))
-                .map(row => ({ label: row.label, value: row.amount, total: paymentTotal, tone: row.tone, detail: `${row.count} ${row.count === 1 ? 'booking' : 'bookings'}` }))} />
-            </div>
-          )}
+          {loading ? <ChartSkeleton label="Loading payment status" /> : <PaymentBreakdown rows={payments} format={peso} />}
         </SectionCard>
       </div>
 
@@ -138,7 +127,6 @@ export default function EarningsPage() {
         <CardHeader>
           <CardTitle>Generated reports</CardTitle>
           <CardDescription>Reports you saved to Google Drive, newest first</CardDescription>
-          <CardAction><Button variant="ghost" size="sm" className="gap-1 text-brand-accent" disabled={loading || Boolean(revenue.error)} onClick={generate}><FileText size={14} aria-hidden="true" /> New report</Button></CardAction>
         </CardHeader>
         <CardContent>
           {reports.error && <p role="alert" className="text-sm text-destructive">{reports.error}</p>}
@@ -156,7 +144,7 @@ export default function EarningsPage() {
                 </li>
               ))}
             </ol>
-          ) : <p className="py-6 text-center text-sm text-muted-foreground">No reports yet. Generate one to save it to Google Drive.</p>}
+          ) : <p className="py-6 text-center text-sm text-muted-foreground">No reports yet. Export a PDF to save one to Google Drive.</p>}
         </CardContent>
       </Card>
     </Page>
