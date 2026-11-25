@@ -6,7 +6,7 @@ Status as of 2026-11-25: checks done, **nothing deployed yet**.
 ## Continue here
 
 - [x] Branch: deploy `deploy/test-qa` as is, without merging `main`. It is QA only and lacks PRs #122 and #123.
-- [x] Database: separate `shuddle_arena_test` (see Warnings).
+- [x] Database: the existing `shuddle_arena`. QA actions change real data (see Warnings).
 - [x] Push: `git push -u origin deploy/test-qa`.
 - [ ] Allow Render's outbound IPs in Atlas and deploy the API on Render.
 - [ ] Open `https://YOUR-API.onrender.com/api/health` and expect `ok`.
@@ -36,6 +36,8 @@ Both hosts use the branch `deploy/test-qa`. A local, unpushed `deploy` branch al
 | Start command | `npm start --prefix server` |
 | Health check | `/api/health` |
 
+Quick path: in Render's Environment page choose **Add variable > Import from .env** and paste the local, gitignored `server/.env.render` if you have it. It holds everything below, for the `shuddle_arena` database.
+
 Set these. Until the Vercel URL is known, use `https://example.com` as its placeholder:
 
 ```
@@ -49,7 +51,7 @@ GOOGLE_REDIRECT_URI=https://YOUR-APP.vercel.app/api/auth/google/callback
 GOOGLE_DRIVE_REDIRECT_URI=https://YOUR-APP.vercel.app/api/drive/callback
 ```
 
-`CORS_ORIGIN` must match exactly, with no trailing slash. `TZ` keeps Drive's daily folder names on Manila dates.
+`CORS_ORIGIN` must be the exact Vercel origin. A trailing slash is ignored. Leave optional variables out rather than setting them blank. `TZ` keeps Drive's daily folder names on Manila dates.
 
 Copy from `server/.env`, without quotes: `MONGODB_URI`, `CONFIG_ENCRYPTION_KEY_HEX`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY`, `SU_PIN`, `SU_EMAIL`.
 
@@ -100,7 +102,15 @@ Create `app/vercel.json`:
 - [ ] reCAPTCHA on sign-up
 - [ ] Image upload
 - [ ] Refresh on a deep route
-- [ ] `req.ip` shows the visitor's address from two networks
+- [ ] Client IP (see below)
+
+The right `TRUST_PROXY` depends on how many proxies sit between Vercel and the API. Check it with:
+
+```
+curl.exe -sI https://YOUR-APP.vercel.app/api/health
+```
+
+The `pk=` value in `RateLimit-Policy` is a hash of the visitor's IP. It should stay the same on repeated calls from one network and differ from another network. If it is shared or keeps changing, raise `TRUST_PROXY` by 1, redeploy and repeat, then stop at the first value that works. Until this passes, visitors may share the login limit of 5 attempts per 15 minutes.
 
 Open `/api/health` a few minutes before a demo to wake Render.
 
@@ -108,7 +118,7 @@ Open `/api/health` a few minutes before a demo to wake Render.
 
 - Keep `CONFIG_ENCRYPTION_KEY_HEX` identical to the local value, or saved Drive connections become unreadable.
 - `NODE_ENV=production` sends real tournament emails. With the existing database, test actions change real data.
-- For a separate database, change its name in `MONGODB_URI` (for example `shuddle_arena_test`), confirm the name, then run `db:setup` and `db:admin`. Keep the original URI for going live.
+- The final database is `shuddle_arena`. Back it up before running `db:setup` on it, because that also updates existing tournaments and users.
 - Never run `db:seed` against Atlas. Never commit `.env`.
 - A wrong `TRUST_PROXY` makes visitors share rate limits or lets clients spoof their IP.
 
