@@ -22,7 +22,7 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const lock = useEditLock('court', court._id);
+  const lock = useEditLock('court', court._id, court.updatedAt);
   const locked = !lock.canEdit;
 
   const remove = async () => {
@@ -44,7 +44,7 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      await courtApi.setHours(court._id, { openTime, closeTime });
+      await courtApi.setHours(court._id, { openTime, closeTime }, court.updatedAt);
       onSaved();
     } catch (failure) {
       setError(failure.message);

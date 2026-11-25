@@ -166,7 +166,7 @@ async function lockCourtListings(models, courtIds, session, requireAvailable = c
   for (const courtId of [...new Set(courtIds.map(String))].sort()) {
     const court = await models.courts.findOneAndUpdate(
       { _id: courtId, ...(available.has(courtId) ? { status: { $in: ['available', 'booked'] } } : {}) },
-      { $inc: { bookingRevision: 1 } }, { new: true, session },
+      { $inc: { bookingRevision: 1 } }, { new: true, session, timestamps: false },
     );
     if (!court) fail(409, 'CONFLICT', available.has(courtId) ? 'Linked booking court is unavailable' : 'Linked booking court no longer exists');
   }

@@ -50,7 +50,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   const [paymentConfirming, setPaymentConfirming] = useState(false);
   const [color, setColor] = useState(booking?.color ?? '');
   // New walk-ins have no record yet, so only edits take a lock.
-  const lock = useEditLock(editing ? 'booking' : null, booking?._id);
+  const lock = useEditLock(editing ? 'booking' : null, booking?._id, booking?.updatedAt);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
   const selectedCourt = courts.find(court => String(court._id) === String(form.courtId));
   // Keep an existing booking's length selectable even if it falls outside 1:00-6:00.
@@ -95,7 +95,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   const submit = event => {
     event.preventDefault();
     if (conflict) return undefined;
-    if (editing) return run(() => bookingApi.reschedule(booking._id, { courtId: form.courtId, ...schedule() }));
+    if (editing) return run(() => bookingApi.reschedule(booking._id, { courtId: form.courtId, ...schedule() }, booking.updatedAt));
     if (form.kind === 'member') {
       if (!form.playerEmail.trim()) { setError('Enter the member email.'); return undefined; }
       return run(() => bookingApi.walkIn({
