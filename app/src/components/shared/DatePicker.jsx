@@ -8,7 +8,8 @@ import './court-calendar.css';
 
 // Values are plain YYYY-MM-DD; parse at local midnight so the day never shifts by timezone.
 const dayOf = date => new Date(`${date}T00:00:00`);
-const longDay = date => dayOf(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+// A birthdate's weekday is noise, and dropping it fits half-width phone fields.
+const longDay = (date, weekday) => dayOf(date).toLocaleDateString(undefined, { ...(weekday && { weekday: 'short' }), month: 'short', day: 'numeric', year: 'numeric' });
 
 /**
  * Date field: an outline Button that opens the house court-calendar in a shadcn Popover.
@@ -21,7 +22,7 @@ export default function DatePicker({ id, value, min, max, onChange, placeholder 
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button id={id} type="button" variant="outline" className="h-10 w-full justify-start px-3 font-normal data-[popup-open]:border-brand-accent/60 data-[popup-open]:ring-3 data-[popup-open]:ring-brand-accent/20" />}>
       <CalendarDays aria-hidden="true" className="text-brand-accent" />
-      <span className={value ? 'truncate text-foreground' : 'truncate text-muted-foreground'}>{value ? longDay(value) : placeholder}</span>
+      <span className={value ? 'truncate text-foreground' : 'truncate text-muted-foreground'}>{value ? longDay(value, startView !== 'decade') : placeholder}</span>
     </PopoverTrigger>
     <PopoverContent align="start" sideOffset={6} className="w-72 gap-2">
       {/* Remount per open so the calendar starts on the chosen view each time. */}

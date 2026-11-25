@@ -62,13 +62,13 @@ function TournamentsList() {
             : groups.map(group => (
               <Card key={group.name + group.items[0].id} className="min-w-0 border-0 bg-card shadow-sm">
                 <CardHeader className="pb-2">
-                  <CardTitle className="truncate font-display text-lg" title={group.name}>{group.name}</CardTitle>
+                  <CardTitle className="line-clamp-2 font-display text-lg" title={group.name}>{group.name}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {group.items.map(item => (
                     <Link key={item.id} to={`/player/history/${item.id}`} className="block min-w-0 rounded-xl border border-border p-3 hover:border-brand-accent/60">
                       <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
-                        <span className="min-w-0 truncate font-medium text-foreground" title={item.name}>{item.name}</span>
+                        <span className="line-clamp-2 min-w-0 font-medium sm:line-clamp-1 text-foreground" title={item.name}>{item.name}</span>
                         <span className="shrink-0 text-xs text-muted-foreground">Edition {item.series.edition} · {manilaDate(item.endsAt ?? item.startsAt)}</span>
                       </span>
                       {item.venue && <span className="block truncate text-xs text-muted-foreground" title={item.venue}>{item.venue}</span>}

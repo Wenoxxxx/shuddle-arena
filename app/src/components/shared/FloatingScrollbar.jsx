@@ -28,15 +28,30 @@ export default function FloatingScrollbar({ scrollRef, thumbScale = 1 }) {
       });
     };
     const observer = new ResizeObserver(update);
-    observer.observe(root);
-    if (target === window) observer.observe(document.body);
+    // A pane keeps its own size when its content changes, so its children are observed too, including ones a route swaps in.
+    const content = target === window ? document.body : root;
+    const observeContent = () => {
+      observer.disconnect();
+      observer.observe(root);
+      if (target === window) observer.observe(document.body);
+      else for (const child of root.children) observer.observe(child);
+      update();
+    };
+    const mutations = new MutationObserver(observeContent);
+    mutations.observe(content, { childList: true });
+    // Entrance animations move content past its resting place without resizing it.
+    content.addEventListener('animationend', update);
+    content.addEventListener('transitionend', update);
     target.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     query.addEventListener('change', update);
-    update();
+    observeContent();
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      mutations.disconnect();
+      content.removeEventListener('animationend', update);
+      content.removeEventListener('transitionend', update);
       target.removeEventListener('scroll', update);
       window.removeEventListener('resize', update);
       query.removeEventListener('change', update);

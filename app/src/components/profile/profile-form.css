@@ -1,0 +1,46 @@
+/* Profile and verification forms: one look for inputs, dropdowns and the date button, two compact columns on phones. */
+.profile-grid { display: grid; gap: 1rem; }
+.profile-grid > * { grid-template-columns: minmax(0, 1fr); min-width: 0; align-content: start; }
+.profile-form .suffix-field { gap: .5rem; }
+.profile-form .suffix-field label { line-height: 1; }
+.profile-form :is([data-slot='input'], [data-slot='select-trigger'], [data-slot='popover-trigger']) {
+  border: 1px solid var(--input);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  box-shadow: none;
+}
+.profile-form :is([data-slot='input'], [data-slot='select-trigger'], [data-slot='popover-trigger']):not(:disabled):hover { border-color: var(--color-brand-accent); }
+.profile-form :is([data-slot='input'], [data-slot='select-trigger'], [data-slot='popover-trigger']):is(:focus-visible, [data-popup-open]),
+.profile-form [data-slot='select-trigger'][data-current] {
+  border-color: var(--color-brand-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-accent) 20%, transparent);
+}
+.profile-form :is([data-slot='input'], [data-slot='select-trigger']):disabled { background: var(--muted); }
+.profile-form [data-slot='select-trigger'] > [data-slot='select-value'] { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+@media (min-width: 640px) {
+  .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-grid.names { grid-template-columns: 1fr 1fr 5rem 7rem; }
+}
+@media (max-width: 639px) {
+  .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem .625rem; }
+  .profile-grid > .wide { grid-column: 1 / -1; }
+  .profile-form :is([data-slot='label'], .suffix-field label) { color: var(--muted-foreground); font-size: 13px; }
+  .profile-form .profile-grid > .grid { gap: .375rem; }
+  .profile-form :is([data-slot='input'], [data-slot='select-trigger'], [data-slot='popover-trigger']) {
+    width: 100%;
+    min-height: 2.75rem;
+    padding-inline: .75rem;
+    font-size: 16px;
+  }
+  .profile-form .with-icon[data-slot='input'] { padding-left: 2.25rem; }
+  .profile-form :is([data-slot='select-trigger'], [data-slot='popover-trigger']) { font-size: 15px; }
+  .profile-form .form-submit { width: 100%; min-height: 2.75rem; }
+}
+@media (max-width: 359px) {
+  .profile-form [data-slot='popover-trigger'] > svg { display: none; }
+}

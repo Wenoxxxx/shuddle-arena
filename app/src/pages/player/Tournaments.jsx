@@ -82,7 +82,7 @@ export function PlayerTournamentDetail() {
       </Button>
 
       <Card className="border-0 bg-card shadow-sm">
-        <CardContent className="pt-6 space-y-5">
+        <CardContent className="space-y-5 sm:pt-6">
           {t.posterUrl && (
             <img src={t.posterUrl} alt="Tournament poster"
               className="w-full max-h-56 rounded-2xl object-cover" />
@@ -90,13 +90,13 @@ export function PlayerTournamentDetail() {
 
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="break-words font-display text-2xl font-bold text-foreground">{t.name}</h2>
+              <h2 className="break-words font-display text-xl font-bold sm:text-2xl text-foreground">{t.name}</h2>
               {t.venue && <p className="mt-1 break-words text-sm text-muted-foreground">{t.venue}</p>}
             </div>
             <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 text-sm">
+          <div className="grid grid-cols-2 gap-3 text-sm [&_p]:break-words">
             {t.startsAt && (
               <div>
                 <p className="text-xs font-medium uppercase text-muted-foreground">Event dates</p>
@@ -122,7 +122,7 @@ export function PlayerTournamentDetail() {
               </div>
             )}
             {t.contactPerson?.name && (
-              <div>
+              <div className="max-sm:col-span-2">
                 <p className="text-xs font-medium uppercase text-muted-foreground">Contact</p>
                 <p className="text-foreground">
                   {t.contactPerson.name}
@@ -147,22 +147,47 @@ export function PlayerTournamentDetail() {
             </div>
           )}
 
-          <div>
+          <div className="flex flex-col divide-y divide-border rounded-lg border border-border sm:flex-row sm:flex-wrap sm:gap-4 sm:divide-y-0 sm:border-0 max-sm:[&>a]:flex max-sm:[&>a]:min-h-11 max-sm:[&>a]:items-center max-sm:[&>a]:justify-between max-sm:[&>a]:px-3">
             <Link to={`/player/tournaments/${t._id}/players`} className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
-              Official players →
+              Official players <span aria-hidden="true">→</span>
             </Link>
-            {t.schedulePublishedAt && <Link to={`/player/matches?tournament=${t._id}`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
-              Tournament schedule →
+            {t.schedulePublishedAt && <Link to={`/player/matches?tournament=${t._id}`} className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+              Tournament schedule <span aria-hidden="true">→</span>
             </Link>}
-            {t.sport === 'pickleball' && <Link to="/player/pickleball-rules" className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
-              Pickleball rules →
+            {t.sport === 'pickleball' && <Link to="/player/pickleball-rules" className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+              Pickleball rules <span aria-hidden="true">→</span>
             </Link>}
           </div>
 
           {categories.length > 0 && (
             <div>
               <p className="text-xs font-medium uppercase text-muted-foreground mb-2">Categories</p>
-              <div className="overflow-x-auto">
+              <ul className="grid gap-2 md:hidden">
+                {categories.map(c => {
+                  const remaining = c.slotsRemaining ?? c.slotLimit;
+                  return (
+                    <li key={c._id} className="space-y-2.5 rounded-lg border border-border p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium text-foreground">{catLabel(c)}</p>
+                          <p className="break-words text-xs text-muted-foreground">{[c.ageGroup, c.levelLabel].filter(Boolean).join(' · ')}</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="font-semibold tabular-nums text-foreground">₱{c.entryFee?.toLocaleString()}</p>
+                          <p className="text-xs tabular-nums text-muted-foreground">{remaining} of {c.slotLimit} slots left</p>
+                        </div>
+                      </div>
+                      {c.drawStatus === 'locked'
+                        ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="flex min-h-10 items-center text-sm font-medium text-brand-accent">Standings &amp; bracket</Link>
+                        : <p className="text-xs text-muted-foreground">Draw not published</p>}
+                      {t.registrationOpen && remaining > 0
+                        ? <Button className="w-full" onClick={() => startEntry(c)}>Enter</Button>
+                        : <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">{t.registrationOpen ? 'Full' : 'Closed'}</p>}
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[720px] text-sm border-collapse">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted-foreground">
@@ -316,27 +341,27 @@ export default function TournamentsPage() {
       />
 
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
+        <div className="-mx-1 flex gap-2 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap">
           {statusChips.map(c => (
-            <span key={c.value} onClick={() => { setStatusFilter(c.value); setPage(1); }}
-              className={`shrink-0 cursor-pointer whitespace-nowrap inline-flex min-h-9 items-center rounded-full px-3 py-2 text-xs font-semibold transition-colors ${
+            <button type="button" key={c.value} aria-pressed={statusFilter === c.value} onClick={() => { setStatusFilter(c.value); setPage(1); }}
+              className={`shrink-0 cursor-pointer whitespace-nowrap inline-flex min-h-10 items-center rounded-full sm:min-h-9 px-3 py-2 text-xs font-semibold transition-colors ${
                 statusFilter === c.value ? 'bg-brand-accent text-white' : 'bg-muted text-muted-foreground hover:bg-muted/70'
-              }`}>{c.label}</span>
+              }`}>{c.label}</button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="-mx-1 flex gap-2 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap">
           {typeChips.map(c => (
-            <span key={c.value} onClick={() => { setTypeFilter(c.value); setPage(1); }}
-              className={`shrink-0 cursor-pointer whitespace-nowrap inline-flex min-h-9 items-center rounded-full px-3 py-2 text-xs font-semibold transition-colors ${
+            <button type="button" key={c.value} aria-pressed={typeFilter === c.value} onClick={() => { setTypeFilter(c.value); setPage(1); }}
+              className={`shrink-0 cursor-pointer whitespace-nowrap inline-flex min-h-10 items-center rounded-full sm:min-h-9 px-3 py-2 text-xs font-semibold transition-colors ${
                 typeFilter === c.value ? 'bg-brand-accent text-white' : 'bg-muted text-muted-foreground hover:bg-muted/70'
-              }`}>{c.label}</span>
+              }`}>{c.label}</button>
           ))}
         </div>
         <Input
           placeholder="Search by venue…"
           value={venueSearch}
           onChange={e => handleVenueChange(e.target.value)}
-          className="max-w-sm"
+          className="sm:max-w-sm"
         />
       </div>
 
@@ -383,7 +408,7 @@ export default function TournamentsPage() {
                   )}
                   <div className="border-t border-border pt-3">
                     <Link to={`/player/tournaments/${t._id}`}>
-                      <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent">
+                      <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent max-sm:min-h-10 max-sm:w-full max-sm:justify-between">
                         View details →
                       </Button>
                     </Link>

@@ -6,6 +6,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { FormSelect } from '../ui/FormSelect';
 import SuffixField from '../profile/SuffixField';
+import '../profile/profile-form.css';
 import { profileApi, verificationApi } from '../../lib/api';
 
 const REASONS = [
@@ -82,13 +83,13 @@ export default function ChangeRequestPanel({ profile }) {
           <CardDescription>Name and sex only. One open request at a time, up to 3 per month. New entries are blocked while a request is pending.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="space-y-4 pt-4" onSubmit={submit}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-1.5">
+          <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit}>
+            <div className="profile-grid">
+              <div className="wide grid gap-1.5">
                 <Label>Reason</Label>
-                <FormSelect label="Reason" value={form.reason} onValueChange={value => update('reason', value)} options={REASONS} />
+                <FormSelect sheet label="Reason" value={form.reason} onValueChange={value => update('reason', value)} options={REASONS} />
               </div>
-              <div className="grid gap-1.5">
+              <div className="wide grid gap-1.5">
                 <Label htmlFor="cr-explain">Explanation</Label>
                 <Input id="cr-explain" value={form.explanation} onChange={event => update('explanation', event.target.value)} placeholder="Explain the change" />
               </div>
@@ -104,26 +105,26 @@ export default function ChangeRequestPanel({ profile }) {
                 <Label htmlFor="cr-middle">New middle name</Label>
                 <Input id="cr-middle" value={form.requestedMiddleName} onChange={event => update('requestedMiddleName', event.target.value)} />
               </div>
-              <SuffixField value={form.requestedSuffix} onChange={event => update('requestedSuffix', event.target.value)} />
+              <SuffixField value={form.requestedSuffix} onChange={event => update('requestedSuffix', event.target.value)} sheet hint={null} />
               <div className="grid gap-1.5">
                 <Label>New sex</Label>
-                <FormSelect label="New sex" value={form.requestedSex || 'none'} onValueChange={value => update('requestedSex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
+                <FormSelect sheet label="New sex" value={form.requestedSex || 'none'} onValueChange={value => update('requestedSex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
               </div>
             </div>
             <div className="space-y-2">
               <p className="text-sm font-medium">Proof documents</p>
               {proofKinds.map(kind => (
-                <div key={kind} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm">
+                <div key={kind} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
                   <span>{PROOF_LABELS[kind]} {docsByKind[kind] ? <span className="text-brand-accent">· Uploaded</span> : <span className="text-muted-foreground">· Missing</span>}</span>
-                  <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-muted">
+                  <label className="relative inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50 sm:min-h-9">
                     {docsByKind[kind] ? 'Replace' : 'Upload'}
-                    <input type="file" className="hidden" accept="image/*,.pdf" onChange={event => upload(kind, event.target.files?.[0])} />
+                    <input type="file" className="sr-only" accept="image/*,.pdf" onChange={event => upload(kind, event.target.files?.[0])} />
                   </label>
                 </div>
               ))}
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" size="sm" disabled={submitting || Boolean(openRequest)}>{openRequest ? 'Request pending review' : submitting ? 'Submitting…' : 'Submit change request'}</Button>
+            <Button type="submit" size="sm" className="form-submit" disabled={submitting || Boolean(openRequest)}>{openRequest ? 'Request pending review' : submitting ? 'Submitting…' : 'Submit change request'}</Button>
           </form>
         </CardContent>
       </Card>

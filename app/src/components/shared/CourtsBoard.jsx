@@ -15,6 +15,7 @@ import StatSkeleton from '../dashboard/StatSkeleton';
 import Page from './Page';
 import PageHeader from './PageHeader';
 import StatusPill from './StatusPill';
+import { clock12 } from '../../lib/calendar-date';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from './EditLockNotice';
 
@@ -107,7 +108,7 @@ export default function CourtsBoard({ api, description, extraActions, reloadSign
           : courts.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{courts.map(court => <Card key={court._id} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
             <CardHeader>
               <CardTitle className="font-display text-lg">{court.name}</CardTitle>
-              <CardDescription className="capitalize">Court {court.courtNumber} · {court.type}{court.openTime && <span className="tabular-nums"> · {court.openTime}–{court.closeTime}</span>}</CardDescription>
+              <CardDescription className="capitalize">Court {court.courtNumber} · {court.type}{court.openTime && <span className="normal-case tabular-nums"> · {clock12(court.openTime)}–{clock12(court.closeTime)}</span>}</CardDescription>
               <CardAction><StatusPill tone={court.status === 'available' ? 'success' : court.status === 'booked' ? 'info' : 'warning'}>{court.status}</StatusPill></CardAction>
             </CardHeader>
             <CardContent className="flex flex-1 flex-col gap-1">

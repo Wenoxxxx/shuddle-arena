@@ -272,7 +272,7 @@ export default function UmpirePage() {
 
   return <Page>
     {confirmDialog}
-    <PageHeader eyebrow="Play" title="Umpire area" description="Your assigned court and its matches only. All times use Asia/Manila." />
+    <PageHeader eyebrow="Community" title="Umpire area" description="Your assigned court and its matches only. All times use Asia/Manila." />
     {!dashboard ? <>
       {assignmentError && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
         {assignmentError}<Button size="sm" variant="outline" onClick={loadAssignments}>Retry</Button>
@@ -289,7 +289,7 @@ export default function UmpirePage() {
                 <p className="break-words font-semibold">{assignment.tournamentName} · {assignment.court}</p>
                 <p className="text-sm text-muted-foreground">{assignment.day} · {assignment.status}</p>
               </button>
-              {assignment.status === 'invited' && <div className="flex gap-2">
+              {assignment.status === 'invited' && <div className="flex gap-2 max-sm:*:flex-1">
                 <Button size="sm" onClick={() => accept('accept', assignment.id)}>Accept</Button>
                 <Button size="sm" variant="outline" onClick={() => accept('decline', assignment.id)}>Decline</Button>
               </div>}

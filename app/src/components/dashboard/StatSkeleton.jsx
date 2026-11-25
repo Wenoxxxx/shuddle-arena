@@ -6,7 +6,7 @@ import { Skeleton } from '../ui/skeleton';
  * shimmer; the label renders real text to wrap exactly like the final card.
  */
 export default function StatSkeleton({ title, icon: Icon }) {
-  return <div className="glass-card flex h-full min-w-0 flex-col gap-1.5 p-4 sm:p-5" aria-hidden="true">
+  return <div className="glass-card card-tint flex h-full min-w-0 flex-col gap-1.5 p-4 sm:p-5" aria-hidden="true">
     <div className="flex items-center justify-between gap-2">
       <p className="min-w-0 flex-1 text-xs font-medium leading-snug break-words text-muted-foreground">{title}</p>
       <Icon size={16} strokeWidth={1.8} className="shrink-0 text-muted-foreground" />

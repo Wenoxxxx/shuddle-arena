@@ -1,8 +1,9 @@
-import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, KeyRound, LayoutDashboard, Medal, Network, Radio, Settings, ShieldAlert, ShieldCheck, Star, Swords, Trophy, UserCircle, Users, Wallet } from 'lucide-react';
+import { Building2, CalendarDays, CalendarPlus, ChartNoAxesColumn, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, KeyRound, LayoutDashboard, Medal, Network, Radio, Settings, ShieldAlert, ShieldCheck, Star, Swords, Trophy, UserCircle, Users, Wallet } from 'lucide-react';
 
+// A category with several pages becomes a sidebar dropdown and needs an icon; a one-page category is a plain link.
 const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
-  { label: 'Management', items: [
+  { label: 'Management', icon: Building2, items: [
     { name: 'Users', segment: 'users', icon: Users },
     { name: 'Recovery', segment: 'recovery', icon: KeyRound },
     { name: 'Staff oversight', segment: 'staff', icon: ClipboardCheck },
@@ -10,8 +11,8 @@ const superadminNavigationGroups = [
     { name: 'Problems', segment: 'problems', icon: ShieldAlert },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
   ] },
-  { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }, { name: 'Audit history', segment: 'audit', icon: ClipboardList }] },
-  { label: 'Account', items: [
+  { label: 'Insights', icon: ChartNoAxesColumn, items: [{ name: 'Reports', segment: 'reports', icon: FileText }, { name: 'Audit history', segment: 'audit', icon: ClipboardList }] },
+  { label: 'Account', icon: UserCircle, items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },
   ] },
@@ -20,12 +21,12 @@ const superadminNavigationGroups = [
 const courtOwnerNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
   { label: 'Finance', items: [{ name: 'Earnings', segment: 'earnings', icon: DollarSign }] },
-  { label: 'Facility', items: [{ name: 'My Courts', segment: 'courts', icon: Home }, { name: 'Staff', segment: 'staff', icon: Users }] },
-  { label: 'Operations', items: [
+  { label: 'Facility', icon: Home, items: [{ name: 'My Courts', segment: 'courts', icon: Home }, { name: 'Staff', segment: 'staff', icon: Users }] },
+  { label: 'Operations', icon: CalendarDays, items: [
     { name: 'Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
   ] },
-  { label: 'Account', items: [
+  { label: 'Account', icon: UserCircle, items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },
   ] },
@@ -33,17 +34,17 @@ const courtOwnerNavigationGroups = [
 
 const staffNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
-  { label: 'Operations', items: [
+  { label: 'Operations', icon: CalendarDays, items: [
     { name: 'Check-in & Schedules', segment: 'schedule', icon: CalendarDays },
     { name: 'Courts', segment: 'courts', icon: Home },
     { name: 'Problems', segment: 'problems', icon: ShieldAlert },
   ] },
-  { label: 'People', items: [
+  { label: 'People', icon: Users, items: [
     { name: 'Members', segment: 'members', icon: Users },
     { name: 'Verifications', segment: 'verifications', icon: ShieldCheck },
   ] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
-  { label: 'Account', items: [
+  { label: 'Account', icon: UserCircle, items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },
   ] },
@@ -51,19 +52,19 @@ const staffNavigationGroups = [
 
 const organizerNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
-  { label: 'Events', items: [
+  { label: 'Events', icon: Trophy, items: [
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
     { name: 'Registrations', segment: 'registrations', icon: ClipboardList },
     { name: 'Payments', segment: 'payments', icon: Wallet },
   ] },
-  { label: 'Competition', items: [
+  { label: 'Competition', icon: Swords, items: [
     { name: 'Draws', segment: 'brackets', icon: Network },
     { name: 'Schedule', segment: 'schedule', icon: CalendarDays },
     { name: 'Matches', segment: 'matches', icon: Swords },
   ] },
   { label: 'People', items: [{ name: 'Players', segment: 'players', icon: Users }] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
-  { label: 'Account', items: [
+  { label: 'Account', icon: UserCircle, items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },
   ] },
@@ -71,21 +72,23 @@ const organizerNavigationGroups = [
 
 const playerNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
-  { label: 'Play', items: [
+  { label: 'Play', icon: CalendarDays, items: [
     { name: 'Book a Court', segment: 'book', icon: CalendarPlus },
     { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
-    { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
-    { name: 'Matches', segment: 'matches', icon: Swords },
-    { name: 'My Entries', segment: 'entries', icon: ClipboardList },
-    { name: 'Organizer', segment: 'organizer', icon: Crown },
   ] },
-  { label: 'Compete', items: [
+  { label: 'Compete', icon: Trophy, items: [
+    { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
+    { name: 'My Entries', segment: 'entries', icon: ClipboardList },
+    { name: 'Matches', segment: 'matches', icon: Swords },
     { name: 'Live Scores', segment: 'live', icon: Radio },
-    { name: 'Umpire', segment: 'umpire', icon: ClipboardCheck },
     { name: 'History', segment: 'history', icon: Medal },
   ] },
-  { label: 'Feedback', items: [{ name: 'Reviews', segment: 'reviews', icon: Star }] },
-  { label: 'Account', items: [
+  { label: 'Community', icon: Users, items: [
+    { name: 'Organizer', segment: 'organizer', icon: Crown },
+    { name: 'Umpire', segment: 'umpire', icon: ClipboardCheck },
+    { name: 'Reviews', segment: 'reviews', icon: Star },
+  ] },
+  { label: 'Account', icon: UserCircle, items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
     { name: 'Profile', segment: 'profile', icon: UserCircle },
   ] },
@@ -119,10 +122,24 @@ export const roleConfig = {
   player: {
     label: 'Player',
     homePath: '/player/dashboard',
-    searchPlaceholder: 'Search courts, tournaments, matches...',
+    searchPlaceholder: 'Search pages...',
     navigationGroups: playerNavigationGroups,
+    mobileTabs: [
+      { to: '/player/dashboard', label: 'Home', icon: LayoutDashboard },
+      { to: '/player/book', label: 'Book', icon: CalendarPlus },
+      { to: '/player/tournaments', label: 'Compete', icon: Trophy },
+      { to: '/player/matches', label: 'Matches', icon: Swords },
+      { to: '/player/entries', label: 'Entries', icon: ClipboardList },
+    ],
   },
 };
+
+/** Sidebar group label for a dashboard URL, or undefined when the page is not in the sidebar. */
+export function pageCategory(pathname) {
+  const [, base, segment] = pathname.split('/');
+  const config = Object.values(roleConfig).find(({ homePath }) => homePath.startsWith(`/${base}/`));
+  return config?.navigationGroups.find(({ items }) => items.some(item => item.segment === segment))?.label;
+}
 
 export function getRoleConfig(role) {
   const config = roleConfig[role];

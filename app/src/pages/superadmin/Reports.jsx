@@ -21,8 +21,8 @@ import DriveFolderButton from '../../components/shared/DriveFolderButton';
 
 const emptyFilters = { from: '', to: '', status: '' };
 const paymentStatuses = ['pending', 'paid', 'failed', 'refunded', 'partially_refunded'];
-const BOOKINGS_COLOR = '#6fbf73';
-const REVENUE_COLOR = '#0c6017';
+const BOOKINGS_COLOR = 'var(--chart-bookings)';
+const REVENUE_COLOR = 'var(--arena-ink)';
 // Report dates are plain YYYY-MM-DD; parse at local midnight so the day never shifts by timezone.
 const dayOf = date => new Date(`${date}T00:00:00`);
 const shortDay = date => dayOf(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

@@ -15,7 +15,7 @@ import { useApiQuery } from '../../hooks/use-api-query';
 import { dateKey } from '../../lib/calendar-date';
 import { BOOKING_SWATCHES } from '../../lib/booking-colors';
 
-const timeOf = value => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const timeOf = value => new Date(value).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
 const statusTones = { pending: 'warning', confirmed: 'info', checked_in: 'success', completed: 'neutral', no_show: 'danger', cancelled: 'neutral' };
 const statusOptions = [{ value: 'all', label: 'All statuses' }, ...['pending', 'confirmed', 'checked_in', 'completed', 'no_show', 'cancelled'].map(status => ({ value: status, label: status.replaceAll('_', ' ') }))];
 
@@ -101,10 +101,11 @@ export function CheckInsBoard({ onChanged }) {
           {loading ? <div role="status" aria-label="Loading closed bookings" className="space-y-2">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex items-center gap-3 rounded-lg border border-border p-3"><Skeleton className="h-8 w-12" /><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-3 w-3/5" /></div><Skeleton className="h-6 w-20" /></div>)}</div> : closed.length ? <ul className="space-y-2">
           {closedShown.map(row => (
             <li key={row._id} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5 transition-colors hover:border-brand-accent/40">
-              <span className="w-14 shrink-0 font-display text-sm font-medium tabular-nums text-foreground">{timeOf(row.startAt)}</span>
+              <span className="w-20 shrink-0 font-display text-sm font-medium tabular-nums text-foreground">{timeOf(row.startAt)}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{row.playerName}</p>
                 <p className="truncate text-xs text-muted-foreground">{row.courtName}{row.durationMinutes ? ` · ${row.durationMinutes} min` : ''} · {String(row.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</p>
+                {row.cancellationReason && <p className="mt-0.5 break-words text-xs text-foreground">Reason: {row.cancellationReason}</p>}
               </div>
               <span className="inline-flex shrink-0 items-center gap-2">
                 <StatusPill tone={statusTones[row.status] ?? 'neutral'}>{String(row.status).replaceAll('_', ' ')}</StatusPill>

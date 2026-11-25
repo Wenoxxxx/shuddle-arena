@@ -18,7 +18,7 @@ import { useReportDownload } from '../../lib/use-report-download';
 
 const peso = value => `₱${Number(value ?? 0).toLocaleString()}`;
 const label = value => String(value).replaceAll('_', ' ');
-const chartConfig = { revenue: { label: 'Collected', theme: { light: '#0c6017', dark: '#8cd797' } } };
+const chartConfig = { revenue: { label: 'Collected', theme: { light: '#0c6017', dark: '#8fc79a' } } };
 // Fixed order so the breakdown reads the same every month, even when a status has no bookings.
 const paymentRows = [
   { status: 'paid', label: 'Paid', tone: 'success', bar: 'bg-brand-accent' },

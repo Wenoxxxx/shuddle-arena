@@ -295,7 +295,7 @@ function Entries({ entryId }) {
                 )}
 
                 {(entry.canRespond || entry.canCancel || entry.canPay || entry.canWithdraw || entry.canArchive) && (
-                  <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                  <div className="flex flex-col gap-2 border-t border-border pt-3 max-sm:[&_[data-slot=button]]:w-full sm:flex-row sm:flex-wrap">
                     {entry.canPay && (
                       <Link to={`/player/entries/${entry._id}/payment`}>
                         <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]">
@@ -356,8 +356,8 @@ function Entries({ entryId }) {
       {confirmDialog}
 
       {cancelTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form onSubmit={submitCancel} className="w-full max-w-md space-y-4 rounded-2xl bg-card p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
+          <form onSubmit={submitCancel} className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:p-6">
             <div>
               <h2 className="font-display text-lg font-semibold text-foreground">Cancel this entry?</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -377,7 +377,7 @@ function Entries({ entryId }) {
               placeholder={cancelReason === 'other' ? 'Explain the reason…' : 'Optional note…'}
               className="min-h-20 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 max-sm:*:flex-1">
               <Button type="button" variant="outline" size="sm" onClick={() => setCancelTarget(null)}>Keep entry</Button>
               <Button type="submit" variant="destructive" size="sm" disabled={busy === cancelTarget._id}>
                 {busy === cancelTarget._id ? 'Cancelling…' : 'Cancel entry'}

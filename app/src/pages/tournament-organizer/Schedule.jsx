@@ -13,6 +13,7 @@ import DatePicker from '../../components/shared/DatePicker';
 import { Input } from '../../components/ui/input';
 import { Skeleton } from '../../components/ui/skeleton';
 import { schedulingApi, apiRequest } from '../../lib/api';
+import { clock12, formatArenaTime } from '../../lib/calendar-date';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
@@ -68,7 +69,7 @@ function CourtForm({ bookingsCourts, revision, onSave, saving }) {
       </div>
       <ul className="space-y-1 text-sm text-muted-foreground">
         {windows.map((window, index) => <li key={`${window.date}-${window.startTime}-${index}`} className="flex items-center justify-between gap-2">
-          <span>{window.date} · {window.startTime}–{window.endTime} (Manila)</span>
+          <span>{window.date} · {clock12(window.startTime)}–{clock12(window.endTime)} (Manila)</span>
           <Button size="sm" variant="link" onClick={() => setWindows(current => current.filter((_, item) => item !== index))}>Remove</Button>
         </li>)}
       </ul>
@@ -152,7 +153,7 @@ export default function SchedulePage() {
       const preview = await schedulingApi.earliestPreview(tournamentId, conflict.matchId);
       const slot = preview?.data ?? preview;
       const when = manilaParts(slot.scheduledAt);
-      const label = `Move ${conflict.match ?? 'this match'} to ${slot.courtName} on ${when.year}-${when.month}-${when.day} ${when.hour}:${when.minute} (Manila)?`;
+      const label = `Move ${conflict.match ?? 'this match'} to ${slot.courtName} on ${when.year}-${when.month}-${when.day} ${formatArenaTime(slot.scheduledAt)} (Manila)?`;
       if (!await requestConfirm({ title: 'Move this match?', message: label, confirmLabel: 'Move' })) return;
       await schedulingApi.moveEarliest(tournamentId, conflict.matchId, { scheduleRevision: schedule.tournament.scheduleRevision });
       toast.success('Match moved to its earliest valid time');
@@ -353,8 +354,7 @@ export default function SchedulePage() {
                     const affected = matches.filter(match => String(match.courtId) === String(court.courtListingId ?? court._id)).length;
                     const windows = court.windows.map(window => {
                       const start = manilaParts(window.startAt);
-                      const end = manilaParts(window.endAt);
-                      return `${start.year}-${start.month}-${start.day} ${start.hour}:${start.minute}–${end.hour}:${end.minute}`;
+                      return `${start.year}-${start.month}-${start.day} ${formatArenaTime(window.startAt)}–${formatArenaTime(window.endAt)}`;
                     });
                     return <Card key={court._id}><CardContent className="flex min-w-0 flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">

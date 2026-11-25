@@ -18,7 +18,14 @@ const roleConfig = {
   homePath: '/player/dashboard',
   navigationGroups: [
     { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: StubIcon }] },
-    { label: 'Play', items: [{ name: 'Book a Court', segment: 'book', icon: StubIcon }] },
+    { label: 'Play', icon: StubIcon, items: [
+      { name: 'Book a Court', segment: 'book', icon: StubIcon },
+      { name: 'My Bookings', segment: 'bookings', icon: StubIcon },
+    ] },
+    { label: 'Compete', icon: StubIcon, items: [
+      { name: 'Tournaments', segment: 'tournaments', icon: StubIcon },
+      { name: 'Matches', segment: 'matches', icon: StubIcon },
+    ] },
   ],
 };
 
@@ -45,6 +52,34 @@ describe('Sidebar V1 port', () => {
     renderSidebar({}, '/player/book');
     expect(screen.getByRole('link', { name: /Book a Court/ }).getAttribute('href')).toBe('/player/book');
     expect(screen.getByRole('link', { name: /Book a Court/ }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('opens one category at a time and keeps single pages as plain links', () => {
+    renderSidebar();
+    const play = screen.getByRole('button', { name: 'Play' });
+    const compete = screen.getByRole('button', { name: 'Compete' });
+    expect(screen.queryByRole('button', { name: 'Overview' })).toBeNull();
+    expect(play.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(compete);
+    expect(compete.getAttribute('aria-expanded')).toBe('true');
+    expect(play.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(compete);
+    expect(compete.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the category of a detail page and follows navigation', () => {
+    renderSidebar({}, '/player/tournaments/cup');
+    expect(screen.getByRole('link', { name: /Tournaments/ }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('button', { name: 'Compete' }).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(window, { key: '2' });
+    expect(screen.getByRole('button', { name: 'Play' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows a collapsed category as a flyout', async () => {
+    renderSidebar({ isCollapsed: true });
+    expect(screen.queryByRole('link', { name: /Matches/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Compete' }));
+    expect((await screen.findByRole('link', { name: /Matches/ })).getAttribute('href')).toBe('/player/matches');
   });
 
   it('does not expose sidebar search or collapse buttons', () => {

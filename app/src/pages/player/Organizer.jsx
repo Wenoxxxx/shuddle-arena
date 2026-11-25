@@ -1,5 +1,6 @@
 import { apiRequest } from '../../lib/api';
 import { useEffect, useState } from 'react';
+import { Crown, KeyRound } from 'lucide-react';
 import { canAccessOrganizer } from '../../lib/access';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
@@ -8,9 +9,17 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
+import OtpInput from '../../components/auth/OtpInput';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
 import { useAuth } from '../../app/auth';
-import { isInviteCodeFormat, normalizeInviteCode } from '../../lib/inviteCode';
+import { isInviteCodeFormat } from '../../lib/inviteCode';
 import { SPORT_OPTIONS, sportLabel } from '../../lib/sports';
+import '../../components/auth/auth.css';
+
+function CardIcon({ icon: Icon }) {
+  return <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent"><Icon size={20} aria-hidden="true" /></span>;
+}
 
 // Newest of the player's own organizer requests, or null.
 const latestRequest = requests => [...requests]
@@ -23,7 +32,9 @@ export default function OrganizerPage() {
   const [requestSport, setRequestSport] = useState('badminton');
   const [latest, setLatest] = useState(null);
   const [code, setCode] = useState('');
-  const [redeemState, setRedeemState] = useState(null); // { ok, text } | null
+  const [requestError, setRequestError] = useState('');
+  const [redeemError, setRedeemError] = useState('');
+  const [busy, setBusy] = useState(''); // 'request' | 'redeem' | ''
   const isOrganizer = canAccessOrganizer(currentUser);
   const approved = isOrganizer || latest?.status === 'approved';
   const approvedSport = currentUser?.organizerSport ?? latest?.sport;
@@ -46,45 +57,51 @@ export default function OrganizerPage() {
     navigate('/organizer/dashboard');
   };
 
-  const submitRequest = async () => {
-    if (!requestMessage.trim()) return;
+  const submitRequest = async event => {
+    event.preventDefault();
+    if (!requestMessage.trim() || busy) return;
+    setBusy('request');
+    setRequestError('');
     try {
       const { data } = await apiRequest('/organizer-requests', { method: 'POST', body: { message: requestMessage, sport: requestSport } });
       setLatest(data ?? { status: 'pending', sport: requestSport });
     } catch (error) {
-      setRedeemState({ ok: false, text: error.message });
-    }
+      setRequestError(error.message);
+    } finally { setBusy(''); }
   };
 
-  const redeemCode = async () => {
-    const normalized = normalizeInviteCode(code);
-    if (!isInviteCodeFormat(normalized)) {
-      setRedeemState({ ok: false, text: 'Enter the 6-digit code from your invite.' });
-      return;
-    }
+  const redeemCode = async event => {
+    event.preventDefault();
+    if (!isInviteCodeFormat(code) || busy) return;
+    setBusy('redeem');
+    setRedeemError('');
     try {
-      await apiRequest('/invites/redeem', { method: 'POST', body: { code: normalized } });
+      await apiRequest('/invites/redeem', { method: 'POST', body: { code } });
       await refresh();
       navigate('/organizer/dashboard', { replace: true });
     } catch (error) {
-      setRedeemState({ ok: false, text: error.message });
-    }
+      setRedeemError(error.message);
+    } finally { setBusy(''); }
   };
 
   return (
     <Page>
       <PageHeader
-        eyebrow="Play"
+        eyebrow="Community"
         title="Organizer"
         description="Run your own tournament or join one as a co-organizer."
       />
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Card size="sm" className="bg-card shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold text-foreground">Become a Main Organizer</CardTitle>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card className="bg-card shadow-sm">
+          <CardHeader className="flex items-center gap-3">
+            <CardIcon icon={Crown} />
+            <div className="min-w-0 space-y-1">
+              <CardTitle><h2 className="text-base font-semibold text-foreground">Become a Main Organizer</h2></CardTitle>
+              <CardDescription>Create and run your own tournaments. Staff review each request.</CardDescription>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent>
             {approved ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-3">
@@ -106,70 +123,57 @@ export default function OrganizerPage() {
                 <p className="text-xs text-muted-foreground">Your {sportLabel(latest.sport).toLowerCase()} organizer request is waiting for staff review.</p>
               </div>
             ) : (
-              <>
+              <form onSubmit={submitRequest} className="space-y-5">
                 {latest?.status === 'rejected' && (
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
                     <StatusPill tone="danger">Rejected</StatusPill>
                     <p className="text-xs text-muted-foreground">Staff did not approve your last request. You can send a new one.</p>
-                    {latest.rejectionReason && <p className="w-full text-sm text-foreground">Reason: {latest.rejectionReason}</p>}
+                    {latest.rejectionReason && <p className="w-full break-words text-sm text-foreground">Reason: {latest.rejectionReason}</p>}
                   </div>
                 )}
-                <fieldset className="space-y-1.5">
-                  <legend className="text-sm font-medium text-foreground">Which sport will you organize?</legend>
-                  <div className="flex flex-wrap gap-4">
+                <fieldset aria-describedby="organizer-sport-hint">
+                  <legend className="mb-2 text-sm font-medium text-foreground">Which sport will you organize?</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
                     {SPORT_OPTIONS.map(option => (
-                      <label key={option.value} className="flex items-center gap-2 text-sm">
-                        <input type="radio" name="organizer-sport" value={option.value}
+                      <label key={option.value} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-border px-4 text-sm font-medium transition-colors hover:bg-muted/50 has-checked:border-brand-accent has-checked:bg-brand-accent/10">
+                        <input type="radio" name="organizer-sport" value={option.value} className="size-4 accent-brand-accent"
                           checked={requestSport === option.value} onChange={() => setRequestSport(option.value)} />
                         {option.label}
                       </label>
                     ))}
                   </div>
-                  <p className="text-xs text-muted-foreground">You will only be able to create tournaments for this sport.</p>
+                  <p id="organizer-sport-hint" className="mt-2 text-xs text-muted-foreground">You will only be able to create tournaments for this sport.</p>
                 </fieldset>
-                <textarea
-                  rows={3}
-                  value={requestMessage}
-                  onChange={(e) => setRequestMessage(e.target.value)}
-                  placeholder="Which tournament do you want to run, and why you?"
-                  className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50"
-                />
-                <div className="flex justify-end">
-                  <Button size="sm"
-                    onClick={submitRequest}
-                    disabled={!requestMessage.trim()}
-                    className="bg-brand-accent text-white hover:bg-[#094d12] disabled:opacity-40"
-                  >
-                    Request approval
-                  </Button>
+                <div className="grid gap-2">
+                  <Label htmlFor="organizer-message">Which tournament do you want to run, and why you?</Label>
+                  <Textarea id="organizer-message" rows={4} required value={requestMessage}
+                    onChange={event => { setRequestMessage(event.target.value); setRequestError(''); }} />
                 </div>
-              </>
+                {requestError && <p role="alert" className="text-sm text-destructive">{requestError}</p>}
+                <Button type="submit" disabled={!requestMessage.trim() || Boolean(busy)} className="w-full sm:w-auto">
+                  {busy === 'request' ? 'Sending…' : 'Request approval'}
+                </Button>
+              </form>
             )}
           </CardContent>
         </Card>
 
-        <Card size="sm" className="bg-card shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold text-foreground">Redeem a co-organizer code</CardTitle>
-            <CardDescription>Got a 6-digit invite from a Main Organizer? Enter it here.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                value={code}
-                onChange={(e) => { setCode(e.target.value); setRedeemState(null); }}
-                placeholder="e.g. 482916"
-                inputMode="numeric"
-                maxLength={6}
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm tracking-[0.3em] text-foreground placeholder:text-muted-foreground placeholder:tracking-normal outline-none transition-colors focus:border-ring focus:ring-3 focus:ring-ring/50"
-              />
-              <Button size="sm" onClick={redeemCode} className="bg-brand-accent text-white hover:bg-[#094d12]">
-                Redeem
-              </Button>
+        <Card className="bg-card shadow-sm">
+          <CardHeader className="flex items-center gap-3">
+            <CardIcon icon={KeyRound} />
+            <div className="min-w-0 space-y-1">
+              <CardTitle><h2 className="text-base font-semibold text-foreground">Redeem a co-organizer code</h2></CardTitle>
+              <CardDescription>Got a 6-digit invite from a Main Organizer? Enter it here.</CardDescription>
             </div>
-            {redeemState && (
-              <StatusPill tone={redeemState.ok ? 'success' : 'danger'}>{redeemState.text}</StatusPill>
-            )}
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={redeemCode} className="space-y-4 [&_.auth-code-inputs]:mt-2" noValidate>
+              <OtpInput id="organizer-invite-code" label="Invite code" value={code} onChange={value => { setCode(value); setRedeemError(''); }} />
+              {redeemError && <p role="alert" className="text-sm text-destructive">{redeemError}</p>}
+              <Button type="submit" disabled={!isInviteCodeFormat(code) || Boolean(busy)} className="w-full">
+                {busy === 'redeem' ? 'Redeeming…' : 'Redeem code'}
+              </Button>
+            </form>
           </CardContent>
         </Card>
       </div>
