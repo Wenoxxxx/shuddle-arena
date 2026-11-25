@@ -86,8 +86,8 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
 }
 .arena-dash header :is(button, button > span:first-child) { border-radius: var(--arena-control-radius); }
 .arena-dash header [aria-label='Notifications'] > span { border-radius: 50%; }
-.arena-dash header [aria-label='Account menu'] { border-color: var(--arena-line); }
-.arena-dash header [aria-label='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
+.arena-dash header [aria-label^='Account menu'] { border-color: var(--arena-line); }
+.arena-dash header [aria-label^='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
 
 /* 3. Sidebar: same background as the content, one hairline, green only for the active page. */
 .arena-dash .sv1 {
