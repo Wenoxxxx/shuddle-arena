@@ -88,7 +88,7 @@ Create `app/vercel.json`:
 
 - **Atlas:** allow Render's outbound IPs in Network Access.
 - **Google Cloud:** add both callback URLs and enable the Drive API. If the consent screen is in Testing, add test users; refresh tokens then last about 7 days.
-- **reCAPTCHA:** add the Vercel domain. The key must be v2 Invisible.
+- **reCAPTCHA:** add the Vercel domain. The key must be a v2 checkbox key.
 - **Brevo:** check Security > Authorized IPs. Blocking unknown IPs would stop mail from Render.
 
 ## 4. Final checks

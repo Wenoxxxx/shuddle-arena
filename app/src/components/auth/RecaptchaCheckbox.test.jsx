@@ -43,6 +43,22 @@ describe('RecaptchaCheckbox', () => {
     expect(onToken).toHaveBeenLastCalledWith('');
   });
 
+  it('renders again after a reset, using an element Google has not seen', async () => {
+    const seen = new Set();
+    grecaptcha.render.mockImplementation(node => {
+      if (seen.has(node)) throw new Error('reCAPTCHA has already been rendered in this element');
+      seen.add(node);
+      return seen.size;
+    });
+    const onToken = () => {};
+    const { rerender, queryByRole } = render(<RecaptchaCheckbox onToken={onToken} resetSignal={0} />);
+    await waitFor(() => expect(grecaptcha.render).toHaveBeenCalledTimes(1));
+    rerender(<RecaptchaCheckbox onToken={onToken} resetSignal={1} />);
+    await waitFor(() => expect(grecaptcha.render).toHaveBeenCalledTimes(2));
+    expect(seen.size).toBe(2);
+    expect(queryByRole('alert')).toBeNull();
+  });
+
   it('is not required and renders nothing when reCAPTCHA is disabled', async () => {
     authApi.recaptcha.mockResolvedValue({ data: { enabled: false } });
     const onRequiredChange = vi.fn();
