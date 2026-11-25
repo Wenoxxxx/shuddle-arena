@@ -314,7 +314,7 @@ Direct assignment still requires an administrator-provisioned staff role. New in
 | `PATCH /bookings/:id/check-in` | Staff/admin | `{}`; confirmed → checked_in |
 | `PATCH /bookings/:id/check-out` | Staff/admin | `{}`; checked_in → completed |
 | `PATCH /bookings/:id/reopen` | Staff/admin | `{}`; completed → checked_in (undo a mistaken check-out) |
-| `PATCH /bookings/:id` | Staff | `{courtId,startAt,endAt}`; reschedule with conflict check |
+| `PATCH /bookings/:id` | Staff | `{courtId,startAt,endAt}`; reschedule with booking and tournament-block checks (409 `CONFLICT` / `TOURNAMENT_BLOCKED`). A different court or length is repriced; 409 when the price would change after a payment was recorded |
 | `PATCH /bookings/:id/color` | Staff | `{color}`; staff color tag, one of yellow/green/blue/purple/pink/orange/teal |
 | `PATCH /bookings/:id/cancel` | Booking player or staff/admin | `{reason}`; pending/confirmed → cancelled |
 
@@ -586,7 +586,7 @@ Standings are recomputed from stored matches on every read; there is no standing
 Broadcast notifications are limited to public events: Google sign-in turned off or back on (all active users), a tournament moving from draft to open (all players), and a court hourly rate change (all players). Admin actions such as role or status changes, audit entries, credentials and review internals are never broadcast.
 | `GET /payments` | Signed in | Own payment records; all booking payments for owner/staff/admin |
 | `POST /payments` | Owner/staff/admin | `{type,bookingId|registrationId,method,provider,providerReference?}`; server derives payer, amount, and currency; creates pending payment |
-| `PATCH /payments/:id` | Authorized owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition; the booking/registration `paymentStatus` is then recomputed from its payments and refunds |
+| `PATCH /payments/:id` | Authorized owner/staff/admin | `{status:"paid"|"failed"}`; pending-only transition; a cancelled booking or withdrawn registration accepts only `failed`; the booking/registration `paymentStatus` is then recomputed from its payments and refunds |
 | `GET /refunds` | Signed in | Own booking refunds; full booking refund queue for owner/staff/admin. Rows come from `refunds` with `type:"booking"` and use `decidedBy`, `decidedAt`, `note` (formerly `reviewedBy`, `resolvedAt`, `adminNote`) |
 | `PATCH /refunds/:id` | Owner/staff/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance; processing recomputes the booking `paymentStatus`. 404 for a tournament refund id |
 | `GET /reports` | Signed in | Own report records |
@@ -638,6 +638,10 @@ one-click actions keep working. Guarded routes: `PATCH|DELETE /courts/:id`, `PAT
 `PATCH /organizer/payments/:paymentId`, `PATCH /organizer/refunds/:refundId`, `PATCH /payments/:id`,
 `PATCH /refunds/:id`, `PATCH /facility-staff/:id`, `PATCH /organizer-requests/:id`, `PATCH /admin/users/:id`,
 `PATCH /problems/:kind/:id`. A player's own `PATCH /bookings/:id/cancel` is not blocked by a staff lock.
+
+The same routes accept an optional `X-Record-Version` header: the `updatedAt` the editor loaded. When the record has
+changed since, the write is refused with 409 `STALE_RECORD`; a malformed value is a 400. Without the header, no version
+check runs. Records without `updatedAt` (payments) are not version checked.
 
 ## Errors and controls
 

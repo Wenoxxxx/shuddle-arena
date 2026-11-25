@@ -28,7 +28,7 @@ export default function CourtsPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
   // Adding a court or setting all rates edits no single record, so only single-court edits take a lock.
-  const lock = useEditLock(editing?.court ? 'court' : null, editing?.court?._id);
+  const lock = useEditLock(editing?.court ? 'court' : null, editing?.court?._id, editing?.court?.updatedAt);
   const [name, setName] = useState('');
   const [courtNumber, setCourtNumber] = useState('');
   const [type, setType] = useState('standard');
@@ -67,7 +67,7 @@ export default function CourtsPage() {
         toast.success('Court added successfully.');
       } else if (editing.kind === 'rate') {
         if (editing.court) {
-          await courtApi.setRate(editing.court._id, Number(hourlyRate));
+          await courtApi.setRate(editing.court._id, Number(hourlyRate), editing.court.updatedAt);
           toast.success(`${editing.court.name} hourly rate updated.`);
         } else {
           // shortcut: one request per court and not atomic (owners have no bulk-rate endpoint), add one if partial updates become a problem
@@ -75,7 +75,7 @@ export default function CourtsPage() {
           toast.success('Hourly rate updated for all courts.');
         }
       } else {
-        await courtApi.setStatus(editing.court._id, { status: editing.status, ...(editing.status !== 'available' && { statusNote: reason.trim() }) });
+        await courtApi.setStatus(editing.court._id, { status: editing.status, ...(editing.status !== 'available' && { statusNote: reason.trim() }) }, editing.court.updatedAt);
         toast.success(editing.status === 'available' ? 'Court is available again.' : 'Court taken offline.');
       }
       await load();

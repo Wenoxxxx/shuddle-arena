@@ -55,6 +55,24 @@ describe('useEditLock', () => {
     expect(result.current).toMatchObject({ status: 'stale', canEdit: false });
   });
 
+  it('flags a form loaded before the latest save and frees its lock', async () => {
+    apiRequest.mockResolvedValue(granted('t2'));
+    const { result } = renderHook(() => useEditLock('court', 'c1', 't1'));
+    await flush();
+    expect(result.current).toMatchObject({ status: 'stale', canEdit: false });
+    expect(apiRequest).toHaveBeenLastCalledWith('/locks/court/c1', { method: 'DELETE', body: {} });
+  });
+
+  it('keeps renewing after a network failure', async () => {
+    apiRequest.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(granted('t1'));
+    const { result } = renderHook(() => useEditLock('court', 'c1', 't1'));
+    await flush();
+    expect(result.current.status).toBe('error');
+    await act(async () => { vi.advanceTimersByTime(60000); });
+    await flush();
+    expect(result.current.status).toBe('held');
+  });
+
   it('stays idle and editable without a record id', () => {
     const { result } = renderHook(() => useEditLock('court', null));
     expect(result.current).toMatchObject({ status: 'idle', canEdit: true });

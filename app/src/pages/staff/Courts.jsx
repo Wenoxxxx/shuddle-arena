@@ -53,7 +53,7 @@ function ManageDialog({ court, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialogNode, setDialogNode] = useState(null);
-  const lock = useEditLock('court', court._id);
+  const lock = useEditLock('court', court._id, court.updatedAt);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
 
   const submit = async event => {
@@ -76,7 +76,7 @@ function ManageDialog({ court, onClose, onSaved }) {
         closeTime: form.closeTime,
         status: form.status,
         statusNote: form.status === 'available' ? '' : form.statusNote.trim(),
-      });
+      }, court.updatedAt);
       onSaved();
     } catch (failure) {
       setError(failure.message);

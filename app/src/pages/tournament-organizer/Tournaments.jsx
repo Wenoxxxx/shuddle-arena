@@ -353,7 +353,8 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   const [cats, setCats] = useState(null);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const categoryLock = useEditLock('category', editingId);
+  const editingVersion = cats?.find(cat => cat._id === editingId)?.updatedAt;
+  const categoryLock = useEditLock('category', editingId, editingVersion);
   const [saving, setSaving] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
 
@@ -389,7 +390,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   async function handleEdit(catId, body) {
     setSaving(true);
     try {
-      const res = await tournamentApi.updateCategory(tournamentId, catId, body);
+      const res = await tournamentApi.updateCategory(tournamentId, catId, body, editingVersion);
       if (res?.meta?.regenerateDraw) toast.warning('Category updated. Regenerate its draft draw so the bracket uses the new settings.');
       else toast.success('Category updated');
       setEditingId(null);
@@ -1058,7 +1059,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const isDraft = t.status === 'draft';
   const isOpen = t.status === 'open';
   const [editing, setEditing] = useState(false);
-  const tournamentLock = useEditLock('tournament', editing ? tournament._id : null);
+  const tournamentLock = useEditLock('tournament', editing ? tournament._id : null, tournament.updatedAt);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
   const [tab, setTab] = useTabParam('tab', 'details');
@@ -1077,7 +1078,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   async function handleEdit(body) {
     setSaving(true);
     try {
-      await tournamentApi.update(t._id, body);
+      await tournamentApi.update(t._id, body, t.updatedAt);
       toast.success('Tournament updated');
       setEditing(false);
       onMutate();

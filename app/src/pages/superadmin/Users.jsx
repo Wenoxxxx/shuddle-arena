@@ -50,7 +50,7 @@ export default function UsersPage() {
   const [stats, setStats] = useState(null);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
-  const lock = useEditLock('user', selected?._id);
+  const lock = useEditLock('user', selected?._id, selected?.updatedAt);
   const [status, setStatus] = useState('active');
   const [organizerSport, setOrganizerSport] = useState('badminton');
   const [selectedRoles, setSelectedRoles] = useState([]);
@@ -106,7 +106,7 @@ export default function UsersPage() {
         // Only send a changed status: pending is shown but cannot be set by hand.
         ...(status !== selected.status && { status }), roles: selectedRoles, reason,
         ...(selectedRoles.includes('tournament_organizer') ? { organizerSport } : {}),
-      });
+      }, selected.updatedAt);
       if (assignment && staffStatus !== assignment.status) await staffApi.update(assignment._id, { status: staffStatus });
       await refresh('Account changes saved and recorded in audit history.');
     } catch (failure) { setError(failure.message); }

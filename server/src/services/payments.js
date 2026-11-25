@@ -147,10 +147,10 @@ export async function transitionPayment(models, connection, paymentId, status) {
     if (!payment) fail(409, 'CONFLICT', 'Only pending payments can be confirmed or failed');
     const { booking, registration } = await paymentTarget(models, payment, session);
     if (booking) {
-      if (booking.status === 'cancelled') fail(409, 'CONFLICT', 'A cancelled booking cannot be paid');
+      if (status === 'paid' && booking.status === 'cancelled') fail(409, 'CONFLICT', 'A cancelled booking cannot be paid');
       await syncPaymentStatus(models, { bookingId: booking._id }, session);
     } else {
-      if (registration.status === 'withdrawn') fail(409, 'CONFLICT', 'A withdrawn registration cannot be paid');
+      if (status === 'paid' && registration.status === 'withdrawn') fail(409, 'CONFLICT', 'A withdrawn registration cannot be paid');
       await syncPaymentStatus(models, { registrationId: registration._id }, session);
     }
     return payment;
