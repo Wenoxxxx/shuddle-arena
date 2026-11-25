@@ -27,6 +27,13 @@ describe('readConfig SU_PIN', () => {
   });
 });
 
+describe('readConfig CORS_ORIGIN', () => {
+  it('drops a trailing slash so it matches the browser Origin header', () => {
+    const config = readConfig({ NODE_ENV: 'test', MONGODB_URI, SESSION_SECRET: VALID_SECRET, CORS_ORIGIN: 'https://shuddle.vercel.app/' });
+    assert.equal(config.CORS_ORIGIN, 'https://shuddle.vercel.app');
+  });
+});
+
 describe('readConfig dev fallback', () => {
   it('generates an ephemeral secret when none is configured', () => {
     const config = readConfig({ NODE_ENV: 'test', MONGODB_URI });

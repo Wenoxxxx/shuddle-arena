@@ -46,6 +46,8 @@ server.on('error', (error) => {
 });
 server.requestTimeout = 30000;
 server.headersTimeout = 35000;
+// Outlive the host proxy's idle connections; Node's 5s default causes intermittent 502s on Render.
+server.keepAliveTimeout = 120000;
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     server.close(async () => {
