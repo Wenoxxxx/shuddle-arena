@@ -224,7 +224,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
                     onClick={onClose}
                     onMouseEnter={() => hoverItem(index)}
                     aria-current={isActive ? 'page' : undefined}
-                    aria-label={item.name}
+                    aria-label={isCollapsed ? item.name : undefined}
                     data-tip={item.name}
                     data-badge={item.badge ? true : undefined}
                     className={cn(
@@ -239,7 +239,7 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
                     <span className="sv1-fade ml-auto flex shrink-0 items-center" style={{ '--d': index }}>
                       {item.badge
                         ? <span className="rounded-full bg-[var(--sv1-accent)] px-2 py-1 text-[11px] font-semibold text-white">{item.badge}</span>
-                        : <kbd className="sv1-kbd rounded-md border border-border px-1.5 py-0.5 text-[11px] font-medium text-brand-text-mute">{index + 1}</kbd>}
+                        : <kbd aria-hidden="true" className="sv1-kbd rounded-md border border-border px-1.5 py-0.5 text-[11px] font-medium text-brand-text-mute">{index + 1}</kbd>}
                     </span>
                   </Link>
                 );
