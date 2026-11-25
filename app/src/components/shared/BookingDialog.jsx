@@ -11,7 +11,7 @@ import { BOOKING_SWATCHES } from '../../lib/booking-colors';
 import { clockMinutes, isBookableCourt } from '../../lib/court-status';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import { useApiQuery } from '../../hooks/use-api-query';
-import { dateKey } from '../../lib/calendar-date';
+import { clock12, dateKey } from '../../lib/calendar-date';
 import { findBookingConflict } from '../../lib/booking-conflict';
 import EditLockNotice from './EditLockNotice';
 
@@ -76,7 +76,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   // The server still rejects overlaps (409); this only warns before submit.
   const dayBookings = useApiQuery(`/bookings?date=${dateKey(day)}&limit=100`);
   const conflict = form.courtId ? findBookingConflict(dayBookings.data, { courtId: form.courtId, ...schedule(), ignoreId: booking?._id }) : null;
-  const conflictText = conflict && `${selectedCourt?.name ?? 'This court'} is already booked ${timeOf(new Date(conflict.startAt))}–${timeOf(new Date(conflict.endAt))}${conflict.guestName || conflict.playerName ? ` by ${conflict.guestName || conflict.playerName}` : ''}. Choose another time or court.`;
+  const conflictText = conflict && `${selectedCourt?.name ?? 'This court'} is already booked ${clock12(timeOf(new Date(conflict.startAt)))}–${clock12(timeOf(new Date(conflict.endAt)))}${conflict.guestName || conflict.playerName ? ` by ${conflict.guestName || conflict.playerName}` : ''}. Choose another time or court.`;
 
   const run = async action => {
     setBusy(true);
@@ -189,12 +189,12 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
                   <FormSelect label="Court" value={form.courtId} onValueChange={update('courtId')} disabled={onlineBooked}
                     options={courts.filter(court => isBookableCourt(court) || String(court._id) === String(booking?.courtId))
                       .map(court => ({ value: court._id, label: isBookableCourt(court) ? court.name : `${court.name} (offline)` }))} />
-                  {selectedCourt && <p className="text-xs text-muted-foreground">Open {selectedCourt.openTime ?? '08:00'}–{selectedCourt.closeTime ?? '22:00'} · ₱{Number(selectedCourt.hourlyRate).toLocaleString()}/hr</p>}
+                  {selectedCourt && <p className="text-xs text-muted-foreground">Open {clock12(selectedCourt.openTime ?? '08:00')}–{clock12(selectedCourt.closeTime ?? '22:00')} · ₱{Number(selectedCourt.hourlyRate).toLocaleString()}/hr</p>}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Start time</Label>
-                    <FormSelect label="Start time" value={form.startTime} onValueChange={update('startTime')} options={startTimes.map(time => ({ value: time, label: time }))} disabled={onlineBooked} />
+                    <FormSelect label="Start time" value={form.startTime} onValueChange={update('startTime')} options={startTimes.map(time => ({ value: time, label: clock12(time) }))} disabled={onlineBooked} />
                   </div>
                   <div className="space-y-1.5">
                     <Label>Duration</Label>
@@ -221,7 +221,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
 
           <div className="flex flex-col gap-3 border-t border-border bg-muted/40 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground" aria-live="polite">
-              {selectedCourt ? <><span className="font-medium text-foreground">{selectedCourt.name}</span> · <span className="tabular-nums">{form.startTime}–{endTime}</span>{estimate != null && <> · <span className="font-medium tabular-nums text-foreground">₱{estimate.toLocaleString()}</span> est.</>}</> : 'Choose a court'}
+              {selectedCourt ? <><span className="font-medium text-foreground">{selectedCourt.name}</span> · <span className="tabular-nums">{clock12(form.startTime)}–{clock12(endTime)}</span>{estimate != null && <> · <span className="font-medium tabular-nums text-foreground">₱{estimate.toLocaleString()}</span> est.</>}</> : 'Choose a court'}
             </p>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Close</Button>

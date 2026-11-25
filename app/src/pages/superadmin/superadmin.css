@@ -47,8 +47,7 @@
 }
 .superadmin-shell [role="status"]:not([data-slot]) { color: var(--muted-foreground); }
 
-.dark .superadmin-shell > div > :first-child p:first-child { color: #8cd797; }
-.dark .auth-code-input { background: #27372b; color: #f4f7f1; border-color: var(--border); }
+.dark .auth-code-input { background: #232424; color: #e4e6e5; border-color: var(--border); }
 
 .admin-dashboard-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (min-width: 768px) { .admin-dashboard-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -83,7 +82,7 @@
 .admin-dashboard-shortcut:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .admin-dashboard-shortcut-icon { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: var(--arena-radius); background: rgb(12 96 23 / 10%); color: #0c6017; }
 .dark .admin-dashboard-link,
-.dark .admin-dashboard-shortcut-icon { color: #8cd797; }
+.dark .admin-dashboard-shortcut-icon { color: #8fc79a; }
 .admin-dashboard-integrations { border-top: 1px solid var(--border); padding-top: 20px; }
 .admin-dashboard-service {
   display: flex;
@@ -109,8 +108,8 @@
 .admin-dashboard-history { position: relative; }
 .admin-dashboard-history::before { content: ''; position: absolute; top: 9px; bottom: 9px; left: 5px; width: 1px; background: var(--border); }
 .admin-dashboard-history-dot { position: absolute; top: 5px; left: 0; width: 11px; height: 11px; border: 2px solid var(--card); border-radius: 50%; background: #0c6017; box-shadow: 0 0 0 1px #0c6017; }
-.dark .admin-dashboard-service-icon { color: #8cd797; background: rgb(140 215 151 / 12%); }
-.dark .admin-dashboard-history-dot { background: #8cd797; box-shadow: 0 0 0 1px #8cd797; }
+.dark .admin-dashboard-service-icon { color: #8fc79a; background: rgb(143 199 154 / 12%); }
+.dark .admin-dashboard-history-dot { background: #8fc79a; box-shadow: 0 0 0 1px #8fc79a; }
 
 @media (max-width: 640px) {
   .superadmin-shell > div > * + * { margin-top: 20px; }

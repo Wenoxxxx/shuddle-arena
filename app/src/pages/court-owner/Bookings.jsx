@@ -23,7 +23,7 @@ const statusOptions = ['pending', 'confirmed', 'checked_in', 'completed', 'cance
 const paymentOptions = ['unpaid', 'pending', 'paid', 'refunded', 'partially_refunded'].map(value => ({ value, label: value.replaceAll('_', ' ') }));
 const statusTone = { pending: 'warning', confirmed: 'info', checked_in: 'success', completed: 'neutral', cancelled: 'neutral', no_show: 'danger' };
 const paymentTone = { unpaid: 'danger', pending: 'warning', paid: 'success', refunded: 'neutral', partially_refunded: 'neutral' };
-const time = value => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const time = value => new Date(value).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
 
 export default function BookingsPage() {
   const [page, setPage] = useState(1);
@@ -84,7 +84,7 @@ export default function BookingsPage() {
             </div></TableCell>
             <TableCell className="px-3 text-sm text-muted-foreground">{booking.courtName}</TableCell>
             <TableCell className="px-3 text-sm tabular-nums"><time dateTime={booking.startAt}>{new Date(booking.startAt).toLocaleDateString()}</time><span className="block text-xs text-muted-foreground">{time(booking.startAt)}–{time(booking.endAt)}</span></TableCell>
-            <TableCell className="px-3"><StatusPill tone={statusTone[booking.status] ?? 'neutral'} className="capitalize">{booking.status.replaceAll('_', ' ')}</StatusPill></TableCell>
+            <TableCell className="px-3"><StatusPill tone={statusTone[booking.status] ?? 'neutral'} className="capitalize">{booking.status.replaceAll('_', ' ')}</StatusPill>{booking.cancellationReason && <p className="mt-1 max-w-56 text-xs whitespace-normal break-words text-muted-foreground">Reason: {booking.cancellationReason}</p>}</TableCell>
             <TableCell className="px-3"><StatusPill tone={paymentTone[booking.paymentStatus] ?? 'neutral'} className="capitalize">{String(booking.paymentStatus).replaceAll('_', ' ')}</StatusPill></TableCell>
             <TableCell className="px-3 text-right text-sm tabular-nums">{booking.amount == null ? '—' : `₱${Number(booking.amount).toLocaleString()}`}</TableCell>
           </TableRow>)}

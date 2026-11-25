@@ -1,0 +1,34 @@
+/* FormSelect `sheet`: on phones the list docks to the bottom edge, where thumbs reach and long names fit. */
+@media (max-width: 639px) {
+  /* The positioner sets inline anchor coordinates, so these need !important. */
+  div:has(> .select-sheet) {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    width: 100% !important;
+    transform: none !important;
+  }
+  .select-sheet[data-slot='select-content'] {
+    width: 100%;
+    max-height: 65dvh;
+    padding: 0 .75rem max(.75rem, env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 45%);
+    --tw-enter-scale: 1;
+    --tw-exit-scale: 1;
+    --tw-enter-translate-y: 2.5rem;
+  }
+  .select-sheet::before {
+    content: attr(data-title);
+    position: sticky;
+    top: 0;
+    z-index: 11;
+    display: block;
+    padding: 1rem .75rem .625rem;
+    background: var(--popover);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .select-sheet [data-slot='select-item'] { min-height: 2.75rem; scroll-margin-top: 3.5rem; font-size: .9375rem; }
+  .select-sheet [data-slot='select-item'] > :first-child { flex-shrink: 1; white-space: normal; }
+}

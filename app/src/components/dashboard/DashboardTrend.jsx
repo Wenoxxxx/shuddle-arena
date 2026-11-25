@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { ChevronDown } from 'lucide-react';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../ui/chart';
 import { shiftDateKey } from '../../lib/calendar-date';
@@ -10,7 +10,8 @@ const fullDate = new Intl.DateTimeFormat('en-PH', { month: 'long', day: 'numeric
 const compact = new Intl.NumberFormat('en-PH', { notation: 'compact', maximumFractionDigits: 1 });
 const formatDate = (date, formatter) => formatter.format(new Date(`${date}T00:00:00Z`));
 
-export default function DashboardTrend({ rows, from, to, metrics, ranges, defaultRange }) {
+/** Daily trend with total and peak. variant "bar" suits separate daily counts and adds a daily average. */
+export default function DashboardTrend({ rows, from, to, metrics, ranges, defaultRange, variant = 'area' }) {
   const [metricKey, setMetric] = useState(metrics[0].key);
   const [range, setRange] = useState(defaultRange);
   const gradient = `dashboard-trend-${useId().replace(/[^a-z0-9_-]/gi, '')}`;
@@ -22,6 +23,7 @@ export default function DashboardTrend({ rows, from, to, metrics, ranges, defaul
   for (let date = start; date <= to; date = shiftDateKey(date, 1)) {
     points.push({ date, value: byDate.get(date)?.[metricKey] ?? 0 });
   }
+  const Chart = variant === 'bar' ? BarChart : AreaChart;
   const total = points.reduce((sum, point) => sum + point.value, 0);
   const peak = points.reduce((max, point) => point.value > max.value ? point : max, { value: 0 });
   const config = { value: { label: metric.label, color: 'var(--arena-ink)' } };
@@ -38,10 +40,10 @@ export default function DashboardTrend({ rows, from, to, metrics, ranges, defaul
             <div className="text-xs font-medium text-muted-foreground">{metric.label} · {formatDate(start, shortDate)} – {formatDate(to, shortDate)}</div>
             <div className="font-display text-[clamp(1.55rem,2.3vw,2.1rem)] leading-tight tabular-nums tracking-tight">{metric.format(total)}</div>
           </div>
-          {peak.value > 0 && <p className="text-xs text-muted-foreground">Peak {formatDate(peak.date, shortDate)} · <strong className="font-medium text-foreground">{metric.format(peak.value)}</strong></p>}
+          {peak.value > 0 && <p className="text-xs text-muted-foreground">{variant === 'bar' && <>Average <strong className="font-medium text-foreground">{metric.format(total / points.length)}</strong> a day · </>}Peak {formatDate(peak.date, shortDate)} · <strong className="font-medium text-foreground">{metric.format(peak.value)}</strong></p>}
         </div>
         <ChartContainer config={config} className="aspect-auto h-44 w-full min-w-0 sm:h-48">
-          <AreaChart accessibilityLayer data={points} margin={{ top: 13, right: 14, bottom: 0, left: 0 }}>
+          <Chart accessibilityLayer data={points} margin={{ top: 13, right: 14, bottom: 0, left: 0 }}>
             <defs>
               <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="var(--color-value)" stopOpacity={0.27} />
@@ -54,9 +56,10 @@ export default function DashboardTrend({ rows, from, to, metrics, ranges, defaul
               tickLine={false} axisLine={false} tickFormatter={value => compact.format(value)} />
             <ChartTooltip content={<ChartTooltipContent labelFormatter={date => formatDate(date, fullDate)}
               formatter={value => <span className="tabular-nums">{metric.format(value)}</span>} />} />
-            <Area type="monotone" dataKey="value" stroke="var(--color-value)" strokeWidth={2} fill={`url(#${gradient})`}
-              dot={points.length === 1} activeDot={{ r: 4 }} isAnimationActive={true} />
-          </AreaChart>
+            {variant === 'bar' ? <Bar dataKey="value" fill="var(--color-value)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={true} />
+              : <Area type="monotone" dataKey="value" stroke="var(--color-value)" strokeWidth={2} fill={`url(#${gradient})`}
+              dot={points.length === 1} activeDot={{ r: 4 }} isAnimationActive={true} />}
+          </Chart>
         </ChartContainer>
       </div>
       <details className="dashboard-chart-details group">

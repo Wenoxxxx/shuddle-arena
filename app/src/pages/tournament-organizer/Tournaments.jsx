@@ -34,6 +34,7 @@ import ResultsPanel from './ResultsPanel';
 import TournamentStatusActions from './TournamentStatusActions';
 import TournamentAudit from './TournamentAudit';
 import TournamentEditionPicker from './TournamentEditionPicker';
+import { clock12 } from '../../lib/calendar-date';
 import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso, manilaDateToIso } from '../../lib/manila-time';
 import {
   CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
@@ -913,7 +914,7 @@ const PUBLISH_FIELDS = [
   ['registrationOpensAtDate', 'Registration opening'], ['registrationClosesAtDate', 'Registration closing'],
 ];
 const reviewDate = (date, time) => date
-  ? `${new Date(`${date}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}${time ? `, ${time}` : ''}`
+  ? `${new Date(`${date}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}${time ? `, ${clock12(time)}` : ''}`
   : null;
 
 /** Last-step summary: what will be saved, and what publishing still needs (drafts can be saved without it). */
@@ -1124,6 +1125,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
       <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0 space-y-1.5">
+          <p className="text-xs font-semibold text-brand-accent sm:text-[13px]">Events</p>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="break-words font-display text-2xl font-bold tracking-tight text-brand-text">{t.name}</h1>
             <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>

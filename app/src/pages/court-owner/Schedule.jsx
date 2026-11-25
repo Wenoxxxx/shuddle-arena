@@ -10,7 +10,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { useIntegrationStatus } from '../../lib/use-integration-status';
-import { dateKey, formatScheduleDate } from '../../lib/calendar-date';
+import { clock12, dateKey, formatScheduleDate } from '../../lib/calendar-date';
 import { courtOpenAt, isBookableCourt } from '../../lib/court-status';
 import { bookingTone } from '../../lib/booking-colors';
 import '../../components/shared/court-calendar.css';
@@ -27,7 +27,7 @@ const hourStart = (day, hour) => {
   start.setHours(hour, 0, 0, 0);
   return start;
 };
-const timeOf = value => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const timeOf = value => new Date(value).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
 
 const dayLevel = (summary, courtCount) => {
   if (!summary?.bookings) return 'empty';
@@ -43,7 +43,7 @@ const levels = {
 const statusStyles = {
   pending: 'bg-amber-100 text-amber-700',
   confirmed: 'bg-brand-accent text-white',
-  checked_in: 'bg-green-700 text-white',
+  checked_in: 'bg-brand-accent text-white',
   completed: 'bg-gray-200 text-gray-500',
   no_show: 'bg-red-100 text-red-700',
 };
@@ -130,17 +130,17 @@ export default function SchedulePage() {
               : courts.error ? <p role="alert" className="text-sm text-destructive">Could not load courts: {courts.error}</p>
               : courts.data.length === 0 ? <p className="text-sm text-muted-foreground">No courts are set up yet.</p>
               : <div className="overflow-x-auto">
-                <div className="min-w-[560px]">
-                  <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: `70px repeat(${courts.data.length}, minmax(0, 1fr))` }}>
+                <div style={{ minWidth: `${Math.max(35, 5 + courts.data.length * 9)}rem` }}>
+                  <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: `5rem repeat(${courts.data.length}, minmax(0, 1fr))` }}>
                     <span>Time</span>
                     {courts.data.map(court => <span key={court._id} className="min-w-0 truncate">
                       {court.name}
-                      <span className="block truncate text-[10px] font-medium normal-case tracking-normal text-muted-foreground">{court.openTime ?? '08:00'}–{court.closeTime ?? '22:00'}</span>
+                      <span className="block truncate text-[10px] font-medium normal-case tracking-normal text-muted-foreground">{clock12(court.openTime ?? '08:00')}–{clock12(court.closeTime ?? '22:00')}</span>
                     </span>)}
                   </div>
-                  <div className="grid gap-2" style={{ gridTemplateColumns: `70px repeat(${courts.data.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
+                  <div className="grid gap-2" style={{ gridTemplateColumns: `5rem repeat(${courts.data.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
                     {hours.map((hour, index) => (
-                      <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center font-display text-base font-bold text-foreground">{`${String(hour).padStart(2, '0')}:00`}</span>
+                      <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center whitespace-nowrap font-display text-sm font-bold tabular-nums text-foreground">{clock12(`${hour}:00`)}</span>
                     ))}
                     {courts.data.map((court, courtIndex) => hours.map((hour, hourIndex) => {
                       const cellStart = hourStart(day, hour).getTime();

@@ -28,12 +28,12 @@ export default function ReviewsPage() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Feedback"
+        eyebrow="Community"
         title="Reviews"
         description="Rate the courts you play on and read your history."
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 max-sm:[&>:last-child]:col-span-2 sm:grid-cols-3">
         <StatCard title="Reviews written" value="8" icon={Star} trend="+2" trendLabel="this month" />
         <StatCard title="Average given" value="4.7" icon={Star} trendLabel="across all courts" />
         <StatCard title="Helpful votes" value="21" icon={Star} trendLabel="from other players" />

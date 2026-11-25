@@ -53,8 +53,8 @@ export default function PlayerRecord({ playerId = null }) {
           <details key={`${entry.tournament.id}-${entry.category}-${index}`} className="group min-w-0 rounded-[8px] border border-border p-3">
             <summary className="flex min-w-0 cursor-pointer list-none flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <span className="min-w-0">
-                <span className="block truncate font-medium text-foreground" title={entry.tournament.name}>{entry.tournament.name}</span>
-                <span className="block truncate text-xs text-muted-foreground" title={entry.category}>
+                <span className="line-clamp-2 font-medium sm:line-clamp-1 text-foreground" title={entry.tournament.name}>{entry.tournament.name}</span>
+                <span className="block text-xs text-muted-foreground sm:truncate" title={entry.category}>
                   {entry.category}{entry.partner ? ` · with ${entry.partner}` : ''} · {entry.team} · {manilaDate(entry.tournament.startsAt)}
                 </span>
               </span>

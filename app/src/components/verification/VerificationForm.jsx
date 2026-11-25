@@ -8,6 +8,7 @@ import { Label } from '../ui/label';
 import { FormSelect } from '../ui/FormSelect';
 import DatePicker from '../shared/DatePicker';
 import SuffixField from '../profile/SuffixField';
+import '../profile/profile-form.css';
 import { profileApi, verificationApi } from '../../lib/api';
 import { dateKey } from '../../lib/calendar-date';
 
@@ -17,9 +18,9 @@ const REQUIRED_DOCS = [
   { value: 'guardian_id', label: 'Guardian ID photo (under 18 only)' },
 ];
 
-function Field({ id, label, hint, children }) {
+function Field({ id, label, hint, className = '', children }) {
   return (
-    <div className="grid content-start gap-2">
+    <div className={`grid content-start gap-2 ${className}`}>
       <Label htmlFor={id}>{label}</Label>
       {children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
@@ -120,54 +121,54 @@ export default function VerificationForm({ profile, onSubmitted }) {
         <CardDescription>Only Tournament Players can enter tournaments. Your birthdate cannot be changed after this.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="space-y-4 pt-4" onSubmit={submit}>
-          <div className="grid gap-4 sm:grid-cols-2">
+        <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit}>
+          <div className="profile-grid">
             <Field id="vf-first" label="First name"><Input id="vf-first" required value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Field>
             <Field id="vf-last" label="Last name"><Input id="vf-last" required value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Field>
-            <Field id="vf-middle" label="Middle name (optional)"><Input id="vf-middle" value={form.middleName} onChange={event => update('middleName', event.target.value)} /></Field>
-            <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} />
+            <Field id="vf-middle" label="Middle name"><Input id="vf-middle" placeholder="Optional" value={form.middleName} onChange={event => update('middleName', event.target.value)} /></Field>
+            <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} sheet hint={null} />
             <Field id="vf-birthdate" label="Birthdate"><DatePicker id="vf-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
             <Field label="Sex">
-              <FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
+              <FormSelect sheet label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} />
             </Field>
             <Field id="vf-phone" label="Contact number"><Input id="vf-phone" required type="tel" value={form.phone} onChange={event => update('phone', event.target.value)} /></Field>
-            <Field id="vf-team" label="Team (optional)"><Input id="vf-team" value={form.team} onChange={event => update('team', event.target.value)} maxLength={120} /></Field>
+            <Field id="vf-team" label="Team"><Input id="vf-team" placeholder="Optional" value={form.team} onChange={event => update('team', event.target.value)} maxLength={120} /></Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Region">
-              <FormSelect label="Region" value={form.regionCode || 'none'} onValueChange={value => { update('regionCode', value === 'none' ? '' : value); update('provinceCode', ''); update('cityCode', ''); update('barangayCode', ''); }} options={addressOptions(options.regions, 'Select region')} />
+          <div className="profile-grid">
+            <Field label="Region" className="wide">
+              <FormSelect sheet label="Region" value={form.regionCode || 'none'} onValueChange={value => { update('regionCode', value === 'none' ? '' : value); update('provinceCode', ''); update('cityCode', ''); update('barangayCode', ''); }} options={addressOptions(options.regions, 'Select region')} />
             </Field>
             <Field label="Province">
-              <FormSelect label="Province" value={form.provinceCode || 'none'} onValueChange={value => { update('provinceCode', value === 'none' ? '' : value); update('cityCode', ''); update('barangayCode', ''); }} options={addressOptions(options.provinces, 'Select province')} />
+              <FormSelect sheet label="Province" value={form.provinceCode || 'none'} onValueChange={value => { update('provinceCode', value === 'none' ? '' : value); update('cityCode', ''); update('barangayCode', ''); }} options={addressOptions(options.provinces, 'Select province')} />
             </Field>
-            <Field label="City / municipality">
-              <FormSelect label="City" value={form.cityCode || 'none'} onValueChange={value => { update('cityCode', value === 'none' ? '' : value); update('barangayCode', ''); }} options={addressOptions(options.cities, 'Select city')} />
+            <Field label="City / town">
+              <FormSelect sheet label="City" value={form.cityCode || 'none'} onValueChange={value => { update('cityCode', value === 'none' ? '' : value); update('barangayCode', ''); }} options={addressOptions(options.cities, 'Select city')} />
             </Field>
-            <Field label="Barangay">
-              <FormSelect label="Barangay" value={form.barangayCode || 'none'} onValueChange={value => update('barangayCode', value === 'none' ? '' : value)} options={addressOptions(options.barangays, 'Select barangay')} />
+            <Field label="Barangay" className="wide">
+              <FormSelect sheet label="Barangay" value={form.barangayCode || 'none'} onValueChange={value => update('barangayCode', value === 'none' ? '' : value)} options={addressOptions(options.barangays, 'Select barangay')} />
             </Field>
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium">Documents (private, signed links only)</p>
             {REQUIRED_DOCS.map(doc => (
-              <div key={doc.value} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm">
+              <div key={doc.value} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
                 <span>{doc.label} {docsByKind[doc.value] ? <span className="text-brand-accent">· Uploaded</span> : <span className="text-muted-foreground">· Missing</span>}</span>
-                <label className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-muted">
+                <label className="relative inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50 sm:min-h-9">
                   {docsByKind[doc.value] ? 'Replace' : 'Upload'}
-                  <input type="file" className="hidden" accept="image/*,.pdf" onChange={event => upload(doc.value, event.target.files?.[0])} />
+                  <input type="file" className="sr-only" accept="image/*,.pdf" onChange={event => upload(doc.value, event.target.files?.[0])} />
                 </label>
               </div>
             ))}
           </div>
           <label className="flex cursor-pointer items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-1" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+            <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand-accent" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
             I confirm my birthdate is correct. It cannot be changed.
           </label>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {error.includes("can't access") && (
           <p className="text-sm"><Link to="/player/settings?tab=recovery" className="text-brand-accent hover:underline">Go to Settings &gt; Recover account</Link></p>
         )}
-          <Button type="submit" size="sm" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit verification'}</Button>
+          <Button type="submit" size="sm" className="form-submit" disabled={submitting}>{submitting ? 'Submitting…' : 'Submit verification'}</Button>
         </form>
       </CardContent>
     </Card>

@@ -94,7 +94,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             <input type="search" value={search} onChange={event => { setSearch(event.target.value); setActiveMenu('search'); }} onFocus={() => setActiveMenu('search')}
               onKeyDown={event => { if (event.key === 'Enter' && results.length) { navigate(results[0].path); setActiveMenu(null); setSearch(''); } }}
               aria-label="Search dashboard pages" placeholder={roleConfig.searchPlaceholder}
-              className="h-9 w-full rounded-full border border-border bg-muted/30 py-1.5 pl-9 pr-3 text-xs text-brand-text placeholder:text-brand-text-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              className="h-9 w-full text-ellipsis rounded-full border border-border bg-muted/30 py-1.5 pl-9 pr-3 text-xs text-brand-text placeholder:text-brand-text-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             {activeMenu === 'search' && <div className="absolute left-0 right-0 top-full z-40 mt-2 max-h-72 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg" role="listbox" aria-label="Dashboard pages">
               {results.length ? results.map(item => <Link key={item.path} to={item.path} role="option" aria-selected="false" onClick={() => { setActiveMenu(null); setSearch(''); }} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted"><item.icon size={16} aria-hidden="true" />{item.name}</Link>) : <p className="px-3 py-2 text-sm text-muted-foreground">No matching pages</p>}
             </div>}

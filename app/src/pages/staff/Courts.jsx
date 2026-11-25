@@ -5,6 +5,7 @@ import { Label } from '../../components/ui/label';
 import { FormSelect } from '../../components/ui/FormSelect';
 import CourtsBoard from '../../components/shared/CourtsBoard';
 import { courtApi } from '../../lib/api';
+import { clock12 } from '../../lib/calendar-date';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
@@ -13,7 +14,7 @@ const typeOptions = ['standard', 'tournament', 'vip'].map(value => ({ value, lab
 const clockOptions = Array.from({ length: 29 }, (_, index) => {
   const minutes = 6 * 60 + index * 30;
   const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  return { value, label: value };
+  return { value, label: clock12(value) };
 });
 // Staff have no bulk rate endpoint, so "Set rate for all" stays superadmin-only.
 const api = {

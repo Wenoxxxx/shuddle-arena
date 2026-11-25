@@ -20,7 +20,7 @@ const courts = [{ _id: 'c1', name: 'Court 1', status: 'available', hourlyRate: 2
 describe('booking dialog slot conflicts', () => {
   it('warns and blocks a walk-in on a court that is already booked at that time', async () => {
     render(<BookingDialog day={day} courts={courts} initial={{ courtId: 'c1', hour: 7 }} onClose={vi.fn()} onSaved={vi.fn()} />);
-    const alert = await screen.findByText(/Court 1 is already booked 07:00–08:00 by Juan/);
+    const alert = await screen.findByText(/Court 1 is already booked 7:00 am–8:00 am by Juan/);
     expect(alert.closest('[role="alert"]')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Create booking' }).disabled).toBe(true);
   });

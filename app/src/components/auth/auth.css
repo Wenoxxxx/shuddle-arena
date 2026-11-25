@@ -37,8 +37,8 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-fields svg { width: 16px; height: 16px; flex-shrink: 0; }
 .auth-fields .auth-checklist svg { width: 12px; height: 12px; }
 .dark .auth-fields .auth-error { color: #ffb4ab; }
-.dark .auth-fields .auth-checklist li[data-met='true'] { color: #8cd797; }
-.dark .auth-fields .auth-password-toggle:hover { color: #8cd797; }
+.dark .auth-fields .auth-checklist li[data-met='true'] { color: #8fc79a; }
+.dark .auth-fields .auth-password-toggle:hover { color: #8fc79a; }
 .auth-shell {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -350,8 +350,8 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
   outline: 3px solid #0c60171a;
 }
 .auth-page[data-theme='dark'] .auth-code-input {
-  background: #27372b;
-  color: #f4f7f1;
+  background: #232424;
+  color: #e4e6e5;
   border-color: var(--border);
 }
 
@@ -597,12 +597,13 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 }
 
 .auth-page[data-theme='dark'] {
-  --color-brand-bg: #101a13;
-  --color-brand-text: #f4f7f1;
-  --color-brand-text-mute: #b9c9ba;
-  --color-brand-nav-hover: #23382a;
-  --auth-accent-ink: #8cd797;
-  --border: rgb(140 215 151 / 36%);
+  --color-brand-bg: #141515;
+  --color-brand-accent: #2e7d3e;
+  --color-brand-text: #e4e6e5;
+  --color-brand-text-mute: #a6aaa8;
+  --color-brand-nav-hover: #2a2b2b;
+  --auth-accent-ink: #8fc79a;
+  --border: rgb(255 255 255 / 16%);
 }
 .auth-page[data-theme='dark'] .auth-brand { color: #fff; }
 .auth-page[data-theme='dark'] .auth-topbar a,
@@ -614,13 +615,18 @@ html:has(.auth-page) { scrollbar-gutter: stable; }
 .auth-page[data-theme='dark'] .auth-success-icon,
 .auth-page[data-theme='dark'] .auth-content a:not(.auth-google):not(.auth-primary),
 .auth-page[data-theme='dark'] .text-brand-accent { color: var(--auth-accent-ink); }
-.auth-page[data-theme='dark'] .auth-google { background: #27372b; color: #f4f7f1; border-color: var(--border); }
+.auth-page[data-theme='dark'] .auth-google { background: #232424; color: #e4e6e5; border-color: var(--border); }
 .auth-page[data-theme='dark'] .auth-recaptcha {
   background: #222;
   border-color: var(--border);
 }
-.auth-page[data-theme='dark'] .auth-google:hover { background: #23382a; }
-.auth-page[data-theme='dark'] .auth-primary { background: #0c6017; color: #fff; }
+.auth-page[data-theme='dark'] .auth-google:hover { background: #2a2b2b; }
+.auth-page[data-theme='dark'] .auth-primary { background: var(--color-brand-accent); color: #f2f4f3; }
+.auth-page[data-theme='dark'] .auth-primary:hover { background: #276b35; }
 .auth-page[data-theme='dark'] .auth-progress-fill { background: var(--auth-accent-ink); }
 .auth-page[data-theme='dark'] .auth-error { color: #ffb4ab; }
 .auth-page[data-theme='dark'] .auth-checklist li[data-met='true'] { color: var(--auth-accent-ink); }
+/* Neutral photo tint, matching the rest of the dark theme. */
+.auth-page[data-theme='dark'] .auth-brand { background-color: #141515; }
+.auth-page[data-theme='dark'] .auth-brand::before { background: linear-gradient(180deg, rgb(20 21 21 / 76%) 0%, rgb(20 21 21 / 60%) 42%, rgb(20 21 21 / 93%) 100%); }
+.auth-page[data-theme='dark'] .auth-code-input:focus-visible { border-color: var(--auth-accent-ink); outline-color: rgb(143 199 154 / 25%); }

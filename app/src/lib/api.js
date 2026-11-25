@@ -77,6 +77,11 @@ export const driveApi = {
   saveReport: (filename, type, pdf) => apiRequest(`/drive/reports?${new URLSearchParams({ filename, type })}`, { method: 'POST', body: pdf, contentType: 'application/pdf' }),
 };
 
+export const staffReportApi = {
+  path: (type, params) => `/staff/reports/${type}?${new URLSearchParams(params)}`,
+  csv: (type, params) => apiRequest(staffReportApi.path(type, { ...params, format: 'csv' }), { blob: true }),
+};
+
 export const bookingApi = {
   summary: month => apiRequest(`/bookings/summary?month=${month}`),
   walkIn: body => apiRequest('/bookings/walk-in', { method: 'POST', body }),

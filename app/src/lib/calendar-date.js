@@ -11,10 +11,16 @@ export const arenaDateKey = value => {
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
-/** Time (HH:mm) in the arena's timezone. */
+/** 12-hour label for an HH:mm clock value, e.g. '13:30' becomes '1:30 pm'. */
+export const clock12 = clock => {
+  const [hour, minute] = clock.split(':');
+  return `${hour % 12 || 12}:${minute} ${hour % 24 < 12 ? 'am' : 'pm'}`;
+};
+
+/** Time (h:mm am/pm) in the arena's timezone. */
 export const formatArenaTime = value => {
   const parts = manilaParts(value);
-  return `${parts.hour}:${parts.minute}`;
+  return clock12(`${parts.hour}:${parts.minute}`);
 };
 
 /** Move a YYYY-MM-DD key by whole days; UTC arithmetic keeps it free of timezone drift. */

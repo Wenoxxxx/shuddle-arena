@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { toast } from 'sonner';
 import { adminApi } from '../../lib/api';
 import StaffPage from './Staff';
@@ -12,7 +13,7 @@ const row = { _id: 's1', userId: 'u1', status: 'invited', createdAt: '2026-11-21
 
 async function openInvite() {
   vi.spyOn(adminApi, 'staff').mockResolvedValue({ data: [] });
-  render(<StaffPage />);
+  render(<StaffPage />, { wrapper: MemoryRouter });
   expect(await screen.findByText('No staff assignments found.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Invite staff' }));
   const dialog = await screen.findByRole('dialog');
