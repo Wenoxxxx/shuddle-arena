@@ -3,7 +3,7 @@ import { recordActivity } from './activity.js';
 
 const refundableStatuses = ['approved', 'processed'];
 // Money that reached the arena; a later refund changes the payment status but not the fact it was received.
-const RECEIVED = ['paid', 'refunded', 'partially_refunded'];
+export const RECEIVED = ['paid', 'refunded', 'partially_refunded'];
 const cents = value => Math.round(Number(value ?? 0) * 100);
 
 /**

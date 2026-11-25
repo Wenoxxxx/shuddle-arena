@@ -305,7 +305,7 @@ Direct assignment still requires an administrator-provisioned staff role. New in
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
-| `GET /bookings` | Signed in | Own bookings by default; owner/staff/admin get the full list (`page,limit` max 100, `meta.total`), start order with `date`, newest first without it |
+| `GET /bookings` | Signed in | Own bookings by default; owner/staff/admin get the full list (`page,limit` max 100, `meta.total`), start order with `date`, newest first without it. Everyone may filter by booking `status` (400 on an unknown value). Rows include `courtName` |
 | `GET /bookings/summary?month=YYYY-MM` | Staff/court owner | Active bookings per Manila day: `[{date,bookings,bookedMinutes}]`; 400 on a bad month |
 | `GET /bookings/members?page=&limit=&q=` | Staff/court owner | Players who have booked, newest visit first: `[{playerId,name,visits,bookings,noShows,lastVisitAt,nextBookingAt}]` with `meta {page,limit,total,active}`. `visits` counts checked-in/completed bookings, `bookings` excludes cancelled ones, `active` counts players who visited in the last 30 days. `q` (up to 100 chars) matches every word against first or last name. Walk-in guests are not listed |
 | `GET /bookings/revenue?month=YYYY-MM` | Court owner | `{month,collected,outstanding,refunded,days:[{date,revenue,bookings}],payments:[{status,count,amount}]}`; `days` counts paid bookings only, unpaid/pending cancellations and no-shows are excluded; 400 on a bad month, 403 for other roles |
@@ -590,6 +590,7 @@ Broadcast notifications are limited to public events: Google sign-in turned off 
 | `GET /refunds` | Signed in | Own booking refunds; full booking refund queue for owner/staff/admin. Rows come from `refunds` with `type:"booking"` and use `decidedBy`, `decidedAt`, `note` (formerly `reviewedBy`, `resolvedAt`, `adminNote`) |
 | `PATCH /refunds/:id` | Owner/staff/admin | `{status:"approved"|"rejected"|"processed"}`; approval and processing enforce linked payment balance; processing recomputes the booking `paymentStatus`. 404 for a tournament refund id |
 | `GET /reports` | Signed in | Own report records |
+| `GET /staff/reports/:type` | Staff/superadmin | `type` is `tournaments`, `organizers`, `players` or `revenue`. Query: `from`, `to` (Manila `YYYY-MM-DD`), `format=csv` and `status`: a non-draft tournament status; organizer `active\|suspended`; player `booked\|entered`; revenue payment method. Revenue also takes `group=day\|week`, covers court-booking payments only and is limited to the last 31 days (default 7). Returns `{columns,rows,summary,total,truncated}` (max 1000 rows, no contact details). 400 bad filter, 403 other roles, 422 `INVALID_RANGE`; CSV creates a `reports` record and returns 503 `PDF_REPORTS_DISABLED` when exports are off |
 | `GET /drive/status` | Signed in | `{configured,connected,folderUrl}` for the caller's Google Drive link; `folderUrl` is the "shuddle-arena reports" folder (stored on connect and on each saved report), or `null` |
 | `GET /drive/connect` | Signed in | Redirects to Google consent (`drive.file` scope); callback stores the refresh token encrypted per user |
 | `GET /drive/callback` | Google redirect | Stores the connection, then redirects to the caller's `/{workspace}/profile?drive=connected|failed` |

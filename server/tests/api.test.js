@@ -1181,6 +1181,17 @@ describe('arena scope and bookings', () => {
     await winner.agent.post('/api/bookings').send({ ...input, startAt: input.endAt, endAt: new Date(new Date(input.endAt).getTime() + 3600000).toISOString() }).expect(201);
     await winner.agent.post('/api/bookings').send({ ...input, amount: 1 }).expect(400);
     await winner.agent.patch(`/api/bookings/${booking._id}/cancel`).send({ reason: 'Changed plans' }).expect(200);
+    const mine = await winner.agent.get('/api/bookings').expect(200);
+    assert.ok(mine.body.data.every(row => row.courtName === court.name));
+    const mineCancelled = await winner.agent.get('/api/bookings?status=cancelled').expect(200);
+    assert.equal(mineCancelled.body.meta.total, 1);
+    assert.equal((await loser.agent.get('/api/bookings?status=cancelled').expect(200)).body.meta.total, 0);
+    await winner.agent.get('/api/bookings?status=unknown').expect(400);
+    const staff = await account(['staff']);
+    const cancelled = await staff.agent.get('/api/bookings?status=cancelled').expect(200);
+    assert.equal(cancelled.body.meta.total, 1);
+    assert.equal(cancelled.body.data[0].cancellationReason, 'Changed plans');
+    await staff.agent.get('/api/bookings?status=unknown').expect(400);
     await winner.agent.patch(`/api/bookings/${booking._id}/cancel`).send({ reason: 'Again' }).expect(409);
   });
   it('enforces ordered check-in/out, and one review per completed booking', async () => {

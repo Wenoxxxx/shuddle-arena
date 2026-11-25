@@ -6,10 +6,16 @@ import { slotInput } from '../validators/bookings.js';
 import { activeStatuses, memberDirectory, monthRange, revenueSummary, reserveCourt, reserveCourts, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
 import { recordActivity } from '../services/activity.js';
 
+const bookingStatuses = ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'no_show'];
 const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
 
 /** Request handlers for bookings; dependencies are injected for testing. */
 export function createBookingsController(models, connection, _config) {
+  const withCourtNames = async bookings => {
+    const courts = await models.courts.find({ _id: { $in: bookings.map(booking => booking.courtId) } }).select('name').lean();
+    const names = new Map(courts.map(court => [String(court._id), court.name]));
+    return bookings.map(booking => ({ ...booking, courtName: names.get(String(booking.courtId)) || 'Court' }));
+  };
 
   return {
     getCourtsByIdAvailability: async (req, res) => {
@@ -29,14 +35,18 @@ export function createBookingsController(models, connection, _config) {
     },
     getBookings: async (req, res) => {
       const privileged = isAdmin(req.user) || req.user.roles.includes('court_owner') || req.user.roles.includes('staff');
-      if (!privileged) return list(models.bookings, { playerId: req.user._id }, req, res);
+      if (!privileged) {
+        const { status } = z.object({ status: z.enum(bookingStatuses).optional() }).parse(req.query);
+        return list(models.bookings, { playerId: req.user._id, ...(status && { status }) }, req, res, undefined, undefined, withCourtNames);
+      }
 
       const query = z.object({
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        status: z.enum(bookingStatuses).optional(),
       }).parse(req.query);
-      const filter = {};
+      const filter = query.status ? { status: query.status } : {};
       if (query.date) {
         const start = new Date(`${query.date}T00:00:00+08:00`);
         const end = new Date(start.getTime() + 86400000);
@@ -48,19 +58,17 @@ export function createBookingsController(models, connection, _config) {
           .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
         models.bookings.countDocuments(filter),
       ]);
-      const [courts, players] = await Promise.all([
-        models.courts.find({ _id: { $in: bookings.map(booking => booking.courtId) } }).select('name').lean(),
+      const [named, players] = await Promise.all([
+        withCourtNames(bookings),
         models.users.find({ _id: { $in: bookings.map(booking => booking.playerId) } }).select('email profile.firstName profile.lastName profile.suffix').lean(),
       ]);
-      const courtNames = new Map(courts.map(court => [String(court._id), court.name]));
       const playerNames = new Map(players.map(player => [
         String(player._id),
         playerName(player.profile) || player.email,
       ]));
       res.json({
-        data: bookings.map(booking => ({
+        data: named.map(booking => ({
           ...booking,
-          courtName: courtNames.get(String(booking.courtId)) || 'Court',
           playerName: booking.guestName || playerNames.get(String(booking.playerId)) || 'Player',
         })),
         meta: { page: query.page, limit: query.limit, total },
