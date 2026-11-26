@@ -520,9 +520,9 @@ export function createWithdrawalsService(models, connection, config, { now = () 
       };
     },
 
+    reopenRegistration: async (user, tournamentId, input) => reopenRegistration(user, tournamentId, input),
     postpone: async (user, tournamentId, input) => changeTournamentStatus(user, tournamentId, 'postponed', input),
     cancel: async (user, tournamentId, input) => changeTournamentStatus(user, tournamentId, 'cancelled', input),
-    reopenRegistration: async (user, tournamentId, input) => reopenRegistration(user, tournamentId, input),
   };
 
   function recordAudit(user, targetId, action, before, after) {

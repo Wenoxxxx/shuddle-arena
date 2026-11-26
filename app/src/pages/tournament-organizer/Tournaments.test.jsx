@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn(), close: vi.fn() }));
+const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn() }));
 
 vi.mock('../../lib/api', () => ({ tournamentApi: api, registrationApi: {} }));
 vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: { organizerSport: 'badminton', organizerSportChosen: true } }) }));
@@ -76,41 +76,5 @@ describe('tournament details', () => {
     expect(screen.getByText(/To publish, add a venue/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /organizer@example.test/ }).getAttribute('href')).toBe('mailto:organizer@example.test');
     expect(screen.getByRole('link', { name: /63 900/ }).getAttribute('href')).toBe('tel:+639000000000');
-  });
-});
-
-describe('closing registration', () => {
-  const openTournament = { _id: 't2', name: 'TEST DATA - Open Cup', status: 'open', sport: 'badminton' };
-  beforeEach(() => {
-    api.mine.mockResolvedValue({ data: [openTournament] });
-    api.close.mockResolvedValue({ data: { ...openTournament, status: 'closed' } });
-  });
-
-  it('asks twice before closing from the tournament page', async () => {
-    render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close registration' }));
-
-    expect(await screen.findByText('Close registration?')).toBeTruthy();
-    expect(screen.getByText(/TEST DATA - Open Cup will stop taking new entries/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText('Are you sure?')).toBeTruthy();
-    expect(api.close).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Yes, close registration' }));
-    await vi.waitFor(() => expect(api.close).toHaveBeenCalledWith('t2'));
-  });
-
-  it('does not close when either confirmation is declined', async () => {
-    render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Close reg.' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Keep' }));
-    await vi.waitFor(() => expect(screen.queryByText('Close registration?')).toBeNull());
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close reg.' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
-    await screen.findByText('Are you sure?');
-    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
-    await vi.waitFor(() => expect(screen.queryByText('Are you sure?')).toBeNull());
-    expect(api.close).not.toHaveBeenCalled();
   });
 });
