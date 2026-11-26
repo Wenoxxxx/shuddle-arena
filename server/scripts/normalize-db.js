@@ -242,6 +242,8 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
 
   const keyCounts = new Map();
   for (const user of users) {
+    // Deleted accounts (e.g. the one removed by an account recovery) keep their profile; the live check skips them too.
+    if (user.status === 'deleted') continue;
     const key = duplicateKey(user.profile);
     if (key) keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);
   }
