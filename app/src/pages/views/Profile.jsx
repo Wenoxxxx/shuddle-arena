@@ -299,8 +299,6 @@ export default function Profile({ role = 'User' }) {
     ] : []),
   ];
   const identityLocked = verification && ['pending', 'verified'].includes(verification.status);
-  const birthdateLocked = Boolean(details.birthdate);
-  const dirty = Object.keys(profileChanges(formFromProfile(details), form)).length > 0;
 
   const detailsForm = <Card className="pb-0">
     <CardHeader className="border-b">
@@ -318,8 +316,8 @@ export default function Profile({ role = 'User' }) {
             <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} disabled={identityLocked} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="profile-birthdate" label="Birthdate" hint={birthdateLocked ? 'Birthdate can never be changed.' : 'Birthdate can never be changed once saved.'}><DatePicker id="profile-birthdate" value={form.birthdate} disabled={birthdateLocked} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
-            <Field label="Sex" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><FormSelect label="Sex" disabled={identityLocked} value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
+            <Field id="profile-birthdate" label="Birthdate" hint="Birthdate can never be changed."><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
+            <Field label="Sex" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
           </div>
         </section>
         <Separator />
@@ -350,7 +348,7 @@ export default function Profile({ role = 'User' }) {
         </section>
       </CardContent>
       <CardFooter className="mt-6 flex-wrap justify-between gap-3 border-t bg-muted/30">
-        <p role="status" className="text-xs text-muted-foreground">{dirty ? 'You have unsaved changes.' : 'Changes apply to every tournament you enter.'}</p>
+        <p className="text-xs text-muted-foreground">Changes apply to every tournament you enter.</p>
         <Button type="submit" disabled={saving}><Save aria-hidden="true" /> {saving ? 'Saving…' : 'Save changes'}</Button>
       </CardFooter>
     </form>

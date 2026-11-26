@@ -17,7 +17,7 @@ const longMonth = month => dayOf(month).toLocaleDateString(undefined, { month: '
  * Pair it with a <Label htmlFor={id}>. `startView="decade"` suits far-off dates such as birthdates.
  * `mode="month"` picks a YYYY-MM month. `required` removes Clear. `label` names the field when it has no <Label>.
  */
-export default function DatePicker({ id, value, min, max, onChange, placeholder = 'Any date', startView = 'month', showToday = true, mode = 'day', required = false, label, disabled = false }) {
+export default function DatePicker({ id, value, min, max, onChange, placeholder = 'Any date', startView = 'month', showToday = true, mode = 'day', required = false, label }) {
   const [open, setOpen] = useState(false);
   const byMonth = mode === 'month';
   const keyOf = date => (byMonth ? dateKey(date).slice(0, 7) : dateKey(date));
@@ -25,7 +25,7 @@ export default function DatePicker({ id, value, min, max, onChange, placeholder 
   const shown = value && (byMonth ? longMonth(value) : longDay(value));
   const pick = next => { onChange(next); setOpen(false); };
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger disabled={disabled} render={<Button id={id} type="button" aria-label={label && `${label}: ${shown || placeholder}`} variant="outline" className="h-10 w-full justify-start px-3 font-normal data-[popup-open]:border-brand-accent/60 data-[popup-open]:ring-3 data-[popup-open]:ring-brand-accent/20" />}>
+    <PopoverTrigger render={<Button id={id} type="button" aria-label={label && `${label}: ${shown || placeholder}`} variant="outline" className="h-10 w-full justify-start px-3 font-normal data-[popup-open]:border-brand-accent/60 data-[popup-open]:ring-3 data-[popup-open]:ring-brand-accent/20" />}>
       <CalendarDays aria-hidden="true" className="text-brand-accent" />
       <span className={value ? 'truncate text-foreground' : 'truncate text-muted-foreground'}>{shown || placeholder}</span>
     </PopoverTrigger>

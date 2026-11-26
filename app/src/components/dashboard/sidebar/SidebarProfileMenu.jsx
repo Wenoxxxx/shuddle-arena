@@ -50,7 +50,7 @@ export default function SidebarProfileMenu({ userId, displayName, roleLabel, use
 
       {open && (
         <div role="menu" className="absolute bottom-[-6px] left-[calc(100%+26px)] z-40 w-[184px] rounded-lg border border-border bg-white p-1 shadow-xl">
-          <p className="mb-1 border-b border-border px-2 py-1.5 text-[10px] leading-4 text-brand-text-mute">
+          <p className="mb-1 border-b border-border px-2 py-1.5 text-[10px] leading-4 [overflow-wrap:anywhere] text-brand-text-mute">
             <b className="block truncate text-[11px] font-semibold text-brand-text" title={displayName}>{displayName}</b>
             <span className="block truncate" title={userEmail}>{userEmail}</span>
           </p>
