@@ -36,9 +36,13 @@ it('shows a one-game singles card with points, winner emphasis and a WON badge',
   view.unmount();
 });
 
-it('shows games won with per-game scores and a LOST badge for best-of-3 doubles', () => {
+it('shows one column per game for best-of-3 and red-marks each game winner', () => {
   const view = render(<MatchCard match={{ ...doubles, mySide: 0 }} category="Men's doubles" />);
-  expect(screen.getAllByText('18-21 · 21-19 · 15-21')).toHaveLength(2);
+  const columns = screen.getAllByLabelText('Points by game');
+  expect(columns).toHaveLength(2);
+  expect(columns[0].textContent).toBe('182115');
+  expect(columns[1].textContent).toBe('211921');
+  expect(view.container.querySelectorAll('.text-red-600')).toHaveLength(3);
   expect(screen.getByText('LOST')).toBeTruthy();
   expect(screen.getByText('WON')).toBeTruthy();
   view.unmount();
