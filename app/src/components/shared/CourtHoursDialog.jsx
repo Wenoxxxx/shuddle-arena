@@ -71,8 +71,8 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" className="rounded-full" onClick={onClose} disabled={busy}>Close</Button>
-            <Button type="submit" className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || locked}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Close</Button>
+            <Button type="submit" className=" bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || locked}>
               {busy ? 'Saving…' : 'Save hours'}
             </Button>
           </div>
@@ -82,10 +82,10 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
           {confirmRemove ? <>
             <p className="text-sm text-muted-foreground">Remove {court.name}? This cannot be undone. Courts with bookings or history cannot be removed; set them offline instead.</p>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" className="rounded-full" onClick={() => setConfirmRemove(false)} disabled={busy}>Keep court</Button>
-              <Button type="button" variant="destructive" className="rounded-full" onClick={remove} disabled={busy || locked}>{busy ? 'Removing…' : 'Remove court'}</Button>
+              <Button type="button" variant="outline" onClick={() => setConfirmRemove(false)} disabled={busy}>Keep court</Button>
+              <Button type="button" variant="destructive" onClick={remove} disabled={busy || locked}>{busy ? 'Removing…' : 'Remove court'}</Button>
             </div>
-          </> : <Button type="button" variant="destructive" className="rounded-full" onClick={() => setConfirmRemove(true)} disabled={busy || locked}>Remove court</Button>}
+          </> : <Button type="button" variant="destructive" onClick={() => setConfirmRemove(true)} disabled={busy || locked}>Remove court</Button>}
         </div>
         {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
       </Dialog.Popup>

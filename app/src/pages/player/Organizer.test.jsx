@@ -63,4 +63,18 @@ describe('player organizer page', () => {
     expect(screen.getByText(/badminton organizer/)).toBeTruthy();
     expect(mocks.refresh).not.toHaveBeenCalled();
   });
+
+  it('asks an organizer with no saved sport to choose one and saves it', async () => {
+    mocks.user = { id: 'p1', roles: ['player', 'tournament_organizer'], organizerSport: 'badminton', organizerSportChosen: false };
+    requests([]);
+    renderPage();
+
+    const save = await screen.findByRole('button', { name: 'Save sport' });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Pickleball'));
+    fireEvent.click(save);
+
+    await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledWith('/organizer/sport', { method: 'PATCH', body: { sport: 'pickleball' } }));
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  });
 });

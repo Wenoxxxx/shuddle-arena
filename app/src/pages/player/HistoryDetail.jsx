@@ -87,8 +87,8 @@ export default function HistoryDetail() {
 
   return (
     <Page>
-      <PageHeader eyebrow={`Edition ${detail.tournament.edition}`} title={detail.tournament.name}
-        description={[detail.tournament.venue, `${manilaDate(detail.tournament.startsAt)} – ${manilaDate(detail.tournament.endsAt)}`].filter(Boolean).join(' · ')} />
+      <PageHeader title={detail.tournament.name}
+        description={[`Edition ${detail.tournament.edition}`, detail.tournament.venue, `${manilaDate(detail.tournament.startsAt)} – ${manilaDate(detail.tournament.endsAt)}`].filter(Boolean).join(' · ')} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <Link to="/player/history" className="font-medium text-brand-accent hover:underline">All history</Link>
         {detail.editions.length > 1 && detail.editions.map(edition => edition.current

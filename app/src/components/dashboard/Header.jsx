@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, User } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, User } from 'lucide-react';
 import { notificationApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
+import UserAvatar from '../profile/UserAvatar';
 
-export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest }) {
+const UNREAD_POLL_MS = 60000;
+
+export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest, userId = '' }) {
   const navigate = useNavigate();
   const currentTournament = useCurrentTournament();
+  const { theme, toggleTheme } = useSidebarTheme();
   const [search, setSearch] = useState('');
   const [activeMenu, setActiveMenu] = useState(null);
   const [notifications, setNotifications] = useState([]);
@@ -16,7 +21,17 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
   const basePath = roleConfig.homePath.replace(/\/[^/]+$/, '');
   const pages = roleConfig.navigationGroups.flatMap(group => group.items.map(item => ({ ...item, path: `${basePath}/${item.segment}` })));
   const results = pages.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const unread = notifications.some(item => !item.readAt);
+  const [unreadCount, setUnreadCount] = useState(0);
+  // The server count drives the dot so it shows before the menu is ever opened.
+  const refreshUnread = useCallback(() => notificationApi.unreadCount()
+    .then(({ data }) => setUnreadCount(data.count)).catch(() => {}), []);
+
+  useEffect(() => {
+    void refreshUnread();
+    const timer = window.setInterval(refreshUnread, UNREAD_POLL_MS);
+    window.addEventListener('focus', refreshUnread);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshUnread); };
+  }, [refreshUnread]);
 
   useEffect(() => {
     if (!activeMenu) return;
@@ -27,6 +42,18 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
   }, [activeMenu]);
 
+  // "T" toggles the theme anywhere on the dashboard except while typing.
+  useEffect(() => {
+    const onKey = event => {
+      const tag = event.target?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable;
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() === 't') toggleTheme();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleTheme]);
+
   const toggleNotifications = async () => {
     if (activeMenu === 'notifications') { setActiveMenu(null); return; }
     setActiveMenu('notifications');
@@ -35,6 +62,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     try {
       const { data } = await notificationApi.list();
       setNotifications(data);
+      void refreshUnread();
     } catch (error) { setNotificationError(error.message); }
     finally { setLoading(false); }
   };
@@ -43,11 +71,15 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     if (item.actionUrl === '/player/entries' && item.related?.registrationId) {
       setActiveMenu(null);
       navigate(`/player/entries?entryId=${encodeURIComponent(item.related.registrationId)}`);
+    } else if (typeof item.actionUrl === 'string' && item.actionUrl.startsWith('/')) {
+      setActiveMenu(null);
+      navigate(item.actionUrl);
     }
     if (item.readAt) return;
     try {
       await notificationApi.markRead(item._id);
       setNotifications(current => current.map(entry => entry._id === item._id ? { ...entry, readAt: new Date().toISOString() } : entry));
+      setUnreadCount(count => Math.max(0, count - 1));
     } catch (error) { setNotificationError(error.message); }
   };
 
@@ -76,8 +108,8 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             </div>
           )}
           <div className="relative">
-            <button type="button" onClick={toggleNotifications} aria-label="Notifications" aria-expanded={activeMenu === 'notifications'} aria-haspopup="true" className="relative flex size-9 items-center justify-center rounded-full text-brand-text-mute hover:bg-muted hover:text-brand-text">
-              <Bell size={17} />{unread && <span className="absolute right-2 top-2 size-2 rounded-full border-2 border-white bg-red-500 dark:border-card" />}
+            <button type="button" onClick={toggleNotifications} aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'} aria-expanded={activeMenu === 'notifications'} aria-haspopup="true" className="relative flex size-9 items-center justify-center rounded-full text-brand-text-mute hover:bg-muted hover:text-brand-text">
+              <Bell size={17} />{unreadCount > 0 && <span data-testid="unread-dot" aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full border-2 border-white bg-red-500 dark:border-card" />}
             </button>
             {activeMenu === 'notifications' && <div className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-2 text-card-foreground shadow-lg">
               <h2 className="px-2 py-2 text-sm font-semibold">Notifications</h2>
@@ -85,10 +117,14 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
               {loading ? <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Loading notifications…</p> : notifications.length ? <ul className="max-h-72 overflow-y-auto divide-y divide-border">{notifications.map(item => <li key={item._id}><button type="button" onClick={() => openNotification(item)} className="w-full rounded-md px-2 py-3 text-left hover:bg-muted"><span className="flex items-center gap-2 text-sm font-medium">{!item.readAt && <span className="size-2 shrink-0 rounded-full bg-primary" />}{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.message}</span></button></li>)}</ul> : !notificationError && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
             </div>}
           </div>
+          <button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark mode" title={theme === 'dark' ? 'Switch to light mode (T)' : 'Switch to dark mode (T)'} onClick={toggleTheme}
+            className="flex size-9 items-center justify-center rounded-md text-brand-text-mute hover:bg-muted hover:text-brand-text">
+            {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+          </button>
           <div className="h-8 w-px bg-border" />
           <div className="relative">
             <button type="button" onClick={() => setActiveMenu(activeMenu === 'profile' ? null : 'profile')} aria-label="Account menu" aria-expanded={activeMenu === 'profile'} aria-haspopup="true" className="flex items-center gap-1.5 rounded-full border border-border bg-card px-1.5 py-1 text-left hover:bg-muted">
-              <span className="flex size-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent"><User size={16} /></span>
+              <UserAvatar subjectId={userId} className="size-7" fallback={<span className="flex size-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent"><User size={16} /></span>} />
               <span className="hidden space-y-0.5 md:block"><span className="block text-xs font-semibold leading-tight text-brand-text">{roleConfig.displayName}</span><span className="block text-[10px] leading-tight text-brand-text-mute">{roleConfig.label}</span></span>
               <ChevronDown size={16} className="hidden text-brand-text-mute md:block" />
             </button>

@@ -1,7 +1,7 @@
 const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 
 /** Send JSON with the session cookie; reject unsuccessful responses. */
-export async function apiRequest(path, { method = 'GET', body, signal, contentType = 'application/json' } = {}) {
+export async function apiRequest(path, { method = 'GET', body, signal, contentType = 'application/json', blob = false } = {}) {
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const headers = method === 'GET'
     ? { Accept: 'application/json' }
@@ -12,6 +12,7 @@ export async function apiRequest(path, { method = 'GET', body, signal, contentTy
     ...(method === 'GET' ? {} : { body: body instanceof Blob || isFormData ? body : JSON.stringify(body ?? {}) }),
   });
   if (response.status === 204) return null;
+  if (blob && response.ok) return response.blob();
   let payload;
   try {
     payload = await response.json();
@@ -40,7 +41,9 @@ export const authApi = {
   googleStatus: () => apiRequest('/auth/google/status'),
   recaptcha: () => apiRequest('/auth/recaptcha'),
   pendingGoogle: () => apiRequest('/auth/google/pending'),
-  completeGoogle: (role, password, suffix) => apiRequest('/auth/google/complete', { method: 'POST', body: { role, password, ...(suffix && { suffix }) } }),
+  requestGoogleCode: () => apiRequest('/auth/google/request-code', { method: 'POST', body: {} }),
+  verifyGoogleCode: code => apiRequest('/auth/google/verify-code', { method: 'POST', body: { code } }),
+  completeGoogle: (role, password, suffix, termsVersion) => apiRequest('/auth/google/complete', { method: 'POST', body: { role, password, ...(suffix && { suffix }), ...(termsVersion && { termsVersion }) } }),
   me: () => apiRequest('/auth/me'),
   emailAvailable: email => apiRequest('/auth/email-available', { method: 'POST', body: { email } }),
   requestSignupCode: (email, recaptchaToken) => apiRequest('/auth/signup/request-code', { method: 'POST', body: { email, ...(recaptchaToken ? { recaptchaToken } : {}) } }),
@@ -55,7 +58,7 @@ export const integrationApi = {
   list: () => apiRequest('/auth/integrations'),
   history: () => apiRequest('/auth/integrations/history'),
   status: () => apiRequest('/auth/integrations/status'),
-  requestOtp: (force = false) => apiRequest('/auth/integrations/request-otp', { method: 'POST', body: force ? { force: true } : {} }),
+  requestOtp: (force = false, purpose) => apiRequest('/auth/integrations/request-otp', { method: 'POST', body: { ...(force ? { force: true } : {}), ...(purpose ? { purpose } : {}) } }),
   resetDefaults: () => apiRequest('/auth/integrations/reset-defaults', { method: 'POST' }),
   verifyOtp: code => apiRequest('/auth/integrations/verify-otp', { method: 'POST', body: { code } }),
   verifyPin: pin => apiRequest('/auth/integrations/verify-pin', { method: 'POST', body: { pin } }),
@@ -90,6 +93,7 @@ export const courtApi = {
   setStatus: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
   update: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   setRate: (id, hourlyRate) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
+  setAllRates: hourlyRate => apiRequest('/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
@@ -106,25 +110,30 @@ export const adminApi = {
   users: (page = 1, limit = 10) => apiRequest(`/admin/users?page=${page}&limit=${limit}`),
   userStats: () => apiRequest('/admin/users/stats'),
   updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  deleteUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE', body }),
   audit: (params = {}) => apiRequest(`/admin/audit?${new URLSearchParams({ limit: 25, ...params })}`),
-  courts: () => apiRequest('/admin/courts'),
-  createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
-  setCourtRate: (courtId, hourlyRate) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
-  setAllCourtRates: hourlyRate => apiRequest('/admin/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
-  setCourtStatus: (courtId, body) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/status`, { method: 'PATCH', body }),
-  tournaments: () => apiRequest('/admin/tournaments?limit=100'),
+  tournaments: (params = {}) => apiRequest(`/admin/tournaments?${new URLSearchParams(params)}`),
   overview: () => apiRequest('/admin/overview'),
   reports: params => apiRequest(`/admin/reports?${new URLSearchParams(params)}`),
-  reportUrl: params => `${API_URL}/admin/reports?${new URLSearchParams({ ...params, format: 'csv' })}`,
+  reportCsv: params => apiRequest(`/admin/reports?${new URLSearchParams({ ...params, format: 'csv' })}`, { blob: true }),
   staff: () => apiRequest('/admin/staff'),
-  oversight: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/oversight`, { method: 'POST', body }),
-  disputes: () => apiRequest('/admin/disputes'),
-  decideDispute: (kind, id, body) => apiRequest(`/admin/disputes/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  inviteStaff: body => apiRequest('/admin/staff/invite', { method: 'POST', body }),
+  setStaffStatus: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
+  owners: () => apiRequest('/admin/owners'),
+  inviteOwner: body => apiRequest('/admin/owners/invite', { method: 'POST', body }),
+  setOwnerStatus: (id, body) => apiRequest(`/admin/owners/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
+};
+
+/** Problems queue, scoped by the server to the caller's role. */
+export const problemApi = {
+  list: () => apiRequest('/problems'),
+  decide: (kind, id, body) => apiRequest(`/problems/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
 };
 
 /** Resolve a workspace from server-issued roles. */
 export const notificationApi = {
   list: () => apiRequest('/notifications?limit=20'),
+  unreadCount: () => apiRequest('/notifications/unread-count'),
   markRead: id => apiRequest(`/notifications/${encodeURIComponent(id)}`, { method: 'PATCH', body: { read: true } }),
 };
 
@@ -231,7 +240,6 @@ export const withdrawalApi = {
   withdraw: (entryId, body) => apiRequest(`/entries/${encodeURIComponent(entryId)}/withdraw`, { method: 'POST', body }),
   list: (params = {}) => apiRequest(`/organizer/withdrawals?${new URLSearchParams(params)}`),
   decideRequest: (entryId, body) => apiRequest(`/organizer/withdrawals/${encodeURIComponent(entryId)}/request`, { method: 'PATCH', body }),
-  confirmWalkovers: (entryId, body = {}) => apiRequest(`/organizer/withdrawals/${encodeURIComponent(entryId)}/walkovers`, { method: 'POST', body }),
   lateEntry: (entryId, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/late-entry`, { method: 'POST', body }),
   postpone: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/postpone`, { method: 'POST', body }),
   cancelTournament: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/cancel`, { method: 'POST', body }),
@@ -248,10 +256,11 @@ export const resultsApi = {
   category: (tournamentId, categoryId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/results`),
   tournament: tournamentId => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/results`),
   complete: (tournamentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/complete`, { method: 'POST', body }),
-  disqualify: (tournamentId, categoryId, entryId, body = {}) => apiRequest(
-    `/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/entries/${encodeURIComponent(entryId)}/disqualify`,
-    { method: 'POST', body },
-  ),
+};
+
+/** Signed-out category results for the landing guest pages; lists use useApiQuery paths. */
+export const publicApi = {
+  category: (tournamentId, categoryId) => apiRequest(`/public/tournaments/${encodeURIComponent(tournamentId)}/categories/${encodeURIComponent(categoryId)}/results`),
 };
 
 export const liveScoreApi = {
@@ -276,7 +285,8 @@ export const profileApi = {
   pictureUrl: async (id, size, entryId) => {
     const params = new URLSearchParams({ size, ...(entryId && { entryId }) });
     const { data } = await apiRequest(`/profile/pictures/${encodeURIComponent(id)}/url?${params}`);
-    return data ? `${API_URL}${data.path}` : '';
+    // Bytes are held as an object URL: the signed link expires and its response is no-store.
+    return data ? URL.createObjectURL(await apiRequest(data.path, { blob: true })) : '';
   },
   uploadPicture: (id, file) => {
     const body = new FormData();
@@ -362,12 +372,12 @@ export const verificationApi = {
 };
 
 export const adminVerificationApi = {
-  queue: (params = {}) => apiRequest(`/admin/verifications?${new URLSearchParams({ status: 'pending', ...params })}`),
-  decide: (id, body) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
-  documents: id => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents`),
-  documentUrl: (id, kind) => apiRequest(`/admin/verifications/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
-  changeRequests: (params = {}) => apiRequest(`/admin/change-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
-  decideChange: (id, body) => apiRequest(`/admin/change-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  queue: (params = {}) => apiRequest(`/staff/verifications?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decide: (id, body) => apiRequest(`/staff/verifications/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
+  documents: id => apiRequest(`/staff/verifications/${encodeURIComponent(id)}/documents`),
+  documentUrl: (id, kind) => apiRequest(`/staff/verifications/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}/url`),
+  changeRequests: (params = {}) => apiRequest(`/staff/change-requests?${new URLSearchParams({ status: 'pending', ...params })}`),
+  decideChange: (id, body) => apiRequest(`/staff/change-requests/${encodeURIComponent(id)}/decision`, { method: 'POST', body }),
 };
 
 export function dashboardPath(user) {

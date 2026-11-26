@@ -5,7 +5,13 @@ import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/input';
+import { Badge } from '../../components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { FormSelect } from '../../components/ui/FormSelect';
+import { Skeleton } from '../../components/ui/skeleton';
+import { TableCell, TableRow } from '../../components/ui/table';
+import DataTable from '../../components/shared/DataTable';
+import SearchInput from '../../components/shared/SearchInput';
 import { tournamentApi, organizerPlayersApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 
@@ -72,68 +78,67 @@ export default function PlayersPage() {
   })), [categories]);
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
 
+  const retryLoad = () => { setLoading(true); setRetry(value => value + 1); };
+  const changeCategory = value => { setLoading(true); setCategoryTab(value); setPage(1); };
+
   return (
     <Page>
-      <PageHeader eyebrow="People" title="Players" description="Active, paid entries in your current tournament." />
+      <PageHeader title="Players" description="Active, paid entries in your current tournament." />
       {!current?.tournament && !current?.loading ? (
-        <p className="text-sm text-muted-foreground">Choose a current tournament in Settings to see its players.</p>
-      ) : loading && !categories.length ? (
-        <p className="text-sm text-muted-foreground" role="status">Loading players…</p>
-      ) : error && !rows.length ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
-          {error}<Button size="sm" variant="outline" onClick={() => { setLoading(true); setRetry(value => value + 1); }}>Retry</Button>
-        </p>
+        <p className="py-8 text-center text-sm text-muted-foreground">Choose a current tournament on the Dashboard to see its players.</p>
       ) : (
-        <div className="space-y-4">
-          {categoryTabs.length > 4 ? (
-            <SubTabs tabs={[{ value: 'all', label: 'All categories' }, ...categoryTabs]}
-              value={categoryTabs.some(tab => tab.value === categoryTab) || categoryTab === 'all' ? categoryTab : 'all'}
-              onChange={value => { setLoading(true); setCategoryTab(value); setPage(1); }} label="Player categories" />
-          ) : categoryTabs.length > 0 ? (
-            <label className="grid max-w-xl gap-1.5 text-sm font-medium text-foreground">
-              Category
-              <select className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm"
-                value={categoryTab} onChange={event => { setLoading(true); setCategoryTab(event.target.value); setPage(1); }}>
-                <option value="all">All categories</option>
-                {categoryTabs.map(tab => <option key={tab.value} value={tab.value}>{tab.label}</option>)}
-              </select>
-            </label>
-          ) : null}
-          <Input aria-label="Search players" placeholder="Search name, team or entry code"
-            value={search} onChange={event => { setLoading(true); setSearch(event.target.value); setPage(1); }} />
-          {current?.tournament && <p className="text-sm text-muted-foreground">{current.tournament.name}</p>}
-          {error && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
-            {error}<Button size="sm" variant="outline" onClick={() => { setLoading(true); setRetry(value => value + 1); }}>Retry</Button>
-          </p>}
-          {loading ? <p className="text-sm text-muted-foreground" role="status">Loading players…</p>
-            : rows.length === 0 ? <p className="text-sm text-muted-foreground">No active, paid entries found.</p>
-              : (
-                <>
-                  <div className="space-y-2">
-                    {rows.map(entry => (
-                      <article key={entry.id} className="min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4">
-                        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0">
-                            <p className="break-words font-semibold text-foreground">{entry.names.join(' / ')}</p>
-                            <p className="break-words text-sm text-muted-foreground">{entry.category} · Team: {entry.team}</p>
-                          </div>
-                          <div className="shrink-0 text-sm sm:text-right">
-                            <p className="break-all font-mono text-foreground">{entry.entryCode}</p>
-                            {entry.group && <p className="text-muted-foreground">{entry.group}</p>}
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                  {meta && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-                    <span>Page {page} of {pageCount} · {meta.total} entries</span>
-                    <Pager page={page - 1} pageCount={pageCount} label={`Page ${page} of ${pageCount}`}
-                      onPrev={() => { setLoading(true); setPage(value => Math.max(1, value - 1)); }}
-                      onNext={() => { setLoading(true); setPage(value => Math.min(pageCount, value + 1)); }} />
-                  </div>}
-                </>
+        <Card>
+          <CardHeader>
+            <CardTitle>Player directory</CardTitle>
+            <CardDescription className="flex flex-wrap items-center gap-2">
+              {current?.tournament?.name ?? 'Current tournament'}
+              {meta && <Badge variant="secondary" className="tabular-nums">{meta.total.toLocaleString()} entries</Badge>}
+            </CardDescription>
+            {meta && <CardAction>
+              <Pager page={page - 1} pageCount={pageCount} label={`Page ${page} of ${pageCount}`} name="players page"
+                onPrev={() => { setLoading(true); setPage(value => Math.max(1, value - 1)); }}
+                onNext={() => { setLoading(true); setPage(value => Math.min(pageCount, value + 1)); }} />
+            </CardAction>}
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {categoryTabs.length > 4 && (
+              <SubTabs tabs={[{ value: 'all', label: 'All categories' }, ...categoryTabs]}
+                value={categoryTabs.some(tab => tab.value === categoryTab) || categoryTab === 'all' ? categoryTab : 'all'}
+                onChange={changeCategory} label="Player categories" />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <SearchInput label="Search players" placeholder="Search name, team or entry code" type="search" className="flex-1 basis-48 sm:max-w-xs"
+                value={search} onChange={event => { setLoading(true); setSearch(event.target.value); setPage(1); }} />
+              {categoryTabs.length > 0 && categoryTabs.length <= 4 && (
+                <div className="w-full sm:ml-auto sm:w-64">
+                  <FormSelect label="Category" value={categoryTab} onValueChange={changeCategory}
+                    options={[{ value: 'all', label: 'All categories' }, ...categoryTabs]} />
+                </div>
               )}
-        </div>
+            </div>
+            {error && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+              {error}<Button size="sm" variant="outline" onClick={retryLoad}>Retry</Button>
+            </p>}
+            {loading && <span role="status" className="sr-only">Loading players…</span>}
+            <DataTable headers={['Entry', 'Category', 'Team', { label: 'Entry code', align: 'right' }]}>
+              {loading ? Array.from({ length: 5 }, (_, index) => <TableRow key={index} aria-hidden="true" className="hover:bg-transparent">
+                <TableCell className="px-3"><Skeleton className="h-4 w-40" /></TableCell>
+                <TableCell className="px-3"><Skeleton className="h-3 w-28" /></TableCell>
+                <TableCell className="px-3"><Skeleton className="h-3 w-20" /></TableCell>
+                <TableCell className="px-3"><Skeleton className="ml-auto h-3 w-24" /></TableCell>
+              </TableRow>) : rows.map(entry => <TableRow key={entry.id} className="hover:bg-brand-accent/5">
+                <TableCell className="px-3 whitespace-normal">
+                  <p className="break-words text-sm font-semibold text-card-foreground">{entry.names.join(' / ')}</p>
+                  {entry.group && <p className="text-xs text-muted-foreground">{entry.group}</p>}
+                </TableCell>
+                <TableCell className="px-3 whitespace-normal text-sm text-muted-foreground">{entry.category}</TableCell>
+                <TableCell className="px-3 whitespace-normal text-sm text-muted-foreground">{entry.team}</TableCell>
+                <TableCell className="px-3 text-right font-mono text-xs text-foreground">{entry.entryCode}</TableCell>
+              </TableRow>)}
+            </DataTable>
+            {!loading && rows.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No active, paid entries found.</p>}
+          </CardContent>
+        </Card>
       )}
     </Page>
   );

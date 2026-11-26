@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/science-gothic/wght.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -23,7 +24,7 @@
   --color-brand-text-mute: #6e6e6e;
   --color-brand-nav-hover: #fffded;
 
-  --font-display: 'EpicPro', 'Google Sans', system-ui, sans-serif;
+  --font-display: 'Google Sans', system-ui, sans-serif;
   --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
 
   /* Button spacing and radius configuration */

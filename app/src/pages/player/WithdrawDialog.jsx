@@ -67,7 +67,7 @@ export default function WithdrawDialog({ entry, onClose, onDone }) {
                     : `You can withdraw until ${manila(info.cutoff) ?? 'the tournament starts'} (Manila).`}</li>
                   {entry.playerIds?.length > 1 && <li>In doubles, withdrawing ends the whole entry. Your partner is notified.</li>}
                   <li>{info.drawLocked
-                    ? `The draw is locked. Played results stay; after the organizer confirms, your ${info.unplayedMatches} unplayed match${info.unplayedMatches === 1 ? '' : 'es'} become walkovers for your opponents.`
+                    ? `The draw is locked. Played results stay; your ${info.unplayedMatches} unplayed match${info.unplayedMatches === 1 ? '' : 'es'} become walkovers for your opponents automatically.`
                     : 'The draw is not locked yet, so your slot is released.'}</li>
                   {info.paid && <li>Paid entry: a refund of up to {money(info.amount)} goes to the organizer’s refund queue and follows the refund policy.</li>}
                 </ul>

@@ -5,39 +5,46 @@ import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
-import { courtInput } from '../validators/facilities.js';
+import { email } from '../validators/auth.js';
 import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
-import { LISTED_STAFF, setStaffStatus, staffRow } from '../services/staff.js';
+import { LISTED_STAFF, awaitingSetup, inviteByEmail, ownerRow, setOversightStatus, setStaffStatus, staffRow } from '../services/staff.js';
 import { SPORTS, organizerSportOf } from '../services/sports.js';
-import { verificationDecision } from '../validators/verification.js';
+import { deletePictureFiles } from '../services/profile-pictures.js';
+import { playerName } from '../../../shared/player-name.mjs';
 import { recoveryDecision } from '../validators/recovery.js';
-import { createAdminVerificationController } from '../controllers/admin-verifications.js';
 import { createAdminRecoveryController } from '../controllers/admin-recovery.js';
 
 const reason = z.string().trim().min(5).max(1000);
 const role = z.enum(['player', 'staff', 'court_owner', 'tournament_organizer', 'superadmin']);
+const ROLE_SETS = ['player', 'player,tournament_organizer', 'court_owner', 'staff', 'superadmin'];
 const accountUpdate = z.object({
-  status: z.enum(['active', 'suspended', 'deleted']).optional(),
-  roles: z.array(role).min(1).optional(),
+  status: z.enum(['active', 'suspended']).optional(),
+  // Organizer needs a player account; every other role stands alone.
+  roles: z.array(role).min(1)
+    .refine(list => ROLE_SETS.includes([...new Set(list)].sort().join(',')), 'Only player can be combined, with tournament_organizer')
+    .optional(),
   organizerSport: z.enum(SPORTS).optional(),
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined || value.organizerSport !== undefined);
 
+const oversightInput = z.object({ status: z.enum(['active', 'inactive']), reason }).strict();
+
 export function adminRouter(models, connection, config, auth) {
   const router = Router();
   router.use(auth, roles('superadmin'));
-  const verifications = createAdminVerificationController(models, connection, config);
   const recovery = createAdminRecoveryController(models, connection, config);
 
-  router.get('/users', (req, res) => list(models.users, {}, req, res, '-passwordHash'));
+  // Accounts left soft-deleted by account recovery stay out of the directory.
+  router.get('/users', (req, res) => list(models.users, { status: { $ne: 'deleted' } }, req, res, '-passwordHash'));
   router.get('/users/stats', async (_req, res) => {
+    const live = { status: { $ne: 'deleted' } };
     const [total, owners, players, staff, organizers] = await Promise.all([
-      models.users.countDocuments(),
-      models.users.countDocuments({ roles: 'court_owner' }),
-      models.users.countDocuments({ roles: 'player' }),
-      models.users.countDocuments({ roles: 'staff' }),
-      models.users.countDocuments({ roles: 'tournament_organizer' }),
+      models.users.countDocuments(live),
+      models.users.countDocuments({ ...live, roles: 'court_owner' }),
+      models.users.countDocuments({ ...live, roles: 'player' }),
+      models.users.countDocuments({ ...live, roles: 'staff' }),
+      models.users.countDocuments({ ...live, roles: 'tournament_organizer' }),
     ]);
     res.json({ data: { total, owners, players, staff, organizers } });
   });
@@ -78,6 +85,47 @@ export function adminRouter(models, connection, config, auth) {
       res.json({ data: updated });
     } finally { await session.endSession(); }
   });
+  router.delete('/users/:id', validate(z.object({ reason }).strict()), respectLock(models, 'user'), async (req, res) => {
+    const targetId = id.parse(req.params.id);
+    if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot delete your own account');
+    consumeApproval(req);
+    const session = await connection.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const user = await models.users.findById(targetId).select('+profilePicture').session(session).lean();
+        if (!user) fail(404, 'NOT_FOUND', 'Resource not found');
+        if (user.roles.includes('superadmin')) fail(403, 'FORBIDDEN', 'Superadmin accounts must be provisioned separately');
+        // Hard delete: the audit record is the only trace kept of the account itself.
+        // Bookings, payments, entries and matches keep their now-dangling user id for history.
+        const documents = await models.player_documents.find({ userId: targetId }).select('fileId').session(session).lean();
+        const fileIds = documents.map(document => document.fileId);
+        // Sequential: one transaction session cannot run operations in parallel.
+        await models.users.deleteOne({ _id: targetId }, { session });
+        await models.player_documents.deleteMany({ userId: targetId }, { session });
+        await connection.db.collection('player_documents.files').deleteMany({ _id: { $in: fileIds } }, { session });
+        await connection.db.collection('player_documents.chunks').deleteMany({ files_id: { $in: fileIds } }, { session });
+        await deletePictureFiles(connection, user.profilePicture, session);
+        await models.notifications.deleteMany({ userId: targetId }, { session });
+        await models.password_resets.deleteMany({ userId: targetId }, { session });
+        await models.drive_connections.deleteMany({ userId: targetId }, { session });
+        await models.verification_change_requests.deleteMany({ userId: targetId }, { session });
+        await models.organizer_requests.deleteMany({ playerId: targetId }, { session });
+        await models.tournament_organizers.deleteMany({ userId: targetId }, { session });
+        // Frees the court day for another umpire.
+        await models.umpire_assignments.updateMany({ playerId: targetId, status: { $in: ['invited', 'accepted', 'active'] } },
+          { $set: { status: 'revoked', unlockedAt: null, lockedUntil: null }, $inc: { scoreRevision: 1 } }, { session });
+        // An open recovery would otherwise still move the old account to the deleted user's email.
+        await models.account_recovery_requests.updateMany({ requesterId: targetId, status: { $in: ['pending', 'approved_hold'] } },
+          { $set: { status: 'cancelled', decisionNote: 'Requester account deleted' } }, { session });
+        await connection.db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${String(targetId)}"` } }, { session });
+        // The actor's roles go onto their past audit entries so the audit columns still place them once the user is gone.
+        await models.admin_audit.updateMany({ actorId: targetId }, { $set: { actorRoles: user.roles } }, { session });
+        const before = { status: user.status, email: user.email, roles: user.roles, name: playerName(user.profile) };
+        await models.admin_audit.create([{ actorId: req.user._id, targetId, targetType: 'user', action: 'account_deleted', reason: req.input.reason, before: JSON.stringify(before), after: 'hard_deleted' }], { session });
+      });
+      res.status(204).end();
+    } finally { await session.endSession(); }
+  });
 
   router.get('/audit', async (req, res) => {
     const { page, limit, actorRole } = z.object({
@@ -85,10 +133,10 @@ export function adminRouter(models, connection, config, auth) {
       limit: z.coerce.number().int().min(1).max(100).default(20),
       actorRole: z.enum(['superadmin', 'court_owner', 'staff', 'player']).optional(),
     }).parse(req.query);
-    const actorFilter = {};
+    let actorFilter = {};
     if (actorRole) {
       const actorIds = await models.users.find({ roles: actorRole }).select('_id').lean();
-      actorFilter.actorId = { $in: actorIds.map(user => user._id) };
+      actorFilter = { $or: [{ actorId: { $in: actorIds.map(user => user._id) } }, { actorRoles: actorRole }] };
     }
     const [records, total] = await Promise.all([
       models.admin_audit.find(actorFilter).sort({ _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
@@ -110,80 +158,46 @@ export function adminRouter(models, connection, config, auth) {
     })), meta: { page, limit, total } });
   });
   router.get('/staff', async (_req, res) => {
-    const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
-      .select('email status roles profile staff createdAt').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
-    res.json({ data: users.map(user => staffRow(user, { roles: user.roles, profile: user.profile })) });
+    const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF }, status: { $ne: 'deleted' } })
+      .select('email status roles profile staff createdAt +passwordHash googleId').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
+    res.json({ data: users.map(user => ({ ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: awaitingSetup(user) })) });
   });
-  router.post('/staff/:id/oversight', validate(z.object({ action: z.enum(['investigated', 'warning_issued', 'referred']), reason }).strict()), async (req, res) => {
-    const user = await get(models.users, req.params.id);
-    if (!user.staff) fail(404, 'NOT_FOUND', 'Resource not found');
-    const record = await models.admin_audit.create({ actorId: req.user._id, targetId: user._id, targetType: 'staff', action: req.input.action, reason: req.input.reason, before: user.staff.status, after: user.staff.status });
-    res.status(201).json({ data: record });
+  router.post('/staff/invite', validate(z.object({ email }).strict()), async (req, res) => {
+    const user = await inviteByEmail(models, connection, config, req.user, req.input.email, 'staff');
+    res.status(201).json({ data: { ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: true } });
   });
-  router.get('/disputes', async (_req, res) => {
-    const [refunds, issues] = await Promise.all([
-      models.refunds.find({ type: 'booking' }).sort({ createdAt: -1 }).limit(100).lean(),
-      models.issue_reports.find().sort({ createdAt: -1 }).limit(100).lean(),
-    ]);
-    res.json({ data: [
-      ...refunds.map(item => ({ ...item, kind: 'refund' })),
-      ...issues.map(item => ({ ...item, kind: 'issue' })),
-    ].sort((a, b) => b.createdAt - a.createdAt) });
+  router.patch('/staff/:id/status', validate(oversightInput), respectLock(models, 'staff'), async (req, res) => {
+    const user = await setOversightStatus(models, connection, req.user, id.parse(req.params.id), 'staff', req.input);
+    res.json({ data: staffRow(user, { roles: user.roles, profile: user.profile }) });
   });
-  router.patch('/disputes/:kind/:id', validate(z.object({ status: z.string(), reason }).strict()), respectLock(models, req => ({ refund: 'refund', issue: 'issue' })[req.params.kind]), async (req, res) => {
-    const kind = z.enum(['refund', 'issue']).parse(req.params.kind);
-    const status = (kind === 'refund' ? z.enum(['approved', 'rejected']) : z.enum(['in_progress', 'resolved', 'closed'])).parse(req.input.status);
-    const model = kind === 'refund' ? models.refunds : models.issue_reports;
-    const session = await connection.startSession();
-    try {
-      let result;
-      await session.withTransaction(async () => {
-        const record = await get(model, req.params.id, session);
-        if (kind === 'refund' && record.type !== 'booking') fail(404, 'NOT_FOUND', 'Resource not found');
-        if (!['pending', 'open', 'in_progress'].includes(record.status)) fail(409, 'CONFLICT', 'Dispute cannot be changed from its current status');
-        const before = record.status;
-        record.status = status;
-        if (kind === 'refund') { record.decidedBy = req.user._id; record.note = req.input.reason; record.decidedAt = new Date(); }
-        if (kind === 'issue' && ['resolved', 'closed'].includes(status)) record.resolvedAt = new Date();
-        await record.save({ session });
-        await models.admin_audit.create([{ actorId: req.user._id, targetId: record._id, targetType: kind, action: 'dispute_' + status, reason: req.input.reason, before, after: status }], { session });
-        await models.notifications.create([{ userId: kind === 'refund' ? record.requestedBy : record.reportedBy, type: 'system', title: 'Dispute update', message: `Your ${kind} case is ${status.replace('_', ' ')}. ${req.input.reason}` }], { session });
-        result = record;
-      });
-      res.json({ data: result });
-    } finally { await session.endSession(); }
+  router.get('/owners', async (_req, res) => {
+    // shortcut: newest 100 owners only, as the staff list, add paging once the platform outgrows that
+    const users = await models.users.find({ roles: 'court_owner', status: { $ne: 'deleted' } })
+      .select('email status roles profile ownerInvite createdAt +passwordHash googleId').sort({ createdAt: -1, _id: -1 }).limit(100).lean();
+    res.json({ data: users.map(user => ({ ...ownerRow(user), awaitingSetup: awaitingSetup(user, 'court_owner') })) });
   });
-  router.get('/courts', async (_req, res) => {
-    const courts = await models.courts.find({}).sort({ courtNumber: 1 }).lean();
-    res.json({ data: { courts } });
+  router.post('/owners/invite', validate(z.object({ email }).strict()), async (req, res) => {
+    const user = await inviteByEmail(models, connection, config, req.user, req.input.email, 'court_owner');
+    res.status(201).json({ data: { ...ownerRow(user), awaitingSetup: true } });
   });
-  router.post('/courts', validate(courtInput), async (req, res) => {
-    const court = await models.courts.create({ ...req.input, status: 'available' });
-    res.status(201).json({ data: court });
+  router.patch('/owners/:id/status', validate(oversightInput), respectLock(models, 'user'), async (req, res) => {
+    const user = await setOversightStatus(models, connection, req.user, id.parse(req.params.id), 'court_owner', req.input);
+    res.json({ data: ownerRow(user) });
   });
-  router.patch('/courts/rates', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
-    const result = await models.courts.updateMany({}, { $set: { hourlyRate: req.input.hourlyRate } });
-    res.json({ data: { updated: result.matchedCount } });
+  router.get('/tournaments', (req, res) => {
+    const { sport } = z.object({ sport: z.enum(SPORTS).optional() }).parse({ sport: req.query.sport });
+    // Tournaments from before the sport field count as badminton, as sportOf does on the client.
+    const filter = !sport ? {} : sport === 'badminton' ? { sport: { $in: ['badminton', null] } } : { sport };
+    return list(models.tournaments, filter, req, res, undefined, undefined, async rows => {
+      const organizers = await models.users.find({ _id: { $in: rows.map(row => row.organizerId) } }).select('email profile.firstName profile.lastName profile.suffix').lean();
+      const byId = new Map(organizers.map(user => [String(user._id), { email: user.email, name: playerName(user.profile) }]));
+      return rows.map(row => ({ ...row, organizer: byId.get(String(row.organizerId)) ?? null }));
+    });
   });
-  router.patch('/courts/:id/rate', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), respectLock(models, 'court'), async (req, res) => {
-    const court = await get(models.courts, id.parse(req.params.id));
-    court.hourlyRate = req.input.hourlyRate;
-    await court.save();
-    res.json({ data: court });
-  });
-  router.patch('/courts/:id/status', validate(z.object({ status: z.enum(['available', 'maintenance', 'inactive']), statusNote: z.string().trim().max(1000).optional() }).strict()), respectLock(models, 'court'), async (req, res) => {
-    const court = await get(models.courts, id.parse(req.params.id));
-    if (req.input.status !== 'available' && !req.input.statusNote?.trim()) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a reason');
-    court.status = req.input.status;
-    court.statusNote = req.input.status === 'available' ? '' : req.input.statusNote;
-    await court.save();
-    res.json({ data: court });
-  });
-  router.get('/tournaments', (req, res) => list(models.tournaments, {}, req, res));
 
   router.get('/overview', async (_req, res) => {
     const [users, courts, bookings, tournaments, paymentTotals, recent] = await Promise.all([
-      models.users.countDocuments(), models.courts.countDocuments(),
+      models.users.countDocuments({ status: { $ne: 'deleted' } }), models.courts.countDocuments(),
       models.bookings.countDocuments(), models.tournaments.countDocuments(),
       models.payments.aggregate([{ $match: { status: 'paid' } }, { $group: { _id: '$currency', amount: { $sum: '$amount' }, count: { $sum: 1 } } }]),
       models.admin_audit.find().sort({ createdAt: -1 }).limit(5).lean(),
@@ -231,13 +245,6 @@ export function adminRouter(models, connection, config, auth) {
     res.json({ data: { bookings: bookings.length, paymentCount: payments.length, paidTotals: Object.entries(paidByCurrency).map(([currency, records]) => ({ currency, amount: records.reduce((sum, payment) => sum + payment.amount, 0) })), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)) } });
   });
 
-  router.get('/verifications', verifications.listVerifications);
-  router.post('/verifications/:id/decision', validate(verificationDecision), verifications.decideVerification);
-  router.get('/verifications/:id/documents', verifications.listVerificationDocuments);
-  router.get('/verifications/:id/documents/:kind/url', verifications.verificationDocumentUrl);
-  router.get('/verifications/:id/documents/:docId/content', verifications.verificationDocumentContent);
-  router.get('/change-requests', verifications.listChangeRequests);
-  router.post('/change-requests/:id/decision', validate(verificationDecision), verifications.decideChangeRequest);
   router.get('/recovery-requests', recovery.listRecoveryRequests);
   router.post('/recovery-requests/:id/decision', validate(recoveryDecision), recovery.decideRecoveryRequest);
   router.get('/recovery-requests/:id/id/url', recovery.recoveryIdUrl);

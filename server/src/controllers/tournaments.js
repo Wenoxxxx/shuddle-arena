@@ -1,3 +1,4 @@
+import { deletedUserIds, withoutDeletedEntries } from '../services/deleted-users.js';
 import { playerName } from '../../../shared/player-name.mjs';
 import { bestOfThree, scoringLockReason, stageRules } from '../services/category-formats.js';
 import { randomInt } from 'node:crypto';
@@ -21,6 +22,7 @@ import {
 import { runDuePaymentJobs } from '../services/tournament-payments.js';
 import { resolveTeam } from '../services/teams.js';
 import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
+import { notifyUsers } from '../services/notifications.js';
 import { organizerCanCancel } from '../services/withdrawals.js';
 
 /** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
@@ -378,6 +380,22 @@ export function createTournamentsController(models, connection, config) {
       res.json({ data: { tournament: { ...tournament, id: String(tournament._id) } } });
     },
 
+    /** One-time sport choice for organizers who have none saved; later changes stay with staff/admin. */
+    patchOrganizerSport: async (req, res) => {
+      const { sport } = req.input;
+      // The filter makes the choice atomic: a second request, or an account with a sport already, matches nothing.
+      const { modifiedCount } = await models.users.updateOne(
+        { _id: req.user._id, roles: 'tournament_organizer', organizerSport: null },
+        { $set: { organizerSport: sport } },
+      );
+      if (!modifiedCount) fail(409, 'CONFLICT', 'Your organizer sport is already set. Ask staff to change it');
+      recordActivity(models, {
+        actorId: req.user._id, targetId: req.user._id,
+        targetType: 'user', action: 'organizer_sport_chosen', reason: sport,
+      });
+      res.json({ data: { organizerSport: sport } });
+    },
+
     getTournamentsById: async (req, res) => {
       const tournamentId = id.parse(req.params.id);
       let tournament = null;
@@ -470,6 +488,11 @@ export function createTournamentsController(models, connection, config) {
         if (nextStatus === 'open') {
           // Merge pending edits into current state for publish check
           assertPublishReady({ ...tournament.toObject(), ...fields });
+          // Categories can only be added to drafts, so an empty published pickleball tournament could never take entries.
+          // Pickleball only: badminton publishing keeps its existing behaviour.
+          if (sportOf(tournament) === 'pickleball' && !await models.tournament_categories.exists({ tournamentId: tournament._id })) {
+            fail(422, 'VALIDATION_ERROR', 'Add at least one category before publishing');
+          }
         }
       }
 
@@ -516,6 +539,10 @@ export function createTournamentsController(models, connection, config) {
         );
       }
       if (!updated) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+      if (tournament.status === 'draft' && nextStatus === 'open') await notifyUsers(models, { roles: 'player' }, {
+        type: 'tournament', title: 'New tournament', message: `${updated.name} is now open for registration.`,
+        related: { tournamentId: updated._id }, actionUrl: `/player/tournaments/${updated._id}`,
+      });
       if (releasedBlocks) recordActivity(models, {
         actorId: req.user._id, targetId: updated._id, targetType: 'tournament',
         action: 'tournament_blocks_released', before: JSON.stringify({ activeBlocks: releasedBlocks }),
@@ -731,6 +758,9 @@ export function createTournamentsController(models, connection, config) {
       await expirePartnerInvites(models, config, {
         tournamentId: query.tournamentId ? query.tournamentId : { $in: managedIds },
       });
+
+      // An entry that still holds a slot stays listed so the organizer can act on it.
+      Object.assign(filter, await withoutDeletedEntries(models, { tournamentId: tournamentFilter }, { status: { $nin: LIVE_ENTRY_STATUSES } }));
 
       const [entries, total, pendingPartnerCount] = await Promise.all([
         models.tournament_registrations.find(filter).select(registrationSelect)
@@ -1074,12 +1104,19 @@ export function createTournamentsController(models, connection, config) {
       res.status(201).json({ data: request });
     },
 
-    getOrganizerRequests: (req, res) =>
-      list(
-        models.organizer_requests,
-        req.user.roles.includes('staff') || isAdmin(req.user) ? {} : { playerId: req.user._id },
-        req, res,
-      ),
+    getOrganizerRequests: async (req, res) => {
+      const reviewer = req.user.roles.includes('staff') || isAdmin(req.user);
+      // Reviewers see who asked; a player only ever lists their own requests.
+      const withNames = async rows => {
+        const players = await models.users.find({ _id: { $in: rows.map(row => row.playerId) } }).select('profile.firstName profile.lastName profile.suffix').lean();
+        const names = new Map(players.map(player => [String(player._id), playerName(player.profile)]));
+        return rows.map(row => ({ ...row, playerName: names.get(String(row.playerId)) || 'Deleted player' }));
+      };
+      const filter = reviewer
+        ? { playerId: { $nin: await deletedUserIds(models, await models.organizer_requests.distinct('playerId')) } }
+        : { playerId: req.user._id };
+      return list(models.organizer_requests, filter, req, res, undefined, undefined, reviewer ? withNames : undefined);
+    },
 
     patchOrganizerRequestsById: async (req, res) => {
       const request = await connection.transaction(async session => {

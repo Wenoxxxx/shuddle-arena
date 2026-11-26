@@ -1,14 +1,13 @@
-import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, LayoutDashboard, Medal, Network, Radio, Settings, ShieldAlert, ShieldCheck, Star, Swords, Trophy, UserCircle, Users, Wallet } from 'lucide-react';
+import { CalendarDays, CalendarPlus, ClipboardCheck, ClipboardList, Crown, DollarSign, FileText, Home, KeyRound, LayoutDashboard, Medal, Network, Radio, Settings, ShieldAlert, ShieldCheck, Star, Swords, Trophy, UserCircle, Users, Wallet } from 'lucide-react';
 
 const superadminNavigationGroups = [
   { label: 'Overview', items: [{ name: 'Dashboard', segment: 'dashboard', icon: LayoutDashboard }] },
   { label: 'Management', items: [
     { name: 'Users', segment: 'users', icon: Users },
-    { name: 'Verifications', segment: 'verifications', icon: ShieldCheck },
-    { name: 'Recovery', segment: 'recovery', icon: ShieldCheck },
-    { name: 'Staff oversight', segment: 'staff', icon: ClipboardCheck },
+    { name: 'Recovery', segment: 'recovery', icon: KeyRound },
+    { name: 'Owners & staff', segment: 'staff', icon: ClipboardCheck },
     { name: 'Courts', segment: 'courts', icon: Home },
-    { name: 'Disputes', segment: 'disputes', icon: ShieldAlert },
+    { name: 'Problems', segment: 'problems', icon: ShieldAlert },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
   ] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }, { name: 'Audit history', segment: 'audit', icon: ClipboardList }] },
@@ -37,8 +36,12 @@ const staffNavigationGroups = [
   { label: 'Operations', items: [
     { name: 'Check-in & Schedules', segment: 'schedule', icon: CalendarDays },
     { name: 'Courts', segment: 'courts', icon: Home },
+    { name: 'Problems', segment: 'problems', icon: ShieldAlert },
   ] },
-  { label: 'People', items: [{ name: 'Members', segment: 'members', icon: Users }] },
+  { label: 'People', items: [
+    { name: 'Members', segment: 'members', icon: Users },
+    { name: 'Verifications', segment: 'verifications', icon: ShieldCheck },
+  ] },
   { label: 'Insights', items: [{ name: 'Reports', segment: 'reports', icon: FileText }] },
   { label: 'Account', items: [
     { name: 'Settings', segment: 'settings', icon: Settings },
@@ -72,8 +75,7 @@ const playerNavigationGroups = [
     { name: 'Book a Court', segment: 'book', icon: CalendarPlus },
     { name: 'My Bookings', segment: 'bookings', icon: ClipboardCheck },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },
-    { name: 'My matches', segment: 'matches', icon: Swords },
-    { name: 'Recover account', segment: 'recovery', icon: ShieldCheck },
+    { name: 'Matches', segment: 'matches', icon: Swords },
     { name: 'My Entries', segment: 'entries', icon: ClipboardList },
     { name: 'Organizer', segment: 'organizer', icon: Crown },
   ] },

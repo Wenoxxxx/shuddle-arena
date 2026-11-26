@@ -58,7 +58,7 @@ async function notifyUser(models, userId, { title, message, link }) {
 async function sendOverdueReminders(models, config, overdueUsers) {
   const pending = overdueUsers.filter(user => !user.profile?.verificationReminderSentAt);
   if (!pending.length) return 0;
-  const admins = await models.users.find({ roles: 'superadmin', status: { $ne: 'deleted' } }).select('email').lean();
+  const admins = await models.users.find({ roles: 'staff', status: { $ne: 'deleted' } }).select('email').lean();
   const recipients = admins.map(admin => admin.email).filter(Boolean);
   if (!recipients.length) return 0;
   const oldest = pending.map(user => user.profile?.verificationSubmittedAt).filter(Boolean).sort()[0];
@@ -76,7 +76,7 @@ async function sendOverdueReminders(models, config, overdueUsers) {
   return pending.length;
 }
 
-/** Super Admin Tournament Player verification queue: oldest first, atomic decisions. */
+/** Staff Tournament Player verification queue: oldest first, atomic decisions. */
 export function createAdminVerificationController(models, connection, config) {
   return {
     listVerifications: async (req, res) => {
@@ -85,7 +85,7 @@ export function createAdminVerificationController(models, connection, config) {
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
-      const filter = status === 'all' ? {} : { 'profile.verificationStatus': status };
+      const filter = { status: { $ne: 'deleted' }, ...(status !== 'all' && { 'profile.verificationStatus': status }) };
       if (status === 'pending') filter['profile.verificationSubmittedAt'] = { $ne: null };
       const [users, total] = await Promise.all([
         models.users.find(filter)
@@ -101,6 +101,7 @@ export function createAdminVerificationController(models, connection, config) {
         const keys = [...new Set(users.map(user => user.profile?.identityKey).filter(Boolean))];
         if (keys.length) {
           const others = await models.users.find({
+            status: { $ne: 'deleted' },
             'profile.verificationStatus': 'pending',
             'profile.identityKey': { $in: keys },
           }).select('profile').lean();
@@ -163,6 +164,7 @@ export function createAdminVerificationController(models, connection, config) {
                 'profile.verificationStatus': 'verified',
                 'profile.tournamentPlayerId': tournamentPlayerId,
                 'profile.identityKey': key,
+                'profile.idStatus': 'verified',
                 'profile.verificationDecidedAt': now,
                 'profile.verificationDecidedBy': req.user._id,
                 'profile.verificationReason': '',
@@ -239,7 +241,7 @@ export function createAdminVerificationController(models, connection, config) {
         action: 'document_viewed', reason: `${document.kind} link issued`,
       });
       res.json({ data: {
-        url: `/api/admin/verifications/${userId}/documents/${document._id}/content?token=${encodeURIComponent(token)}`,
+        url: `/api/staff/verifications/${userId}/documents/${document._id}/content?token=${encodeURIComponent(token)}`,
         expiresAt: new Date(expires * 1000),
       } });
     },

@@ -1,6 +1,6 @@
 import { id } from '../validators/common.js';
 import { sameId } from '../utils/http.js';
-import { LOCKABLE, createEditLocks, liveLock } from '../services/edit-locks.js';
+import { LOCKABLE, createEditLocks } from '../services/edit-locks.js';
 
 /**
  * Block a write while another user holds a live edit lock on the record; release the caller's own lock after a successful write.
@@ -15,9 +15,9 @@ export function respectLock(models, resource, param = 'id') {
     if (!LOCKABLE[name] || !recordId.success) return next();
     const now = new Date();
     // shortcut: check-then-write is not atomic, so a lock taken in the same millisecond slips through; move the lock filter into each update if that ever matters.
-    const doc = await models[LOCKABLE[name].model].findOne({ _id: recordId.data, ...liveLock(now) }).select('lockedBy lockExpiresAt').lean();
-    if (doc && !sameId(doc.lockedBy, req.user._id)) await locks.throwLocked(doc, now);
-    if (doc) {
+    const lock = await locks.live(name, recordId.data, now);
+    if (lock && !sameId(lock.owner, req.user._id)) await locks.throwLocked(lock, now);
+    if (lock) {
       res.on('finish', () => {
         if (res.statusCode < 400) locks.release(name, recordId.data, req.user).catch(() => {});
       });

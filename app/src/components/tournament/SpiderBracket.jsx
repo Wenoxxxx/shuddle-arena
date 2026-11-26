@@ -186,7 +186,7 @@ function KnockoutTree({ rounds = [], champion = null, onSelect, title = 'bracket
         </div>
         <Button type="button" size="sm" variant="outline" onClick={download}><Download size={14} /> Download as image</Button>
       </div>
-      <div className="max-h-[70vh] w-full min-w-0 overflow-auto rounded-xl border border-border bg-background [touch-action:pan-x_pan-y_pinch-zoom]">
+      <div className="max-h-[70vh] w-full min-w-0 overflow-auto rounded-[8px] border border-border bg-background [touch-action:pan-x_pan-y_pinch-zoom]">
         <svg ref={svgRef} width={width * zoom} height={height * zoom} viewBox={`0 0 ${width} ${height}`} role="img"
           aria-label="Knockout bracket" className="block font-sans">
           {columns.map((column, roundIndex) => roundIndex > 0 && column.boxes.map((box, index) => {

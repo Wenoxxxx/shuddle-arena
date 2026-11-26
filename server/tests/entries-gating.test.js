@@ -48,10 +48,10 @@ async function verify(agent, overrides = {}) {
     }).expect(201);
   }
   const admin = await account(['superadmin']);
-  const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+  const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
   const me = await models.users.findOne({ email: (await agent.get('/api/profile').expect(200)).body.data.email }).lean();
   const target = queue.body.data.find(item => item.id === String(me._id));
-  await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+  await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
   return admin;
 }
 

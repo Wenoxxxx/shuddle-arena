@@ -6,18 +6,10 @@
 
 .superadmin-shell > div > * + * { margin-top: 24px; }
 .superadmin-shell > div > :first-child { padding-bottom: 6px; }
-.superadmin-shell > div > :first-child h1 {
-  font-size: clamp(1.5rem, 2.4vw, 2rem);
-  line-height: 1.15;
-}
 .superadmin-shell > div > :first-child p:last-child { line-height: 1.6; }
 
-.superadmin-shell [data-slot="card"] {
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  box-shadow: 0 8px 28px rgb(12 96 23 / 5%);
-}
+/* Card corners, border and title type come from layouts/arena-dashboard.css. */
+.superadmin-shell [data-slot="card"] { min-width: 0; }
 .superadmin-shell [data-slot="card-title"] {
   overflow-wrap: anywhere;
   font-weight: 650;
@@ -31,7 +23,7 @@
 .superadmin-shell label textarea {
   width: 100%;
   min-height: 42px;
-  border-radius: 10px;
+  border-radius: var(--arena-radius);
   color: var(--foreground);
   font-weight: 400;
 }
@@ -42,14 +34,14 @@
 }
 .superadmin-shell fieldset {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--arena-radius);
   padding: 14px;
 }
 .superadmin-shell fieldset legend { padding-inline: 6px; }
 .superadmin-shell fieldset label { font-weight: 400; }
-.superadmin-shell [role="alert"] {
+.superadmin-shell [role="alert"]:not(.auth-error) {
   border: 1px solid rgb(220 38 38 / 24%);
-  border-radius: 12px;
+  border-radius: var(--arena-radius);
   background: rgb(220 38 38 / 7%);
   padding: 12px 16px;
 }
@@ -57,7 +49,6 @@
 
 .dark .superadmin-shell > div > :first-child p:first-child { color: #8cd797; }
 .dark .auth-code-input { background: #27372b; color: #f4f7f1; border-color: var(--border); }
-.dark .superadmin-shell [data-slot="card"] { box-shadow: 0 8px 28px rgb(0 0 0 / 13%); }
 
 .admin-dashboard-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (min-width: 768px) { .admin-dashboard-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -80,7 +71,7 @@
   align-items: center;
   gap: 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--arena-radius);
   padding: 8px 12px;
   color: var(--foreground);
   font-size: 13px;
@@ -90,7 +81,7 @@
 .admin-dashboard-shortcut:hover,
 .admin-dashboard-shortcut:focus-visible { background: var(--muted); border-color: #0c601780; }
 .admin-dashboard-shortcut:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.admin-dashboard-shortcut-icon { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 9px; background: rgb(12 96 23 / 10%); color: #0c6017; }
+.admin-dashboard-shortcut-icon { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: var(--arena-radius); background: rgb(12 96 23 / 10%); color: #0c6017; }
 .dark .admin-dashboard-link,
 .dark .admin-dashboard-shortcut-icon { color: #8cd797; }
 .admin-dashboard-integrations { border-top: 1px solid var(--border); padding-top: 20px; }
@@ -101,7 +92,7 @@
   align-items: center;
   gap: 12px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--arena-radius);
   background: var(--background);
   padding: 10px 12px;
 }
@@ -111,7 +102,7 @@
   height: 36px;
   flex: none;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--arena-radius);
   background: rgb(12 96 23 / 10%);
   color: #0c6017;
 }
@@ -123,5 +114,4 @@
 
 @media (max-width: 640px) {
   .superadmin-shell > div > * + * { margin-top: 20px; }
-  .superadmin-shell [data-slot="card"] { border-radius: 14px; }
 }

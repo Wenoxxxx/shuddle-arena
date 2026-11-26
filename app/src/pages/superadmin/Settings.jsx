@@ -7,7 +7,10 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { SecretInput } from '../../components/ui/secret-input';
 import Page from '../../components/shared/Page';
+import Pager from '../../components/shared/Pager';
 import PageHeader from '../../components/shared/PageHeader';
+import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
+import { ACCOUNT_TABS, AccountSection } from '../../components/shared/AccountSettings';
 import { Skeleton } from '../../components/ui/skeleton';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
@@ -54,9 +57,12 @@ function currentValue(integration, field) {
   return entry.configured ? 'Current: saved' : '';
 }
 
-export default function SettingsPage() {
+const HISTORY_PAGE_SIZE = 10;
+
+function IntegrationsPanel() {
   const [integrations, setIntegrations] = useState(null);
   const [history, setHistory] = useState([]);
+  const [historyPage, setHistoryPage] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -96,6 +102,7 @@ export default function SettingsPage() {
     const [{ data }, { data: changes }] = await Promise.all([integrationApi.list(), integrationApi.history()]);
     setIntegrations(data);
     setHistory(changes);
+    setHistoryPage(0); // The change just made is on the first page.
     return data;
   };
 
@@ -222,9 +229,10 @@ export default function SettingsPage() {
     </form>;
   };
 
+  const historyPages = Math.ceil(history.length / HISTORY_PAGE_SIZE);
+
   return (
-    <Page className="mx-auto max-w-4xl">
-      <PageHeader title="Settings" description="Manage active platform integrations." />
+    <>
       <Card >
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -249,7 +257,7 @@ export default function SettingsPage() {
              const customisable = ['google', 'resend', 'recaptcha', 'leaflet'].includes(key);
              return <div key={key}>
               {integrationMeta[key]?.group && key === integrationDisplayKeys(integrations).find(candidate => integrationMeta[candidate]?.group === integrationMeta[key]?.group) && <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-[0.15em] text-brand-text-mute first:mt-0">{integrationMeta[key].group}</h3>}
-              <Card size="sm" className={editor === key ? 'ring-brand-accent/40' : 'transition-shadow hover:ring-brand-accent/30'}>
+              <Card size="sm" className={editor === key ? 'ring-brand-accent/40' : undefined}>
                 <CardHeader>
                   <div className="flex min-w-0 items-start gap-3">
                     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-accent/10 text-brand-accent"><Icon size={19} aria-hidden="true" /></span>
@@ -286,6 +294,7 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Activity size={19} className="text-brand-accent" /> Integration activity</CardTitle>
           <CardDescription>Recent changes, newest first. Times shown in your local timezone.</CardDescription>
+          {historyPages > 1 && <CardAction><Pager page={historyPage} pageCount={historyPages} label={`Page ${historyPage + 1} of ${historyPages}`} name="integration activity page" onPrev={() => setHistoryPage(historyPage - 1)} onNext={() => setHistoryPage(historyPage + 1)} /></CardAction>}
         </CardHeader>
         <CardContent>
           {historyLoading ? (
@@ -298,7 +307,7 @@ export default function SettingsPage() {
             </div>
           ) : (
             <ol className="space-y-3">
-              {history.map(entry => {
+              {history.slice(historyPage * HISTORY_PAGE_SIZE, (historyPage + 1) * HISTORY_PAGE_SIZE).map(entry => {
                 const label = integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key);
                 const credentialsChanged = entry.action === 'credentials_updated';
                 const Icon = credentialsChanged ? KeyRound : entry.enabled ? Power : PowerOff;
@@ -327,6 +336,21 @@ export default function SettingsPage() {
       </Card>
       {unlockSentTo && !unlocked && <SecondFactorDialog title="Verify to manage integrations." codeOnly sentTo={unlockSentTo} onClose={() => setUnlockSentTo('')} onVerified={() => setUnlocked(true)} />}
       {approval && <SecondFactorDialog title={approval.title} pinOnly={unlocked && !approval.forceOtp} forceOtp={approval.forceOtp} onClose={closeConfirmation} onVerified={() => { setUnlocked(true); return runApproval(); }} />}
+    </>
+  );
+}
+
+const superadminTabs = [{ value: 'integrations', label: 'Integrations' }, ...ACCOUNT_TABS];
+
+/** Superadmin settings: platform integrations plus the account sections every role has. */
+export default function SettingsPage() {
+  const [tab, setTab] = useTabParam('tab', 'integrations');
+  const current = superadminTabs.some(item => item.value === tab) ? tab : 'integrations';
+  return (
+    <Page className="mx-auto max-w-4xl">
+      <PageHeader title="Settings" description="Platform integrations, your password, appearance and about." />
+      <SubTabs tabs={superadminTabs} value={current} onChange={setTab} label="Settings sections" />
+      {current === 'integrations' ? <IntegrationsPanel /> : <AccountSection tab={current} />}
     </Page>
   );
 }

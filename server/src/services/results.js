@@ -541,6 +541,8 @@ export async function entriesOut(models, registrations, session) {
 }
 
 async function managerOf(models, user, tournamentId) {
+  // No user means a signed-out guest on the public read-only view.
+  if (!user) return false;
   if (isAdmin(user)) return true;
   if (!user.roles.includes('tournament_organizer')) return false;
   return Boolean(await models.tournament_organizers.exists({ tournamentId, userId: user._id, status: { $ne: 'revoked' } }));
@@ -566,7 +568,7 @@ export function createResultsService(models, connection, { now = () => new Date(
     if (!category || (!manager && category.drawStatus !== 'locked')) fail(404, 'NOT_FOUND', 'Locked draw not found');
     const state = await loadCategoryState(models, categoryId);
     const plan = planCategory(state);
-    const viewerId = String(user._id);
+    const viewerId = user ? String(user._id) : null;
     const entryById = new Map(state.entries.map(entry => [String(entry._id), entry]));
     const numbers = gameNumbers(plan.knockout);
     const showSchedule = manager || Boolean(tournament.schedulePublishedAt);
@@ -609,7 +611,7 @@ export function createResultsService(models, connection, { now = () => new Date(
         name: entry?.name ?? null, team: entry?.team ?? null,
         label: entry ? entry.name : bye ? 'BYE' : placeholder,
         placeholder: !entry && !bye, bye,
-        mine: Boolean(entry?.playerIds.includes(viewerId)),
+        mine: Boolean(viewerId && entry?.playerIds.includes(viewerId)),
         winner: Boolean(entry && hasResult(match) && sameId(match.winnerRegistrationId, entry._id))
           || Boolean(entry && match.status === 'bye'),
       };
@@ -633,7 +635,7 @@ export function createResultsService(models, connection, { now = () => new Date(
     const results = category.results ?? null;
     const entryView = registrationId => {
       const entry = entryById.get(idString(registrationId));
-      return entry ? { name: entry.name, team: entry.team, mine: entry.playerIds.includes(viewerId) } : null;
+      return entry ? { name: entry.name, team: entry.team, mine: Boolean(viewerId && entry.playerIds.includes(viewerId)) } : null;
     };
     return {
       tournament: {
@@ -664,6 +666,19 @@ export function createResultsService(models, connection, { now = () => new Date(
 
   return {
     categoryView,
+
+    /** Viewable tournaments of one sport for the signed-out guest page; public fields only. */
+    guestTournaments: async (sport) => {
+      // Tournaments created before the sport field are badminton.
+      const filter = { status: { $in: VIEWABLE_TOURNAMENTS }, sport: sport === 'badminton' ? { $in: ['badminton', null] } : sport };
+      // shortcut: newest 50 with no paging, add paging once a sport has more than that.
+      const tournaments = await models.tournaments.find(filter).sort({ startsAt: -1, _id: -1 }).limit(50)
+        .select('_id name status venue startsAt endsAt').lean();
+      return tournaments.map(item => ({
+        id: String(item._id), name: item.name, status: item.status, venue: item.venue ?? null,
+        startsAt: item.startsAt ?? null, endsAt: item.endsAt ?? null,
+      }));
+    },
 
     tournamentResults: async (user, tournamentId) => {
       const manager = await managerOf(models, user, tournamentId);

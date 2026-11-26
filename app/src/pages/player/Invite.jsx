@@ -32,7 +32,7 @@ export default function InvitePage() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Invite" title={action === 'accept' ? 'Accept invite' : 'Decline invite'} />
+      <PageHeader title={action === 'accept' ? 'Accept invite' : 'Decline invite'} />
       <Card>
         <CardHeader className="border-b">
           <CardTitle>{status === 'working' ? 'Working…' : status === 'done' ? 'Done' : 'Link did not work'}</CardTitle>

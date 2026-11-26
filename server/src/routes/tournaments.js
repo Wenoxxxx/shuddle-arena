@@ -20,6 +20,8 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   router.get('/organizer/current-tournament', auth, roles('tournament_organizer'), c.getCurrentTournament);
   router.patch('/organizer/current-tournament', auth, roles('tournament_organizer'),
     validate(z.object({ tournamentId: text }).strict()), c.patchCurrentTournament);
+  router.patch('/organizer/sport', auth, roles('tournament_organizer'),
+    validate(z.object({ sport: z.enum(sports) }).strict()), c.patchOrganizerSport);
   // Tournament detail (organizer sees own drafts; others see only public statuses)
   router.get('/tournaments/:id', auth, c.getTournamentsById);
 
