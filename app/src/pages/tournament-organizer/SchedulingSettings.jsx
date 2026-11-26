@@ -19,7 +19,7 @@ export default function SchedulingSettings({ tournament }) {
   const pickleball = sportOf(tournament) === 'pickleball';
   const [settings,setSettings] = useState({
     restRequired:saved.restRequired ?? true,youreNextMinutes:saved.youreNextMinutes ?? 30,
-    umpireSettings:{ wrongAttemptLimit:5,cooldownMinutes:15,startEarlyMinutes:5,...saved.umpireSettings },
+    umpireSettings:{ wrongAttemptLimit:5,cooldownMinutes:15,startEarlyMinutes:5,defaultTimerMinutes:5,...saved.umpireSettings },
     walkoverPointCredit:saved.walkoverPointCredit ?? (pickleball ? null : {winnerPoints:21,loserPoints:0}),
   });
   const [saving,setSaving] = useState(false), [version,setVersion] = useState(0);
@@ -42,6 +42,7 @@ export default function SchedulingSettings({ tournament }) {
     <section className={SECTION}><h3 className={HEADING}>Player rest</h3><Label className="cursor-pointer gap-3 font-normal"><Checkbox disabled={locked} checked={settings.restRequired} onCheckedChange={checked=>setSettings({...settings,restRequired:checked})} className="size-5 rounded-md"/>Require one full slot of rest</Label></section>
     <section className={SECTION}><h3 className={HEADING}>Umpire code</h3>{field('Wrong-code attempt limit','wrongAttemptLimit','umpireSettings')}{field('Code cooldown (minutes)','cooldownMinutes','umpireSettings')}</section>
     <section className={SECTION}><h3 className={HEADING}>Reminders</h3>{field('You’re next lead (minutes)','youreNextMinutes')}</section>
+    <section className={SECTION}><h3 className={HEADING}>Default timer</h3>{field('No-show window (minutes)','defaultTimerMinutes','umpireSettings')}</section>
     <section className={SECTION}><h3 className={HEADING}>Early start</h3>{field('Early-start window (minutes)','startEarlyMinutes','umpireSettings')}</section>
     <section className={`${SECTION} md:col-span-2`}><h3 className={HEADING}>Walkover point credit per game</h3>{settings.walkoverPointCredit
       ? <>{field('Winner points','winnerPoints','walkoverPointCredit')}{field('Loser points','loserPoints','walkoverPointCredit')}

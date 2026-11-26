@@ -11,6 +11,7 @@ const scoring = z.object({
     wrongAttemptLimit: z.number().int().min(1).max(20),
     cooldownMinutes: z.number().int().min(1).max(1440),
     startEarlyMinutes: z.number().int().min(0).max(60),
+    defaultTimerMinutes: z.number().int().min(1).max(120).default(5),
   }).strict(),
   walkoverPointCredit: z.object({
     winnerPoints: z.number().int().min(0).max(200),

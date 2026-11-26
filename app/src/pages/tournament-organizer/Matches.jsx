@@ -1,4 +1,6 @@
 import MatchCard from '../../components/tournament/MatchCard';
+import MatchLiveStatus from '../../components/tournament/MatchLiveStatus';
+import PromptDialog from '../../components/shared/PromptDialog';
 import { getNextMatch } from '../../lib/next-match';
 import MatchSearch from '../../components/tournament/MatchSearch';
 import { useCallback, useEffect, useState } from 'react';
@@ -36,6 +38,34 @@ function Paged({ page, total, onChange }) {
       onPrev={() => onChange(Math.max(1, page - 1))}
       onNext={() => onChange(Math.min(count, page + 1))} />
   </div>;
+}
+
+/** Let a partially absent doubles pair play on despite the running default timer. */
+function DefaultOverride({ match, busy, onOverride }) {
+  const [open, setOpen] = useState(false);
+  if (!match.defaultDueAt || match.defaultOverrideBy) return null;
+  const idx = match.defaultAbsentSide === 'A' ? 0 : match.defaultAbsentSide === 'B' ? 1 : -1;
+  const sidePlayers = idx >= 0 ? match.sides?.[idx]?.players ?? [] : [];
+  const absentCount = (match.defaultAbsentPlayerIds ?? []).length;
+  const partial = sidePlayers.length > 1 && absentCount > 0 && absentCount < sidePlayers.length;
+  if (!partial) return null;
+  return (
+    <>
+      {open && (
+        <PromptDialog
+          title="Let the pair play?"
+          message="Only part of the doubles side is missing. Overriding clears the default timer and the match proceeds."
+          fieldLabel="Note"
+          placeholder="Optional"
+          confirmLabel="Allow play"
+          busy={busy}
+          onClose={() => setOpen(false)}
+          onConfirm={note => onOverride(match, note)}
+        />
+      )}
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => setOpen(true)}>Allow play</Button>
+    </>
+  );
 }
 
 export default function MatchesPage() {
@@ -180,6 +210,19 @@ export default function MatchesPage() {
     finally { setBusy(false); }
   }
 
+  async function overrideDefault(match, note) {
+    setBusy(true);
+    try {
+      await umpireManagerApi.overrideDefault(tournamentId, match.id, note ? { note } : {});
+      toast.success('Default overridden. The match can proceed.');
+      loadMatches().catch(() => {});
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <Page>
     <PageHeader title="Matches" description="Monitor live play and manage court umpires." />
     <SubTabs tabs={[{ value: 'live', label: 'Live monitoring' }, { value: 'umpires', label: 'Umpires' }]}
@@ -199,7 +242,12 @@ export default function MatchesPage() {
           {loading ? <div role="status" aria-label="Loading matches" className="grid min-w-0 gap-4 lg:grid-cols-2"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>
             : matches.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No matches in this view.</p>
               : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-                {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} next={getNextMatch(matches, match)} />)}
+                {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} next={getNextMatch(matches, match)}>
+                  <div className="space-y-2">
+                    {(match.defaultDueAt || match.status !== 'scheduled') && <MatchLiveStatus match={match} />}
+                    <DefaultOverride match={match} busy={busy} onOverride={overrideDefault} />
+                  </div>
+                </MatchCard>)}
               </div>}
           {matchMeta && <Paged page={page} total={matchMeta.total} onChange={value => setPage(value)} />}
         </> : <>
