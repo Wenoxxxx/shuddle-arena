@@ -33,6 +33,18 @@ function assertPublishReady(tournament) {
   }
 }
 
+/** Organizer access requires the same verified identity as tournament entry. */
+function assertVerifiedPlayer(user, action = 'requesting organizer access') {
+  const status = user?.profile?.verificationStatus ?? 'none';
+  if (status === 'verified') return;
+  const message = status === 'pending'
+    ? `Your Tournament Player verification is pending review. ${action[0].toUpperCase()}${action.slice(1)} is blocked until it is decided.`
+    : status === 'rejected'
+      ? `Your Tournament Player verification was rejected. Resubmit it before ${action}.`
+      : `Complete Tournament Player verification before ${action}.`;
+  fail(403, 'VERIFICATION_REQUIRED', message);
+}
+
 /** Minimal player identity for organizer-facing registration lists. */
 function playerSummary(user) {
   if (!user) return null;
@@ -689,6 +701,7 @@ export function createTournamentsController(models, connection, config) {
       if (sameId(req.user._id, targetId)) fail(409, 'CONFLICT', 'You are already the main organizer');
       const target = await models.users.findOne({ _id: targetId, status: 'active', roles: 'player' }).lean();
       if (!target) fail(404, 'NOT_FOUND', 'Active player account not found');
+      assertVerifiedPlayer(target, 'granting co-organizer access');
       const link = await models.tournament_organizers.findOneAndUpdate(
         { tournamentId, userId: targetId },
         {
@@ -1082,6 +1095,7 @@ export function createTournamentsController(models, connection, config) {
     // ── Organizer role requests (existing) ───────────────────────────────────
 
     postOrganizerRequests: async (req, res) => {
+      assertVerifiedPlayer(req.user);
       const request = await connection.transaction(async session => {
         await models.users.updateOne({ _id: req.user._id }, { $inc: { requestRevision: 1 } }, { session });
         if (await models.organizer_requests.exists({ playerId: req.user._id, status: 'pending' }).session(session)) {
@@ -1123,6 +1137,8 @@ export function createTournamentsController(models, connection, config) {
         );
         if (!resolved) fail(409, 'CONFLICT', 'Request is missing or already resolved');
         if (resolved.status === 'approved') {
+          const player = await models.users.findById(resolved.playerId).select('profile').session(session).lean();
+          assertVerifiedPlayer(player);
           const sport = resolved.sport ?? 'badminton';
           await models.users.updateOne(
             { _id: resolved.playerId },
@@ -1223,6 +1239,7 @@ export function createTournamentsController(models, connection, config) {
     },
 
     postInvitesRedeem: async (req, res) => {
+      assertVerifiedPlayer(req.user, 'redeeming a co-organizer code');
       const link = await connection.transaction(async session => {
         const invite = await models.organizer_invites.findOneAndUpdate(
           { code: req.input.code, status: 'active', expiresAt: { $gt: new Date() } },

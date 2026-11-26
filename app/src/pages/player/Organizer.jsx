@@ -1,4 +1,4 @@
-import { apiRequest } from '../../lib/api';
+import { apiRequest, verificationApi } from '../../lib/api';
 import { useEffect, useState } from 'react';
 import { Crown, KeyRound } from 'lucide-react';
 import { canAccessOrganizer } from '../../lib/access';
@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import VerificationStatus from '../../components/verification/VerificationStatus';
 import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
 import OtpInput from '../../components/auth/OtpInput';
 import { Label } from '../../components/ui/label';
@@ -31,6 +32,7 @@ export default function OrganizerPage() {
   const [requestMessage, setRequestMessage] = useState('');
   const [requestSport, setRequestSport] = useState('badminton');
   const [latest, setLatest] = useState(null);
+  const [verification, setVerification] = useState(null);
   const [code, setCode] = useState('');
   const [requestError, setRequestError] = useState('');
   const [redeemError, setRedeemError] = useState('');
@@ -38,12 +40,14 @@ export default function OrganizerPage() {
   const isOrganizer = canAccessOrganizer(currentUser);
   const approved = isOrganizer || latest?.status === 'approved';
   const approvedSport = currentUser?.organizerSport ?? latest?.sport;
+  const needsVerification = !isOrganizer && verification && verification.status !== 'verified';
 
   useEffect(() => {
     const controller = new AbortController();
     apiRequest('/organizer-requests?limit=100', { signal: controller.signal })
       .then(({ data }) => setLatest(latestRequest(data ?? [])))
       .catch(() => {});
+    verificationApi.status().then(({ data }) => { if (!controller.signal.aborted) setVerification(data ?? null); }).catch(() => {});
     return () => controller.abort();
   }, []);
 
@@ -122,6 +126,18 @@ export default function OrganizerPage() {
                 <StatusPill tone="warning">Pending review</StatusPill>
                 <p className="text-xs text-muted-foreground">Your {sportLabel(latest.sport).toLowerCase()} organizer request is waiting for staff review.</p>
               </div>
+            ) : needsVerification ? (
+              <div className="space-y-2">
+                <VerificationStatus status={verification.status} tournamentPlayerId={verification.tournamentPlayerId} />
+                <p className="text-sm text-muted-foreground">
+                  {verification.status === 'pending'
+                    ? 'Your Tournament Player verification is pending review. Organizer requests are blocked until it is decided (usually within 24 hours).'
+                    : verification.status === 'rejected'
+                      ? `Your verification was rejected${verification.reasonLabel ? `: ${verification.reasonLabel}` : ''}. Complete your tournament profile again to resubmit.`
+                      : 'Complete Tournament Player verification before requesting organizer access.'}
+                </p>
+                <Button type="button" size="sm" variant="outline" onClick={() => navigate('/player/profile')}>Open tournament profile</Button>
+              </div>
             ) : (
               <form onSubmit={submitRequest} className="space-y-5">
                 {latest?.status === 'rejected' && (
@@ -167,6 +183,9 @@ export default function OrganizerPage() {
             </div>
           </CardHeader>
           <CardContent>
+            {needsVerification ? (
+              <p className="text-sm text-muted-foreground">Verify as a Tournament Player first — co-organizer codes unlock after verification.</p>
+            ) : (
             <form onSubmit={redeemCode} className="space-y-4 [&_.auth-code-inputs]:mt-2" noValidate>
               <OtpInput id="organizer-invite-code" label="Invite code" value={code} onChange={value => { setCode(value); setRedeemError(''); }} />
               {redeemError && <p role="alert" className="text-sm text-destructive">{redeemError}</p>}
@@ -174,6 +193,7 @@ export default function OrganizerPage() {
                 {busy === 'redeem' ? 'Redeeming…' : 'Redeem code'}
               </Button>
             </form>
+            )}
           </CardContent>
         </Card>
       </div>
