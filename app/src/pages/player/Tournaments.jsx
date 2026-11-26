@@ -174,7 +174,7 @@ export function PlayerTournamentDetail() {
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="font-semibold tabular-nums text-foreground">₱{c.entryFee?.toLocaleString()}</p>
-                          <p className="text-xs tabular-nums text-muted-foreground">{remaining} of {c.slotLimit} slots left</p>
+                          <p className="text-xs tabular-nums text-muted-foreground">{remaining} slots left</p>
                         </div>
                       </div>
                       {c.drawStatus === 'locked'
@@ -196,7 +196,7 @@ export function PlayerTournamentDetail() {
                       <th className="pb-2 pr-4 font-medium">Age group</th>
                       <th className="pb-2 pr-4 font-medium">Level</th>
                       <th className="pb-2 pr-4 font-medium text-right">Entry fee</th>
-                      <th className="pb-2 pr-4 font-medium text-right">Slots</th>
+                      <th className="pb-2 pr-4 font-medium text-right">Slots available</th>
                       <th className="pb-2 pr-4 font-medium text-right">Draw</th>
                       <th className="pb-2 font-medium text-right">Entry</th>
                     </tr>
@@ -212,7 +212,7 @@ export function PlayerTournamentDetail() {
                           <td className="py-2 pr-4 text-muted-foreground">{c.ageGroup || '—'}</td>
                           <td className="py-2 pr-4 text-muted-foreground">{c.levelLabel || '—'}</td>
                           <td className="py-2 pr-4 text-right text-foreground">₱{c.entryFee?.toLocaleString()}</td>
-                          <td className="py-2 pr-4 text-right text-muted-foreground">{remaining} / {c.slotLimit}</td>
+                          <td className="py-2 pr-4 text-right text-muted-foreground">{remaining}</td>
                           <td className="py-2 pr-4 text-right">
                             {c.drawStatus === 'locked'
                               ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">Standings &amp; bracket</Link>
