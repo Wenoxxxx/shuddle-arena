@@ -15,6 +15,7 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import DatePicker from '../../components/shared/DatePicker';
+import DateTimePicker from '../../components/shared/DateTimePicker';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
@@ -1085,9 +1086,9 @@ function OfficialPlayersSetting({ tournament, onMutate }) {
         Players can see the official players list from the time you set. It stays hidden until then.
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
+        <div className="w-full max-w-sm space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="official-from">Visible from</label>
-          <Input id="official-from" type="datetime-local" value={value} onChange={e => setValue(e.target.value)} className="w-64" />
+          <DateTimePicker id="official-from" label="Visible from" value={value} onChange={setValue} />
         </div>
         <Button size="sm" disabled={saving || !value} onClick={() => save(manilaDateTimeToIso(value))}>
           {saving ? 'Saving…' : 'Save'}

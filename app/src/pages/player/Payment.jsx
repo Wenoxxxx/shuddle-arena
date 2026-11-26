@@ -56,7 +56,7 @@ export default function PaymentPage() {
   if (error) {
     return (
       <Page>
-        <PageHeader eyebrow="Compete" title="Payment" />
+        <PageHeader title="Payment" />
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>
       </Page>
     );
@@ -115,9 +115,8 @@ export default function PaymentPage() {
         <ArrowLeft size={14} /> Back to my entries
       </Button>
       <PageHeader
-        eyebrow={entry.tournamentName}
         title={`Pay for ${entry.entryCode || 'your entry'}`}
-        description={`${entry.category}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
+        description={`${entry.tournamentName ? `${entry.tournamentName} · ` : ''}${entry.category}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">

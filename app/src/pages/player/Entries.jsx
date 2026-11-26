@@ -152,7 +152,6 @@ function Entries({ entryId }) {
   return (
     <Page className="dashboard-overview">
       <PageHeader
-        eyebrow="Compete"
         title="My entries"
         description="Track your tournament entries, respond to partner invites, and cancel before the deadline."
         actions={entries.length > 0 && <CollectionViewToggle view={collectionView} onChange={setCollectionView} label="Entry layout" />}

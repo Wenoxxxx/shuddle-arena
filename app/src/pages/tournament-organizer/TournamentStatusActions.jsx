@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/input';
+import DateTimePicker from '../../components/shared/DateTimePicker';
 import { tournamentApi, withdrawalApi } from '../../lib/api';
 import { manilaDateTimeInput, manilaDateTimeToIso } from '../../lib/manila-time';
 import { useConfirm } from '../../hooks/use-confirm';
@@ -78,12 +79,12 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
       </div>
       {mode === 'postpone' && (
         <form onSubmit={postpone} className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2" noValidate>
-          <label className="grid min-w-0 gap-1.5 text-sm font-medium">New start (Manila)
-            <Input type="datetime-local" required value={startsAt} onChange={event => setStartsAt(event.target.value)} />
-          </label>
-          <label className="grid min-w-0 gap-1.5 text-sm font-medium">New end (Manila)
-            <Input type="datetime-local" required value={endsAt} onChange={event => setEndsAt(event.target.value)} />
-          </label>
+          <div className="grid min-w-0 gap-1.5 text-sm font-medium"><label htmlFor="postpone-start">New start (Manila)</label>
+            <DateTimePicker id="postpone-start" label="New start (Manila)" required value={startsAt} onChange={setStartsAt} />
+          </div>
+          <div className="grid min-w-0 gap-1.5 text-sm font-medium"><label htmlFor="postpone-end">New end (Manila)</label>
+            <DateTimePicker id="postpone-end" label="New end (Manila)" required value={endsAt} onChange={setEndsAt} />
+          </div>
           <label className="grid min-w-0 gap-1.5 text-sm font-medium sm:col-span-2">Reason (sent to players, optional)
             <Input maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />
           </label>
