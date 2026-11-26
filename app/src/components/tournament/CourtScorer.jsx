@@ -54,7 +54,7 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-card p-3 select-none">
-      <div className="grid grid-cols-[minmax(56px,88px)_minmax(0,1fr)_minmax(56px,88px)] items-start gap-3">
+      <div className="grid grid-cols-[minmax(56px,88px)_minmax(0,1fr)_minmax(56px,88px)] items-center gap-3">
         {rail(leftSide)}
         <div className="grid min-w-0 gap-2">
           <div className="grid grid-cols-2 text-center">

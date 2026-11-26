@@ -130,6 +130,7 @@ export default function UmpirePage() {
   const [warning, setWarning] = useState('');
   const [tick, setTick] = useState(0);
   const busyRef = useRef(false);
+  const restoredRef = useRef(false);
 
   const selectedMatch = useMemo(
     () => dashboard?.matches?.find(match => String(match.id) === String(matchId)) ?? null,
@@ -162,6 +163,21 @@ export default function UmpirePage() {
     const timer = window.setTimeout(loadAssignments, 0);
     return () => window.clearTimeout(timer);
   }, [loadAssignments]);
+  useEffect(() => {
+    if (restoredRef.current || dashboard) return undefined;
+    const open = assignments.find(item => item.status === 'active' && item.unlockedAt);
+    if (!open) return undefined;
+    restoredRef.current = true;
+    let live = true;
+    umpirePlayerApi.dashboard(String(open.id)).then(result => {
+      if (!live || !result?.data) return;
+      const next = result.data.matches?.find(match => ['scheduled', 'live'].includes(match.status));
+      setAssignmentId(String(open.id));
+      setMatchId(next ? String(next.id) : '');
+      setDashboard(result.data);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [assignments, dashboard]);
   useEffect(() => {
     if (!selectedMatch?.defaultDueAt) return undefined;
     const timer = window.setInterval(() => setTick(Date.now()), 1000);
