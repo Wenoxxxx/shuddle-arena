@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Loader2, LogOut, Moon, Sun } from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 
 import { authApi } from '../../lib/api';
+import { playerInitials } from '../../lib/initials';
+import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
-import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 import SidebarProfileMenu from './sidebar/SidebarProfileMenu';
+import logoGreen from '../../assets/sa-new-logo-transparent.svg';
+import logoWhite from '../../assets/sa-new-logo-transparent-white.svg';
 import './Sidebar.css';
 
 const defaultSignOut = authApi.logout;
@@ -16,13 +19,12 @@ function basePathFor(homePath) {
 
 /**
  * Sidebar V1 port: floating card, sliding pill + hover ghost,
- * theme switch, profile popover.
+ * profile popover (the theme switch lives in Header).
  * Keeps dashboard contract: role routes, mobile drawer, collapse, sign-out dialog.
  */
-export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, signOutRequest = 0, userEmail = '' }) {
+export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onToggleCollapse, onSignOut, signOutRequest = 0, userEmail = '', userId = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { theme, toggleTheme } = useSidebarTheme();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [dismissedSignOutRequest, setDismissedSignOutRequest] = useState(0);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -156,11 +158,10 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
         onClose?.();
         navigate(flatNav[numeric - 1].path);
       }
-      if (key === 't') toggleTheme();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [flatNav, navigate, onClose, onToggleCollapse, toggleTheme]);
+  }, [flatNav, navigate, onClose, onToggleCollapse]);
 
   const displayName = roleConfig.displayName || 'Account';
   const profilePath = `${basePath}/profile`;
@@ -171,7 +172,6 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
       {isOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={onClose} />}
 
       <aside
-        data-theme={theme}
         aria-label="Main navigation"
         className={cn(
            'sv1 fixed left-0 top-0 z-50 flex h-[100dvh] w-[264px] shrink-0 flex-col bg-white p-3 shadow-2xl transition-[width,transform] duration-200 ease-out motion-reduce:transition-none lg:sticky lg:mx-3 lg:h-auto lg:min-h-0 lg:self-stretch lg:rounded-2xl lg:border lg:border-border lg:p-2 lg:shadow-[0_18px_40px_-16px_rgba(20,23,28,0.22)] dark:bg-card',
@@ -185,9 +185,11 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
             type="button"
             aria-label="Shuddle Arena home"
             onClick={() => { if (isCollapsed) onToggleCollapse?.(); }}
-            className={cn('grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-brand-accent text-[11px] font-bold text-white lg:h-7 lg:w-7', isCollapsed && 'cursor-pointer')}
+            className={cn('sv1-brand-mark grid h-8 w-8 flex-none place-items-center rounded-[10px] bg-brand-accent text-[11px] font-bold text-white lg:h-7 lg:w-7', isCollapsed && 'cursor-pointer')}
           >
-            SA
+            <span className="sv1-logo-default" aria-hidden="true">SA</span>
+            <img src={logoGreen} alt="" className="sv1-logo-light hidden h-full w-full object-contain" />
+            <img src={logoWhite} alt="" className="sv1-logo-dark hidden h-full w-full object-contain" />
           </button>
             <div className="sv1-fade ml-2.5 min-w-0 flex-1 leading-tight">
             <p className="truncate font-display text-[11px] font-bold leading-4 text-brand-text">Shuddle Arena</p>
@@ -202,10 +204,11 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
           </div>
 
           {roleConfig.navigationGroups.map((group) => (
-            <div key={group.label} className="sv1-group">
-               <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-text-mute lg:px-3">
+            <div key={group.label ?? group.items[0].segment} className="sv1-group">
+              {/* A group may omit its label, e.g. a lone Profile link that needs no heading. */}
+              {group.label && <p className="sv1-group-label flex h-5 items-center px-3.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-text-mute lg:px-3">
                 <span className="sv1-fade">{group.label}</span>
-              </p>
+              </p>}
               {group.items.map((item) => {
                 const entryPath = `${basePath}/${item.segment}`;
                 const index = indexByPath.get(entryPath) ?? -1;
@@ -246,23 +249,9 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
         </nav>
 
          <div className="mt-auto shrink-0 border-t border-border pt-2">
-          <button
-            type="button"
-            data-tip="Dark mode"
-            role="switch"
-            aria-checked={theme === 'dark'}
-            aria-label="Dark mode"
-            onClick={toggleTheme}
-             className="sv1-tip sv1-item flex h-11 w-full items-center gap-2 rounded-lg px-3.5 text-xs font-medium text-brand-text-mute transition-colors hover:text-brand-text lg:px-3"
-          >
-             <Moon size={16} className="sv1-moon shrink-0" />
-             <Sun size={16} className="sv1-sun shrink-0" />
-             <span className="sv1-fade">Dark mode</span>
-             <span aria-hidden="true" className="sv1-fade sv1-switch ml-auto" />
-          </button>
-
-           <div className="mt-2">
+           <div>
             <SidebarProfileMenu
+              userId={userId}
               displayName={displayName}
               roleLabel={roleConfig.label}
               userEmail={userEmail}
@@ -276,55 +265,45 @@ export default function Sidebar({ roleConfig, isOpen, onClose, isCollapsed, onTo
 
        {showSignOutDialog && (
         <div className="popup-scrim" onClick={closeDialog} role="presentation">
+          {/* Signing out is reversible, so it uses the brand action color, not red; the account card shows exactly who is leaving. */}
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="signout-title"
             aria-describedby="signout-desc"
             onClick={(e) => e.stopPropagation()}
-             className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-card p-5 text-center shadow-2xl"
-           >
-             <div className="flex justify-center">
-               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-destructive">
-                 <LogOut size={18} />
-               </div>
-             </div>
-
-            <h2 id="signout-title" className="font-display mt-3 text-base font-bold tracking-tight text-foreground">
-              Sign out?
+            className="signout-dialog max-h-[90vh] w-full max-w-[400px] overflow-y-auto border border-border bg-card p-6 shadow-xl"
+          >
+            <h2 id="signout-title" className="font-display text-lg font-semibold tracking-tight text-foreground">
+              Sign out of Shuddle Arena?
             </h2>
-            <p id="signout-desc" className="mt-1 text-xs leading-relaxed text-brand-text-mute">
-              You&apos;ll be signed out of <span className="font-semibold text-brand-text">{displayName}</span> ({roleConfig.label}) on this device.
+            <p id="signout-desc" className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              You&apos;ll be signed out on this device. Sign back in with your email and password, or with Google.
             </p>
 
+            <div className="mt-5 flex items-center gap-3 border border-border bg-muted/40 p-3">
+              <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-accent text-sm font-semibold text-white">{playerInitials(displayName)}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-foreground">{displayName}</p>
+                {userEmail && <p className="truncate text-xs text-muted-foreground">{userEmail}</p>}
+              </div>
+              <span className="shrink-0 rounded-full bg-brand-accent/10 px-2.5 py-1 text-[11px] font-medium text-brand-accent">{roleConfig.label}</span>
+            </div>
+
             {signOutError && (
-              <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-                {signOutError}
-              </p>
+              <p role="alert" className="mt-4 text-sm text-destructive">{signOutError}</p>
             )}
 
-            <div className="mt-5 flex gap-2.5">
-              <button
-                onClick={closeDialog}
-                disabled={isSigningOut}
-                className="h-10 flex-1 rounded-full border border-border text-sm font-semibold text-brand-text transition-colors hover:bg-muted disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmSignOut}
-                disabled={isSigningOut}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-red-600 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
-              >
-                {isSigningOut ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Signing out…
-                  </>
-                ) : (
-                  'Sign out'
-                )}
-              </button>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {/* Cancel takes focus first so an accidental Enter keeps the session. */}
+              <Button type="button" variant="outline" autoFocus onClick={closeDialog} disabled={isSigningOut} className="w-full sm:w-auto">
+                Stay signed in
+              </Button>
+              <Button type="button" onClick={confirmSignOut} disabled={isSigningOut} className="w-full gap-2 sm:w-auto">
+                {isSigningOut
+                  ? <><Loader2 size={16} className="animate-spin" aria-hidden="true" />Signing out…</>
+                  : <><LogOut size={16} aria-hidden="true" />Sign out</>}
+              </Button>
             </div>
           </div>
         </div>

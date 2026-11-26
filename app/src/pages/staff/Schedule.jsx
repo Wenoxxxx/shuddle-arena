@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import Calendar from 'react-calendar';
-import { Activity, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
+import { Activity, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock3, UserCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -86,21 +86,27 @@ export default function SchedulePage() {
   return (
     <Page>
       <PageHeader title="Check-in & Schedules" description="Arrival queue, daily grid, and walk-ins in one place." />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex w-fit gap-1 rounded-full border border-border bg-card p-1" role="tablist" aria-label="Schedule views">
-        {[['check-ins', 'Check-ins'], ['schedule', 'Schedule']].map(([value, label]) => (
-          <Button key={value} type="button" role="tab" aria-selected={tab === value} variant={tab === value ? 'default' : 'ghost'} size="sm" className="rounded-full" onClick={() => { setTab(value); if (value === 'schedule') reload(); }}>{label}</Button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        {/* Segmented switch: the green block slides under the active view. */}
+        <div className="relative grid w-full grid-cols-2 rounded-lg border border-border bg-muted p-1 sm:w-[320px]" role="tablist" aria-label="Schedule views">
+          <span aria-hidden="true" className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-[4px] bg-brand-accent transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
+            style={{ transform: tab === 'schedule' ? 'translateX(100%)' : 'translateX(0)' }} />
+          {[['check-ins', 'Check-ins', UserCheck], ['schedule', 'Schedule', CalendarDays]].map(([value, label, Icon]) => (
+            <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => { setTab(value); if (value === 'schedule') reload(); }}
+              className={`relative z-[1] inline-flex h-9 items-center justify-center gap-2 rounded-[4px] text-xs font-medium uppercase tracking-[.04em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tab === value ? 'text-white' : 'text-muted-foreground hover:text-foreground'}`}>
+              <Icon size={15} aria-hidden="true" />{label}
+            </button>
+          ))}
         </div>
-        {tab === 'schedule' ? <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1.5 shadow-sm">
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></Button>
-            <span className="flex items-center gap-2 px-2 text-sm font-semibold text-foreground">
-              <CalendarDays size={15} className="text-brand-accent" /> {formatScheduleDate(day)}
+        {tab === 'schedule' ? <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex h-11 flex-1 items-stretch overflow-hidden rounded-md border border-border bg-card sm:flex-none">
+            <button type="button" className="grid w-10 place-items-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" onClick={() => shiftDate(-1)} aria-label="Previous day"><ChevronLeft size={16} /></button>
+            <span className="flex flex-1 items-center justify-center gap-2 border-x border-border px-4 font-display text-sm font-medium tabular-nums text-foreground">
+              <CalendarDays size={15} className="text-brand-accent" aria-hidden="true" /> {formatScheduleDate(day)}
             </span>
-            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></Button>
+            <button type="button" className="grid w-10 place-items-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" onClick={() => shiftDate(1)} aria-label="Next day"><ChevronRight size={16} /></button>
           </div>
-          <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => setDialog({})}><CalendarPlus size={16} /> New booking</Button>
+          <Button className="h-11 w-fit px-5" onClick={() => setDialog({})}><CalendarPlus size={16} /> New booking</Button>
         </div> : null}
       </div>
 
@@ -112,7 +118,7 @@ export default function SchedulePage() {
       </div>
 
       <div className={`grid gap-6 ${showMonthCalendar ? 'xl:grid-cols-[0.8fr_1.2fr]' : ''}`}>
-        {showMonthCalendar && <Card className="border-0 bg-card shadow-sm xl:h-[620px]">
+        {showMonthCalendar && <Card className="xl:h-[620px]">
           <CardHeader>
             <CardTitle>Month</CardTitle>
             <CardDescription>Each day shows how full the courts are.</CardDescription>
@@ -137,13 +143,13 @@ export default function SchedulePage() {
           </CardContent>
         </Card>}
 
-        <Card className="daily-schedule-card relative border-0 bg-card shadow-sm xl:h-[620px]">
-          <CardHeader className="shrink-0">
+        <Card className="daily-schedule-card relative xl:h-[620px]">
+          <CardHeader className="flex shrink-0 flex-row items-baseline justify-between gap-3">
             <CardTitle>Daily schedule</CardTitle>
-            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-muted-foreground"><span className="size-1.5 rounded-full bg-muted-foreground/50" aria-hidden="true" />{live.length} bookings</p>
+            <p className="text-xs tabular-nums text-muted-foreground"><span className="font-display text-base font-medium text-foreground">{live.length}</span> bookings</p>
           </CardHeader>
           <CardContent ref={scheduleScrollRef} className="themed-scroll min-h-0 flex-1 overflow-y-auto">
-            {bookings.loading ? <div role="status" aria-label="Loading daily schedule" className="space-y-2">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-11 w-full rounded-xl" />)}</div>
+            {bookings.loading ? <div role="status" aria-label="Loading daily schedule" className="space-y-2">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-11 w-full rounded-md" />)}</div>
               : bookings.error ? <p role="alert" className="text-sm text-destructive">Could not load bookings: {bookings.error}</p>
               : courts.error ? <p role="alert" className="text-sm text-destructive">Could not load courts: {courts.error}</p>
               : courts.data.length === 0 ? <p className="text-sm text-muted-foreground">No courts are set up yet.</p>
@@ -161,7 +167,7 @@ export default function SchedulePage() {
                   </div>
                   <div className="grid gap-2" style={{ gridTemplateColumns: `70px repeat(${courts.data.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
                     {hours.map((hour, index) => (
-                      <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center font-display text-base font-bold text-foreground">{`${String(hour).padStart(2, '0')}:00`}</span>
+                      <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center font-display text-sm font-medium tabular-nums text-muted-foreground">{`${String(hour).padStart(2, '0')}:00`}</span>
                     ))}
                     {courts.data.map((court, courtIndex) => hours.map((hour, hourIndex) => {
                       const cellStart = hourStart(day, hour).getTime();
@@ -169,14 +175,14 @@ export default function SchedulePage() {
                       const booking = live.find(item => String(item.courtId) === String(court._id)
                         && new Date(item.startAt).getTime() < cellStart + HOUR_MS && new Date(item.endAt).getTime() > cellStart);
                       if (!booking && !isBookableCourt(court)) {
-                        return <span key={`${court._id}-${hour}`} style={cell} className="flex items-center truncate rounded-xl bg-gray-200 px-3 text-xs font-semibold text-gray-500">Offline</span>;
+                        return <span key={`${court._id}-${hour}`} style={cell} className="flex items-center truncate rounded-md bg-muted px-3 text-xs font-medium text-muted-foreground">Offline</span>;
                       }
                       if (!booking && !courtOpenAt(court, hour)) {
-                        return <span key={`${court._id}-${hour}`} style={cell} className="flex items-center truncate rounded-xl bg-gray-100 px-3 text-xs font-semibold text-gray-400">Closed</span>;
+                        return <span key={`${court._id}-${hour}`} style={cell} className="flex items-center truncate rounded-md bg-[repeating-linear-gradient(135deg,transparent_0_6px,var(--border)_6px_7px)] px-3 text-xs font-medium text-muted-foreground">Closed</span>;
                       }
                       if (!booking) {
                         return <button key={`${court._id}-${hour}`} type="button" style={cell} onClick={() => setDialog({ courtId: court._id, hour })}
-                          className="truncate rounded-xl border border-dashed border-border px-3 text-left text-xs font-semibold text-muted-foreground transition-colors hover:border-brand-accent hover:text-brand-accent">
+                          className="truncate rounded-md border border-dashed border-border px-3 text-left text-xs font-medium text-muted-foreground transition-colors hover:border-brand-accent hover:bg-brand-accent/5 hover:text-brand-accent">
                           Open
                         </button>;
                       }
@@ -189,7 +195,7 @@ export default function SchedulePage() {
                       }
                       return <button key={booking._id} type="button" aria-label={`Manage ${booking.guestName || booking.playerName} booking on ${court.name}`} onClick={() => setDialog({ booking })}
                         style={{ gridColumn: courtIndex + 2, gridRow: `${hourIndex + 1} / span ${span}` }}
-                        className={`truncate rounded-xl px-3 text-left text-xs font-semibold transition-opacity hover:opacity-85 ${bookingTone(booking, statusStyles, statusStyles.pending)}`}>
+                        className={`truncate rounded-md px-3 text-left text-xs font-semibold transition-opacity hover:opacity-85 ${bookingTone(booking, statusStyles, statusStyles.pending)}`}>
                         {booking.guestName || booking.playerName}
                       </button>;
                     }))}

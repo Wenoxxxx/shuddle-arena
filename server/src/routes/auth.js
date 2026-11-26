@@ -5,15 +5,17 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { fail } from '../utils/http.js';
 import { text } from '../validators/common.js';
-import { email, password } from '../validators/auth.js';
+import { email, password, termsVersion } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
-import { integrationConfirmation } from '../services/integration-confirmation.js';
+import { CONFIRMATION_PURPOSES, integrationConfirmation } from '../services/integration-confirmation.js';
 import { defaultsConfigured, googleConfigured, googleEnabled, googleOnlyAccounts, googleSettings, integrationCatalog, integrationConfigured, integrationEnabled, integrationNames, integrationState, maskSecret, previewCredentials, setIntegration, setIntegrationCredentials } from '../services/integrations.js';
 import { verifyIntegrationCredentials } from '../services/integration-verification.js';
+import { notifyUsers } from '../services/notifications.js';
 import { roles } from '../middleware/require-role.js';
 import { recaptchaGuard } from '../middleware/recaptcha.js';
 import { limit } from '../middleware/security.js';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { createAdminRecoveryController } from '../controllers/admin-recovery.js';
 
 export async function authRouter(models, config, requireAuth, authLimit) {
@@ -24,6 +26,10 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   const verification = integrationConfirmation(models, config);
   const recaptcha = recaptchaGuard(models, config);
   const integrationLimit = limit(15 * 60000, 30);
+  // The email-code endpoints get their own bucket keyed by IP and address: a campus or
+  // hosting proxy shares one IP, and one person's retries must not lock out everyone else.
+  const codeRequestKey = req => `${ipKeyGenerator(req.ip)}:${String(req.body?.email || req.session?.pendingGoogle?.email || '').toLowerCase()}`;
+  const codeRequestLimit = limit(15 * 60000, 10, codeRequestKey);
   const confirmationInput = z.object({ pin: z.string().regex(/^\d{6}$/, 'Enter the 6-digit admin PIN') }).strict();
   const otpInput = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
   // Any newly typed value is checked as part of the full set it produces; pure resets to server defaults are trusted.
@@ -106,7 +112,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     } });
   });
   router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit,
-    validate(z.object({ force: z.boolean().optional() }).strict()), verification.requestOtp);
+    validate(z.object({ force: z.boolean().optional(), purpose: z.enum(Object.keys(CONFIRMATION_PURPOSES)).optional() }).strict()), verification.requestOtp);
   // Leaflet has no .env default; clearing its coordinates lets each map centre on its own court.
   router.post('/integrations/reset-defaults', requireAuth, roles('superadmin'), validate(z.object({}).strict()),
     verification.requireResetApproval, async (req, res) => {
@@ -137,6 +143,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     clientSecret: z.union([z.string().trim().max(500), z.null()]).optional(),
   }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
   router.patch('/integrations/google', requireAuth, roles('superadmin'), validate(optionalCredentials), verification.requireApproval, async (req, res) => {
+    const wasEnabled = await googleEnabled(models, config);
     if (req.input.clientId !== undefined || req.input.clientSecret !== undefined) {
       const fields = { googleClientId: req.input.clientId, googleClientSecret: req.input.clientSecret };
       await verifyChange(req, 'google', fields);
@@ -148,7 +155,12 @@ export async function authRouter(models, config, requireAuth, authLimit) {
       fail(409, 'ACCESS_AT_RISK', 'Google-only users must set passwords through verified email recovery before disabling Google.');
     }
     if (req.input.enabled !== undefined) await setIntegration(models, 'google_auth', req.input.enabled, req.user);
-    res.json({ data: { enabled: googleConfigured(credentials) && await integrationEnabled(models, 'google_auth') } });
+    const enabled = googleConfigured(credentials) && await integrationEnabled(models, 'google_auth');
+    // Users only hear that Google sign-in is down or back; who changed it and why stays in the audit log.
+    if (enabled !== wasEnabled) await notifyUsers(models, {}, enabled
+      ? { type: 'system', title: 'Google sign-in is available', message: 'You can sign in with Google again.' }
+      : { type: 'system', title: 'Google sign-in is unavailable', message: 'Google sign-in is currently unavailable. Sign in with your email and password instead.' });
+    res.json({ data: { enabled } });
   });
   const integrationUpdate = z.object({
     enabled: z.boolean().optional(),
@@ -190,18 +202,24 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   router.get('/google', controller.startGoogle);
   router.get('/google/callback', controller.finishGoogle);
   router.get('/google/pending', controller.getPendingGoogle);
-  router.post('/google/complete', authLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password, suffix: nameSuffix }).strict()), controller.completeGoogle);
+  router.post('/google/request-code', codeRequestLimit, validate(z.object({}).strict()), controller.requestGoogleCode);
+  router.post('/google/verify-code', codeRequestLimit, validate(otpInput), controller.verifyGoogleCode);
+  router.post('/google/complete', codeRequestLimit, validate(z.object({ role: z.enum(['player', 'court_owner']), password, suffix: nameSuffix, termsVersion: termsVersion.optional() }).strict()), controller.completeGoogle);
 
   router.post('/email-available', limit(15 * 60000, 30), validate(z.object({ email }).strict()), controller.checkEmail);
   // The code request already passed reCAPTCHA, so the final signup with that code skips it.
-  router.post('/signup/request-code', limit(15 * 60000, 10), recaptcha, validate(z.object({ email }).strict()), controller.requestSignupCode);
+  router.post('/signup/request-code', codeRequestLimit, recaptcha, validate(z.object({ email }).strict()), controller.requestSignupCode);
   router.post('/signup', authLimit, (req, res, next) => (typeof req.body?.code === 'string' ? next() : recaptcha(req, res, next)), (req, _res, next) => {
     if (req.body?.role && !['player', 'court_owner'].includes(req.body.role)) fail(422, 'VALIDATION_ERROR', 'Only players and court owners may sign up');
     next();
   }, validate(z.object({ firstName: text.max(100), lastName: text.max(100), suffix: nameSuffix, email, password, role: z.enum(['player', 'court_owner']),
-    code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postSignup);
+    termsVersion: termsVersion.optional(), code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postSignup);
   router.post('/login', authLimit, recaptcha, validate(z.object({ email, password: z.string().min(1).max(256) }).strict()), controller.postLogin);
   router.get('/me', requireAuth, controller.getMe);
+  // Own limiter so changing a password does not use up the shared sign-in budget.
+  router.post('/change-password/request-code', requireAuth, limit(15 * 60000, 10), validate(z.object({}).strict()), controller.requestPasswordCode);
+  router.post('/change-password', requireAuth, limit(15 * 60000, 10), validate(z.object({ currentPassword: z.string().min(1).max(256).optional(), password,
+    code: z.string().regex(/^\d{6}$/).optional() }).strict()), controller.postChangePassword);
   router.post('/logout', controller.postLogout);
   router.post('/forgot-password', authLimit, recaptcha, validate(z.object({ email }).strict()), recovery.request);
   router.post('/reset-password', authLimit, recaptcha, validate(z.object({ token: z.string().regex(/^(\d{6}|[a-f\d]{64})$/), password }).strict()), recovery.reset);

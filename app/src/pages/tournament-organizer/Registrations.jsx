@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import StatCard from '../../components/dashboard/StatCard';
 import Page from '../../components/shared/Page';
@@ -13,6 +14,7 @@ import DataTable from '../../components/shared/DataTable';
 import Pager from '../../components/shared/Pager';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { registrationApi } from '../../lib/api';
+import { useConfirm } from '../../hooks/use-confirm';
 import { useCurrentTournament } from '../../app/current-tournament';
 import WithdrawalsPanel from './WithdrawalsPanel';
 import {
@@ -49,6 +51,7 @@ export default function RegistrationsPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
   const [hidingId, setHidingId] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     if (!tournamentId) return undefined;
@@ -76,7 +79,7 @@ export default function RegistrationsPage() {
   }
 
   async function hideCancelledEntry(entry) {
-    if (!window.confirm('Remove this cancelled entry from the organizer list? Its record and history will remain.')) return;
+    if (!await requestConfirm({ title: 'Hide this entry?', message: 'Remove this cancelled entry from the organizer list? Its record and history will remain.', confirmLabel: 'Hide', tone: 'danger' })) return;
     setHidingId(entry._id);
     try {
       await registrationApi.archive(entry._id);
@@ -129,16 +132,16 @@ export default function RegistrationsPage() {
   if (!current?.tournament && !current?.loading) {
     return (
       <Page>
-        <PageHeader eyebrow="Entries" title="Registrations" description="Players who registered for your current tournament." />
-        <p className="text-sm text-muted-foreground">Choose a current tournament in Settings to review its registrations.</p>
+        <PageHeader title="Registrations" description="Players who registered for your current tournament." />
+        <p className="text-sm text-muted-foreground">Choose a current tournament on the Dashboard to review its registrations.</p>
       </Page>
     );
   }
 
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
-        eyebrow="Entries"
         title="Registrations"
         description="Players who registered for your current tournament."
       />
@@ -155,11 +158,11 @@ export default function RegistrationsPage() {
         </p>
       )}
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 space-y-2">
-              <CardTitle className="font-display text-xl text-foreground">{showWithdrawals ? 'Withdrawals' : activeTab.label}</CardTitle>
+              <CardTitle>{showWithdrawals ? 'Withdrawals' : activeTab.label}</CardTitle>
               <CardDescription>
                 {registrations === null
                   ? 'Loading entries…'
@@ -182,7 +185,7 @@ export default function RegistrationsPage() {
               <Button size="sm" variant="outline" onClick={retry}><RefreshCw size={14} /> Retry</Button>
             </div>
           ) : registrations === null ? (
-            <p className="py-6 text-sm text-muted-foreground">Loading registrations…</p>
+            <Skeleton role="status" aria-label="Loading registrations" className="h-32 w-full" />
           ) : visible.length === 0 ? (
             <p className="py-6 text-sm text-muted-foreground">
               {registrations.length === 0

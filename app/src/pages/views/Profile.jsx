@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, Circle, CircleCheck, ClipboardCheck, ExternalLink, FileCheck2, FileText, HardDrive, Mail, MapPin, Phone, Save,
+  AlertTriangle, Circle, CircleCheck, ClipboardCheck, ExternalLink, FileCheck2, FileText, HardDrive, Mail, MapPin, Pencil, Phone, Save,
   ShieldCheck, Swords, Upload, UserRound, Users,
 } from 'lucide-react';
 import PrivatePicture from '../../components/profile/PrivatePicture';
@@ -21,6 +21,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import DatePicker from '../../components/shared/DatePicker';
 import DriveFolderButton from '../../components/shared/DriveFolderButton';
+import { prefetchPictures } from '../../hooks/use-picture-url';
 import { driveApi, profileApi, verificationApi } from '../../lib/api';
 import PlayerRecord from '../../components/tournament/PlayerRecord';
 import VerificationStatus from '../../components/verification/VerificationStatus';
@@ -114,16 +115,22 @@ function Field({ id, label, hint, className = '', children }) {
   </div>;
 }
 
-function AddressField({ label, value, options, placeholder, onChange, disabled }) {
+/** One PSGC level. Levels below an empty one are inactive; `current` highlights the next level to fill in. */
+function AddressField({ label, value, options, placeholder, onChange, disabled, current }) {
   return (
-    <Field label={label}>
+    <div className="grid content-start gap-2">
+      <Label className={current ? 'text-brand-accent' : disabled ? 'text-muted-foreground' : undefined}>
+        {label}{current && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400"><Pencil size={10} aria-hidden="true" />Required</span>}
+      </Label>
       <FormSelect
         label={label}
         value={value || 'none'}
+        disabled={disabled}
         onValueChange={selected => onChange(selected === 'none' ? '' : selected)}
+        className={current ? 'border-brand-accent ring-3 ring-brand-accent/20' : disabled ? 'cursor-not-allowed bg-muted/60' : ''}
         options={[{ value: 'none', label: disabled ? 'Choose the level above first' : placeholder }, ...options.map(option => ({ value: option.code, label: option.name }))]}
       />
-    </Field>
+    </div>
   );
 }
 
@@ -159,7 +166,7 @@ export default function Profile({ role = 'User' }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([profileApi.get(), profileApi.documents(), profileApi.teams(), profileApi.regions(), verificationApi.status().catch(() => ({ data: null }))])
+    Promise.all([profileApi.get().then(async result => { await prefetchPictures([result.data.id], { size: 'full' }); return result; }), profileApi.documents(), profileApi.teams(), profileApi.regions(), verificationApi.status().catch(() => ({ data: null }))])
       .then(([account, docs, teamNames, regions, verificationStatus]) => {
         if (!active) return;
         setProfile(account.data);
@@ -203,6 +210,8 @@ export default function Profile({ role = 'User' }) {
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
+  // PSGC is filled top-down, so the first empty level is the one to highlight; null once the barangay is set.
+  const nextAddressLevel = ['regionCode', 'provinceCode', 'cityCode', 'barangayCode'].find(key => !form[key]) ?? null;
   const updateAddress = (key, value) => setForm(current => {
     if (key === 'regionCode') return { ...current, regionCode: value, provinceCode: '', cityCode: '', barangayCode: '' };
     if (key === 'provinceCode') return { ...current, provinceCode: value, cityCode: '', barangayCode: '' };
@@ -293,7 +302,7 @@ export default function Profile({ role = 'User' }) {
   const birthdateLocked = Boolean(details.birthdate);
   const dirty = Object.keys(profileChanges(formFromProfile(details), form)).length > 0;
 
-  const detailsForm = <Card>
+  const detailsForm = <Card className="pb-0">
     <CardHeader className="border-b">
       <CardTitle>Profile details</CardTitle>
       <CardDescription>Birthdate and sex are required before entering tournaments.</CardDescription>
@@ -333,10 +342,10 @@ export default function Profile({ role = 'User' }) {
         <section className="space-y-4" aria-labelledby="address-heading">
           <SectionTitle id="address-heading" icon={MapPin} title="Address" description="Official PSGC address used for age and residency checks." />
           <div className="grid gap-4 sm:grid-cols-2">
-            <AddressField label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" onChange={value => updateAddress('regionCode', value)} />
-            <AddressField label="Province" value={form.provinceCode} options={options.provinces} placeholder="Select province" disabled={!form.regionCode} onChange={value => updateAddress('provinceCode', value)} />
-            <AddressField label="City or municipality" value={form.cityCode} options={options.cities} placeholder="Select city" disabled={!form.provinceCode} onChange={value => updateAddress('cityCode', value)} />
-            <AddressField label="Barangay" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" disabled={!form.cityCode} onChange={value => updateAddress('barangayCode', value)} />
+            <AddressField label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" current={nextAddressLevel === 'regionCode'} onChange={value => updateAddress('regionCode', value)} />
+            <AddressField label="Province" value={form.provinceCode} options={options.provinces} placeholder="Select province" disabled={!form.regionCode} current={nextAddressLevel === 'provinceCode'} onChange={value => updateAddress('provinceCode', value)} />
+            <AddressField label="City or municipality" value={form.cityCode} options={options.cities} placeholder="Select city" disabled={!form.provinceCode} current={nextAddressLevel === 'cityCode'} onChange={value => updateAddress('cityCode', value)} />
+            <AddressField label="Barangay" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" disabled={!form.cityCode} current={nextAddressLevel === 'barangayCode'} onChange={value => updateAddress('barangayCode', value)} />
           </div>
         </section>
       </CardContent>
@@ -356,7 +365,8 @@ export default function Profile({ role = 'User' }) {
       <Card className="pt-0">
         <div aria-hidden="true" className="h-28 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.18),transparent_45%),linear-gradient(120deg,#0c6017,#17842a_55%,#6fbf73)]" />
         <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable />
+          {/* Avatar rides up over the banner; name and details sit beside it. */}
+          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable className="-mt-14" />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="break-words font-display text-2xl font-semibold text-foreground">{fullName || 'Your profile'}</h2>
@@ -440,7 +450,7 @@ export default function Profile({ role = 'User' }) {
           </TabsContent>
         </Tabs> : detailsForm}
 
-        <aside className="grid gap-5 lg:sticky lg:top-4">
+        <aside className="grid gap-5 lg:sticky lg:top-20">
           <Card size="sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><ClipboardCheck size={16} className="text-brand-accent" aria-hidden="true" /> {isPlayer ? 'Tournament readiness' : 'Profile completeness'}</CardTitle>

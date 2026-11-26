@@ -16,6 +16,13 @@ import { adminApi } from '../../lib/api';
 const label = value => String(value ?? '').replaceAll('_', ' ');
 const username = user => playerName(user?.profile);
 const roleChips = roles => (roles?.length ? roles : ['unknown']).map(role => `player · ${role}`).join('  ');
+// Hard-deleted actors only leave their roles on the entry.
+const actorRoles = entry => entry.actorUser?.roles ?? entry.actorRoles ?? [];
+/** The email and name an account_deleted entry saved before the user was removed. */
+const deletedAccount = entry => {
+  if (entry.action !== 'account_deleted' || entry.targetUser) return null;
+  try { return JSON.parse(entry.before); } catch { return null; }
+};
 
 const COLUMNS = [
   { key: 'superadmin', title: 'Superadmin', icon: ShieldCheck, accent: 'purple' },
@@ -25,7 +32,8 @@ const COLUMNS = [
 ];
 
 function EntryCard({ entry }) {
-  const actor = username(entry.actorUser) || entry.actorUser?.email || 'Unknown';
+  const actor = username(entry.actorUser) || entry.actorUser?.email || (entry.actorId ? 'Deleted account' : 'System');
+  const removed = deletedAccount(entry);
   // Fixed row height keeps every column's five entries on the same baseline.
   return <li className="group flex h-16 items-center gap-2 rounded-lg border border-border/60 bg-muted/20 px-2">
     <span className="grid size-6 shrink-0 place-items-center rounded-md bg-brand-accent/10 text-brand-accent"><Activity size={13} aria-hidden="true" /></span>
@@ -34,7 +42,8 @@ function EntryCard({ entry }) {
       <span className="mt-px block truncate text-muted-foreground">
         <span className="capitalize">{label(entry.action)}</span> · {entry.targetType} · <time dateTime={entry.createdAt} title={entry.createdAt ? new Date(entry.createdAt).toLocaleString() : ''} className="tabular-nums">{entry.createdAt ? new Date(entry.createdAt).toLocaleDateString() : '—'}</time>
       </span>
-      <span className="mt-px block truncate text-muted-foreground" title={(entry.actorUser?.roles ?? []).join(', ')}>by {actor}</span>
+      {/* One line either way: the card height is fixed so columns line up. */}
+      <span className="mt-px block truncate text-muted-foreground" title={removed ? removed.email : actorRoles(entry).join(', ')}>by {actor}{removed && ` · removed ${removed.name || removed.email}`}</span>
     </span>
   </li>;
 }
@@ -66,7 +75,7 @@ export default function AuditPage() {
 
   const playerRoles = useMemo(() => {
     const roles = new Set();
-    columns.player.forEach(entry => (entry.actorUser?.roles ?? []).forEach(role => roles.add(role)));
+    columns.player.forEach(entry => actorRoles(entry).forEach(role => roles.add(role)));
     return [...roles].sort();
   }, [columns.player]);
 
@@ -74,10 +83,10 @@ export default function AuditPage() {
     const needle = query.trim().toLowerCase();
     const textOf = entry => [entry.action, entry.targetType, entry.reason, entry.targetId, entry.actorId,
       entry.targetUser?.email, username(entry.targetUser), entry.actorUser?.email, username(entry.actorUser),
-      roleChips(entry.actorUser?.roles)].map(label).join(' ').toLowerCase();
+      deletedAccount(entry)?.email, deletedAccount(entry)?.name, roleChips(actorRoles(entry))].map(label).join(' ').toLowerCase();
     return Object.fromEntries(COLUMNS.map(({ key }) => {
       const rows = columns[key].filter(entry => textOf(entry).includes(needle)).filter(entry =>
-        key !== 'player' || playerRole === 'all' || (entry.actorUser?.roles ?? []).includes(playerRole));
+        key !== 'player' || playerRole === 'all' || actorRoles(entry).includes(playerRole));
       return [key, rows];
     }));
   }, [columns, query, playerRole]);

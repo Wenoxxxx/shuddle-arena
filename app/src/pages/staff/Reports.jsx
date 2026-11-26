@@ -17,6 +17,10 @@ import { useReportDownload } from '../../lib/use-report-download';
 const priorityTones = { low: 'neutral', medium: 'warning', high: 'warning', critical: 'danger' };
 const issueTones = { open: 'warning', in_progress: 'info', resolved: 'success', closed: 'neutral' };
 const priorities = ['low', 'medium', 'high', 'critical'];
+const categories = [
+  { value: 'facility', label: 'Court or facility (goes to staff)' },
+  { value: 'system', label: 'System or app (goes to superadmins)' },
+];
 
 export default function ReportsPage() {
   return <ReportsBoard />;
@@ -28,6 +32,7 @@ function ReportsBoard() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('medium');
+  const [category, setCategory] = useState('facility');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const issues = useApiQuery('/issues?limit=100');
@@ -41,8 +46,8 @@ function ReportsBoard() {
     event.preventDefault();
     setBusy(true);
     try {
-      await apiRequest('/issues', { method: 'POST', body: { title: title.trim(), description: description.trim(), priority } });
-      setForm(null); setTitle(''); setDescription(''); setPriority('medium'); setError('');
+      await apiRequest('/issues', { method: 'POST', body: { title: title.trim(), description: description.trim(), priority, category } });
+      setForm(null); setTitle(''); setDescription(''); setPriority('medium'); setCategory('facility'); setError('');
       issues.reload();
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
@@ -109,12 +114,13 @@ function ReportsBoard() {
       {form && <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setForm(null); }}>
         <div role="alertdialog" aria-modal="true" aria-labelledby="report-issue-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) setForm(null); }} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">
           <h2 id="report-issue-title" className="font-display text-xl font-bold text-foreground">Report an issue</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Visible to organizers and superadmins.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Court and facility problems go to staff; system problems go to superadmins.</p>
           <form onSubmit={submit} className="mt-4 grid gap-4">
             <label className="grid gap-2 text-sm font-medium">Title<input required maxLength={255} value={title} onChange={event => setTitle(event.target.value)} placeholder="Net sagging on Court 04" className="rounded-lg border border-border bg-background p-2.5 outline-none transition-shadow focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
             <label className="grid gap-2 text-sm font-medium">Details<textarea required minLength={5} maxLength={2000} rows={4} value={description} onChange={event => setDescription(event.target.value)} placeholder="What is broken and where exactly?" className="resize-none rounded-lg border border-border bg-background p-2.5 outline-none transition-shadow focus:border-brand-accent/60 focus:ring-2 focus:ring-brand-accent/20" /></label>
+            <div className="grid gap-2 text-sm font-medium"><span>Problem type</span><FormSelect label="Problem type" value={category} onValueChange={setCategory} options={categories} /></div>
             <div className="grid gap-2 text-sm font-medium"><span>Priority</span><FormSelect label="Issue priority" value={priority} onValueChange={setPriority} options={priorities.map(value => ({ value, label: value }))} /></div>
-            <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setForm(null)} className="rounded-full">Cancel</Button><Button type="submit" disabled={busy || !title.trim() || description.trim().length < 5} className="rounded-full bg-brand-accent text-white hover:bg-[#094d12]">{busy ? 'Reporting…' : 'Submit report'}</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setForm(null)}>Cancel</Button><Button type="submit" disabled={busy || !title.trim() || description.trim().length < 5} className=" bg-brand-accent text-white hover:bg-[#094d12]">{busy ? 'Reporting…' : 'Submit report'}</Button></div>
           </form>
         </div>
       </div>}

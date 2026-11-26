@@ -1,4 +1,3 @@
-import InitialsAvatar from '../profile/InitialsAvatar';
 /* eslint-disable react-refresh/only-export-components */
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -6,6 +5,7 @@ import { Medal, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { resultsApi } from '../../lib/api';
+import MatchCard from './MatchCard';
 import SpiderBracket from './SpiderBracket';
 
 const REFRESH_MS = 3000;
@@ -15,7 +15,7 @@ const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', {
 }).format(new Date(value)) : null;
 
 /** Category standings, bracket and placements; refreshes every 3 seconds like Live scores. */
-export function useCategoryResults(tournamentId, categoryId, { poll = true } = {}) {
+export function useCategoryResults(tournamentId, categoryId, { poll = true, source = resultsApi.category } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -23,7 +23,7 @@ export function useCategoryResults(tournamentId, categoryId, { poll = true } = {
   const load = useCallback(async () => {
     if (!tournamentId || !categoryId) return;
     try {
-      const result = await resultsApi.category(tournamentId, categoryId);
+      const result = await source(tournamentId, categoryId);
       setData(result?.data ?? null);
       setError('');
     } catch (failure) {
@@ -31,7 +31,7 @@ export function useCategoryResults(tournamentId, categoryId, { poll = true } = {
     } finally {
       setLoading(false);
     }
-  }, [tournamentId, categoryId]);
+  }, [tournamentId, categoryId, source]);
 
   useEffect(() => {
     const first = window.setTimeout(load, 0);
@@ -120,7 +120,7 @@ export function StandingsTables({ brackets = [], qualifyPerGroup = 1, showQualif
 function Placement({ label, entries }) {
   if (!entries?.length) return null;
   return (
-    <div className="min-w-0 rounded-xl border border-border p-3">
+    <div className="min-w-0 rounded-[8px] border border-border p-3">
       <p className="text-xs font-medium uppercase text-muted-foreground">{label}</p>
       {entries.map((entry, index) => (
         <p key={index} className={`${truncate} max-w-full text-sm ${entry.mine ? 'font-semibold text-brand-accent' : 'text-foreground'}`} title={`${entry.name} · ${entry.team}`}>
@@ -154,8 +154,19 @@ export function Placements({ placements, format }) {
   );
 }
 
-export function MatchDetail({ match, onClose, liveLink = false }) {
+export function MatchDetail({ match, category, round, onClose, liveLink = false }) {
   if (!match) return null;
+  const winnerSide = match.sides.findIndex(side => side.winner);
+  const mySide = match.sides.findIndex(side => side.mine);
+  const card = {
+    ...match,
+    matchNumber: match.gameNumber ? `G${match.gameNumber}` : match.matchNumber ?? match.id,
+    round,
+    scores: match.games ?? [],
+    winnerSide: winnerSide < 0 ? null : winnerSide,
+    mySide: mySide < 0 ? null : mySide,
+    sides: match.sides.map(side => ({ names: [side.label], rosterNames: [side.label], team: side.team })),
+  };
   return (
     <Card className="border-brand-accent/30 bg-card shadow-sm">
       <CardHeader className="pb-2">
@@ -168,17 +179,8 @@ export function MatchDetail({ match, onClose, liveLink = false }) {
         )}
       </CardHeader>
       <CardContent className="space-y-2">
-        {match.sides.map((side, index) => (
-          <div key={index} className={`flex min-w-0 items-center justify-between gap-3 rounded-lg px-3 py-2 ${side.mine ? 'bg-brand-accent/10' : 'bg-muted/40'}`}>
-            <span className="min-w-0">
-              {side.name && <InitialsAvatar name={side.name} />}
-              <span className={`${truncate} max-w-full text-sm ${side.winner ? 'font-semibold' : ''}`} title={side.label}>{side.label}</span>
-              {side.team && side.team !== 'None' && <span className={`${truncate} max-w-full text-xs text-muted-foreground`} title={side.team}>{side.team}</span>}
-            </span>
-            <span className="shrink-0 font-mono text-sm tabular-nums">{(match.games ?? []).map(game => (index === 0 ? game.a : game.b)).join('  ')}</span>
-          </div>
-        ))}
-        {match.outcomeType && match.outcomeType !== 'NORMAL' && <p className="text-xs text-muted-foreground">Outcome: {match.outcomeType.replace('_', ' ').toLowerCase()}</p>}
+        <MatchCard match={card} category={category} />
+        {match.outcomeType === 'DISQUALIFIED' && <p className="text-xs text-muted-foreground">Outcome: disqualified</p>}
         {liveLink && ['live', 'scheduled'].includes(match.status) && match.sides.every(side => side.name) && (
           <Link className="text-sm font-medium text-brand-accent hover:underline" to={`/player/live?match=${encodeURIComponent(match.id)}`}>Follow live score</Link>
         )}
@@ -190,12 +192,14 @@ export function MatchDetail({ match, onClose, liveLink = false }) {
 /** Bracket with tap-to-open match details. */
 export function BracketSection({ data, liveLink = false }) {
   const [selectedId, setSelectedId] = useState(null);
-  const selected = data?.knockout.rounds.flatMap(round => round.matches).find(match => match.id === selectedId) ?? null;
+  const rounds = data?.knockout.rounds ?? [];
+  const selectedRound = rounds.find(round => round.matches.some(match => match.id === selectedId)) ?? null;
+  const selected = selectedRound?.matches.find(match => match.id === selectedId) ?? null;
   return (
     <div className="space-y-3">
-      <SpiderBracket rounds={data?.knockout.rounds ?? []} champion={data?.knockout.champion}
+      <SpiderBracket rounds={rounds} champion={data?.knockout.champion}
         title={`${data?.tournament.name ?? ''} ${data?.category.label ?? ''}`} onSelect={match => setSelectedId(match.id)} />
-      <MatchDetail match={selected} onClose={() => setSelectedId(null)} liveLink={liveLink} />
+      <MatchDetail match={selected} category={data?.category.label} round={selectedRound?.name} onClose={() => setSelectedId(null)} liveLink={liveLink} />
     </div>
   );
 }

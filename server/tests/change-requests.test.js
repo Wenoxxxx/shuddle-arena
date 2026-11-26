@@ -48,9 +48,9 @@ async function verifyUser(agent, overrides = {}) {
     sex: 'female', address: ADDRESS, phone: '09171234567', team: '', birthdateConfirmed: true, ...overrides,
   }).expect(201);
   const admin = await account(['superadmin']);
-  const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+  const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
   const target = queue.body.data.find(item => item.email && item.firstName === (overrides.firstName ?? 'Maria'));
-  await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+  await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
   return admin;
 }
 
@@ -78,8 +78,8 @@ describe('identity locking', () => {
       address: ADDRESS, phone: '09171234567', birthdateConfirmed: true,
     }).expect(201);
     const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
-    await admin.agent.post(`/api/admin/verifications/${queue.body.data[0].id}/decision`).send({ action: 'reject', reason: 'incomplete_information' }).expect(200);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
+    await admin.agent.post(`/api/staff/verifications/${queue.body.data[0].id}/decision`).send({ action: 'reject', reason: 'incomplete_information' }).expect(200);
     const resubmit = await agent.post('/api/profile/verification').send({
       firstName: 'Ana', lastName: 'Reyes', birthdate: '1999-09-09', sex: 'female',
       address: ADDRESS, phone: '09171234567', birthdateConfirmed: true,
@@ -136,11 +136,11 @@ describe('name and sex change requests', () => {
     const before = await models.users.findById((await models.users.findOne({ email: (await models.users.findById(created.body.data.userId).lean()).email }).lean())._id).lean();
     const tpId = before.profile.tournamentPlayerId;
     assert.ok(tpId);
-    const queue = await admin.agent.get('/api/admin/change-requests?status=pending').expect(200);
+    const queue = await admin.agent.get('/api/staff/change-requests?status=pending').expect(200);
     const target = queue.body.data.find(item => item.id === created.body.data.id);
     assert.ok(target.current);
     assert.equal(target.current.lastName, 'Santos');
-    const decided = await admin.agent.post(`/api/admin/change-requests/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    const decided = await admin.agent.post(`/api/staff/change-requests/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     assert.equal(decided.body.data.status, 'approved');
     assert.equal(decided.body.data.archived, 1);
     const after = await models.users.findById(before._id).lean();
@@ -167,9 +167,9 @@ describe('name and sex change requests', () => {
       reason: 'legal_name_change', explanation: 'Court order attached', requestedFirstName: 'Maria', requestedLastName: 'Santos', requestedSex: 'female',
     }).expect(201);
     const admin = await account(['superadmin']);
-    const duplicate = await admin.agent.post(`/api/admin/change-requests/${created.body.data.id}/decision`).send({ action: 'approve' }).expect(409);
+    const duplicate = await admin.agent.post(`/api/staff/change-requests/${created.body.data.id}/decision`).send({ action: 'approve' }).expect(409);
     assert.equal(duplicate.body.error.code, 'DUPLICATE_IDENTITY');
-    const rejected = await admin.agent.post(`/api/admin/change-requests/${created.body.data.id}/decision`).send({ action: 'reject', reason: 'duplicate_identity' }).expect(200);
+    const rejected = await admin.agent.post(`/api/staff/change-requests/${created.body.data.id}/decision`).send({ action: 'reject', reason: 'duplicate_identity' }).expect(200);
     assert.equal(rejected.body.data.status, 'rejected');
     const unchanged = await models.users.findById(second.user._id).lean();
     assert.equal(unchanged.profile.lastName, 'Aquino');

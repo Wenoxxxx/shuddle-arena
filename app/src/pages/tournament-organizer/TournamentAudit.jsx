@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import Pager from '../../components/shared/Pager';
 import { reportsApi } from '../../lib/api';
 
@@ -23,7 +24,7 @@ export default function TournamentAudit({ tournamentId }) {
   }, [tournamentId, page, reloadKey]);
 
   if (error) return <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error}<Button size="sm" variant="outline" onClick={() => setReloadKey(value => value + 1)}>Retry</Button></p>;
-  if (loaded?.tournamentId !== tournamentId || loaded.page !== page) return <p role="status" className="text-sm text-muted-foreground">Loading audit history…</p>;
+  if (loaded?.tournamentId !== tournamentId || loaded.page !== page) return <Skeleton role="status" aria-label="Loading audit history" className="h-32 w-full" />;
   const data = loaded.result;
   if (data.data.length === 0) return <p className="text-sm text-muted-foreground">No tournament activity recorded yet.</p>;
 

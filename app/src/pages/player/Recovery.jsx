@@ -11,7 +11,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import { recoveryApi } from '../../lib/api';
 import { dateKey } from '../../lib/calendar-date';
 
-export default function RecoveryPage() {
+export default function RecoveryPage({ embedded = false }) {
   const [form, setForm] = useState({ firstName: '', lastName: '', middleName: '', suffix: '', birthdate: '', note: '' });
   const [file, setFile] = useState(null);
   const [requests, setRequests] = useState([]);
@@ -43,9 +43,8 @@ export default function RecoveryPage() {
     }
   };
 
-  return (
-    <Page>
-      <PageHeader title="I can't access my old account" description="Claim your verified identity from a new account. Limit 3 requests per email per day." />
+  const content = (
+    <>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card>
@@ -89,6 +88,15 @@ export default function RecoveryPage() {
           </CardContent>
         </Card>
       </div>
+    </>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <Page>
+      <PageHeader title="Recover account" description="Claim your verified identity from a new account. Limit 3 requests per email per day." />
+      {content}
     </Page>
   );
 }

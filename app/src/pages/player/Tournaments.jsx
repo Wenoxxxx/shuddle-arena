@@ -75,7 +75,7 @@ export function PlayerTournamentDetail() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Compete" title="Tournament details" />
+      <PageHeader title="Tournament details" />
 
       <Button variant="link" size="sm" className="w-fit h-auto p-0 text-brand-accent" onClick={() => navigate(-1)}>
         <ArrowLeft size={14} /> Back
@@ -151,7 +151,7 @@ export function PlayerTournamentDetail() {
             <Link to={`/player/tournaments/${t._id}/players`} className="text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
               Official players →
             </Link>
-            {t.schedulePublishedAt && <Link to={`/player/tournaments/${t._id}/schedule`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
+            {t.schedulePublishedAt && <Link to={`/player/matches?tournament=${t._id}`} className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
               Tournament schedule →
             </Link>}
             {t.sport === 'pickleball' && <Link to="/player/pickleball-rules" className="ml-4 text-sm font-medium text-brand-accent underline-offset-4 hover:underline">
@@ -310,7 +310,6 @@ export default function TournamentsPage() {
   return (
     <Page>
       <PageHeader
-        eyebrow="Compete"
         title="Tournaments"
         description="Browse badminton events and find your next competition."
       />

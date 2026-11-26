@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fail, get, isAdmin, list, sameId } from '../utils/http.js';
 import { facilityAccess, facilityOperationalAccess } from '../middleware/authorization.js';
 import { slotInput } from '../validators/bookings.js';
-import { activeStatuses, monthRange, revenueSummary, reserveCourt, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
+import { activeStatuses, memberDirectory, monthRange, revenueSummary, reserveCourt, reserveCourts, cancelBooking, rescheduleBooking, withinCourtHours } from '../services/bookings.js';
 import { recordActivity } from '../services/activity.js';
 
 const monthQuery = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) });
@@ -61,7 +61,7 @@ export function createBookingsController(models, connection, _config) {
         data: bookings.map(booking => ({
           ...booking,
           courtName: courtNames.get(String(booking.courtId)) || 'Court',
-          playerName: booking.guestName || playerNames.get(String(booking.playerId)) || 'Player',
+          playerName: booking.guestName || playerNames.get(String(booking.playerId)) || 'Deleted player',
         })),
         meta: { page: query.page, limit: query.limit, total },
       });
@@ -81,6 +81,14 @@ export function createBookingsController(models, connection, _config) {
       }
       res.json({ data: Object.values(days).sort((left, right) => left.date.localeCompare(right.date)) });
     },
+    getBookingsMembers: async (req, res) => {
+      const query = z.object({
+        page: z.coerce.number().int().min(1).max(100000).default(1),
+        limit: z.coerce.number().int().min(1).max(100).default(20),
+        q: z.string().max(100).optional(),
+      }).parse(req.query);
+      res.json(await memberDirectory(models, query));
+    },
     getBookingsRevenue: async (req, res) => {
       res.json({ data: await revenueSummary(models, monthQuery.parse(req.query).month) });
     },
@@ -92,9 +100,11 @@ export function createBookingsController(models, connection, _config) {
       res.status(201).json({ data: created });
     },
     postBookings: async (req, res) => {
-      const booking = await reserveCourt(models, connection, req.user, req.input);
-      recordActivity(models, { actorId: req.user._id, targetId: booking._id, targetType: 'booking', action: 'booking_created' });
-      res.status(201).json({ data: booking });
+      const bookings = await reserveCourts(models, connection, req.user, req.input.slots ?? [req.input]);
+      for (const booking of bookings) {
+        recordActivity(models, { actorId: req.user._id, targetId: booking._id, targetType: 'booking', action: 'booking_created' });
+      }
+      res.status(201).json({ data: req.input.slots ? bookings : bookings[0] });
     },
     patchBookingsById: async (req, res) => {
       const booking = await get(models.bookings, req.params.id);

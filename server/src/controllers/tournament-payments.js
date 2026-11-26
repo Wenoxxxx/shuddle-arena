@@ -1,3 +1,4 @@
+import { withoutDeletedEntries } from '../services/deleted-users.js';
 import { comparePlayerNames, playerName } from '../../../shared/player-name.mjs';
 import { entryDisplayParts } from '../services/entries.js';
 import { z } from 'zod';
@@ -312,6 +313,7 @@ export function createTournamentPaymentsController(models, connection, config) {
 
       const filter = { tournamentId, status: query.paid === 'true' ? 'active' : { $in: OFFICIAL_LIST_STATUSES } };
       if (query.categoryId) filter.categoryId = query.categoryId;
+      Object.assign(filter, await withoutDeletedEntries(models, { tournamentId }));
       const [entries, categories] = await Promise.all([
         models.tournament_registrations.find(filter).select('playerIds guests teamName teamKey categoryId').lean(),
         models.tournament_categories.find({ tournamentId }).select('type gender ageGroup levelLabel').lean(),

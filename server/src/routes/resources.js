@@ -13,6 +13,7 @@ export function resourceRouter(models, connection, auth) {
   router.get('/reviews', controller.getReviews);
   router.post('/reviews', auth, roles('player', 'tournament_organizer'), validate(z.object({ bookingId: id, rating: z.number().int().min(1).max(5), comment: text.optional() }).strict()), controller.postReviews);
   router.get('/notifications', auth, controller.getNotifications);
+  router.get('/notifications/unread-count', auth, controller.getUnreadNotificationCount);
   router.patch('/notifications/:id', auth, validate(z.object({ read: z.literal(true) }).strict()), controller.patchNotificationsById);
   router.get('/payments', auth, controller.getPayments);
   router.post('/payments', auth, validate(paymentInput), controller.postPayments);
@@ -22,7 +23,7 @@ export function resourceRouter(models, connection, auth) {
   router.patch('/refunds/:id', auth, validate(refundTransition), respectLock(models, 'refund'), controller.patchRefundsById);
   router.get('/reports', auth, controller.listOwnedRecords('reports', 'reports', 'requestedBy'));
   router.get('/issues', auth, controller.getIssues);
-  router.post('/issues', auth, validate(z.object({ title: text.max(255), description: text, priority: z.enum(['low', 'medium', 'high', 'critical']) }).strict()), controller.postIssues);
+  router.post('/issues', auth, validate(z.object({ title: text.max(255), description: text, priority: z.enum(['low', 'medium', 'high', 'critical']), category: z.enum(['system', 'facility']) }).strict()), controller.postIssues);
   router.patch('/facility-staff/:id', auth, roles('court_owner'), validate(z.object({
     status: z.enum(['active', 'inactive']),
   }).strict()), respectLock(models, 'staff'), controller.patchFacilityStaffById);

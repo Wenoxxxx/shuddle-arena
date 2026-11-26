@@ -1,29 +1,39 @@
-import { Button } from '../../components/ui/Button';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Trophy, ChartNoAxesCombined } from 'lucide-react';
 
-const features = [
-  { title: 'Make time for play.', description: 'Find available courts, book your next session, and spend more time doing what you love.', details: 'Court booking / Live availability', action: 'Find your next court', to: '/auth/signup', Icon: CalendarDays },
-  { title: 'Bring the competition.', description: 'Bring your community together with seamless registrations, tournament brackets, and live scoring.', details: 'Tournaments / Live scoring / Rankings', action: 'Explore tournaments', to: '/auth/login', Icon: Trophy },
-  { title: 'Grow your home court.', description: 'Keep your courts moving with smart scheduling, staff management, and clear revenue insights.', details: 'Smart scheduling / Owner analytics', action: 'Join the community', to: '/auth/signup', Icon: ChartNoAxesCombined },
+const roles = [
+  { title: 'Players', summary: 'See open slots, reserve a court and get your booking confirmed.', items: ['Live court availability', 'Tournament entry', 'Results and rankings'] },
+  { title: 'Organizers', summary: 'Open registration, build the draw and score matches as they happen.', items: ['Registrations and entries', 'Brackets and round robins', 'Live scoring'] },
+  { title: 'Court owners', summary: 'Set court hours, follow bookings and see how your courts are doing.', items: ['Court hours and schedules', 'Staff accounts', 'Revenue reports'] },
 ];
+
+// Feeds the spotlight position to CSS; mouse only, so touch scrolling never moves it.
+function track(event) {
+  if (event.pointerType !== 'mouse') return;
+  const card = event.currentTarget;
+  const box = card.getBoundingClientRect();
+  const x = (event.clientX - box.left) / box.width;
+  const y = (event.clientY - box.top) / box.height;
+  card.style.setProperty('--x', `${x * 100}%`);
+  card.style.setProperty('--y', `${y * 100}%`);
+}
 
 export default function Services() {
   return (
-    <section id="services" className="arena-services">
+    <section id="services" className="arena-roles" data-nav-tone="dark">
       <div className="arena-container">
-        <div className="arena-section-heading"><p className="arena-eyebrow">Your game, supported</p><h2>One arena. More possibilities.</h2></div>
-        <div className="arena-feature-grid">
-          {features.map(({ title, description, details, action, to, Icon }) => (
-            <article key={title} className="arena-feature">
-              <div className="arena-feature-art" aria-hidden="true"><Icon strokeWidth={2.2} /></div>
-              <div className="arena-feature-content">
+        <h2>Made for everyone on court.</h2>
+        <div className="arena-role-grid">
+          {roles.map(({ title, summary, items }, index) => (
+            <article key={title} className="arena-role">
+              <div className="arena-role-card" onPointerMove={track}>
+                <span className="arena-role-num" aria-hidden="true">0{index + 1}</span>
                 <h3>{title}</h3>
-                <p className="arena-feature-description">{description}</p>
-                <ul className="arena-feature-details" aria-label="Features">
-                  {details.split(' / ').map((detail) => <li key={detail}>{detail}</li>)}
-                </ul>
-                <Button nativeButton={false} render={<Link role="link" to={to} />} variant="link" className="arena-text-link">{action}</Button>
+                <p>{summary}</p>
+                <ul>{items.map((item, i) => <li key={item} style={{ '--i': i }}>{item}</li>)}</ul>
+                <Link to="/auth/signup" className="arena-role-link">
+                  Get started<span className="sr-only"> as {title.toLowerCase()}</span>
+                  <span aria-hidden="true" className="arena-role-arrow">→</span>
+                </Link>
               </div>
             </article>
           ))}

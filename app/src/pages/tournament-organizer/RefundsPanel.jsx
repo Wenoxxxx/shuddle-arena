@@ -2,7 +2,9 @@ import { Banknote, CheckCircle2, RefreshCw, Wallet, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Textarea } from '../../components/ui/textarea';
 import { FormSelect } from '../../components/ui/FormSelect';
 import { Input } from '../../components/ui/input';
 import StatCard from '../../components/dashboard/StatCard';
@@ -14,6 +16,7 @@ import { refundApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const PAGE_SIZE = 20;
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
@@ -23,6 +26,7 @@ const STATUS_TONES = { pending: 'warning', refunded: 'success', denied: 'danger'
 
 function DecisionForm({ refund, onDone }) {
   const [decision, setDecision] = useState('refunded');
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [amount, setAmount] = useState(String(refund.amount ?? ''));
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
@@ -33,7 +37,7 @@ function DecisionForm({ refund, onDone }) {
   async function submit(event) {
     event.preventDefault();
     const label = decision === 'refunded' ? `Record a refund of ${money(amount)}?` : 'Deny this refund?';
-    if (!window.confirm(`${label} This decision is final and cannot be edited.`)) return;
+    if (!await requestConfirm({ title: decision === 'refunded' ? 'Record refund?' : 'Deny refund?', message: `${label} This decision is final and cannot be edited.`, confirmLabel: decision === 'refunded' ? 'Record refund' : 'Deny refund', tone: 'danger' })) return;
     const form = new FormData();
     form.append('decision', decision);
     if (decision === 'refunded') {
@@ -57,6 +61,7 @@ function DecisionForm({ refund, onDone }) {
 
   return (
     <form onSubmit={submit} className="grid gap-3">
+      {confirmDialog}
       <EditLockNotice lock={lock} />
       <FormSelect label="Decision" value={decision} onValueChange={setDecision}
         options={[{ value: 'refunded', label: 'Record refund' }, { value: 'denied', label: 'Deny refund' }]} />
@@ -72,11 +77,11 @@ function DecisionForm({ refund, onDone }) {
         </label>
       </div>}
       <label className="grid min-w-0 gap-1.5 text-sm font-medium">{decision === 'denied' ? 'Reason (required)' : 'Note (optional)'}
-        <textarea className="min-h-20 min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm" maxLength={1000}
+        <Textarea className="min-h-20 min-w-0" maxLength={1000}
           required={decision === 'denied'} value={note} onChange={event => setNote(event.target.value)} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !lock.canEdit} className="bg-brand-accent text-white hover:bg-[#094d12]">{busy ? 'Saving…' : 'Save decision'}</Button>
+        <Button type="submit" disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : 'Save decision'}</Button>
       </div>
     </form>
   );
@@ -99,11 +104,11 @@ function RefundDetail({ refund, onClose, onDone }) {
     }
   }
   return (
-    <Card className="border-brand-accent/30 bg-card shadow-sm">
+    <Card className="border-brand-accent/30">
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <CardTitle className="truncate font-display text-lg" title={refund.names}>{refund.names}</CardTitle>
+            <CardTitle className="truncate" title={refund.names}>{refund.names}</CardTitle>
             <CardDescription className="break-words">{refund.entryCode} · {refund.category} · {refund.tournament}</CardDescription>
           </div>
           <Button size="icon-xs" variant="ghost" aria-label="Close refund" onClick={onClose}><X size={14} /></Button>
@@ -180,10 +185,10 @@ export default function RefundsPanel() {
           try { setSelected((await refundApi.get(selected.id))?.data ?? null); } catch { setSelected(null); }
           reload();
         }} />}
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader className="space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="font-display text-xl text-foreground">Refund queue</CardTitle>
+            <CardTitle>Refund queue</CardTitle>
             <SearchInput placeholder="Search entry code" value={query} onChange={event => setQuery(event.target.value)} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -199,7 +204,7 @@ export default function RefundsPanel() {
               <p className="text-destructive">{error}</p>
               <Button size="sm" variant="outline" onClick={reload}><RefreshCw size={14} /> Retry</Button>
             </div>
-          ) : rows === null ? <p className="py-6 text-sm text-muted-foreground">Loading refunds…</p>
+          ) : rows === null ? <Skeleton role="status" aria-label="Loading refunds" className="h-32 w-full" />
             : rows.length === 0 ? <p className="py-6 text-sm text-muted-foreground">No refunds match these filters.</p>
               : (
                 <DataTable headers={['Entry', 'Source', 'Amount', 'Status', 'Requested', { label: 'Actions', align: 'right' }]}>

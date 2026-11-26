@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
+import { Skeleton } from '../../components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { FormSelect } from '../../components/ui/FormSelect';
 import StatCard from '../../components/dashboard/StatCard';
@@ -15,6 +16,7 @@ import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { paymentApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { useConfirm } from '../../hooks/use-confirm';
 import { PAYMENT_BUCKETS, paymentTone } from '../../lib/payments';
 import RefundsPanel from './RefundsPanel';
 
@@ -38,6 +40,7 @@ export default function PaymentsPage() {
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [manualBusyId, setManualBusyId] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     const timer = setTimeout(() => { setSearch(query.trim()); setPage(0); }, 300);
@@ -74,7 +77,7 @@ export default function PaymentsPage() {
   async function recordCash(row) {
     const reference = window.prompt(`Optional cash receipt/reference for ${row.entryCode || row.players.join(' & ')}. Leave blank if none.`);
     if (reference === null) return;
-    if (!window.confirm(`Confirm receiving ${money(row.amount)} cash in person? This marks the entry paid and cannot be undone.`)) return;
+    if (!await requestConfirm({ title: 'Record cash payment?', message: `Confirm receiving ${money(row.amount)} cash in person? This marks the entry paid and cannot be undone.`, confirmLabel: 'Record payment' })) return;
     setManualBusyId(row.id);
     try {
       await paymentApi.recordManualCash({
@@ -109,7 +112,7 @@ export default function PaymentsPage() {
   if (tab === 'refunds') {
     return (
       <Page>
-        <PageHeader eyebrow="Entries" title="Payments" description="Record manual refunds for withdrawn, left-out or cancelled entries. Decisions are final." />
+        <PageHeader title="Payments" description="Record manual refunds for withdrawn, left-out or cancelled entries. Decisions are final." />
         <SubTabs tabs={statusTabs} value="refunds" onChange={value => { setTab(value); setPage(0); }} label="Payment sections" />
         <RefundsPanel />
       </Page>
@@ -119,16 +122,16 @@ export default function PaymentsPage() {
   if (!current?.tournament && !current?.loading) {
     return (
       <Page>
-        <PageHeader eyebrow="Entries" title="Payments" description="Verify entry payments for your current tournament." />
-        <p className="text-sm text-muted-foreground">Choose a current tournament in Settings to review its payments.</p>
+        <PageHeader title="Payments" description="Verify entry payments for your current tournament." />
+        <p className="text-sm text-muted-foreground">Choose a current tournament on the Dashboard to review its payments.</p>
       </Page>
     );
   }
 
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
-        eyebrow="Entries"
         title="Payments"
         description="Verify entry payments for your current tournament. Only confirmed payments count toward collected totals."
       />
@@ -141,9 +144,9 @@ export default function PaymentsPage() {
       </div>
 
       {(meta?.perCategory ?? []).length > 0 && (
-        <Card className="border-0 bg-card shadow-sm">
+        <Card>
           <CardHeader>
-            <CardTitle className="font-display text-lg text-foreground">By category</CardTitle>
+            <CardTitle>By category</CardTitle>
           </CardHeader>
           <CardContent>
             <DataTable headers={['Category', 'Collected', 'To verify', 'Unpaid', 'Paid / unpaid']}>
@@ -161,10 +164,10 @@ export default function PaymentsPage() {
         </Card>
       )}
 
-      <Card className="border-0 bg-card shadow-sm">
+      <Card>
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="font-display text-xl text-foreground">Entries</CardTitle>
+            <CardTitle>Entries</CardTitle>
             <SearchInput placeholder="Search entry code or player" value={query} onChange={event => setQuery(event.target.value)} />
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -196,7 +199,7 @@ export default function PaymentsPage() {
               </Button>
             </div>
           ) : rows === null ? (
-            <p className="py-6 text-sm text-muted-foreground">Loading payments…</p>
+            <Skeleton role="status" aria-label="Loading payments" className="h-32 w-full" />
           ) : rows.length === 0 ? (
             <p className="py-6 text-sm text-muted-foreground">No entries match these filters.</p>
           ) : (

@@ -64,7 +64,7 @@ export default function TournamentDraw() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Tournament" title={data?.tournament.name ?? 'Standings and bracket'} description={data?.category.label ?? ''} />
+      <PageHeader title={data?.tournament.name ?? 'Standings and bracket'} description={data?.category.label ?? ''} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <Link to={`/player/tournaments/${id}`} className="text-sm font-medium text-brand-accent hover:underline">Back to tournament</Link>
         {categories.length > 1 && (

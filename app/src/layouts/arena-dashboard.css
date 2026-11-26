@@ -1,0 +1,1089 @@
+/* Arena dashboard theme: the landing/auth "sporty" standard (docs/landing-sporty-style.md)
+   applied to every role's dashboard through the arena-dash class in DashboardLayout.jsx.
+   Unlayered on purpose: it must beat Tailwind's layered utilities without !important.
+
+   Radius: one value, --arena-radius (8px), on every corner: buttons, inputs, chips, cards,
+   tables, menus, dialogs and the sidebar. Only avatars, swatches and status dots stay round.
+   The control/inner/surface tokens all point at it, so a future scale is a one-line change.
+   Sidebar and content share the brand background; green marks only the active page,
+   primary buttons and links. */
+
+.arena-dash {
+  --arena-line: color-mix(in srgb, var(--color-brand-accent) 18%, transparent);
+  --arena-tile: color-mix(in srgb, var(--color-brand-accent) 6%, var(--color-brand-bg));
+  --arena-ink: var(--color-brand-accent);
+  --arena-ease: cubic-bezier(.16, 1, .3, 1);
+  --dashboard-payment-paid: #0c6017;
+  --dashboard-payment-verify: #4f9d58;
+  --dashboard-payment-unpaid: #b5dcb9;
+  --payment-paid: #1a7f2b;
+  --payment-pending: #eda100;
+  --payment-unpaid: #cf3030;
+  --payment-refunded: #2a78d6;
+  --payment-partially-refunded: #e87ba4;
+  --arena-control-radius: var(--arena-radius);
+  --arena-inner-radius: var(--arena-radius);
+  --arena-surface-radius: var(--arena-radius);
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Fallback for radius utilities not mapped in section 6. */
+  --radius: var(--arena-radius);
+  --background: var(--color-brand-bg);
+  --border: var(--arena-line);
+  --input: color-mix(in srgb, var(--color-brand-accent) 24%, transparent);
+  --ring: var(--color-brand-accent);
+  --muted: var(--arena-tile);
+  font-family: var(--font-sans);
+}
+.dark .arena-dash {
+  --arena-line: rgb(140 215 151 / 20%);
+  --arena-tile: #1a2a1f;
+  --arena-ink: #8cd797;
+  --dashboard-payment-paid: #4f9d58;
+  --dashboard-payment-verify: #8cd797;
+  --dashboard-payment-unpaid: #cbe8ce;
+  --payment-paid: #00833c;
+  --payment-pending: #c98500;
+  --payment-unpaid: #d93c4c;
+  --payment-refunded: #3987e5;
+  --payment-partially-refunded: #d55181;
+  --background: var(--color-brand-bg);
+  --card: #172219;
+  --muted: #1f2f23;
+  --input: rgb(140 215 151 / 26%);
+  --ring: #8cd797;
+}
+/* Dialogs and popovers portal to <body>; give them the same fonts and corners. */
+html:has(.arena-dash) {
+  --arena-radius: 8px;
+  --font-display: 'Geist', system-ui, sans-serif;
+  --font-sans: 'Google Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-content'], [data-slot='popover-content'], [data-slot='select-content'], [role='dialog']) {
+  border-radius: var(--arena-radius);
+}
+
+/* Sign-out confirm, rendered by the sidebar. */
+.arena-dash .popup-scrim [role='dialog'] { border-radius: var(--arena-surface-radius); }
+.arena-dash .popup-scrim [role='dialog'] :is(button, [role='alert'], div > div) { border-radius: var(--arena-control-radius); }
+
+.arena-dash :is(h2, h3, [data-slot='card-title']) {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -.025em;
+}
+/* Page titles: green and semibold. */
+.arena-dash h1 { font-family: var(--font-display); font-weight: 600; letter-spacing: -.025em; color: var(--arena-ink); }
+
+/* 1. Shell: flat brand background, no floating frame. */
+.arena-dash,
+.arena-dash .dash-frame,
+.arena-dash .dash-column,
+.arena-dash .dashboard-shell {
+  background: var(--color-brand-bg);
+  box-shadow: none;
+  border-radius: 0;
+}
+/* Top padding sits on the route wrapper: browsers inset sticky elements by the scroller's own padding. */
+.arena-dash .dashboard-shell { padding-block: 0 clamp(20px, 3vw, 36px); scroll-padding-top: 5rem; }
+.arena-dash .dashboard-shell > .route-fade { padding-top: clamp(20px, 3vw, 36px); }
+
+/* 2. Header: blurred 92% bar with a hairline, like the landing header. */
+.arena-dash header {
+  border-color: var(--arena-line);
+  background: color-mix(in srgb, var(--color-brand-bg) 92%, transparent);
+}
+.arena-dash header input[type='search'] {
+  border-radius: var(--arena-control-radius);
+  border-color: var(--arena-line);
+  background: var(--card);
+}
+.arena-dash header :is(button, button > span:first-child) { border-radius: var(--arena-control-radius); }
+.arena-dash header [aria-label='Notifications'] > span { border-radius: 50%; }
+.arena-dash header [aria-label='Account menu'] { border-color: var(--arena-line); }
+.arena-dash header [aria-label='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
+
+/* 3. Sidebar: same background as the content, one hairline, green only for the active page. */
+.arena-dash .sv1 {
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-surface-radius);
+  background: var(--color-brand-bg);
+  box-shadow: none;
+}
+.arena-dash .sv1-pill { background: var(--color-brand-accent); border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-pill > span { display: none; }
+.arena-dash .sv1-ghost { background: var(--arena-tile); border-radius: var(--arena-control-radius); }
+/* .sv1 prefix keeps these controls at 4px over their rounded-lg classes. The profile avatar stays round. */
+.arena-dash .sv1 :is(.sv1-item, [aria-haspopup='menu']) { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-item[aria-current='page'],
+.arena-dash .sv1-item[aria-current='page'] svg { color: #fff; }
+.arena-dash .sv1-group-label { letter-spacing: .06em; }
+.arena-dash .sv1 kbd { border-radius: 3px; }
+.arena-dash .sv1 [data-badge] .rounded-full { border-radius: var(--arena-control-radius); }
+.arena-dash .sv1-profile-avatar { background: var(--color-brand-accent); }
+.arena-dash .sv1 [role='menu'] { border-radius: var(--arena-inner-radius); }
+.dark .arena-dash .sv1 [role='menu'] { background: var(--card); }
+.arena-dash .sv1-brand-mark { background: transparent; }
+.arena-dash .sv1-logo-default { display: none; }
+.arena-dash .sv1-logo-light { display: block; }
+.dark .arena-dash .sv1-logo-light { display: none; }
+.dark .arena-dash .sv1-logo-dark { display: block; }
+
+/* 4. Page header: big, tight Geist title; quiet sentence-case lead. */
+.arena-dash .dashboard-shell h1 {
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -.035em;
+}
+.arena-dash .dashboard-shell .page-header-lead { font-size: 14px; line-height: 1.4; max-width: 60ch; }
+
+/* Sticky: the box keeps its full height so condensing never shifts the content below it.
+   Only the bar (the row from md up, the title below md) stays visible and clickable. */
+.arena-dash [data-page-header] { position: sticky; top: 0; z-index: 20; pointer-events: none; }
+.arena-dash [data-page-header] > *,
+.arena-dash .page-header-row > * { pointer-events: auto; }
+.arena-dash .page-header-row,
+.arena-dash .page-header-title { position: relative; padding-block: .25rem; }
+.arena-dash [data-page-header] h1 { transform-origin: left center; }
+.arena-dash [data-page-header][data-stuck] h1 { transform: scale(.62); }
+.arena-dash [data-page-header][data-stuck] .page-header-lead { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+/* border-image paints to the edges of the content pane without adding scrollable overflow. */
+.arena-dash :is(.page-header-row, .page-header-title)::before,
+.arena-dash :is(.page-header-row, .page-header-title)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-image: conic-gradient(var(--color-brand-bg) 0 0) fill 0 / 0 / 0 100vmax;
+  opacity: 0;
+  pointer-events: none;
+}
+.arena-dash :is(.page-header-row, .page-header-title)::after {
+  inset: auto 0 0;
+  height: 1px;
+  border-image: conic-gradient(var(--arena-line) 0 0) fill 0 / 0 / 0 100vmax;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.arena-dash [data-stuck] :is(.page-header-row, .page-header-title)::before,
+.arena-dash [data-stuck] :is(.page-header-row, .page-header-title)::after { opacity: 1; transform: none; }
+@media (min-width: 768px) {
+  .arena-dash .page-header-title { position: static; padding-block: 0; }
+  .arena-dash .page-header-title::before,
+  .arena-dash .page-header-title::after { display: none; }
+}
+@media (max-width: 767px) {
+  .arena-dash .page-header-row::before,
+  .arena-dash .page-header-row::after { display: none; }
+  /* Stacked actions would cover the content, so they leave unless the keyboard is in them. */
+  .arena-dash [data-stuck] .page-header-actions:not(:focus-within) { opacity: 0; transform: translateY(-10px); pointer-events: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash [data-page-header] h1,
+  .arena-dash :is(.page-header-row, .page-header-title)::after { transition: transform .38s var(--arena-ease), opacity .2s ease-out; }
+  .arena-dash :is(.page-header-row, .page-header-title)::before { transition: opacity .2s ease-out; }
+  .arena-dash :is(.page-header-lead, .page-header-actions) { transition: opacity .18s ease-out, transform .28s var(--arena-ease); }
+}
+
+/* 5. Surfaces: one hairline, 10px corners, no drop shadows. */
+.arena-dash [data-slot='card'] {
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-surface-radius);
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+.arena-dash [data-slot='card-title'] { font-size: 17px; line-height: 1.25; }
+
+/* Stat tiles read as a scoreboard: tinted, borderless, big numerals. */
+/* [data-slot] raises specificity above the rounded-xl mapping in section 6. */
+.arena-dash [data-slot='card'].stat-card { background: var(--arena-tile); border-color: transparent; border-radius: var(--arena-inner-radius); }
+.arena-dash .stat-card-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--color-brand-text-mute);
+}
+.arena-dash .stat-card-icon { color: var(--arena-ink); }
+.arena-dash .stat-card-value {
+  font-size: clamp(28px, 2.6vw, 38px);
+  font-weight: 500;
+  letter-spacing: -.04em;
+  line-height: 1;
+  color: var(--color-brand-text);
+}
+
+/* 6. Radius utilities mapped onto the scale (sm/md control, lg inner, xl and up surface). */
+/* html:has scope also reaches dialogs portalled to <body>. Arbitrary values (rounded-[4px])
+   are included; the shell frame keeps its own square corners. */
+html:has(.arena-dash) :is(.rounded, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-4xl, [class*='rounded-[']):not(.dash-frame, .dash-column),
+html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='alert']) {
+  border-radius: var(--arena-radius);
+}
+
+/* Controls come after the mapping so they beat their own rounded-* classes.
+   Pills (rounded-full with side padding) square up too. */
+.arena-dash :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'], select, textarea, [data-slot='badge'], [data-slot='tabs-trigger']),
+.arena-dash input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+.arena-dash .rounded-full[class*='px-'] {
+  border-radius: var(--arena-control-radius);
+}
+.arena-dash [data-slot='button'][data-variant='default'],
+.arena-dash [data-slot='button'][data-variant='outline'],
+.arena-dash [data-slot='button'][data-variant='secondary'],
+.arena-dash [data-slot='button'][data-variant='destructive'] {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.arena-dash [data-slot='button'][data-variant='default'] { background: var(--color-brand-accent); color: #fff; }
+.arena-dash [data-slot='button'][data-variant='default']:hover { background: #094d12; }
+.arena-dash [data-slot='button'][data-variant='outline'] { border-color: var(--arena-line); }
+
+/* 7. Tables: tinted head with small uppercase labels, quiet row hover. */
+.arena-dash thead { background: var(--arena-tile); }
+.arena-dash th { letter-spacing: .06em; }
+.arena-dash tbody tr:hover { background: color-mix(in srgb, var(--arena-tile) 70%, transparent); }
+
+/* Dark: green text uses the light ink, as on the landing page. */
+.dark .arena-dash :is(.text-brand-accent, .admin-dashboard-link) { color: var(--arena-ink); }
+
+.collection-view-toggle {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(2, 1fr);
+  padding: 3px;
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-control-radius);
+  background: var(--arena-tile);
+}
+
+.collection-view-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / 2);
+  border-radius: calc(var(--arena-control-radius) - 2px);
+  background: var(--color-brand-accent);
+  pointer-events: none;
+}
+
+.collection-view-toggle[data-view='list']::before { translate: 100% 0; }
+
+.collection-view-toggle button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 36px;
+  padding-inline: .75rem;
+  border-radius: calc(var(--arena-control-radius) - 2px);
+  color: var(--color-brand-text);
+  font-size: .875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.collection-view-toggle button[aria-pressed='true'] { color: #fff; }
+.collection-view-toggle button[aria-pressed='false']:hover { background: var(--color-brand-nav-hover); }
+.collection-view-toggle button:focus-visible { z-index: 1; outline: 2px solid var(--ring); outline-offset: 3px; }
+
+.card-collection[data-view='list'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+
+.card-collection[data-list-rows] { container: card-collection / inline-size; }
+.card-collection > [data-slot='card'] { min-width: 0; }
+.card-collection [data-slot='card-title'] { overflow-wrap: anywhere; }
+.card-collection[data-view='list'] > [data-slot='card'] > img:first-child { height: 5rem; }
+
+@container card-collection (min-width: 36rem) {
+  .card-collection[data-view='list'][data-list-rows] > [data-slot='card'] {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    column-gap: 0;
+  }
+
+  .card-collection[data-view='list'] > [data-slot='card']:has(> img:first-child) {
+    grid-template-columns: 7rem minmax(0, 2fr) minmax(0, 3fr);
+    padding-block: var(--card-spacing);
+    padding-inline-start: var(--card-spacing);
+  }
+
+  .card-collection[data-view='list'] > [data-slot='card'] > img:first-child {
+    width: 100%;
+    height: 5.5rem;
+    border-radius: var(--arena-inner-radius);
+  }
+}
+
+/* Shortened landing-page rise for the denser dashboard screens. */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash :is([data-page-header], .stat-card),
+  .arena-dash .dashboard-overview > [data-slot='card']:not(.stat-card),
+  .arena-dash .dashboard-overview > .grid > [data-slot='card']:not(.stat-card),
+  .arena-dash .card-collection > [data-slot='card']:not([aria-hidden='true']) {
+    animation: dashboard-rise .36s var(--arena-ease) backwards;
+  }
+
+  .arena-dash .stat-card:nth-child(2),
+  .arena-dash .card-collection > [data-slot='card']:nth-child(2) { animation-delay: 35ms; }
+
+  .arena-dash .stat-card:nth-child(n + 3),
+  .arena-dash .card-collection > [data-slot='card']:nth-child(3) { animation-delay: 70ms; }
+
+  .arena-dash .card-collection > [data-slot='card']:nth-child(n + 4) { animation-delay: 105ms; }
+
+  .collection-view-toggle::before { transition: translate .24s var(--arena-ease); }
+
+  .arena-dash .dashboard-overview .admin-dashboard-link svg { transition: translate .24s var(--arena-ease); }
+  .arena-dash .dashboard-overview .admin-dashboard-link:focus-visible svg { translate: 2px -2px; }
+}
+
+@keyframes dashboard-rise {
+  from { opacity: .7; translate: 0 8px; }
+}
+
+.arena-dash .dashboard-insight {
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-inner-radius);
+  background: linear-gradient(165deg, var(--arena-tile), var(--card) 80%);
+}
+
+.arena-dash .dashboard-choices {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-control-radius);
+  background: var(--arena-tile);
+}
+
+.arena-dash .dashboard-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 36px;
+  padding: 0 .65rem;
+  border-radius: calc(var(--arena-control-radius) - 2px);
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .18s, color .18s;
+}
+
+.arena-dash .dashboard-choice:hover { color: var(--foreground); background: var(--color-brand-nav-hover); }
+.arena-dash .dashboard-choice[aria-pressed='true'] { color: #fff; background: var(--color-brand-accent); }
+.arena-dash .dashboard-choice:focus-visible,
+.arena-dash .dashboard-chart-details summary:focus-visible,
+.arena-dash .dashboard-court:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.arena-dash .dashboard-chart-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 36px;
+  cursor: pointer;
+  color: var(--arena-ink);
+  font-size: .8125rem;
+  font-weight: 500;
+  list-style: none;
+}
+
+.arena-dash .dashboard-chart-details summary::-webkit-details-marker { display: none; }
+.arena-dash .dashboard-chart-details[open] summary > svg:first-child { rotate: 180deg; }
+
+.arena-dash .dashboard-court {
+  width: 100%;
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-inner-radius);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .18s, background-color .18s;
+}
+
+.arena-dash .dashboard-court:is(:hover, [aria-pressed='true']) {
+  border-color: var(--arena-ink);
+  background: var(--arena-tile);
+}
+
+.arena-dash .card-collection > [data-slot='card']:focus-within,
+.arena-dash .dashboard-overview a:focus-visible > .stat-card { border-color: var(--arena-ink); }
+
+@media (hover: hover) and (pointer: fine) {
+  @media (prefers-reduced-motion: no-preference) {
+    .arena-dash .dashboard-overview .admin-dashboard-link:hover svg { translate: 2px -2px; }
+  }
+}
+
+
+/* ─── Enhanced Animations & Interactions ──────────────────────────────── */
+
+/* Staggered page-enter for all major sections */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash .dashboard-overview > * {
+    animation: dashboard-rise .42s var(--arena-ease) backwards;
+  }
+  .arena-dash .dashboard-overview > *:nth-child(2) { animation-delay: 60ms; }
+  .arena-dash .dashboard-overview > *:nth-child(3) { animation-delay: 120ms; }
+  .arena-dash .dashboard-overview > *:nth-child(4) { animation-delay: 180ms; }
+  .arena-dash .dashboard-overview > *:nth-child(5) { animation-delay: 240ms; }
+  .arena-dash .dashboard-overview > *:nth-child(n+6) { animation-delay: 300ms; }
+
+  /* Progress bar grow animation */
+  .arena-dash [role='progressbar'] > div {
+    animation: progress-grow .8s var(--arena-ease) backwards;
+    animation-delay: .3s;
+  }
+  @keyframes progress-grow {
+    from { width: 0 !important; }
+  }
+
+  /* List item slide-in */
+  .arena-dash .dashboard-overview li,
+  .arena-dash .dashboard-overview [class*='rounded-lg'][class*='border'] {
+    animation: list-slide .32s var(--arena-ease) backwards;
+  }
+  .arena-dash .dashboard-overview li:nth-child(2),
+  .arena-dash .dashboard-overview [class*='rounded-lg'][class*='border']:nth-child(2) { animation-delay: 40ms; }
+  .arena-dash .dashboard-overview li:nth-child(3),
+  .arena-dash .dashboard-overview [class*='rounded-lg'][class*='border']:nth-child(3) { animation-delay: 80ms; }
+  .arena-dash .dashboard-overview li:nth-child(n+4),
+  .arena-dash .dashboard-overview [class*='rounded-lg'][class*='border']:nth-child(n+4) { animation-delay: 120ms; }
+  @keyframes list-slide {
+    from { opacity: 0; transform: translateX(-12px); }
+  }
+
+  /* Sparkle on stat-card icon hover */
+  .arena-dash .stat-card:hover .stat-card-icon {
+    animation: icon-pulse .6s var(--arena-ease);
+  }
+  @keyframes icon-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.25); }
+  }
+}
+
+/* Card hover: one green hairline and a soft shadow, no movement. Only the innermost hovered surface is
+   outlined: a card yields to a nested card, table row or control that has its own hover state. */
+.arena-dash { --card-hover-shadow: 0 10px 24px -10px rgb(12 70 25 / 28%); }
+.dark .arena-dash { --card-hover-shadow: 0 10px 24px -10px rgb(0 0 0 / 65%); }
+.arena-dash :is(.glass-card, [data-slot='card']) { transition: border-color .18s ease-out, box-shadow .18s ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .arena-dash :is(.glass-card, [data-slot='card']):hover:hover:not(:has(:is(.glass-card, [data-slot='card'], tbody tr, .dashboard-court, .admin-dashboard-shortcut, [class*='hover:border-']):hover)) {
+    border-color: var(--arena-ink);
+    box-shadow: var(--card-hover-shadow);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena-dash :is(.glass-card, [data-slot='card']) { transition: none; }
+}
+
+/* Dashboard insight gradient shimmer on hover */
+.arena-dash .dashboard-insight {
+  position: relative;
+  overflow: hidden;
+}
+.arena-dash .dashboard-insight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  background: linear-gradient(
+    135deg,
+    transparent 30%,
+    color-mix(in srgb, var(--color-brand-accent) 6%, transparent) 50%,
+    transparent 70%
+  );
+  transition: opacity .4s;
+  pointer-events: none;
+}
+.arena-dash .dashboard-insight:hover::before {
+  opacity: 1;
+}
+
+/* Radial progress ring for win rate */
+.arena-dash .win-rate-ring {
+  --size: 120px;
+  --stroke: 8px;
+  width: var(--size);
+  height: var(--size);
+  position: relative;
+  flex-shrink: 0;
+}
+.arena-dash .win-rate-ring svg {
+  transform: rotate(-90deg);
+  width: 100%;
+  height: 100%;
+}
+.arena-dash .win-rate-ring circle {
+  fill: none;
+  stroke-width: var(--stroke);
+  stroke-linecap: round;
+}
+.arena-dash .win-rate-ring .ring-bg {
+  stroke: color-mix(in srgb, var(--color-brand-accent) 15%, transparent);
+}
+.arena-dash .win-rate-ring .ring-fill {
+  stroke: var(--arena-ink);
+  stroke-dasharray: var(--circumference);
+  stroke-dashoffset: var(--offset);
+  transition: stroke-dashoffset 1s var(--arena-ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash .win-rate-ring .ring-fill {
+    animation: ring-draw 1.2s var(--arena-ease) backwards;
+    animation-delay: .3s;
+  }
+  @keyframes ring-draw {
+    from { stroke-dashoffset: var(--circumference); }
+  }
+}
+.arena-dash .win-rate-ring .ring-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+/* Pulsing live indicator */
+.arena-dash .live-pulse {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.arena-dash .live-pulse::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: live-blink 1.5s ease-in-out infinite;
+}
+@keyframes live-blink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .5; transform: scale(.75); }
+}
+
+/* Court status dot pulse */
+.arena-dash .court-dot-active {
+  position: relative;
+}
+.arena-dash .court-dot-active::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--color-brand-accent);
+  animation: dot-ring 2s ease-out infinite;
+}
+@keyframes dot-ring {
+  0% { transform: scale(.8); opacity: 1; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+/* Smooth card-collection view switch */
+@media (prefers-reduced-motion: no-preference) {
+  .card-collection {
+    transition: grid-template-columns .3s var(--arena-ease);
+  }
+  .card-collection > [data-slot='card'] {
+    transition: transform .28s var(--arena-ease), opacity .2s;
+  }
+}
+
+/* ─── Extended Micro-interactions & Polish ─────────────────────────────── */
+
+/* Enhanced skeleton shimmer pulse */
+.arena-dash [data-slot='skeleton'],
+.arena-dash .skeleton {
+  position: relative;
+  overflow: hidden;
+}
+.arena-dash [data-slot='skeleton']::after,
+.arena-dash .skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--color-brand-accent) 8%, transparent) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer {
+  0% { translate: -100% 0; }
+  100% { translate: 100% 0; }
+}
+
+/* Table row hover highlight (all dashboard tables) */
+@media (hover: hover) and (pointer: fine) {
+  .arena-dash table tbody tr {
+    transition: background-color .18s;
+  }
+  .arena-dash table tbody tr:hover {
+    background: color-mix(in srgb, var(--color-brand-accent) 5%, transparent);
+  }
+}
+
+/* StatusPill entrance animation */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash [data-status-pill] {
+    animation: pill-pop .3s var(--arena-ease) backwards;
+    animation-delay: .2s;
+  }
+  @keyframes pill-pop {
+    from { opacity: 0; transform: scale(.8); }
+  }
+}
+
+/* Smooth details expand/collapse */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash details[open] > :not(summary) {
+    animation: details-reveal .32s var(--arena-ease);
+  }
+  @keyframes details-reveal {
+    from { opacity: 0; transform: translateY(-6px); }
+  }
+  .arena-dash details summary > svg {
+    transition: rotate .28s var(--arena-ease);
+  }
+}
+
+/* Empty state icon gentle float */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash .text-center > .mx-auto[class*='text-muted'] {
+    animation: empty-float 3s ease-in-out infinite;
+  }
+  @keyframes empty-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+}
+
+/* Primary button press feedback */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash button[class*='bg-brand-accent']:active,
+  .arena-dash a[class*='bg-brand-accent']:active {
+    transform: scale(.97);
+    transition: transform .1s;
+  }
+}
+
+/* Focus ring enhancement — consistent brand ring across all interactive elements */
+.arena-dash :focus-visible {
+  outline: 2px solid var(--color-brand-accent);
+  outline-offset: 2px;
+  border-radius: var(--arena-control-radius);
+}
+
+/* Countdown badge shimmer */
+.arena-dash .live-pulse[class*='bg-brand-accent'] {
+  position: relative;
+  overflow: hidden;
+}
+.arena-dash .live-pulse[class*='bg-brand-accent']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--color-brand-accent) 20%, transparent) 50%,
+    transparent 100%
+  );
+  animation: countdown-shimmer 2.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes countdown-shimmer {
+  0% { translate: -120% 0; }
+  100% { translate: 120% 0; }
+}
+
+/* Admin dashboard link arrow bounce on hover */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .arena-dash .admin-dashboard-link {
+    transition: color .2s;
+  }
+  .arena-dash .admin-dashboard-link:hover {
+    color: var(--arena-ink);
+  }
+}
+
+/* Number/money display scale pop on update */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash dl dd {
+    transition: transform .3s var(--arena-ease);
+  }
+}
+
+/* Stat card colored accent bar based on card accent */
+.arena-dash .stat-card[class*='shadow'] {
+  border-top: 2px solid transparent;
+  transition: border-color .3s, box-shadow .3s;
+}
+
+/* Dashboard court button press feedback */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash .dashboard-court {
+    transition: border-color .18s, background-color .18s, transform .15s var(--arena-ease);
+  }
+  .arena-dash .dashboard-court:active {
+    transform: scale(.97);
+  }
+}
+
+/* Match card live indicator enhancement */
+.arena-dash .text-destructive[class*='font-semibold'] {
+  animation: live-blink 1.5s ease-in-out infinite;
+}
+
+/* Pager button transitions */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash [data-pager] button {
+    transition: background-color .15s, color .15s, transform .12s;
+  }
+  .arena-dash [data-pager] button:active {
+    transform: scale(.93);
+  }
+}
+
+/* SubTabs underline slide */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash [role='tablist'] [role='tab']::after {
+    transition: width .28s var(--arena-ease), opacity .28s;
+  }
+}
+
+/* Card collection: stagger entrance by child index (up to 8) */
+@media (prefers-reduced-motion: no-preference) {
+  .arena-dash .card-collection > [data-slot='card']:nth-child(5) { animation-delay: 140ms; }
+  .arena-dash .card-collection > [data-slot='card']:nth-child(6) { animation-delay: 175ms; }
+  .arena-dash .card-collection > [data-slot='card']:nth-child(7) { animation-delay: 210ms; }
+  .arena-dash .card-collection > [data-slot='card']:nth-child(8) { animation-delay: 245ms; }
+  .arena-dash .card-collection > [data-slot='card']:nth-child(n+9) { animation-delay: 280ms; }
+}
+
+/* Overview masthead uses the arena photograph already used by the public site. */
+.arena-dash [data-page-header][data-overview] {
+  position: relative;
+  isolation: isolate;
+  gap: 1.25rem;
+  min-height: clamp(10rem, 15vw, 13rem);
+  padding: clamp(1.25rem, 3vw, 2.75rem);
+  border-radius: var(--arena-surface-radius);
+  background: #102a1c;
+  color: white;
+}
+.arena-dash [data-overview]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(100deg, #102a1c 3%, rgb(13 42 26 / 92%) 35%, rgb(12 43 27 / 34%) 76%, rgb(8 33 20 / 65%)),
+              url('../assets/img/sa-bg.png') center 52% / cover;
+}
+.arena-dash .dashboard-shell [data-overview] h1 {
+  display: block;
+  color: #fff;
+  font-size: clamp(2.15rem, 3.4vw, 3.65rem);
+  line-height: 1.04;
+  letter-spacing: -.052em;
+  text-wrap: balance;
+}
+.arena-dash .dashboard-shell [data-overview] h1 + p {
+  max-width: 46ch;
+  margin-top: .65rem;
+  color: #e1eee4;
+  font-size: .9375rem;
+}
+.arena-dash [data-overview] > div:last-child > a {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 42px;
+  padding: .55rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--arena-control-radius);
+  background: #e5f5cf;
+  color: #183521;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.arena-dash [data-overview] > div:last-child > a:hover { background: white; }
+.arena-dash [data-overview] label { color: white; }
+.arena-dash [data-overview] [role='combobox'] { background: var(--card); color: var(--foreground); }
+.arena-dash [data-overview] :is(a, button):focus-visible { outline: 3px solid white; outline-offset: 3px; }
+
+.arena-dash .dashboard-overview [data-slot='card'].stat-card {
+  background: var(--card);
+  border: 1px solid var(--arena-line);
+}
+.arena-dash .dashboard-overview .stat-card-icon {
+  box-sizing: content-box;
+  padding: .4rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: var(--arena-control-radius);
+  background: var(--arena-tile);
+}
+.arena-dash .dashboard-overview .stat-card-value {
+  margin-top: .2rem;
+  font-weight: 500;
+  letter-spacing: -.05em;
+}
+.arena-dash .dashboard-overview .stat-card-value + div:empty { display: none; }
+.arena-dash .dashboard-insight:has([data-slot='chart']) {
+  background: linear-gradient(160deg, var(--arena-tile), var(--card) 78%);
+}
+.arena-dash .card-collection[data-view='list'] > [data-slot='card']:focus-within {
+  box-shadow: inset 3px 0 var(--arena-ink);
+}
+@media (max-width: 767px) {
+  .arena-dash [data-page-header][data-overview] { min-height: 0; }
+  .arena-dash [data-overview]::before {
+    background-image: linear-gradient(90deg, rgb(11 35 21 / 96%), rgb(11 35 21 / 74%)), url('../assets/img/sa-bg.png');
+  }
+}
+.arena-dash .card-collection[data-view='grid'] .court-booking-card { padding-top: 0; }
+.arena-dash .card-collection[data-view='grid'] .court-booking-card [data-slot='card-header'] {
+  position: relative;
+  isolation: isolate;
+  align-content: end;
+  min-height: 6.5rem;
+  overflow: hidden;
+  padding: 1rem;
+  background: linear-gradient(110deg, #163c28, #286b43);
+}
+.arena-dash .card-collection[data-view='grid'] .court-booking-card [data-slot='card-header']::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: -1rem;
+  top: -.45rem;
+  width: 9rem;
+  height: 5rem;
+  border: 2px solid currentColor;
+  color: rgb(225 248 212 / 27%);
+  background: linear-gradient(90deg, transparent 49%, currentColor 49% 51%, transparent 51%),
+              linear-gradient(0deg, transparent 48%, currentColor 48% 51%, transparent 51%);
+  outline: 1px solid currentColor;
+  outline-offset: -9px;
+  transform: rotate(-19deg);
+}
+.arena-dash .card-collection[data-view='grid'] .court-booking-card [data-slot='card-title'] {
+  color: white;
+  font-size: 1.35rem;
+}
+.arena-dash .match-workspace {
+  display: grid;
+  align-items: start;
+  gap: clamp(1rem, 2vw, 1.75rem);
+}
+@media (min-width: 1024px) {
+  .arena-dash .match-workspace { grid-template-columns: minmax(15.5rem, 18rem) minmax(0, 1fr); }
+}
+.arena-dash .match-filters, .arena-dash .match-schedule {
+  min-width: 0;
+  border: 1px solid var(--arena-line);
+  border-radius: var(--arena-surface-radius);
+  background: var(--card);
+}
+.arena-dash .match-filters h2, .arena-dash .match-schedule-heading {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  font-size: 1rem;
+  padding: 1rem;
+}
+.arena-dash .match-filters h2 { border-bottom: 1px solid var(--arena-line); }
+.arena-dash .match-filters form { border-radius: var(--arena-control-radius); padding-left: .5rem; }
+.arena-dash .match-filters form input { width: 0; }
+.arena-dash .match-filters select { color: var(--foreground); font-size: .875rem; }
+.arena-dash .match-schedule { padding: 0 1rem 1rem; display: grid; gap: 1rem; }
+.arena-dash .match-schedule-heading {
+  margin-inline: -1rem;
+  border-radius: var(--arena-surface-radius) var(--arena-surface-radius) 0 0;
+  background: #183f29;
+  color: #f4faf2;
+}
+.arena-dash .match-schedule-heading h2 { color: inherit; font-size: 1.15rem; }
+.arena-dash .match-empty {
+  padding: clamp(2rem, 6vw, 5rem) clamp(1.25rem, 4vw, 3rem);
+  border-radius: var(--arena-surface-radius);
+  background: linear-gradient(90deg, #122f20 5%, rgb(16 44 29 / 92%) 48%, rgb(16 44 29 / 60%)), url('../assets/img/sa-bg.png') center / cover;
+  color: #eef7ed;
+}
+.arena-dash .match-empty h2 { margin-top: 1rem; color: white; font-size: clamp(1.5rem, 3vw, 2.5rem); }
+.arena-dash .match-empty p { margin-top: .5rem; max-width: 48ch; }
+.arena-dash .match-empty a { display: inline-flex; margin-top: 1.25rem; padding: .65rem 1rem; background: #e5f5cf; color: #183521; border-radius: var(--arena-control-radius); font-weight: 600; }
+.arena-dash .match-filters h2 { padding: 0; }
+.arena-dash .match-filters h2 button { display: flex; align-items: center; gap: .65rem; width: 100%; padding: 1rem; cursor: pointer; }
+.arena-dash .match-filters h2 button span { margin-left: auto; color: var(--arena-ink); }
+.arena-dash #match-filters[hidden] { display: none; }
+.arena-dash .entry-summary-card[data-slot='card'] { padding-block: 0; align-self: start; }
+.entry-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .7rem 1rem; cursor: pointer; list-style: none; }
+.entry-summary::-webkit-details-marker { display: none; }
+.entry-summary > :first-child { flex: 1 1 12rem; }
+.entry-disclosure { display: inline-flex; align-items: center; gap: .25rem; color: var(--arena-ink); font-size: .8125rem; font-weight: 500; }
+.entry-summary-card details:not([open]) .when-open, .entry-summary-card details[open] .when-closed { display: none; }
+.entry-summary-card details[open] .entry-disclosure svg { rotate: 180deg; }
+.entry-summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.tournament-toolbar { border-bottom: 1px solid var(--arena-line); }
+.tournament-status { display: flex; overflow-x: auto; border-bottom: 1px solid var(--arena-line); }
+.tournament-status button { border-bottom: 2px solid transparent; color: var(--muted-foreground); padding: .6rem clamp(.45rem, 1.5vw, 1rem); font-size: .875rem; cursor: pointer; }
+.tournament-status button[aria-pressed='true'] { border-color: var(--arena-ink); color: var(--arena-ink); font-weight: 600; }
+.tournament-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding-block: .8rem; }
+.tournament-tools input { flex: 1 1 13rem; max-width: 22rem; }
+.tournament-tools select { padding: .45rem .6rem; border: 1px solid var(--border); background: var(--card); font-size: .875rem; }
+.tournament-tools .collection-view-toggle { margin-inline-start: auto; }
+.arena-dash .category-table :is(th,td) { padding: .75rem .85rem; }
+.category-table thead th { font-weight: 500; white-space: nowrap; }
+.category-table tbody th { min-width: 9rem; }
+.category-table td { font-variant-numeric: tabular-nums; }
+@media (max-width: 575px) {
+  .tournament-tools input { flex-basis: 100%; max-width: none; }
+  .entry-summary { gap: .35rem .65rem; }
+}
+
+/* ── Soft-glass redesign: shared surfaces, entrance, shimmer, chart motion ── */
+
+.arena-dash .glass-card {
+  border: 1px solid color-mix(in srgb, var(--arena-ink) 10%, transparent);
+  border-radius: var(--arena-surface-radius);
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 1px 2px rgb(18 47 32 / 5%), 0 12px 32px -12px rgb(18 47 32 / 14%);
+}
+.arena-dash .glass-card[data-tint='green'] {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--arena-ink) 10%, var(--card)), color-mix(in srgb, var(--card) 85%, transparent));
+}
+.arena-dash .glass-card[data-tint='neutral'] {
+  background: color-mix(in srgb, var(--muted) 45%, var(--card));
+}
+.arena-dash .glass-card[data-tint='highlight'] {
+  border-color: color-mix(in srgb, var(--arena-ink) 28%, transparent);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--arena-ink) 16%, var(--card)), color-mix(in srgb, var(--card) 88%, transparent));
+}
+.arena-dash .glass-card:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--arena-ink) 45%, transparent), 0 12px 32px -12px rgb(18 47 32 / 14%); }
+
+/* Page entrance: stagger via --reveal-index, transform + opacity only. */
+@keyframes glass-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.arena-dash .reveal { animation: glass-rise .45s ease-out both; animation-delay: calc(var(--reveal-index, 0) * 60ms); }
+/* Opacity only, and not held after it ends: a transform here would trap fixed dialogs inside the page
+   and make their autofocus scroll it. */
+.arena-dash .route-fade { animation: glass-fade .3s ease-out backwards; }
+
+/* Circular icon badge for stat cards: soft duotone tint with a subtle pulse. */
+.arena-dash .stat-badge {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--arena-ink) 12%, transparent);
+  color: var(--arena-ink);
+  animation: badge-pulse 2.8s ease-in-out infinite;
+}
+@keyframes badge-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--arena-ink) 14%, transparent); }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 7px transparent; }
+}
+
+/* Sliding pill tabs. */
+.arena-dash .pill-tabs { position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: 9999px; background: color-mix(in srgb, var(--muted) 70%, transparent); }
+.arena-dash .pill-tabs button {
+  position: relative;
+  z-index: 1;
+  padding: .45rem .9rem;
+  border-radius: 9999px;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  transition: color .2s ease-out, transform .15s ease-out;
+}
+.arena-dash .pill-tabs button:hover { color: var(--foreground); }
+.arena-dash .pill-tabs button[aria-pressed='true'] { color: #fff; }
+.arena-dash .pill-tabs .pill-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 9999px;
+  background: var(--arena-ink);
+  transition: left .25s ease-out, width .25s ease-out;
+}
+
+/* Animated progress bars (width only; striped overlay optional). */
+.arena-dash .bar-track { overflow: hidden; border-radius: 9999px; background: color-mix(in srgb, var(--muted) 80%, transparent); }
+.arena-dash .bar-fill { display: block; height: 100%; border-radius: inherit; transition: width .6s ease-out; }
+.arena-dash .bar-fill[data-striped='true'] {
+  background-image: linear-gradient(45deg, rgb(255 255 255 / 22%) 25%, transparent 25%, transparent 50%, rgb(255 255 255 / 22%) 50%, rgb(255 255 255 / 22%) 75%, transparent 75%);
+  background-size: .8rem .8rem;
+}
+
+/* Payment status: one bar split by status, with surface gaps between the parts. */
+.arena-dash .payment-bar { display: flex; gap: 2px; height: .75rem; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--muted) 80%, transparent); }
+.arena-dash .payment-bar:not(:empty) { background: none; }
+.arena-dash .payment-bar > span { flex: 1 1 0; min-width: 4px; transition: flex-grow .6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .arena-dash .payment-bar > span { transition: none; } }
+
+/* Digit scramble: random digits overlay the real (hidden) text, so layout never moves. */
+.arena-dash .stat-scramble { position: relative; display: inline-block; }
+.arena-dash .stat-scramble[data-scramble] { -webkit-text-fill-color: transparent; }
+.arena-dash .stat-scramble[data-scramble]::after {
+  content: attr(data-scramble) / '';
+  position: absolute;
+  inset: 0;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* Donut sweep: arcs transition from zero length on mount. */
+.arena-dash .donut-arc { transition: stroke-dasharray .6s ease-out, stroke-dashoffset .6s ease-out; }
+
+/* Shimmer skeletons (transform-based sweep). */
+.arena-dash .shimmer { position: relative; overflow: hidden; }
+.arena-dash .shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 35%) 50%, transparent 80%);
+  animation: glass-shimmer 1.6s ease-in-out infinite;
+}
+.dark .arena-dash .shimmer::after { background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 12%) 50%, transparent 80%); }
+@keyframes glass-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* Route + chart cross-fade. */
+.arena-dash .cross-fade { animation: glass-fade .25s ease-out both; }
+@keyframes glass-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* List stagger reuses .reveal. Hero keeps its static imagery (no ambient loop). */
+
+/* Visible focus everywhere on dashboards. */
+.arena-dash :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--arena-ink); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .arena-dash .reveal, .arena-dash .route-fade, .arena-dash .cross-fade { animation: none; }
+  .arena-dash .shimmer::after { animation: none; }
+  .arena-dash .donut-arc, .arena-dash .bar-fill, .arena-dash .pill-tabs .pill-indicator,
+  .arena-dash .stat-badge { transition: none; }
+  .arena-dash .stat-badge { animation: none; }
+}

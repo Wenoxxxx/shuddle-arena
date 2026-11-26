@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
-import arenaLogoWhite from '../../assets/sa-logo-transparent-white.svg';
+import arenaLogoWhite from '../../assets/sa-new-logo-transparent-white.svg';
 import './auth.css';
 
 /**

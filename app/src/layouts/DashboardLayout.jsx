@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Navigate, Outlet } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../app/auth';
 import { dashboardPath } from '../lib/api';
 import Sidebar from '../components/dashboard/Sidebar';
@@ -8,13 +8,17 @@ import FloatingScrollbar from '../components/shared/FloatingScrollbar';
 import { getRoleConfig } from '../app/role-config';
 import { CurrentTournamentProvider } from '../app/current-tournament';
 import '../pages/superadmin/superadmin.css';
+import './arena-dashboard.css';
 
 export default function DashboardLayout({ role = 'superadmin' }) {
   const { currentUser, loading, error, refresh, logout } = useAuth();
+  const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [signOutRequest, setSignOutRequest] = useState(0);
   const contentRef = useRef(null);
+  // The scroll pane outlives each route, so a new page would open at the last one's position.
+  useLayoutEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [location.pathname]);
   const roleConfig = { ...getRoleConfig(role), displayName: currentUser?.label };
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
@@ -29,8 +33,9 @@ export default function DashboardLayout({ role = 'superadmin' }) {
 
   return (
     <CurrentTournamentProvider enabled={role === 'organizer'}>
-      <div className="h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-[#101a13] p-0 sm:p-1">
-      <div className="mx-auto flex h-full max-w-[1600px] items-stretch overflow-hidden rounded-none sm:rounded-[16px] bg-[#eef3ed] dark:bg-[#101a13] shadow-none sm:shadow-[0_10px_28px_rgba(12,96,23,0.07)]">
+      {/* arena-dash: the landing/auth look for every role (layouts/arena-dashboard.css). */}
+      <div className="arena-dash h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-[#101a13] p-0 sm:p-1">
+      <div className="dash-frame mx-auto flex h-full max-w-[1600px] items-stretch overflow-hidden rounded-none sm:rounded-[16px] bg-[#eef3ed] dark:bg-[#101a13] shadow-none sm:shadow-[0_10px_28px_rgba(12,96,23,0.07)]">
         <Sidebar
           onSignOut={logout}
           roleConfig={roleConfig}
@@ -39,19 +44,24 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={toggleSidebarCollapse}
           signOutRequest={signOutRequest}
+          userEmail={currentUser.email}
+          userId={currentUser.id}
         />
 
-        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-[#101a13] transition-all duration-200">
+        <div className="dash-column relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-[#101a13] transition-all duration-200">
           <Header
             roleConfig={roleConfig}
             onSignOutRequest={() => setSignOutRequest(value => value + 1)}
             onMenuClick={toggleSidebar}
             onToggleCollapse={toggleSidebarCollapse}
             isSidebarCollapsed={isSidebarCollapsed}
+            userId={currentUser.id}
           />
 
           <main ref={contentRef} className={`dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6 ${role === 'superadmin' ? 'superadmin-shell' : ''}`}>
-            <Outlet />
+            <div key={location.pathname} className="route-fade">
+              <Outlet />
+            </div>
           </main>
           <FloatingScrollbar scrollRef={contentRef} />
         </div>

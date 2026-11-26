@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import './floating-scrollbar.css';
 
+const MIN_SCROLLABLE_OVERFLOW = 4;
+
 export default function FloatingScrollbar({ scrollRef, thumbScale = 1 }) {
   const railRef = useRef(null);
   const [thumb, setThumb] = useState({ height: 0, top: 0, progress: 0 });
@@ -20,7 +22,8 @@ export default function FloatingScrollbar({ scrollRef, thumbScale = 1 }) {
         const railHeight = railRef.current.clientHeight;
         const height = maximum ? Math.max(24, Math.min(railHeight, railHeight * viewport / root.scrollHeight) * thumbScale) : 0;
         const progress = maximum ? Math.min(1, Math.max(0, (target === window ? window.scrollY : root.scrollTop) / maximum)) : 0;
-        setVisible(query.matches && maximum > 0);
+        // A few pixels of overflow (sub-pixel rounding, a trailing margin) is not a scrollable page; keep the bar hidden.
+        setVisible(query.matches && maximum > MIN_SCROLLABLE_OVERFLOW);
         setThumb({ height, top: progress * (railHeight - height), progress });
       });
     };

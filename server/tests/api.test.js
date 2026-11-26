@@ -169,6 +169,13 @@ describe('signup email verification', () => {
     await request(app).post('/api/auth/signup').send({ ...body, code: '123456' }).expect(400);
     await request(app).post('/api/auth/signup').send(body).expect(201);
   });
+  it('keeps the accepted terms version and timestamp as proof of consent', async () => {
+    const body = { firstName: 'Terms', lastName: 'Player', email: 'terms@example.com', password: 'Password123!', role: 'player', termsVersion: '2026-11-22' };
+    const created = await request(app).post('/api/auth/signup').send(body).expect(201);
+    const user = await models.users.findById(created.body.data.id);
+    assert.equal(user.terms.version, '2026-11-22');
+    assert.ok(user.terms.acceptedAt instanceof Date);
+  });
 });
 const slot = court => {
   // 10:00 Manila on tomorrow's UTC date: always in the future and inside default court hours.
@@ -244,6 +251,9 @@ describe('superadmin management', () => {
     await target.agent.get('/api/admin/users').expect(403);
     await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ status: 'suspended' }).expect(400);
     await admin.agent.patch(`/api/admin/users/${admin.user.id}`).send({ status: 'suspended', reason: 'Test self access' }).expect(403);
+    for (const combo of [['player', 'court_owner'], ['staff', 'player'], ['tournament_organizer'], ['court_owner', 'tournament_organizer']]) {
+      await admin.agent.patch(`/api/admin/users/${target.user.id}`).send({ roles: combo, reason: 'Invalid role mix' }).expect(400);
+    }
     await admin.agent.patch(`/api/admin/users/${candidate.user.id}`).send({ roles: ['superadmin'], reason: 'Test role escalation' }).expect(403)
       .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
     await confirmIntegration(admin.agent);
@@ -255,6 +265,61 @@ describe('superadmin management', () => {
     assert.equal((await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_updated' })).reason, 'Policy violation');
     await target.agent.get('/api/auth/me').expect(401);
     await admin.agent.get('/api/admin/overview').expect(200);
+  });
+  it('lists admin tournaments by sport with organizer names and counts only live users', async () => {
+    const admin = await account(['superadmin']);
+    const organizer = await account(['player', 'tournament_organizer']);
+    const name = `Sport ${new mongoose.Types.ObjectId()}`;
+    await models.tournaments.create([
+      { organizerId: organizer.user._id, name, status: 'draft' },
+      { organizerId: organizer.user._id, name, status: 'draft', sport: 'pickleball' },
+    ]);
+    const mine = response => response.body.data.filter(item => item.name === name);
+    const badminton = mine(await admin.agent.get('/api/admin/tournaments?sport=badminton&limit=100').expect(200));
+    assert.equal(badminton.length, 1);
+    assert.equal(badminton[0].organizer.email, organizer.user.email);
+    assert.equal(mine(await admin.agent.get('/api/admin/tournaments?sport=pickleball&limit=100').expect(200))[0].sport, 'pickleball');
+    await admin.agent.get('/api/admin/tournaments?sport=chess').expect(400);
+    const live = await models.users.countDocuments({ status: { $ne: 'deleted' } });
+    await models.users.updateOne({ _id: organizer.user._id }, { $set: { status: 'deleted' } });
+    assert.equal((await admin.agent.get('/api/admin/overview').expect(200)).body.data.users, live - 1);
+  });
+
+  it('hard deletes an account behind a reason and second factor and keeps only the audit record', async () => {
+    const admin = await account(['superadmin']);
+    const target = await account();
+    const reason = { reason: 'Account closure request' };
+    await models.notifications.create({ userId: target.user._id, type: 'system', title: 'Hi', message: 'Hello' });
+    const ownAction = await models.admin_audit.create({ actorId: target.user._id, targetId: target.user._id, targetType: 'user', action: 'profile_updated', reason: 'Changed own name' });
+    const assignment = await models.umpire_assignments.create({
+      tournamentId: new mongoose.Types.ObjectId(), tournamentCourtId: new mongoose.Types.ObjectId(), day: '2030-01-01', playerId: target.user._id,
+      invitedBy: admin.user._id, status: 'invited', codeHash: 'hash', codeSalt: 'salt', codeExpiresAt: new Date('2030-01-02'), wrongAttempts: 0,
+    });
+    const recovery = await models.account_recovery_requests.create({
+      requesterId: target.user._id, newEmail: target.user.email, firstName: 'Test', lastName: 'User', birthdate: new Date('2000-01-01'),
+      idFileId: new mongoose.Types.ObjectId(), status: 'approved_hold',
+    });
+    await target.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send({}).expect(400);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
+    await admin.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403)
+      .expect(res => assert.equal(res.body.error.code, 'FORBIDDEN'));
+    await confirmIntegration(admin.agent);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(204);
+    assert.equal(await models.users.findById(target.user._id).lean(), null);
+    assert.equal(await models.notifications.countDocuments({ userId: target.user._id }), 0);
+    assert.equal((await models.umpire_assignments.findById(assignment._id).lean()).status, 'revoked');
+    assert.equal((await models.account_recovery_requests.findById(recovery._id).lean()).status, 'cancelled');
+    const audit = await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_deleted' }).lean();
+    assert.equal(JSON.parse(audit.before).email, target.user.email);
+    // The deleted user's own actions still show in their role's audit column.
+    const playerColumn = await admin.agent.get('/api/admin/audit?actorRole=player&limit=100').expect(200);
+    assert.ok(playerColumn.body.data.some(entry => entry._id === String(ownAction._id) && entry.actorUser === null));
+    await target.agent.get('/api/auth/me').expect(401);
+    await admin.agent.patch(`/api/admin/users/${admin.user.id}`).send({ status: 'deleted', reason: 'Soft delete is gone' }).expect(400);
+    await confirmIntegration(admin.agent);
+    await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(404);
   });
 
   it('records fire-and-forget activity and filters the audit log by actor role', async () => {
@@ -322,7 +387,7 @@ describe('superadmin management', () => {
     const csv = await admin.agent.get('/api/admin/reports?format=csv').expect(200);
     assert.match(csv.text, /"Date","Status"/);
   });
-  it('restricts staff oversight and dispute decisions, retaining action history', async () => {
+  it('restricts staff oversight and routes problems to staff or superadmin, retaining action history', async () => {
     const admin = await account(['superadmin']);
     const outsider = await account();
     const { owner } = await venue();
@@ -330,20 +395,167 @@ describe('superadmin management', () => {
     await outsider.agent.get('/api/admin/staff').expect(403);
     const staffList = await admin.agent.get('/api/admin/staff').expect(200);
     assert.equal(staffList.body.data[0].user.email, outsider.user.email);
-    await admin.agent.post(`/api/admin/staff/${owner.user.id}/oversight`).send({ action: 'investigated', reason: 'Reviewed records' }).expect(404);
-    await admin.agent.post(`/api/admin/staff/${outsider.user.id}/oversight`).send({ action: 'investigated', reason: 'Reviewed records' }).expect(201);
-    const issue = await models.issue_reports.create({ reportedBy: owner.user._id, title: 'Damaged net', description: 'Net damaged', priority: 'high', status: 'open' });
-    await outsider.agent.get('/api/admin/disputes').expect(403);
-    await admin.agent.patch(`/api/admin/disputes/issue/${issue.id}`).send({ status: 'resolved', reason: 'Replacement ordered' }).expect(200);
-    assert.equal((await models.issue_reports.findById(issue.id)).status, 'resolved');
+    const inactive = { status: 'inactive', reason: 'Reviewed records' };
+    await outsider.agent.patch(`/api/admin/staff/${outsider.user.id}/status`).send(inactive).expect(403);
+    await admin.agent.patch(`/api/admin/staff/${owner.user.id}/status`).send(inactive).expect(404);
+    await admin.agent.patch(`/api/admin/staff/${outsider.user.id}/status`).send({ status: 'inactive' }).expect(400);
+    await admin.agent.patch(`/api/admin/staff/${outsider.user.id}/status`).send({ ...inactive, status: 'invited' }).expect(400);
+    const changed = await admin.agent.patch(`/api/admin/staff/${outsider.user.id}/status`).send(inactive).expect(200);
+    assert.equal(changed.body.data.status, 'inactive');
+    assert.ok(!(await models.users.findById(outsider.user._id).lean()).roles.includes('staff'));
+    await admin.agent.patch(`/api/admin/staff/${outsider.user.id}/status`).send(inactive).expect(409);
+    const staff = await account(['staff']);
+    const net = await models.issue_reports.create({ reportedBy: owner.user._id, title: 'Damaged net', description: 'Net damaged', priority: 'high', status: 'open' });
+    const bug = (await staff.agent.post('/api/issues').send({ title: 'Login loop', description: 'Login page reloads forever', priority: 'medium', category: 'system' }).expect(201)).body.data;
+    await staff.agent.post('/api/issues').send({ title: 'No category', description: 'Missing category', priority: 'low' }).expect(400);
+    await outsider.agent.get('/api/problems').expect(403);
+    // Uncategorized issues count as facility problems: staff see them, superadmins only see system ones.
+    const titles = response => response.body.data.filter(item => item.kind === 'issue').map(item => item.title);
+    const staffQueue = titles(await staff.agent.get('/api/problems').expect(200));
+    assert.ok(staffQueue.includes('Damaged net') && !staffQueue.includes('Login loop'));
+    const adminQueue = await admin.agent.get('/api/problems').expect(200);
+    assert.ok(adminQueue.body.data.every(item => item.kind === 'issue' && item.category === 'system'));
+    assert.ok(titles(adminQueue).includes('Login loop'));
+    await admin.agent.patch(`/api/problems/issue/${net.id}`).send({ status: 'resolved', reason: 'Replacement ordered' }).expect(404);
+    await staff.agent.patch(`/api/problems/issue/${bug._id}`).send({ status: 'resolved', reason: 'Fixed the redirect' }).expect(404);
+    await staff.agent.patch(`/api/problems/issue/${net.id}`).send({ status: 'resolved', reason: 'Replacement ordered' }).expect(200);
+    await admin.agent.patch(`/api/problems/issue/${bug._id}`).send({ status: 'in_progress', reason: 'Looking into it' }).expect(200);
+    assert.equal((await models.issue_reports.findById(net.id)).status, 'resolved');
+    assert.equal((await models.issue_reports.findById(bug._id)).status, 'in_progress');
     assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: { $ne: 'signed_in' } }), 2);
     assert.equal(await models.notifications.countDocuments({ userId: owner.user._id }), 1);
+  });
+  it('invites a new staff member by email with a one-time set-password link', async () => {
+    const admin = await account(['superadmin']);
+    const outsider = await account();
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    const originalFetch = globalThis.fetch;
+    let emailRequest;
+    globalThis.fetch = async (_url, options) => { emailRequest = JSON.parse(options.body); return Response.json({ id: 'email-id' }); };
+    try {
+      await outsider.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(403);
+      await admin.agent.post('/api/admin/staff/invite').send({ email: 'not-an-email' }).expect(400);
+      await admin.agent.post('/api/admin/staff/invite').send({ email: 'x@example.com', roles: ['superadmin'] }).expect(400);
+      await admin.agent.post('/api/admin/staff/invite').send({ email: outsider.user.email }).expect(409);
+      config.BREVO_API_KEY = '';
+      config.BREVO_FROM_EMAIL = '';
+      const unavailable = await admin.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(503);
+      assert.equal(unavailable.body.error.code, 'INTEGRATION_UNAVAILABLE');
+      assert.equal(await models.users.countDocuments({ email: 'new.staff@example.com' }), 0);
+      config.BREVO_API_KEY = 'xkeysib-test-key';
+      config.BREVO_FROM_EMAIL = 'noreply@example.com';
+      const invited = await admin.agent.post('/api/admin/staff/invite').send({ email: 'New.Staff@Example.com' }).expect(201);
+      assert.equal(invited.body.data.status, 'active');
+      assert.equal(invited.body.data.user.email, 'new.staff@example.com');
+      assert.deepEqual(invited.body.data.user.roles, ['staff']);
+      assert.doesNotMatch(JSON.stringify(invited.body), /token|tokenHash|passwordHash/);
+      assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: 'staff_invited' }), 1);
+      assert.equal(emailRequest.to[0].email, 'new.staff@example.com');
+      assert.match(emailRequest.textContent, /reset-password\?token=[a-f\d]{64}/);
+      const listed = await admin.agent.get('/api/admin/staff').expect(200);
+      assert.equal(listed.body.data.find(item => item.user.email === 'new.staff@example.com').awaitingSetup, true);
+      // Inviting an unused invite again sends a fresh link and voids the old one.
+      await admin.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(201);
+      assert.equal(await models.users.countDocuments({ email: 'new.staff@example.com' }), 1);
+      assert.equal(await models.admin_audit.countDocuments({ actorId: admin.user._id, action: 'staff_invite_resent' }), 1);
+      const staffUser = await models.users.findOne({ email: 'new.staff@example.com' }).lean();
+      assert.equal(await models.password_resets.countDocuments({ userId: staffUser._id }), 1);
+      const freshToken = emailRequest.textContent.match(/reset-password\?token=([a-f\d]{64})/)[1];
+      await request(app).post('/api/auth/reset-password').send({ token: freshToken, password: 'NewPassword123!' }).expect(200);
+      await admin.agent.post('/api/admin/staff/invite').send({ email: 'new.staff@example.com' }).expect(409);
+      const login = await request(app).post('/api/auth/login').send({ email: 'new.staff@example.com', password: 'NewPassword123!' }).expect(200);
+      assert.ok(login.body.data.roles.includes('staff'));
+      await request(app).post('/api/auth/reset-password').send({ token: freshToken, password: 'AnotherPassword123!' }).expect(400);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
+  });
+  it('invites, lists and oversees court owners separately from staff', async () => {
+    const admin = await account(['superadmin']);
+    const owner = await account(['court_owner']);
+    const player = await account();
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    const originalFetch = globalThis.fetch;
+    let emailRequest;
+    let status = 200;
+    globalThis.fetch = async (_url, options) => { emailRequest = JSON.parse(options.body); return Response.json({ id: 'email-id' }, { status }); };
+    config.BREVO_API_KEY = 'xkeysib-test-key';
+    config.BREVO_FROM_EMAIL = 'noreply@example.com';
+    // A fresh app: the suite's shared one spends its sign-in rate limit in other tests.
+    const freshApp = await createApp({ connection, models, config });
+    const invite = (path, email) => admin.agent.post(`/api/admin/${path}/invite`).send({ email });
+    try {
+      await owner.agent.get('/api/admin/owners').expect(403);
+      await owner.agent.post('/api/admin/owners/invite').send({ email: 'new.owner@example.com' }).expect(403);
+      await admin.agent.post('/api/admin/owners/invite').send({ email: 'x@example.com', roles: ['superadmin'] }).expect(400);
+      await invite('owners', player.user.email).expect(409);
+      const invited = await invite('owners', 'New.Owner@Example.com').expect(201);
+      assert.deepEqual(invited.body.data.user.roles, ['court_owner']);
+      assert.doesNotMatch(JSON.stringify(invited.body), /token|passwordHash/);
+      assert.match(emailRequest.subject, /court owner/);
+      const oldToken = emailRequest.textContent.match(/token=([a-f\d]{64})/)[1];
+      // A pending invite belongs to its own role.
+      await invite('staff', 'new.owner@example.com').expect(409);
+      await invite('owners', 'new.owner@example.com').expect(201);
+      const token = emailRequest.textContent.match(/token=([a-f\d]{64})/)[1];
+      await request(freshApp).post('/api/auth/reset-password').send({ token: oldToken, password: 'NewPassword123!' }).expect(400);
+      const pending = (await admin.agent.get('/api/admin/owners').expect(200)).body.data;
+      assert.equal(pending.find(item => item.user.email === 'new.owner@example.com').awaitingSetup, true);
+      assert.equal(pending.find(item => item.user.email === owner.user.email).awaitingSetup, false);
+      assert.ok(!pending.some(item => item.user.email === player.user.email));
+      assert.doesNotMatch(JSON.stringify(pending), /passwordHash|ownerInvite/);
+      assert.ok(!(await admin.agent.get('/api/admin/staff').expect(200)).body.data.some(item => item.user.email === 'new.owner@example.com'));
+      await request(freshApp).post('/api/auth/reset-password').send({ token, password: 'NewPassword123!' }).expect(200);
+      const login = await request(freshApp).post('/api/auth/login').send({ email: 'new.owner@example.com', password: 'NewPassword123!' }).expect(200);
+      assert.deepEqual(login.body.data.roles, ['court_owner']);
+      await invite('owners', 'new.owner@example.com').expect(409);
+      status = 400;
+      assert.equal((await invite('owners', 'unsent.owner@example.com').expect(503)).body.error.code, 'DELIVERY_FAILED');
+      assert.equal(await models.users.countDocuments({ email: 'unsent.owner@example.com' }), 0);
+      assert.deepEqual((await models.admin_audit.find({ action: /^owner_invite/ }).sort({ createdAt: 1 }).lean()).map(row => row.action), ['owner_invited', 'owner_invite_resent']);
+      const body = { status: 'inactive', reason: 'Late refunds' };
+      const setStatus = (userId, input) => admin.agent.patch(`/api/admin/owners/${userId}/status`).send(input);
+      await owner.agent.patch(`/api/admin/owners/${owner.user.id}/status`).send(body).expect(403);
+      await setStatus(player.user.id, body).expect(404);
+      await setStatus('bad-id', body).expect(400);
+      assert.equal((await setStatus(owner.user.id, body).expect(200)).body.data.status, 'inactive');
+      await owner.agent.get('/api/auth/me').expect(401);
+      await setStatus(owner.user.id, body).expect(409);
+      assert.equal((await setStatus(owner.user.id, { ...body, status: 'active' }).expect(200)).body.data.status, 'active');
+      assert.equal((await models.users.findById(owner.user._id).lean()).status, 'active');
+      assert.deepEqual((await models.admin_audit.find({ targetId: owner.user._id, action: 'owner_status_updated' }).sort({ _id: 1 }).lean()).map(row => row.after), ['inactive', 'active']);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
+  });
+  it('removes the invited account when Brevo rejects the invitation email', async () => {
+    const admin = await account(['superadmin']);
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    const originalFetch = globalThis.fetch;
+    config.BREVO_API_KEY = 'xkeysib-test-key';
+    config.BREVO_FROM_EMAIL = 'noreply@example.com';
+    globalThis.fetch = async () => new Response('rejected', { status: 400 });
+    try {
+      const failed = await admin.agent.post('/api/admin/staff/invite').send({ email: 'unsent@example.com' }).expect(503);
+      assert.equal(failed.body.error.code, 'DELIVERY_FAILED');
+      assert.equal(await models.users.countDocuments({ email: 'unsent@example.com' }), 0);
+      assert.equal(await models.password_resets.countDocuments(), 0);
+      assert.equal(await models.admin_audit.countDocuments({ action: 'staff_invited' }), 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
   });
 });
 
 describe('HTTP and authentication', () => {
   it('uses every source collection with database-level validation', async () => {
-    assert.equal(Object.keys(models).length, 29);
+    assert.equal(Object.keys(models).length, 30);
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
@@ -443,6 +655,13 @@ describe('HTTP and authentication', () => {
         .expect('Location', 'http://localhost:5173/court-owner/dashboard');
       await returning.get('/api/auth/me').expect(200);
 
+      const signupAgain = request.agent(app);
+      const signupAgainStart = await signupAgain.get('/api/auth/google?role=player').expect(302);
+      const signupAgainState = new URL(signupAgainStart.headers.location).searchParams.get('state');
+      await signupAgain.get(`/api/auth/google/callback?code=auth-code&state=${signupAgainState}`).expect(302)
+        .expect('Location', 'http://localhost:5173/auth/signup?error=google_signup_exists');
+      await signupAgain.get('/api/auth/me').expect(401);
+
       await models.users.create({ email: 'password@example.com', passwordHash: hash, profile: { firstName: 'Password', lastName: 'Account' }, roles: ['player'], status: 'active' });
       globalThis.fetch = async url => String(url).includes('/token')
         ? Response.json({ access_token: 'verified-google-token' })
@@ -482,7 +701,7 @@ describe('HTTP and authentication', () => {
       assert.equal(await models.users.countDocuments({ email: 'new-google@example.com' }), 0);
       await agent.get('/api/auth/me').expect(401);
       const pending = await agent.get('/api/auth/google/pending').expect(200);
-      assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: null });
+      assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: null, codeRequired: false });
       await agent.post('/api/auth/google/complete').send({ role: 'superadmin', password: 'GooglePassword123!' }).expect(400);
       const created = await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!', suffix: 'V' }).expect(201);
       assert.equal(created.body.data.profile.suffix, 'V');
@@ -493,6 +712,44 @@ describe('HTTP and authentication', () => {
       await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(400);
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+  it('requires the emailed code before a Google sign-up may set a password', async () => {
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    config.BREVO_API_KEY = 'xkeysib-test-key';
+    config.BREVO_FROM_EMAIL = 'noreply@example.com';
+    const originalFetch = globalThis.fetch;
+    let emailRequest;
+    globalThis.fetch = async (url, options) => {
+      if (String(url).includes('/token')) return Response.json({ access_token: 'verified-google-token' });
+      if (String(url).includes('openidconnect')) return Response.json({ sub: 'otp-google-sub', email: 'otp-google@example.com', email_verified: true, given_name: 'Otp', family_name: 'Player' });
+      emailRequest = JSON.parse(options.body);
+      return Response.json({ id: 'email-id' });
+    };
+    try {
+      const agent = request.agent(app);
+      await agent.post('/api/auth/google/request-code').send({}).expect(400);
+      const start = await agent.get('/api/auth/google?role=player').expect(302);
+      const state = new URL(start.headers.location).searchParams.get('state');
+      await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302);
+      assert.equal((await agent.get('/api/auth/google/pending').expect(200)).body.data.codeRequired, true);
+      const body = { role: 'player', password: 'GooglePassword123!' };
+      // No code yet: password creation is refused.
+      assert.equal((await agent.post('/api/auth/google/complete').send(body).expect(400)).body.error.code, 'CODE_REQUIRED');
+      await agent.post('/api/auth/google/request-code').send({}).expect(200);
+      assert.equal(emailRequest.to[0].email, 'otp-google@example.com');
+      const code = emailRequest.textContent.match(/\b\d{6}\b/)[0];
+      const wrong = code === '000000' ? '111111' : '000000';
+      assert.equal((await agent.post('/api/auth/google/verify-code').send({ code: wrong }).expect(400)).body.error.code, 'INVALID_CODE');
+      await agent.post('/api/auth/google/complete').send(body).expect(400);
+      assert.equal(await models.users.countDocuments({ email: 'otp-google@example.com' }), 0);
+      await agent.post('/api/auth/google/verify-code').send({ code }).expect(200);
+      assert.equal((await agent.get('/api/auth/google/pending').expect(200)).body.data.codeRequired, false);
+      await agent.post('/api/auth/google/complete').send(body).expect(201);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
     }
   });
   it('explains when Google sign-in is not configured', async () => {
@@ -512,14 +769,64 @@ describe('HTTP and authentication', () => {
       profile: { firstName: 'Legacy', lastName: 'Google' }, roles: ['player'], status: 'active' });
     const status = await admin.agent.get('/api/auth/integrations').expect(200);
     assert.equal(status.body.data.google.googleOnlyAccounts, 1);
+    const gone = await models.users.create({ email: 'gone@example.com', passwordHash: hash, profile: { firstName: 'Gone', lastName: 'User' }, roles: ['player'], status: 'deleted' });
+    const notices = (userId, title) => models.notifications.countDocuments({ userId, title });
     await confirmedPatch(admin.agent, '/api/auth/integrations/google', { enabled: false }, 409);
+    assert.equal(await notices(player.user._id, 'Google sign-in is unavailable'), 0);
     await models.users.updateOne({ googleId: 'legacy-sub' }, { $set: { passwordSetAt: new Date() } });
     await confirmedPatch(admin.agent, '/api/auth/integrations/google', { enabled: false });
+    assert.equal(await notices(player.user._id, 'Google sign-in is unavailable'), 1);
+    assert.equal(await notices(gone._id, 'Google sign-in is unavailable'), 0);
     await request(app).get('/api/auth/google/status').expect(200).expect(res => assert.equal(res.body.data.enabled, false));
     await request(app).get('/api/auth/google').expect(302)
       .expect('Location', 'http://localhost:5173/auth/login?error=google_unavailable');
     await confirmedPatch(admin.agent, '/api/auth/integrations/google', { enabled: true });
     await request(app).get('/api/auth/google/status').expect(200).expect(res => assert.equal(res.body.data.enabled, true));
+    assert.equal(await notices(player.user._id, 'Google sign-in is available'), 1);
+  });
+  it('counts unread notifications per user and sends one ending-soon notice per booking', async () => {
+    const { court } = await venue();
+    const player = await account();
+    const other = await account();
+    const admin = await account(['superadmin']);
+    const now = Date.now();
+    const booking = await models.bookings.create({ courtId: court._id, playerId: player.user._id, startAt: new Date(now - 50 * 60000), endAt: new Date(now + 5 * 60000), status: 'checked_in', paymentStatus: 'paid' });
+    await models.bookings.create({ courtId: court._id, playerId: player.user._id, startAt: new Date(now + 3600000), endAt: new Date(now + 7200000), status: 'confirmed', paymentStatus: 'paid' });
+    const first = await player.agent.get('/api/notifications/unread-count').expect(200);
+    const second = await player.agent.get('/api/notifications/unread-count').expect(200);
+    assert.equal(first.body.data.count, 1);
+    assert.equal(second.body.data.count, 1);
+    const [notice] = await models.notifications.find({ userId: player.user._id }).lean();
+    assert.equal(notice.title, 'Court time ending soon');
+    assert.equal(String(notice.related.bookingId), String(booking._id));
+    assert.equal((await other.agent.get('/api/notifications/unread-count').expect(200)).body.data.count, 0);
+    await player.agent.patch(`/api/notifications/${notice._id}`).send({ read: true }).expect(200);
+    assert.equal((await player.agent.get('/api/notifications/unread-count').expect(200)).body.data.count, 0);
+    // Superadmin account changes stay private: nobody else is notified.
+    await admin.agent.patch(`/api/admin/users/${other.user._id}`).send({ status: 'suspended', reason: 'Policy review' }).expect(200);
+    assert.equal(await models.notifications.countDocuments({ userId: { $ne: other.user._id } }), 1);
+  });
+  it('words the confirmation email for the action being confirmed', async () => {
+    const admin = await account(['superadmin']);
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL };
+    const originalFetch = globalThis.fetch;
+    config.BREVO_API_KEY = 'xkeysib-confirmation-test';
+    config.BREVO_FROM_EMAIL = 'security@example.com';
+    let email;
+    globalThis.fetch = async (_url, options) => { email = JSON.parse(options.body); return Response.json({ id: 'confirmation-email' }); };
+    try {
+      await admin.agent.post('/api/auth/integrations/request-otp').send({ purpose: 'anything' }).expect(400);
+      await admin.agent.post('/api/auth/integrations/request-otp').send({ purpose: 'account_deletion' }).expect(200);
+      assert.equal(email.subject, 'Confirm Shuddle Arena account deletion');
+      assert.match(email.htmlContent, /Use this code to confirm deleting a user account in Shuddle Arena\./);
+      assert.doesNotMatch(email.htmlContent, /integration/);
+      await admin.agent.post('/api/auth/integrations/request-otp').send({ force: true }).expect(200);
+      assert.match(email.htmlContent, /reset the integration settings to the server defaults/);
+    } finally {
+      globalThis.fetch = originalFetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
+    }
   });
   it('unlocks with one emailed code, then needs only the admin PIN per integration change', async () => {
     const admin = await account(['superadmin']);
@@ -921,6 +1228,19 @@ describe('arena scope and bookings', () => {
     assert.equal(managed.body.data.length, 1);
     await request(app).get('/api/courts').expect(200);
   });
+  it('reserves two courts at once and rolls back the whole request on conflict', async () => {
+    const { court } = await venue();
+    const second = await models.courts.create({ name: 'Second', courtNumber: '2', status: 'available', hourlyRate: 600 });
+    const player = await account();
+    const slots = [slot(court), slot(second)];
+    await player.agent.post('/api/bookings').send(slots[1]).expect(201);
+    const conflict = await player.agent.post('/api/bookings').send({ slots });
+    assert.equal(conflict.status, 409, JSON.stringify(conflict.body));
+    assert.equal(await models.bookings.countDocuments({ courtId: court._id }), 0);
+    const later = slots.map(input => ({ ...input, startAt: input.endAt, endAt: new Date(Date.parse(input.endAt) + 3600000).toISOString() }));
+    const result = await player.agent.post('/api/bookings').send({ slots: later }).expect(201);
+    assert.deepEqual(result.body.data.map(row => row.amount).sort(), [450, 600]);
+  });
   it('serializes simultaneous overlaps, snapshots pricing, permits adjacency and scopes history', async () => {
     const { court } = await venue();
     const player = await account();
@@ -994,6 +1314,41 @@ describe('arena scope and bookings', () => {
     await staff.agent.patch(`/api/courts/${court._id}/rate`).send({ hourlyRate: 600 }).expect(200);
     assert.equal((await models.courts.findById(court._id)).hourlyRate, 600);
     await player.agent.patch(`/api/courts/${court._id}/rate`).send({ hourlyRate: 600 }).expect(403);
+    // Players hear about a real rate change once; saving the same rate again says nothing.
+    await staff.agent.patch(`/api/courts/${court._id}/rate`).send({ hourlyRate: 600 }).expect(200);
+    assert.equal(await models.notifications.countDocuments({ userId: player.user._id, title: 'Court rate updated' }), 1);
+    assert.equal(await models.notifications.countDocuments({ userId: staff.user._id }), 0);
+  });
+  it('gives superadmin, owner and staff the same courts, and shows changes to players', async () => {
+    const { owner, court } = await venue();
+    const admin = await account(['superadmin']);
+    const staff = await account(['staff']);
+    const player = await account();
+    const added = (await admin.agent.post('/api/courts').send({ name: 'Admin court', courtNumber: '9', type: 'standard', hourlyRate: 300 }).expect(201)).body.data;
+    for (const { agent } of [admin, owner, staff]) {
+      assert.ok((await agent.get('/api/courts/all').expect(200)).body.data.some(item => item._id === added._id));
+    }
+    const tomorrow = new Date(Date.now() + 32 * 3600000).toISOString().slice(0, 10);
+    const visible = async () => (await player.agent.get(`/api/bookings/availability?date=${tomorrow}`).expect(200)).body.data.find(item => item._id === added._id);
+    const publicCourt = async () => (await player.agent.get('/api/courts').expect(200)).body.data.find(item => item._id === added._id);
+    assert.equal((await publicCourt()).hourlyRate, 300);
+    await admin.agent.patch(`/api/courts/${added._id}`).send({ hourlyRate: 350, openTime: '09:00', closeTime: '20:00' }).expect(200);
+    assert.deepEqual([(await publicCourt()).hourlyRate, (await publicCourt()).openTime], [350, '09:00']);
+    const calendar = await visible();
+    assert.deepEqual([calendar.hourlyRate, calendar.slots[8].state, calendar.slots[9].state], [350, 'closed', 'open']);
+    assert.equal(await models.notifications.countDocuments({ userId: player.user._id, title: 'Court rate updated' }), 1);
+    await player.agent.patch('/api/courts/rates').send({ hourlyRate: 400 }).expect(403);
+    await staff.agent.patch('/api/courts/rates').send({ hourlyRate: -1 }).expect(400);
+    const bulk = await admin.agent.patch('/api/courts/rates').send({ hourlyRate: 400 }).expect(200);
+    assert.ok(bulk.body.data.updated >= 1);
+    assert.equal((await models.courts.findById(court._id).lean()).hourlyRate, 400);
+    assert.equal(await models.notifications.countDocuments({ userId: player.user._id, title: 'Court rate updated' }), 2);
+    assert.equal((await staff.agent.patch('/api/courts/rates').send({ hourlyRate: 400 }).expect(200)).body.data.updated, 0);
+    assert.equal(await models.notifications.countDocuments({ userId: player.user._id, title: 'Court rate updated' }), 2);
+    await admin.agent.patch(`/api/courts/${added._id}/status`).send({ status: 'maintenance', statusNote: 'Net repair' }).expect(200);
+    assert.equal(await publicCourt(), undefined);
+    assert.equal(await visible(), undefined);
+    await admin.agent.get('/api/admin/courts').expect(404);
   });
   it('lets staff update court details including description', async () => {
     const { court } = await venue();
@@ -1004,9 +1359,35 @@ describe('arena scope and bookings', () => {
     assert.equal(stored.description, 'Near entrance');
     assert.equal(stored.hourlyRate, 500);
     await player.agent.patch(`/api/courts/${court._id}`).send({ description: 'Hacked' }).expect(403);
+    await staff.agent.patch(`/api/courts/${court._id}`).send({ status: 'maintenance', statusNote: 'Net repair' }).expect(200);
+    const reopened = await staff.agent.patch(`/api/courts/${court._id}`).send({ status: 'available', description: '' }).expect(200);
+    assert.equal(reopened.body.data.statusNote, '');
+    assert.equal(reopened.body.data.description, '');
   });
-  it('lets staff tag bookings with player colors', async () => {
+  it('blocks staff from moving online bookings but allows walk-in moves', async () => {
     const { court } = await venue();
+    const player = await account();
+    const staff = await account(['staff']);
+    const move = input => ({ courtId: input.courtId, startAt: input.endAt, endAt: new Date(new Date(input.endAt).getTime() + 3600000).toISOString() });
+    const online = await player.agent.post('/api/bookings').send(slot(court)).expect(201);
+    await staff.agent.patch(`/api/bookings/${online.body.data._id}`).send(move(slot(court))).expect(403);
+    assert.equal((await models.bookings.findById(online.body.data._id).lean()).status, 'pending');
+    const manual = await staff.agent.post('/api/bookings/walk-in').send({ ...move(slot(court)), guestName: 'Move Me' }).expect(201);
+    await staff.agent.patch(`/api/bookings/${manual.body.data._id}`).send(move(move(slot(court)))).expect(200);
+  });
+  it('shows listed tournaments with court blocks as ongoing in the calendar', async () => {
+    const { court } = await venue();
+    const player = await account();
+    const organizer = await account();
+    const input = slot(court);
+    const tournament = await models.tournaments.create({ organizerId: organizer.user._id, name: 'Listed Cup', status: 'open' });
+    await models.court_blocks.create({ tournamentId: tournament._id, courtId: court._id, startAt: new Date(input.startAt), endAt: new Date(input.endAt), status: 'active' });
+    const date = new Date(new Date(input.startAt).getTime() + 8 * 3600000).toISOString().slice(0, 10);
+    const res = await player.agent.get(`/api/bookings/availability?date=${date}`).expect(200);
+    assert.ok(res.body.ongoingTournaments.some(event => event.name === 'Listed Cup'));
+    assert.ok(res.body.data.flatMap(court => court.slots).some(slot => slot.state === 'tournament' && String(slot.tournamentId) === String(tournament._id)));
+  });
+  it('lets staff tag bookings with player colors', async () => {    const { court } = await venue();
     const member = await account();
     const staff = await account(['staff']);
     const booking = await staff.agent.post('/api/bookings/walk-in').send({ ...slot(court), playerEmail: member.user.email }).expect(201);
@@ -1291,11 +1672,35 @@ describe('tournament module — slice 1', () => {
     assert.equal(res.body.data.name, 'Test Cup 2026');
   });
 
+  const anyCategory = { type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 32, format: 'single_elimination' };
+
   async function pickleballOrganizer() {
     const created = await organizer();
     await models.users.updateOne({ _id: created.user._id }, { $set: { organizerSport: 'pickleball' } });
     return created;
   }
+
+  it('lets an organizer without a saved sport choose it once', async () => {
+    const { agent, user } = await organizer();
+    const before = (await agent.get('/api/auth/me').expect(200)).body.data;
+    assert.equal(before.organizerSport, 'badminton');
+    assert.equal(before.organizerSportChosen, false);
+
+    await agent.patch('/api/organizer/sport').send({ sport: 'tennis' }).expect(400);
+    const chosen = await agent.patch('/api/organizer/sport').send({ sport: 'pickleball' }).expect(200);
+    assert.equal(chosen.body.data.organizerSport, 'pickleball');
+    const after = (await agent.get('/api/auth/me').expect(200)).body.data;
+    assert.equal(after.organizerSport, 'pickleball');
+    assert.equal(after.organizerSportChosen, true);
+    assert.equal((await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data.sport, 'pickleball');
+
+    // Locked once saved: switching goes through staff/admin.
+    await agent.patch('/api/organizer/sport').send({ sport: 'badminton' }).expect(409);
+    assert.equal((await models.users.findById(user._id).lean()).organizerSport, 'pickleball');
+
+    const player = await account(['player']);
+    await player.agent.patch('/api/organizer/sport').send({ sport: 'pickleball' }).expect(403);
+  });
 
   it('creates tournaments only in the organizer sport and filters public lists by sport', async () => {
     const { agent, user } = await organizer();
@@ -1475,6 +1880,15 @@ describe('tournament module — slice 1', () => {
     await request(app).post('/api/tournaments').send(minTournament).expect(401);
   });
 
+  it('guest tournament list needs no session, validates sport and hides drafts', async () => {
+    const { agent } = await organizer();
+    await agent.post('/api/tournaments').send(minTournament).expect(201);
+    await request(app).get('/api/public/tournaments?sport=tennis').expect(400);
+    const listed = (await request(app).get('/api/public/tournaments?sport=badminton').expect(200)).body.data;
+    // A fresh tournament is a draft, so guests do not see it.
+    assert.deepEqual(listed, []);
+  });
+
   it('organizer can edit a draft tournament', async () => {
     const { agent } = await organizer();
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
@@ -1484,8 +1898,10 @@ describe('tournament module — slice 1', () => {
 
   it('organizer cannot edit fields on a published (open) tournament', async () => {
     const { agent } = await organizer();
+    const fan = await account();
     const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
     await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    assert.equal(await models.notifications.countDocuments({ userId: fan.user._id, title: 'New tournament', 'related.tournamentId': created._id }), 1);
     const res = await agent.patch(`/api/tournaments/${created._id}`).send({ venue: 'Changed Venue' }).expect(409);
     assert.ok(res.body.error.message.toLowerCase().includes('draft'));
   });
@@ -1495,6 +1911,25 @@ describe('tournament module — slice 1', () => {
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     const res = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(422);
     assert.ok(res.body.error.message.includes('venue'));
+  });
+
+  it('refuses to publish a pickleball tournament with no categories, but not a badminton one', async () => {
+    const { agent } = await pickleballOrganizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    const empty = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(422);
+    assert.equal(empty.body.error.message, 'Add at least one category before publishing');
+    assert.equal((await models.tournaments.findById(created._id).lean()).status, 'draft');
+
+    await agent.post(`/api/tournaments/${created._id}/categories`).send(anyCategory).expect(201);
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    const { agent: player } = await account(['player']);
+    const visible = (await player.get(`/api/tournaments/${created._id}`).expect(200)).body.data;
+    assert.equal(visible.sport, 'pickleball');
+    assert.equal(visible.categories.length, 1);
+
+    const { agent: badmintonAgent } = await organizer();
+    const badminton = (await badmintonAgent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    await badmintonAgent.patch(`/api/tournaments/${badminton._id}`).send({ status: 'open' }).expect(200);
   });
 
   it('organizer can publish (draft->open) a complete tournament', async () => {
@@ -1877,9 +2312,9 @@ describe('tournament module — slice 2', () => {
       ...basics, middleName: '', suffix: '', address: COMPLETE_ADDRESS, phone: '09171234567', team: '', birthdateConfirmed: true,
     }).expect(201);
     const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === noId.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     const noTeam = await noId.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
     assert.equal(noTeam.body.data.teamName, 'None');
   });
@@ -1929,9 +2364,9 @@ describe('tournament module — slice 2', () => {
       address: COMPLETE_ADDRESS, phone: '09171234567', birthdateConfirmed: true,
     }).expect(201);
     const admin = await account(['superadmin']);
-    const queue = await admin.agent.get('/api/admin/verifications?status=pending').expect(200);
+    const queue = await admin.agent.get('/api/staff/verifications?status=pending').expect(200);
     const target = queue.body.data.find(item => item.email === minor.user.email);
-    await admin.agent.post(`/api/admin/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
+    await admin.agent.post(`/api/staff/verifications/${target.id}/decision`).send({ action: 'approve' }).expect(200);
     const created = await minor.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
     assert.equal(created.body.data.status, 'under_review');
   });
@@ -2148,6 +2583,10 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     await admin.agent.get('/api' + link).expect(403);
     const thumb = await organizer.agent.get('/api' + link).expect(200);
     assert.equal((await sharp(thumb.body).metadata()).width, 96);
+    // A thumbnail in a list is not audited; opening the full picture is.
+    assert.equal(await models.admin_audit.countDocuments({ action: 'profile_picture_viewed', actorId: organizer.user._id, targetId: player.user._id }), 0);
+    const fullLink = (await organizer.agent.get(base + '/url?size=full&entryId=' + entry._id).expect(200)).body.data.path;
+    await organizer.agent.get('/api' + fullLink).expect(200);
     assert.equal(await models.admin_audit.countDocuments({ action: 'profile_picture_viewed', actorId: organizer.user._id, targetId: player.user._id }), 1);
     const adminLink = (await admin.agent.get(base + '/url').expect(200)).body.data.path;
     await admin.agent.get('/api' + adminLink).expect(200);

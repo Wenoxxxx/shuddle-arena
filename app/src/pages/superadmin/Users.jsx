@@ -1,4 +1,5 @@
 import { playerName } from '../../../../shared/player-name.mjs';
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { CalendarDays, Shield, UserRound, Users, Volleyball } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -11,6 +12,7 @@ import { Label } from '../../components/ui/label';
 import { TableCell, TableRow } from '../../components/ui/table';
 import { Textarea } from '../../components/ui/textarea';
 import SearchInput from '../../components/shared/SearchInput';
+import UserAvatar from '../../components/profile/UserAvatar';
 import { Skeleton } from '../../components/ui/skeleton';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
@@ -22,12 +24,24 @@ import DataTable from '../../components/shared/DataTable';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
 import { adminApi, staffApi } from '../../lib/api';
 import { SPORT_OPTIONS } from '../../lib/sports';
+import { prefetchPictures } from '../../hooks/use-picture-url';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 
 const roles = ['player', 'court_owner', 'staff', 'tournament_organizer', 'superadmin'];
-const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'deleted', label: 'Deactivated' }];
+// Roles are exclusive except organizer, which always rides on a player account.
+const roleSelection = (role, checked) => role === 'tournament_organizer'
+  ? (checked ? ['player', role] : ['player'])
+  : (checked ? [role] : []);
+const statusOptions = [{ value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }];
 const staffStatusOptions = [{ value: 'active', label: 'Active' }, { value: 'invited', label: 'Invited' }, { value: 'inactive', label: 'Inactive' }];
+
+/** One page of accounts, with their pictures ready before the rows show. */
+async function loadUsers(page) {
+  const result = await adminApi.users(page, 10);
+  await prefetchPictures(result.data.map(user => user._id));
+  return result;
+}
 
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
@@ -46,7 +60,6 @@ export default function UsersPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [roleFilter, setRoleFilter] = useState('all');
-  const [message, setMessage] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [assignments, setAssignments] = useState(new Map());
   const [staffStatus, setStaffStatus] = useState('');
@@ -63,7 +76,7 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true;
-    adminApi.users(page).then(result => { if (active) { setUsers(result.data); setMeta(result.meta); setError(''); } })
+    loadUsers(page).then(result => { if (active) { setUsers(result.data); setMeta(result.meta); setError(''); } })
       .catch(failure => { if (active) setError(failure.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -85,25 +98,41 @@ export default function UsersPage() {
   }, []);
 
   const goPage = next => { setLoading(true); setPage(next); };
-  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setOrganizerSport(user.organizerSport ?? 'badminton'); setReason(''); setMessage(''); setError(''); setStaffStatus(assignments.get(String(user._id))?.status ?? ''); };
+  const edit = user => { setSelected(user); setStatus(user.status); setSelectedRoles(user.roles.filter(role => roles.includes(role))); setOrganizerSport(user.organizerSport ?? 'badminton'); setReason(''); setError(''); setStaffStatus(assignments.get(String(user._id))?.status ?? ''); };
   const submit = async () => {
     setBusy(true);
     try {
       await adminApi.updateUser(selected._id, {
-        status, roles: selectedRoles, reason,
+        // Only send a changed status: pending is shown but cannot be set by hand.
+        ...(status !== selected.status && { status }), roles: selectedRoles, reason,
         ...(selectedRoles.includes('tournament_organizer') ? { organizerSport } : {}),
       });
       if (assignment && staffStatus !== assignment.status) await staffApi.update(assignment._id, { status: staffStatus });
-      const result = await adminApi.users(page);
-      setUsers(result.data);
-      setMeta(result.meta);
-      setSelected(null);
-      setError('');
-      setMessage('Account changes saved and recorded in audit history.');
-      adminApi.userStats().then(summary => setStats(summary.data)).catch(() => setStats(null));
-      loadAssignments().catch(() => {});
+      await refresh('Account changes saved and recorded in audit history.');
     } catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
+  };
+  const refresh = async text => {
+    const result = await loadUsers(page);
+    setUsers(result.data);
+    setMeta(result.meta);
+    setSelected(null);
+    setError('');
+    toast.success(text);
+    adminApi.userStats().then(summary => setStats(summary.data)).catch(() => setStats(null));
+    loadAssignments().catch(() => {});
+  };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await adminApi.deleteUser(selected._id, { reason });
+      await refresh('Account permanently deleted and recorded in audit history.');
+    } catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+  const confirmDelete = () => {
+    if (reason.trim().length < 5) setError('Enter a reason of at least 5 characters before deleting.');
+    else { setError(''); setVerifying('delete'); }
   };
 
   const save = async event => {
@@ -124,7 +153,6 @@ export default function UsersPage() {
       </>}
     </div>
     {error && !selected && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {message && <p role="status" className="rounded-xl border border-brand-accent/20 bg-brand-accent/5 p-3 text-sm">{message}</p>}
     <Card>
       <CardHeader>
         <CardTitle>Account directory</CardTitle>
@@ -147,7 +175,7 @@ export default function UsersPage() {
             const fullName = playerName(user.profile);
             return <TableRow key={user._id} className="hover:bg-brand-accent/5">
               <TableCell className="px-3"><div className="flex items-center gap-3">
-                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-accent/10 text-xs font-semibold uppercase text-brand-accent">{(fullName || user.email).slice(0, 2)}</span>
+                <UserAvatar subjectId={user._id} name={fullName || user.email} profile={user.profile} className="size-9 text-xs" />
                 <div className="min-w-0"><p className="text-sm font-semibold text-card-foreground">{fullName || 'Unnamed account'}</p><p className="break-all text-xs text-muted-foreground">{user.email}</p></div>
               </div></TableCell>
               <TableCell className="px-3 whitespace-normal"><div className="flex flex-wrap gap-1">{user.roles.map(role => <Badge key={role} variant="outline" className="capitalize">{role.replaceAll('_', ' ')}{role === 'staff' && assignments.get(String(user._id)) ? ` · ${assignments.get(String(user._id)).status}` : ''}</Badge>)}</div></TableCell>
@@ -171,10 +199,10 @@ export default function UsersPage() {
             <div className="md:col-span-2"><EditLockNotice lock={lock} /></div>
             {error && <p role="alert" className="text-sm text-destructive md:col-span-2">{error}</p>}
             <div className="grid content-start gap-4">
-              <div className="grid gap-2"><Label>Account status</Label><FormSelect label="Account status" value={status} onValueChange={setStatus} options={statusOptions} /></div>
+              <div className="grid gap-2"><Label>Account status</Label><FormSelect label="Account status" value={status} onValueChange={setStatus} options={selected.status === 'pending' ? [{ value: 'pending', label: 'Pending' }, ...statusOptions] : statusOptions} /></div>
               <fieldset className="grid gap-1 rounded-xl border border-border p-3">
                 <legend className="px-1 text-sm font-medium">Roles</legend>
-                {roles.map(role => <Label key={role} className="cursor-pointer gap-3 rounded-lg px-2 py-2 font-normal capitalize transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(current => checked ? [...current, role] : current.filter(item => item !== role))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</Label>)}
+                {roles.map(role => <Label key={role} className="cursor-pointer gap-3 rounded-lg px-2 py-2 font-normal capitalize transition-colors hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/50"><Checkbox checked={selectedRoles.includes(role)} onCheckedChange={checked => setSelectedRoles(roleSelection(role, checked))} className="size-5 rounded-md" />{role.replaceAll('_', ' ')}</Label>)}
                 {selectedRoles.includes('superadmin') && <p className="px-2 pt-1 text-xs text-amber-700">Superadmin has full platform access. Saving requires an email code and the admin PIN.</p>}
               </fieldset>
               {selectedRoles.includes('tournament_organizer') && <div className="grid gap-2"><Label>Organizer sport</Label><FormSelect label="Organizer sport" value={organizerSport} onValueChange={setOrganizerSport} options={SPORT_OPTIONS} /><p className="text-xs text-muted-foreground">The organizer can only create tournaments for this sport.</p></div>}
@@ -186,13 +214,15 @@ export default function UsersPage() {
             </div>
           </DialogBody>
           <DialogFooter>
+            <Button type="button" variant="destructive" className="sm:mr-auto" disabled={busy || !lock.canEdit} onClick={confirmDelete}>Delete account</Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(null)}>Cancel</Button>
             <Button type="submit" disabled={busy || !lock.canEdit || selectedRoles.length === 0}>{busy ? 'Saving…' : 'Save changes'}</Button>
           </DialogFooter>
         </form>}
-        {selected && verifying && (selectedRoles.includes('superadmin')
-          ? <SecondFactorDialog title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
-          : <SecondFactorDialog title={`Grant staff access to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />)}
+        {selected && verifying === 'delete' && <SecondFactorDialog purpose="account_deletion" title={`Permanently delete ${selected.email}? This cannot be undone.`} onClose={() => setVerifying(false)} onVerified={remove} />}
+        {selected && verifying === true && (selectedRoles.includes('superadmin')
+          ? <SecondFactorDialog purpose="grant_superadmin" title={`Grant superadmin to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />
+          : <SecondFactorDialog purpose="grant_staff" title={`Grant staff access to ${selected.email}?`} onClose={() => setVerifying(false)} onVerified={submit} />)}
       </DialogContent>
     </Dialog>
   </Page>;
