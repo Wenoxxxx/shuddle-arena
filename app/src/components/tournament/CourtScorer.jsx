@@ -53,30 +53,29 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
     return (
       <div key={`${side}-${bottom}`} className={cn(
         'grid min-h-36 place-content-center gap-2 p-3 text-center sm:min-h-44',
-        serving ? 'bg-[#d2553f] text-white' : 'bg-[#1e1f1e] text-[#ececec]',
-        receiving && 'ring-[3px] ring-inset ring-[#2dd4bf]',
+        serving ? 'bg-[#9bbd9f] text-[#14211a]' : 'bg-white text-[#14211a]',
       )}>
         {showName && <span className="break-words text-base font-semibold sm:text-lg">{names.get(String(id))}</span>}
-        {serving && <span className="text-xs font-bold uppercase tracking-widest">Serving</span>}
-        {receiving && <span className="text-xs font-bold uppercase tracking-widest text-[#2dd4bf]">Receiving</span>}
+        {serving && <span className="text-xs font-bold uppercase tracking-widest text-[#0f6b1e]">Serving</span>}
+        {receiving && <span className="text-xs font-bold uppercase tracking-widest text-[#0f6b1e]">Receiving</span>}
       </div>
     );
   };
   const rail = side => <Button type="button" aria-label={`Point for ${sideName(side)}`} disabled={scoringLocked}
-    onClick={() => onPoint(side)} className="min-h-36 text-3xl font-bold sm:min-h-44">+1</Button>;
+    onClick={() => onPoint(side)} className="min-h-36 bg-[#0f6b1e] text-3xl font-bold text-white hover:bg-[#0b5518] sm:min-h-44">+1</Button>;
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-card p-3 select-none">
       <div className="grid grid-cols-[minmax(56px,88px)_minmax(0,1fr)_minmax(56px,88px)] items-center gap-3">
         {rail(leftSide)}
-        <div className="grid min-w-0 overflow-hidden rounded-lg bg-[#0b0c0b]">
+        <div className="grid min-w-0 overflow-hidden rounded-lg">
           <div className="grid grid-cols-2 pb-2 text-center">
             {[leftSide, rightSide].map(side => <div key={side}>
-              <p className="font-display text-6xl font-bold tabular-nums text-[#2dd4bf] sm:text-7xl">{points(side)}</p>
-              <p className="text-xs font-semibold uppercase tracking-widest text-[#9a9a9a]">{teamLabel(side)}</p>
+              <p className="font-display text-6xl font-bold tabular-nums text-[#0f6b1e] sm:text-7xl">{points(side)}</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#5e6e64]">{teamLabel(side)}</p>
             </div>)}
           </div>
-          <div className="grid grid-cols-2 gap-[3px] bg-[#bdbdbd]">
+          <div className="grid grid-cols-2 gap-[3px] rounded-lg border border-[#d9e2db] bg-[#d9e2db] p-[3px]">
             {[false, true].flatMap(bottom => [leftSide, rightSide].map(side => cell(side, bottom)))}
           </div>
         </div>
