@@ -152,7 +152,7 @@ non-localhost URI and needs a bcrypt hash of a local demo password passed as
 `SEED_PASSWORD_HASH` (see the file header). Never run it against real data.
 For a real deployment, provision an administrator instead.
 
-Player names accept an optional ID suffix of `Jr.`, `Sr.`, `II`, `III`, `IV`, or `V`. An omitted or empty suffix displays as blank. Duplicate checks compare given name, surname, and birthdate regardless of suffix. The profile `duplicateFlag` (`PATCH /profile`, `db:normalize`) only compares live player-only accounts (`roles` is exactly `["player"]`): deleted accounts and any account that also holds a staff, owner or admin role are never flagged and never flag a player.
+Player names accept an optional ID suffix of `Jr.`, `Sr.`, `II`, `III`, `IV`, or `V`. An omitted or empty suffix displays as blank. Duplicate checks compare given name, surname, and birthdate regardless of suffix. The profile `duplicateFlag` (`PATCH /profile`, `db:normalize`) is stricter: it is set only when first name, last name, middle initial, suffix, birthdate and sex all match (case and spacing ignored; a blank field matches only a blank), since people can share a name and birthday. It only compares live player-only accounts (`roles` is exactly `["player"]`): deleted accounts and any account that also holds a staff, owner or admin role are never flagged and never flag a player.
 
 ## Calling the API
 
@@ -248,7 +248,7 @@ revocation takes effect immediately. Identity never includes password hashes.
 | Method/path | Access | Body/result |
 | --- | --- | --- |
 | `GET /profile` | Signed in | Own profile, documents and completeness flags |
-| `PATCH /profile` | Signed in | Partial `firstName,lastName,middleName,middleInitial,suffix,birthdate,sex,address,phone,team`. Identity fields (`firstName,lastName,middleName,middleInitial,suffix,sex,birthdate`) are locked while verification is `pending`/`verified` (409 `FIELD_LOCKED`); `birthdate` can never change once set (409 `BIRTHDATE_LOCKED`) |
+| `PATCH /profile` | Signed in | Partial `firstName,lastName,middleName,middleInitial,suffix,birthdate,sex,address,phone,team`. Identity fields (`firstName,lastName,middleName,middleInitial,suffix,sex,birthdate`) are locked while verification is `pending`/`verified` (409 `FIELD_LOCKED`); `birthdate` can never change once set (409 `BIRTHDATE_LOCKED`; resending the stored date is accepted) |
 | `GET /profile/documents` | Signed in | Own document metadata (no file IDs) |
 | `POST /profile/documents/:kind` | Signed in, multipart | `kind` is `valid_id`, `guardian_id`, `birth_certificate`, `school_id`, `marriage_certificate`, `court_order`, `corrected_birth_certificate` or `new_valid_id`; file under `file`. Identity documents are locked while verification is `pending`/`verified` (409 `DOCUMENT_LOCKED`) |
 | `GET /profile/documents/:kind/url` | Signed in | Short-lived signed content URL |
