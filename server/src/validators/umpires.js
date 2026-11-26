@@ -78,19 +78,7 @@ export const liveStreamQuery = z.object({
   match: id.optional(),
   tournament: z.union([id, z.array(id)]).optional(),
 }).strict().refine(value => value.match || value.tournament, 'Subscribe to a match or a tournament');
-export const resultInput = z.object({
-  assignmentId: id,
-  expectedSequence: z.number().int().nonnegative(),
-  outcomeType: z.enum(['NORMAL', 'WALKOVER', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT']),
-  winnerSide: z.enum(['A', 'B']).nullable().optional(),
-  games: z.array(z.object({
-    a: z.number().int().min(0).max(200),
-    b: z.number().int().min(0).max(200),
-  }).strict()).max(3).optional(),
-  reason: z.string().trim().max(500).optional(),
-  confirm: z.boolean().default(false),
-  resetDownstream: z.boolean().default(false),
-}).strict().superRefine((value, context) => {
+export const resultRefine = (value, context) => {
   if (value.outcomeType === 'NORMAL' && !value.games?.length) {
     context.addIssue({ code: 'custom', path: ['games'], message: 'Normal result needs per-game scores' });
   }
@@ -106,4 +94,18 @@ export const resultInput = z.object({
   if (value.outcomeType === 'RETIRED' && !value.reason?.trim()) {
     context.addIssue({ code: 'custom', path: ['reason'], message: 'Retirement needs a reason' });
   }
-});
+};
+
+/** Organizer-only correction: no umpire assignment, but a logged reason is required. */
+export const organizerCorrectionInput = z.object({
+  expectedSequence: z.number().int().nonnegative(),
+  outcomeType: z.enum(['NORMAL', 'WALKOVER', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT']),
+  winnerSide: z.enum(['A', 'B']).nullable().optional(),
+  games: z.array(z.object({
+    a: z.number().int().min(0).max(200),
+    b: z.number().int().min(0).max(200),
+  }).strict()).max(3).optional(),
+  reason: z.string().trim().min(1).max(500),
+  confirm: z.boolean().default(false),
+  resetDownstream: z.boolean().default(false),
+}).strict().superRefine(resultRefine);

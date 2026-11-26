@@ -4,7 +4,7 @@ import { validate } from '../middleware/validate.js';
 import { limit } from '../middleware/security.js';
 import {
   assignmentActionInput, assignmentIdQuery, coinTossInput, defaultArrivedInput, defaultOverrideInput, defaultTimerInput,
-  liveMatchesQuery, managerMatchesQuery, matchStartInput, resultInput,
+  liveMatchesQuery, managerMatchesQuery, matchStartInput, organizerCorrectionInput,
   retirementInput, scoreActionInput, scoreInput, umpireAssignmentQuery,
   umpireEligibilityQuery, umpireInviteInput, umpirePlayerQuery, umpireRegenerateInput,
   umpireUnlockInput,
@@ -32,8 +32,7 @@ export function umpireRouter(models, connection, auth) {
   router.post('/tournaments/:id/umpire-assignments/:assignmentId/code-sent',
     ...manager, validate(assignmentActionInput), controller.codeSent);
   router.get('/organizer/matches', ...manager, query(managerMatchesQuery), controller.managerMatches);
-  router.post('/umpire/matches/:matchId/result', ...player, validate(resultInput), controller.umpireResult);
-  router.patch('/umpire/matches/:matchId/correction', ...player, validate(resultInput), controller.umpireCorrect);
+  router.patch('/tournaments/:id/matches/:matchId/correction', ...manager, validate(organizerCorrectionInput), controller.organizerCorrect);
   router.post('/umpire/matches/:matchId/withdraw', ...player, validate(retirementInput), controller.withdraw);
 
   router.get('/umpire/assignments', ...player, controller.myAssignments);

@@ -446,8 +446,8 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/revoke` | Linked organizer/admin | `{}` |
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/code-sent` | Linked organizer/admin | `{}`; records manual code delivery |
 | `GET /organizer/matches` | Linked organizer/admin | Read-only monitor. Required `tournamentId`; optional `status`, `q` (player or team) and pagination. Organizers cannot enter or change scores |
-| `POST /umpire/matches/:matchId/result` | Assigned, unlocked umpire | `{assignmentId,expectedSequence,outcomeType,winnerSide?,games?,reason?}` (reason required for retirement and disqualification); `403` if another umpire owns the match |
-| `PATCH /umpire/matches/:matchId/correction` | Assigned, unlocked umpire | Correct a result within 10 minutes and before the next court match or fed match starts; `COMPLETED` matches otherwise final |
+| `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
+| `PATCH /tournaments/:id/matches/:matchId/correction` | Linked organizer/admin | Organizer-only correction of a completed match; `{expectedSequence,outcomeType,winnerSide?,games?,reason}` with a required reason that is logged to the audit trail. Manual umpire result entry was removed: umpires score point by point |
 | `GET /umpire/assignments` | Player | Own invitations and active assignments |
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
@@ -461,8 +461,10 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /umpire/matches/:matchId/prompt` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
 | `POST /umpire/matches/:matchId/retire` | Assigned player after unlock | Losing side and required reason |
-| `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both"}` |
-| `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both",absentPlayerId?}`; starts the organizer-configured no-show window (default 5 minutes) at scheduled time. `absentPlayerId` names the missing partner when only part of a doubles side is absent |
+| `POST /umpire/matches/:matchId/default-arrived` | Assigned player after unlock | `{assignmentId,expectedSequence}`; player arrived, clears the running timer |
+| `POST /tournaments/:id/matches/:matchId/default-override` | Linked organizer/admin | `{note?}`; lets a partially absent doubles pair play on, clears the timer, logs `default_overridden` |
+| `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}`; records the automatic walkover once the timer expires (timers also expire on their own via the job run) |
 | `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only. Each row has `sport` and, for pickleball, `serve {side, serverNumber, call, timeoutsUsed}` (no player ids) |
 | `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport` and the pickleball `serve` block |
