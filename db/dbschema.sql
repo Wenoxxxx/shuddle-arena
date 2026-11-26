@@ -628,7 +628,7 @@ CREATE TABLE IF NOT EXISTS `score_events` (
   `sequence` INT NOT NULL,
   `actor_id` CHAR(24) NOT NULL,
   `umpire_assignment_id` CHAR(24) NULL,
-  `action` ENUM('start','resume','coin_toss','point','undo','interval','change_ends','next_game','timeout','default_timer','player_arrived','withdrawn','retired','walkover','double_default','disqualified','completed','correction') NOT NULL,
+  `action` ENUM('start','resume','coin_toss','point','undo','interval','change_ends','next_game','timeout','default_timer','default_expired','player_arrived','withdrawn','retired','walkover','double_default','disqualified','completed','correction') NOT NULL,
   `side` ENUM('A','B') NULL,
   `reverses_sequence` INT NULL,
   `before` TEXT NOT NULL,
