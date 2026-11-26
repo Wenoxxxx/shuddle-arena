@@ -448,6 +448,17 @@ const collections = {
       description: { bsonType: 'string' },
       rules: { bsonType: 'string' },
       posterUrl: { bsonType: 'string', description: 'URL to poster image' },
+      posterImage: {
+        bsonType: 'object',
+        description: 'Uploaded poster file; posterUrl serves it when present',
+        properties: {
+          fileId: { bsonType: 'objectId' },
+          contentType: { bsonType: 'string' },
+          size: { bsonType: 'int' },
+          originalName: { bsonType: 'string' },
+          uploadedAt: { bsonType: 'date' }
+        }
+      },
       startsAt: { bsonType: ['date', 'null'] },
       endsAt: { bsonType: ['date', 'null'] },
       startTime: { bsonType: 'string', description: 'HH:mm in Asia/Manila' },
@@ -461,6 +472,17 @@ const collections = {
         bsonType: 'object',
         properties: {
           gcashQrUrl: { bsonType: 'string' },
+          qrImage: {
+            bsonType: 'object',
+            description: 'Uploaded GCash QR file; gcashQrUrl serves it when present',
+            properties: {
+              fileId: { bsonType: 'objectId' },
+              contentType: { bsonType: 'string' },
+              size: { bsonType: 'int' },
+              originalName: { bsonType: 'string' },
+              uploadedAt: { bsonType: 'date' }
+            }
+          },
           bankDetails: { bsonType: 'string' },
           paymentDeadline: { bsonType: ['date', 'null'] },
           reminderLeadHours: { bsonType: ['int', 'null'], description: 'Send one payment reminder this many hours before the deadline (default 24)' },

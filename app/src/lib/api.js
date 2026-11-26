@@ -161,6 +161,16 @@ export const tournamentApi = {
   deleteCategory: (id, catId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'DELETE' }),
   organizers: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers`),
   addCoManager: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/co-managers`, { method: 'POST', body: { userId } }),
+  uploadPoster: (id, file) => {
+    const form = new FormData();
+    form.append('poster', file);
+    return apiRequest(`/tournaments/${encodeURIComponent(id)}/poster`, { method: 'POST', body: form });
+  },
+  uploadPaymentQr: (id, file) => {
+    const form = new FormData();
+    form.append('qr', file);
+    return apiRequest(`/tournaments/${encodeURIComponent(id)}/payment-qr`, { method: 'POST', body: form });
+  },
   revokeOrganizer: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers/${encodeURIComponent(userId)}/revoke`, { method: 'PATCH', body: {} }),
   searchUsers: q => apiRequest(`/users/search?${new URLSearchParams({ q })}`),
 };

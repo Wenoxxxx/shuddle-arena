@@ -20,6 +20,7 @@ import {
 } from '../services/documents.js';
 import { runDuePaymentJobs } from '../services/tournament-payments.js';
 import { resolveTeam } from '../services/teams.js';
+import { storeTournamentImage, removeTournamentImage, openTournamentMediaStream } from '../services/tournament-media.js';
 import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
 import { notifyUsers } from '../services/notifications.js';
 import { organizerCanCancel } from '../services/withdrawals.js';
@@ -43,6 +44,25 @@ function assertVerifiedPlayer(user, action = 'requesting organizer access') {
       ? `Your Tournament Player verification was rejected. Resubmit it before ${action}.`
       : `Complete Tournament Player verification before ${action}.`;
   fail(403, 'VERIFICATION_REQUIRED', message);
+}
+
+/** Tournament detail visibility: managers and admins see drafts, everyone else public statuses. */
+async function viewableTournament(models, user, tournamentId) {
+  let tournament = null;
+  if (user && (isAdmin(user) || user.roles.includes('tournament_organizer'))) {
+    const hasAccess = isAdmin(user) ||
+      await models.tournament_organizers.exists({
+        tournamentId, userId: user._id, status: { $ne: 'revoked' },
+      });
+    if (hasAccess) tournament = await models.tournaments.findById(tournamentId).lean();
+  }
+  if (!tournament) {
+    tournament = await models.tournaments.findOne({
+      _id: tournamentId, status: { $in: publicStatuses },
+    }).lean();
+  }
+  if (!tournament) fail(404, 'NOT_FOUND', 'Tournament not found');
+  return tournament;
 }
 
 /** Minimal player identity for organizer-facing registration lists. */
@@ -579,6 +599,96 @@ export function createTournamentsController(models, connection, config) {
         targetType: 'tournament', action: 'tournament_deleted', reason: tournament.name,
       });
       res.status(204).end();
+    },
+
+    // ── Organizer: tournament images (poster, GCash QR) ───────────────────────
+
+    postTournamentPoster: async (req, res) => {
+      const tournament = await tournamentAccess(models, req.user, req.params.id);
+      if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournaments can have their details edited');
+      if (!req.file) fail(422, 'VALIDATION_ERROR', 'Choose a poster image to upload');
+      let image;
+      try {
+        image = await storeTournamentImage({
+          connection, file: req.file, tournamentId: tournament._id, kind: 'poster',
+        });
+      } catch (error) {
+        if (error?.code === 'INVALID_IMAGE') fail(422, 'INVALID_IMAGE', error.message);
+        throw error;
+      }
+      const updated = await models.tournaments.findOneAndUpdate(
+        { _id: tournament._id },
+        { $set: {
+          posterImage: image,
+          posterUrl: `/api/tournaments/${tournament._id}/poster/content`,
+        } },
+        { new: true, runValidators: true },
+      ).lean();
+      await removeTournamentImage(connection, tournament.posterImage?.fileId);
+      recordActivity(models, {
+        actorId: req.user._id, targetId: tournament._id,
+        targetType: 'tournament', action: 'tournament_poster_uploaded',
+      });
+      res.status(201).json({ data: updated });
+    },
+
+    getTournamentPosterContent: async (req, res) => {
+      const tournament = await viewableTournament(models, req.user, id.parse(req.params.id));
+      if (!tournament.posterImage?.fileId) fail(404, 'NOT_FOUND', 'No poster uploaded for this tournament');
+      res.set({
+        'Content-Type': tournament.posterImage.contentType,
+        'Content-Disposition': `inline; filename="${String(tournament.posterImage.originalName || 'poster').replace(/["\r\n]/g, '')}"`,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      openTournamentMediaStream(connection, tournament.posterImage.fileId).on('error', () => {
+        if (!res.headersSent) res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Poster file not found' } });
+        else res.destroy();
+      }).pipe(res);
+    },
+
+    postTournamentPaymentQr: async (req, res) => {
+      const tournament = await tournamentAccess(models, req.user, req.params.id);
+      if (tournament.status !== 'draft') fail(409, 'CONFLICT', 'Only draft tournaments can have their details edited');
+      if (!req.file) fail(422, 'VALIDATION_ERROR', 'Choose a GCash QR image to upload');
+      let image;
+      try {
+        image = await storeTournamentImage({
+          connection, file: req.file, tournamentId: tournament._id, kind: 'payment_qr',
+        });
+      } catch (error) {
+        if (error?.code === 'INVALID_IMAGE') fail(422, 'INVALID_IMAGE', error.message);
+        throw error;
+      }
+      const updated = await models.tournaments.findOneAndUpdate(
+        { _id: tournament._id },
+        { $set: {
+          'payment.qrImage': image,
+          'payment.gcashQrUrl': `/api/tournaments/${tournament._id}/payment-qr/content`,
+        } },
+        { new: true, runValidators: true },
+      ).lean();
+      await removeTournamentImage(connection, tournament.payment?.qrImage?.fileId);
+      recordActivity(models, {
+        actorId: req.user._id, targetId: tournament._id,
+        targetType: 'tournament', action: 'tournament_qr_uploaded',
+      });
+      res.status(201).json({ data: updated });
+    },
+
+    getTournamentPaymentQrContent: async (req, res) => {
+      const tournament = await viewableTournament(models, req.user, id.parse(req.params.id));
+      if (!tournament.payment?.qrImage?.fileId) fail(404, 'NOT_FOUND', 'No GCash QR uploaded for this tournament');
+      res.set({
+        'Content-Type': tournament.payment.qrImage.contentType,
+        'Content-Disposition': `inline; filename="${String(tournament.payment.qrImage.originalName || 'gcash-qr').replace(/["\r\n]/g, '')}"`,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      openTournamentMediaStream(connection, tournament.payment.qrImage.fileId).on('error', () => {
+        if (!res.headersSent) res.status(404).json({ error: { code: 'NOT_FOUND', message: 'QR file not found' } });
+        else res.destroy();
+      }).pipe(res);
     },
 
     // ── Organizer: categories ─────────────────────────────────────────────────
