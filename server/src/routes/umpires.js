@@ -3,7 +3,7 @@ import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { limit } from '../middleware/security.js';
 import {
-  assignmentActionInput, assignmentIdQuery, coinTossInput, defaultTimerInput,
+  assignmentActionInput, assignmentIdQuery, coinTossInput, defaultArrivedInput, defaultOverrideInput, defaultTimerInput,
   liveMatchesQuery, managerMatchesQuery, matchStartInput, resultInput,
   retirementInput, scoreActionInput, scoreInput, umpireAssignmentQuery,
   umpireEligibilityQuery, umpireInviteInput, umpirePlayerQuery, umpireRegenerateInput,
@@ -51,6 +51,8 @@ export function umpireRouter(models, connection, auth) {
   router.post('/umpire/matches/:matchId/prompt', ...player, validate(scoreActionInput), controller.resolvePrompt);
   router.post('/umpire/matches/:matchId/retire', ...player, validate(retirementInput), controller.retirement);
   router.post('/umpire/matches/:matchId/default-timer', ...player, validate(defaultTimerInput), controller.defaultTimer);
+  router.post('/umpire/matches/:matchId/default-arrived', ...player, validate(defaultArrivedInput), controller.defaultArrived);
+  router.post('/tournaments/:id/matches/:matchId/default-override', ...manager, validate(defaultOverrideInput), controller.defaultOverride);
   router.post('/umpire/matches/:matchId/default-finalize', ...player, validate(scoreActionInput), controller.defaultFinalize);
   router.post('/umpire/matches/:matchId/complete', ...player, validate(scoreActionInput), controller.complete);
   router.get('/tournaments/:id/live', ...player, query(liveMatchesQuery), controller.liveMatches);

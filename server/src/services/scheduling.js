@@ -17,7 +17,7 @@ export const DEFAULT_SCORING_SETTINGS = Object.freeze({
   roundOverrides: [],
   restRequired: true,
   youreNextMinutes: 30,
-  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
+  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5, defaultTimerMinutes: 5 },
   walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
 });
 const ACTIVE_BOOKINGS = ['pending', 'confirmed', 'checked_in'];

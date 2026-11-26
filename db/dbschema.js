@@ -516,7 +516,8 @@ const collections = {
             properties: {
               wrongAttemptLimit: { bsonType: 'int' },
               cooldownMinutes: { bsonType: 'int' },
-              startEarlyMinutes: { bsonType: 'int' }
+              startEarlyMinutes: { bsonType: 'int' },
+              defaultTimerMinutes: { bsonType: 'int', description: 'No-show default timer length; defaults to 5' }
             }
           },
           walkoverPointCredit: {
@@ -822,7 +823,7 @@ const collections = {
       sequence: { bsonType: 'int' },
       actorId: { bsonType: 'objectId' },
       umpireAssignmentId: { bsonType: ['objectId', 'null'] },
-      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'timeout', 'default_timer', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
+      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'timeout', 'default_timer', 'player_arrived', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
       side: { enum: ['A', 'B', null] },
       reversesSequence: { bsonType: ['int', 'null'] },
       before: { bsonType: 'string' },
@@ -973,6 +974,9 @@ const collections = {
       corrected: { bsonType: 'bool' },
       defaultDueAt: { bsonType: ['date', 'null'] },
       defaultAbsentSide: { enum: ['A', 'B', 'both', null] },
+      defaultAbsentPlayerIds: { bsonType: 'array', items: { bsonType: 'objectId' }, description: 'Missing players when only part of a doubles side shows up' },
+      defaultOverrideBy: { bsonType: ['objectId', 'null'], description: 'Organizer who let a partially absent pair play on' },
+      defaultOverrideAt: { bsonType: ['date', 'null'] },
       registrationIds: { bsonType: 'array', items: { bsonType: 'objectId' }, description: 'Usually 2 entries; TBD = empty until draw' },
       scheduledAt: { bsonType: ['date', 'null'], description: 'Matches page Time column' },
       status: { enum: ['scheduled', 'live', 'completed', 'walkover', 'cancelled', 'bye'] },

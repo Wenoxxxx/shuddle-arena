@@ -1,6 +1,6 @@
 import { id } from '../validators/common.js';
 import { fail } from '../utils/http.js';
-import { createUmpiresService } from '../services/umpires.js';
+import { createUmpiresService, runDefaultTimerExpiryJob } from '../services/umpires.js';
 import { emitLiveScore, liveScoreBus } from '../services/live-scores.js';
 import { liveStreamQuery } from '../validators/umpires.js';
 
@@ -64,13 +64,20 @@ export function createUmpiresController(models, connection) {
       return service.withdraw(req.user,id.parse(req.params.matchId),assignmentId,expectedSequence,losingSide,reason);
     }),
     retirement: scored(req => service.retire(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.losingSide, req.input.reason)),
-    defaultTimer: scored(req => service.startDefaultTimer(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.absentSide)),
+    defaultTimer: scored(req => service.startDefaultTimer(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.absentSide, req.input.absentPlayerId)),
+    defaultArrived: scored(req => service.arriveDefault(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence)),
     defaultFinalize: scored(req => service.finalizeDefault(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence)),
+    defaultOverride: async (req, res) => {
+      const data = await service.overrideDefault(req.user, id.parse(req.params.id), id.parse(req.params.matchId), req.input);
+      res.json({ data });
+    },
     complete: scored(req => service.complete(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence)),
     liveMatches: async (req, res) => {
+      await runDefaultTimerExpiryJob({ models, connection });
       res.json(await service.liveMatches(req.user, id.parse(req.params.id), req.queryInput));
     },
     liveMatch: async (req, res) => {
+      await runDefaultTimerExpiryJob({ models, connection });
       res.json({ data: await service.liveMatch(req.user, id.parse(req.params.matchId)) });
     },
     /** Server-sent events: pushes the fresh snapshot whenever a subscribed match scores. */

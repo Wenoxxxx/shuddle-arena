@@ -56,6 +56,11 @@ export const defaultTimerInput = z.object({
   assignmentId: id,
   expectedSequence: z.number().int().nonnegative(),
   absentSide: z.enum(['A', 'B', 'both']),
+  absentPlayerId: id.optional(),
+}).strict();
+export const defaultArrivedInput = scoreActionInput;
+export const defaultOverrideInput = z.object({
+  note: z.string().trim().max(500).optional(),
 }).strict();
 export const retirementInput = scoreActionInput.extend({
   losingSide: z.enum(['A', 'B']),

@@ -56,6 +56,35 @@ function CoinToss({ match, assignmentId, onSave, busy }) {
 
 const sideLabel = (match, index) => match.sides?.[index]?.names?.join(' / ') || `Side ${index ? 'B' : 'A'}`;
 
+/** Start the default timer, optionally naming which doubles partner is missing. */
+function AbsentControls({ match, busy, onStart }) {
+  const [side, setSide] = useState('A');
+  const [playerId, setPlayerId] = useState('');
+  const players = match.sides?.[side === 'A' ? 0 : 1]?.players ?? [];
+  const start = () => {
+    onStart({ absentSide: side, ...(playerId ? { absentPlayerId: playerId } : {}) });
+    setPlayerId('');
+  };
+  return <div className="space-y-2">
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Absent side">
+      {['A', 'B', 'both'].map(value => <Button key={value} size="sm" variant={side === value ? 'default' : 'outline'} disabled={busy}
+        onClick={() => { setSide(value); setPlayerId(''); }}>
+        {value === 'both' ? 'Both absent' : `Side ${value} absent`}
+      </Button>)}
+    </div>
+    {players.length > 1 && side !== 'both' && (
+      <label className="grid max-w-xs gap-1 text-xs text-muted-foreground">Missing player (optional)
+        <select className="h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground" value={playerId}
+          onChange={event => setPlayerId(event.target.value)}>
+          <option value="">Whole side missing</option>
+          {players.map(player => <option key={String(player.id)} value={String(player.id)}>{player.name}</option>)}
+        </select>
+      </label>
+    )}
+    <div><Button size="sm" variant="outline" disabled={busy} onClick={start}>Start default timer</Button></div>
+  </div>;
+}
+
 /** Final-score entry for a paper-scored match, or a correction of a completed one. */
 function ResultEditor({ match, correction, busy, onSave, onCancel }) {
   const [outcomeType, setOutcomeType] = useState(correction ? match.outcomeType ?? 'NORMAL' : 'NORMAL');
@@ -128,6 +157,7 @@ export default function UmpirePage() {
   const [busy, setBusy] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
   const [retireSide, setRetireSide] = useState(null);
+  const [absentPicker, setAbsentPicker] = useState(false);
   const [warning, setWarning] = useState('');
   const [tick, setTick] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -368,11 +398,7 @@ export default function UmpirePage() {
             <div className="space-y-2">
               <Button className="min-h-14 w-full text-lg" disabled={busy} onClick={() => request('start', {})}>Start match</Button>
               <p className="text-xs text-muted-foreground">If a side is absent, start defaulting time at the scheduled time.</p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'A' })}>Side A absent</Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'B' })}>Side B absent</Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'both' })}>Both absent</Button>
-              </div>
+              <AbsentControls match={selectedMatch} busy={busy} onStart={body => request('startDefault', body)} />
             </div>
           )}
           {selectedMatch.status === 'live' && selectedMatch.scoreState && <Button size="sm" variant="outline" disabled={busy}
@@ -416,17 +442,36 @@ export default function UmpirePage() {
             </div>
             <div className="flex flex-wrap gap-2">
               {['A', 'B'].map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => setRetireSide(side)}>Retire side {side}</Button>)}
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'A' })}>Side A absent</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'B' })}>Side B absent</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'both' })}>Both absent</Button>
+              {!selectedMatch.defaultDueAt && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => setAbsentPicker(pick => !pick)}>
+                  {absentPicker ? 'Hide absent options' : 'Side absent'}
+                </Button>
+              )}
             </div>
+            {absentPicker && !selectedMatch.defaultDueAt && (
+              <AbsentControls match={selectedMatch} busy={busy} onStart={body => { setAbsentPicker(false); request('startDefault', body); }} />
+            )}
           </>}
           {selectedMatch.defaultDueAt && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-center">
             <p className="font-semibold text-amber-900">Defaulting timer: {tick
               ? `${Math.max(0, Math.ceil((new Date(selectedMatch.defaultDueAt) - tick) / 1000))} seconds`
-              : '5 minutes started'}</p>
-            <Button size="sm" className="mt-2" disabled={busy || new Date(selectedMatch.defaultDueAt) > new Date(tick)}
-              onClick={() => request('finalizeDefault', {})}>Record default result</Button>
+              : 'Defaulting time started'}</p>
+            {(() => {
+              const absentIds = (selectedMatch.defaultAbsentPlayerIds ?? []).map(String);
+              const names = [];
+              for (const side of selectedMatch.sides ?? []) {
+                for (const player of side.players ?? []) {
+                  if (absentIds.includes(String(player.id))) names.push(player.name);
+                }
+              }
+              const label = names.length ? names.join(' & ') : null;
+              return label ? <p className="mt-1 text-sm text-amber-900">Absent: {label}</p> : null;
+            })()}
+            <div className="mt-2 flex flex-wrap justify-center gap-2">
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => request('arriveDefault', {})}>Player arrived</Button>
+              <Button size="sm" disabled={busy || new Date(selectedMatch.defaultDueAt) > new Date(tick)}
+                onClick={() => request('finalizeDefault', {})}>Record default result</Button>
+            </div>
           </div>}
           {(busy || saved || error) && <p className="text-sm" role={error ? 'alert' : 'status'}>
             {busy ? 'Saving score…' : error || saved}
