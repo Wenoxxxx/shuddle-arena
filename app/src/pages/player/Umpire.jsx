@@ -305,9 +305,9 @@ export default function UmpirePage() {
         <p className="rounded-lg bg-muted/40 p-2 text-center text-xs text-muted-foreground">Locked to this match until it ends.</p>
       )}
       {selectedMatch && <Card className="border-brand-accent/40">
-        <CardHeader><CardTitle className="text-base">{selectedMatch.round} · {selectedMatch.matchNumber}</CardTitle></CardHeader>
+        {!(selectedMatch.status === 'live' && selectedMatch.scoreState) && <CardHeader><CardTitle className="text-base">{selectedMatch.round} · {selectedMatch.matchNumber}</CardTitle></CardHeader>}
         <CardContent className="space-y-4">
-          <p className="break-words text-sm text-muted-foreground">{selectedMatch.sides.map(side => `${side.names.join(' / ')} · ${side.team}`).join(' vs ')}</p>
+          {!(selectedMatch.status === 'live' && selectedMatch.scoreState) && <p className="break-words text-sm text-muted-foreground">{selectedMatch.sides.map(side => `${side.names.join(' / ')} · ${side.team}`).join(' vs ')}</p>}
           {['scheduled', 'live'].includes(selectedMatch.status) && <div className="flex flex-wrap gap-2">
             {['A', 'B'].map((side, index) => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={async () => {
               if (await requestConfirm({ title: 'Record withdrawal?', message: `Record ${sideLabel(selectedMatch, index)} as withdrawn from this match and award the opponent the win?`, confirmLabel: 'Record withdrawal', tone: 'danger' })) {
