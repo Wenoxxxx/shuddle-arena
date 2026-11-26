@@ -32,7 +32,7 @@ export default function RecoveryObjectionPage() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Account recovery" title="Cancel account transfer" />
+      <PageHeader title="Cancel account transfer" />
       <Card>
         <CardHeader className="border-b">
           <CardTitle>{status === 'working' ? 'Working…' : status === 'done' ? 'Transfer cancelled' : 'Link did not work'}</CardTitle>

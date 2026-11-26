@@ -132,6 +132,14 @@ const collections = {
           joinedAt: { bsonType: ['date', 'null'], description: 'UI Joined column' }
         }
       },
+      ownerInvite: {
+        bsonType: 'object',
+        description: 'Present only for court owners a superadmin invited by email (services/staff.js)',
+        properties: {
+          invitedBy: { bsonType: 'objectId' },
+          invitedAt: { bsonType: 'date' }
+        }
+      },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' }
     }

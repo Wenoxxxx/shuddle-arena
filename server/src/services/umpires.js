@@ -1,3 +1,4 @@
+import { deletedUserIds } from './deleted-users.js';
 import { playerName, rosterName } from '../../../shared/player-name.mjs';
 import { stageRules } from './category-formats.js';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
@@ -638,6 +639,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (query.day) filter.day = query.day;
       if (query.courtId) filter.tournamentCourtId = query.courtId;
       if (query.status) filter.status = query.status;
+      // Closed assignments of deleted accounts drop out; an open one stays so it can still be revoked.
+      const gone = await deletedUserIds(models, await models.umpire_assignments.distinct('playerId', { tournamentId }));
+      if (gone.length) filter.$nor = [{ playerId: { $in: gone }, status: { $in: ['revoked', 'declined', 'expired'] } }];
       const [rows, total] = await Promise.all([
         models.umpire_assignments.find(filter).sort({ day: 1, tournamentCourtId: 1 })
           .skip((query.page - 1) * query.limit).limit(query.limit).lean(),
@@ -654,7 +658,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       return {
         data: rows.map(row => ({
           ...serializeAssignment(row, { name: courtNames.get(String(row.tournamentCourtId)) }),
-          playerName: playerNames.get(String(row.playerId)) ?? 'Player',
+          playerName: playerNames.get(String(row.playerId)) ?? 'Deleted player',
           code: codes.get(String(row._id)) ?? null,
           canSendCode: hasCurrentCourtCode(row, at) && !row.unlockedAt && !codes.has(String(row._id)),
         })),
