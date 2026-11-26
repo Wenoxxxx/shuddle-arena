@@ -551,6 +551,7 @@ const collections = {
       resultsLockedAt: { bsonType: ['date', 'null'], description: 'Set when the organizer completes the tournament; results are read-only afterwards' },
       scheduleRevision: { bsonType: 'int' },
       schedulePublishedAt: { bsonType: ['date', 'null'] },
+      archivedAt: { bsonType: ['date', 'null'], description: 'Hidden from default lists once a finished tournament is archived' },
       contactPerson: {
         bsonType: 'object',
         properties: {

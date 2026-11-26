@@ -1961,6 +1961,26 @@ describe('tournament module — slice 1', () => {
     assert.equal(new Date(patched.body.data.payment.paymentDeadline).toISOString(), deadline);
   });
 
+  it('archives cancelled or completed tournaments and hides them from default lists', async () => {
+    const { agent, user } = await organizer();
+    const draft = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    await agent.patch(`/api/tournaments/${draft._id}/archive`).send({ archived: true }).expect(409);
+    const finished = await models.tournaments.create({
+      organizerId: user._id, name: 'Old Cup 2026', status: 'completed',
+      startsAt: new Date(), endsAt: new Date(),
+    });
+    await models.tournament_organizers.create({ tournamentId: finished._id, userId: user._id, role: 'main', status: 'active' });
+    const archived = await agent.patch(`/api/tournaments/${finished._id}/archive`).send({ archived: true }).expect(200);
+    assert.ok(archived.body.data.archivedAt);
+    await agent.patch(`/api/tournaments/${finished._id}/archive`).send({ archived: true }).expect(409);
+    assert.equal((await agent.get('/api/tournaments/mine').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), false);
+    assert.equal((await agent.get('/api/tournaments/mine?archived=true').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), true);
+    const player = await account(['player']);
+    assert.equal((await player.agent.get('/api/tournaments').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), false);
+    await agent.patch(`/api/tournaments/${finished._id}/archive`).send({ archived: false }).expect(200);
+    assert.equal((await player.agent.get('/api/tournaments').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), true);
+  });
+
   it('main organizer can add a player as co-manager', async () => {
     const { agent } = await organizer();
     const player = await models.users.create({

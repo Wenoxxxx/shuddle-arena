@@ -18,6 +18,7 @@ import SearchInput from '../../components/shared/SearchInput';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import VerificationStatus from '../../components/verification/VerificationStatus';
 import InitialsAvatar from '../../components/profile/InitialsAvatar';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { apiRequest } from '../../lib/api';
@@ -112,6 +113,7 @@ export default function MembersPage() {
                       <p className="break-words text-sm font-semibold text-foreground">{request.playerName}</p>
                       <StatusPill tone={requestTones[request.status] ?? 'neutral'}>{request.status}</StatusPill>
                       <StatusPill tone="neutral">{sportLabel(request.sport)}</StatusPill>
+                      <VerificationStatus compact status={request.verificationStatus} tournamentPlayerId={request.tournamentPlayerId} />
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Submitted {shortDate(request.createdAt)}{request.resolvedAt && ` · ${request.status} ${shortDate(request.resolvedAt)}`}

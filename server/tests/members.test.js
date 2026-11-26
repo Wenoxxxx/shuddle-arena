@@ -73,6 +73,7 @@ describe('member directory', () => {
     await ana.agent.post('/api/organizer-requests').send({ message: 'I run a club ladder.' }).expect(201);
     const listed = await staff.agent.get('/api/organizer-requests').expect(200);
     assert.equal(listed.body.data[0].playerName, 'Ana User');
+    assert.equal(listed.body.data[0].verificationStatus, 'verified');
     assert.equal((await ana.agent.get('/api/organizer-requests').expect(200)).body.data[0].playerName, undefined);
   });
 

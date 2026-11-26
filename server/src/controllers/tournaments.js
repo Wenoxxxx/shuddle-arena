@@ -337,7 +337,7 @@ export function createTournamentsController(models, connection, config) {
         limit:  z.coerce.number().int().min(1).max(100).default(20),
       }).parse(req.query);
 
-      const filter = { status: { $in: status ? [status] : publicStatuses } };
+      const filter = { status: { $in: status ? [status] : publicStatuses }, archivedAt: null };
       if (venue) filter.venue = { $regex: venue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
       // Tournaments created before the sport field are badminton.
       if (sport) filter.sport = sport === 'badminton' ? { $in: ['badminton', null] } : sport;
@@ -358,7 +358,9 @@ export function createTournamentsController(models, connection, config) {
       const ids = await models.tournament_organizers
         .find({ userId: req.user._id, status: { $ne: 'revoked' } })
         .distinct('tournamentId');
-      await list(models.tournaments, isAdmin(req.user) ? {} : { _id: { $in: ids } }, req, res);
+      const filter = isAdmin(req.user) ? {} : { _id: { $in: ids } };
+      if (String(req.query.archived) !== 'true') filter.archivedAt = null;
+      await list(models.tournaments, filter, req, res);
     },
 
     /** The one tournament this organizer works in; switching happens only on Dashboard > Settings. */
@@ -368,7 +370,7 @@ export function createTournamentsController(models, connection, config) {
         : await models.tournament_organizers
           .find({ userId: req.user._id, status: { $ne: 'revoked' } })
           .distinct('tournamentId');
-      const tournaments = await models.tournaments.find({ _id: { $in: ids } })
+      const tournaments = await models.tournaments.find({ _id: { $in: ids }, archivedAt: null })
         .select('name status startsAt endsAt updatedAt').sort({ updatedAt: -1, _id: -1 }).lean();
 
       const requested = req.query.tournament ? id.parse(req.query.tournament) : null;
@@ -599,6 +601,30 @@ export function createTournamentsController(models, connection, config) {
         targetType: 'tournament', action: 'tournament_deleted', reason: tournament.name,
       });
       res.status(204).end();
+    },
+
+    // ── Organizer: archive finished tournaments ─────────────────────────────
+
+    patchTournamentArchive: async (req, res) => {
+      const tournament = await tournamentAccess(models, req.user, req.params.id);
+      if (req.input.archived) {
+        if (!['cancelled', 'completed'].includes(tournament.status)) {
+          fail(409, 'CONFLICT', 'Only cancelled or completed tournaments can be archived');
+        }
+        if (tournament.archivedAt) fail(409, 'CONFLICT', 'Tournament is already archived');
+      } else if (!tournament.archivedAt) {
+        fail(409, 'CONFLICT', 'Tournament is not archived');
+      }
+      const updated = await models.tournaments.findOneAndUpdate(
+        { _id: tournament._id },
+        req.input.archived ? { $set: { archivedAt: new Date() } } : { $unset: { archivedAt: 1 } },
+        { new: true },
+      ).lean();
+      recordActivity(models, {
+        actorId: req.user._id, targetId: tournament._id,
+        targetType: 'tournament', action: req.input.archived ? 'tournament_archived' : 'tournament_unarchived',
+      });
+      res.json({ data: updated });
     },
 
     // ── Organizer: tournament images (poster, GCash QR) ───────────────────────
@@ -1226,11 +1252,20 @@ export function createTournamentsController(models, connection, config) {
 
     getOrganizerRequests: (req, res) => {
       const reviewer = req.user.roles.includes('staff') || isAdmin(req.user);
-      // Reviewers see who asked; a player only ever lists their own requests.
+      // Reviewers see who asked plus their Tournament Player verification state;
+      // a player only ever lists their own requests.
       const withNames = async rows => {
-        const players = await models.users.find({ _id: { $in: rows.map(row => row.playerId) } }).select('profile.firstName profile.lastName profile.suffix').lean();
-        const names = new Map(players.map(player => [String(player._id), playerName(player.profile)]));
-        return rows.map(row => ({ ...row, playerName: names.get(String(row.playerId)) || 'Deleted player' }));
+        const players = await models.users.find({ _id: { $in: rows.map(row => row.playerId) } }).select('profile.firstName profile.lastName profile.suffix profile.verificationStatus profile.tournamentPlayerId').lean();
+        const byId = new Map(players.map(player => [String(player._id), player]));
+        return rows.map(row => {
+          const player = byId.get(String(row.playerId));
+          return {
+            ...row,
+            playerName: player ? playerName(player.profile) : 'Deleted player',
+            verificationStatus: player?.profile?.verificationStatus ?? 'none',
+            tournamentPlayerId: player?.profile?.tournamentPlayerId ?? '',
+          };
+        });
       };
       return list(models.organizer_requests, reviewer ? {} : { playerId: req.user._id }, req, res, undefined, undefined, reviewer ? withNames : undefined);
     },

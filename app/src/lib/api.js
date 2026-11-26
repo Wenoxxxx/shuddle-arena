@@ -153,6 +153,7 @@ export const tournamentApi = {
   create: body => apiRequest('/tournaments', { method: 'POST', body }),
   update: (id, body, version) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   remove: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  archive: (id, archived) => apiRequest(`/tournaments/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: { archived } }),
   publish: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'open' } }),
   close: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'closed' } }),
   categories: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`),
