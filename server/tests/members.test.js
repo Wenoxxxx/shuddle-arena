@@ -69,6 +69,7 @@ describe('member directory', () => {
   it('names the player on organizer requests for reviewers', async () => {
     const staff = await account(['staff']);
     const ana = await account(['player'], 'Ana');
+    await models.users.updateOne({ _id: ana.user._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     await ana.agent.post('/api/organizer-requests').send({ message: 'I run a club ladder.' }).expect(201);
     const listed = await staff.agent.get('/api/organizer-requests').expect(200);
     assert.equal(listed.body.data[0].playerName, 'Ana User');

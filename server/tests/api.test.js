@@ -1405,6 +1405,7 @@ describe('organizer access and registration', () => {
   it('redeems a code once, atomically grants access and rejects expired codes', async () => {
     const { organizer, tournament } = await tournamentFixture();
     const player = await account();
+    await models.users.updateOne({ _id: player.user._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const invited = await organizer.agent.post(`/api/tournaments/${tournament._id}/invites`).send({}).expect(201);
     await player.agent.post('/api/invites/redeem').send({ code: invited.body.data.code }).expect(200);
     const me = await player.agent.get('/api/auth/me').expect(200);
@@ -1427,6 +1428,7 @@ describe('organizer access and registration', () => {
     const { organizer, tournament } = await tournamentFixture();
     const first = await account();
     const second = await account();
+    await models.users.updateOne({ _id: first.user._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const base = `/api/tournaments/${tournament._id}`;
     const code = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
     const listed = await organizer.agent.get(`${base}/invites`).expect(200);
@@ -1657,6 +1659,9 @@ describe('tournament module — slice 1', () => {
 
   it('gives organizers the sport from their approved request or the superadmin grant', async () => {
     const { agent: playerAgent, user: player } = await account(['player']);
+    await playerAgent.post('/api/organizer-requests')
+      .send({ message: 'I run the local pickleball league', sport: 'pickleball' }).expect(403);
+    await models.users.updateOne({ _id: player._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const request = (await playerAgent.post('/api/organizer-requests')
       .send({ message: 'I run the local pickleball league', sport: 'pickleball' }).expect(201)).body.data;
     assert.equal(request.sport, 'pickleball');
@@ -1670,7 +1675,8 @@ describe('tournament module — slice 1', () => {
     assert.match(notice.message, /pickleball organizer/);
     assert.equal((await playerAgent.post('/api/tournaments').send(minTournament).expect(201)).body.data.sport, 'pickleball');
 
-    const { agent: otherAgent } = await account(['player']);
+    const { agent: otherAgent, user: otherUser } = await account(['player']);
+    await models.users.updateOne({ _id: otherUser._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const plain = (await otherAgent.post('/api/organizer-requests').send({ message: 'Badminton club captain' }).expect(201)).body.data;
     assert.equal(plain.sport, 'badminton', 'requests without a sport are for badminton');
     await otherAgent.post('/api/organizer-requests').send({ message: 'Tennis please', sport: 'tennis' }).expect(400);
@@ -1936,7 +1942,7 @@ describe('tournament module — slice 1', () => {
     const { agent } = await organizer();
     const player = await models.users.create({
       email: `coplayer${Date.now()}@example.com`, passwordHash: hash,
-      profile: { firstName: 'Co', lastName: 'Player' }, roles: ['player'], status: 'active',
+      profile: { firstName: 'Co', lastName: 'Player', verificationStatus: 'verified' }, roles: ['player'], status: 'active',
     });
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     const res = await agent.post(`/api/tournaments/${created._id}/co-managers`)
