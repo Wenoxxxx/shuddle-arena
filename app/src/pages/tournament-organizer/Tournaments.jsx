@@ -775,11 +775,11 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
 
         {f.sport === 'pickleball' && (
           <FormSection title="Pickleball scoring" description="Side-out scoring is the default: only the serving side scores, and doubles start at 0-0-2. Point targets (11, 15 or 21) are set per category.">
+            <CheckField label="Rally scoring" hint="Every rally scores, whoever served." className="self-start sm:mt-6"
+              checked={f.rallyScoring} onChange={value => set('rallyScoring', value)} />
             <Field label="Timeouts per team per game">
               <Input type="number" min="0" max="5" value={f.timeoutsPerGame} onChange={e => set('timeoutsPerGame', e.target.value)} />
             </Field>
-            <CheckField label="Rally scoring" hint="Every rally scores, whoever served." className="self-start sm:mt-6"
-              checked={f.rallyScoring} onChange={value => set('rallyScoring', value)} />
           </FormSection>
         )}
   </>;
