@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /entries/:id/payment
-url: "{{baseUrl}}/entries/:id/payment"
-method: GET
-pathVariables:
-  id: ""
-order: 1000

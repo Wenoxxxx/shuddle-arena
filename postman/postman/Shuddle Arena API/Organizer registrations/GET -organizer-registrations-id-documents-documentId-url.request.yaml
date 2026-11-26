@@ -1,8 +1,0 @@
-$kind: http-request
-name: GET /organizer/registrations/:id/documents/:documentId/url
-url: "{{baseUrl}}/organizer/registrations/:id/documents/:documentId/url"
-method: GET
-pathVariables:
-  id: ""
-  documentId: ""
-order: 6000

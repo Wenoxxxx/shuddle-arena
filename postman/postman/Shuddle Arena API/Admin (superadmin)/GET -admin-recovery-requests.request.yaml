@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /admin/recovery-requests
-url: "{{baseUrl}}/admin/recovery-requests?status=pending"
-method: GET
-queryParams:
-  status: pending
-order: 17000

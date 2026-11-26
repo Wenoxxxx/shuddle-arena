@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /entries/:id/guests/documents
-url: "{{baseUrl}}/entries/:id/guests/documents"
-method: GET
-pathVariables:
-  id: ""
-order: 9000

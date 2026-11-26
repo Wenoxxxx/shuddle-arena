@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /matches/:matchId/live
-url: "{{baseUrl}}/matches/:matchId/live"
-method: GET
-pathVariables:
-  matchId: ""
-order: 28000

@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /auth/recaptcha
-url: "{{baseUrl}}/auth/recaptcha"
-method: GET
-order: 13000

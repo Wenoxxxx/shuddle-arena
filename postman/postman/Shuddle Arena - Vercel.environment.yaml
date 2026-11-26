@@ -1,8 +1,0 @@
-name: Shuddle Arena - Vercel
-values:
-  - key: baseUrl
-    value: 'https://shuddle-arena.vercel.app/api'
-  - key: email
-    value: ''
-  - key: password
-    value: ''

@@ -1,9 +1,0 @@
-$kind: http-request
-name: GET /organizer/refunds/:refundId/proof/content
-url: "{{baseUrl}}/organizer/refunds/:refundId/proof/content?token="
-method: GET
-queryParams:
-  token: ""
-pathVariables:
-  refundId: ""
-order: 10000

@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /umpire/dashboard
-url: "{{baseUrl}}/umpire/dashboard?assignmentId="
-method: GET
-queryParams:
-  assignmentId: ""
-order: 13000

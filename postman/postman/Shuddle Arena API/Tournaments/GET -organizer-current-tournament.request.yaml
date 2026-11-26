@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /organizer/current-tournament
-url: "{{baseUrl}}/organizer/current-tournament"
-method: GET
-order: 9000

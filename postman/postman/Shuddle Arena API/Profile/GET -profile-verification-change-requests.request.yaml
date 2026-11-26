@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /profile/verification/change-requests
-url: "{{baseUrl}}/profile/verification/change-requests"
-method: GET
-order: 14000

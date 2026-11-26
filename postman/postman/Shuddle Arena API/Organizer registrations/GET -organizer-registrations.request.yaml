@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /organizer/registrations
-url: "{{baseUrl}}/organizer/registrations"
-method: GET
-order: 1000

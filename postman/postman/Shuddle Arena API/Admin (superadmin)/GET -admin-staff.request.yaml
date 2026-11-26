@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /admin/staff
-url: "{{baseUrl}}/admin/staff"
-method: GET
-order: 6000

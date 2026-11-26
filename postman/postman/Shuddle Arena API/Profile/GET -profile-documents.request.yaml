@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /profile/documents
-url: "{{baseUrl}}/profile/documents"
-method: GET
-order: 8000

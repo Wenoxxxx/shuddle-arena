@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /profile/documents/:kind/url
-url: "{{baseUrl}}/profile/documents/:kind/url"
-method: GET
-pathVariables:
-  kind: ""
-order: 10000

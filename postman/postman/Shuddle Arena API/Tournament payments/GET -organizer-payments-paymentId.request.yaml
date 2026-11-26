@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /organizer/payments/:paymentId
-url: "{{baseUrl}}/organizer/payments/:paymentId"
-method: GET
-pathVariables:
-  paymentId: ""
-order: 5000

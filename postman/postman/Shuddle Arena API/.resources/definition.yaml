@@ -1,6 +1,0 @@
-$kind: collection
-description: Every route in server/src/routes. Payload and role details are in api.md. Run Health, then Auth > POST /auth/login; Postman keeps the session cookie for later requests.
-scripts:
-  - type: http:afterResponse
-    code: pm.test("no server error", () => pm.expect(pm.response.code).to.be.below(500));
-    language: text/javascript

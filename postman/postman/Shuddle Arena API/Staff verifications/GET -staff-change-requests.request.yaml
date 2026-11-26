@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /staff/change-requests
-url: "{{baseUrl}}/staff/change-requests?status=pending"
-method: GET
-queryParams:
-  status: pending
-order: 6000

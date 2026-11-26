@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /auth/google/pending
-url: "{{baseUrl}}/auth/google/pending"
-method: GET
-order: 17000

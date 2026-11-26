@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /reviews
-url: "{{baseUrl}}/reviews"
-method: GET
-order: 1000

@@ -68,3 +68,7 @@ app/test-results/
 **/__tests__/
 *.test.js
 *.test.jsx
+
+# Postman workspace files live outside the repo
+postman/
+.postman/

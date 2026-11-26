@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /organizer/refunds/:refundId
-url: "{{baseUrl}}/organizer/refunds/:refundId"
-method: GET
-pathVariables:
-  refundId: ""
-order: 7000

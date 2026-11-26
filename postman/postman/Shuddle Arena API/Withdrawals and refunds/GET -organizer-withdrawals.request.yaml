@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /organizer/withdrawals
-url: "{{baseUrl}}/organizer/withdrawals?view=requests"
-method: GET
-queryParams:
-  view: requests
-order: 3000

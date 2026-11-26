@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /entries/:id/withdrawal
-url: "{{baseUrl}}/entries/:id/withdrawal"
-method: GET
-pathVariables:
-  id: ""
-order: 1000

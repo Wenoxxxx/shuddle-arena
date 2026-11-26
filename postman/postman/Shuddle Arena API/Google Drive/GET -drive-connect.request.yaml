@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /drive/connect
-url: "{{baseUrl}}/drive/connect"
-method: GET
-order: 2000

@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /users/search
-url: "{{baseUrl}}/users/search?q="
-method: GET
-queryParams:
-  q: ""
-order: 26000

@@ -1,7 +1,0 @@
-$kind: http-request
-name: GET /tournaments/:id
-url: "{{baseUrl}}/tournaments/:id"
-method: GET
-pathVariables:
-  id: ""
-order: 3000

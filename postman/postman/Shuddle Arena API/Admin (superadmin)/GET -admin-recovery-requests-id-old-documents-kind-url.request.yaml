@@ -1,8 +1,0 @@
-$kind: http-request
-name: GET /admin/recovery-requests/:id/old-documents/:kind/url
-url: "{{baseUrl}}/admin/recovery-requests/:id/old-documents/:kind/url"
-method: GET
-pathVariables:
-  id: ""
-  kind: ""
-order: 21000

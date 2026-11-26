@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /notifications
-url: "{{baseUrl}}/notifications"
-method: GET
-order: 3000

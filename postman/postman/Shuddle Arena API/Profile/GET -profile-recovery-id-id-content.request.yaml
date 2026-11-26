@@ -1,9 +1,0 @@
-$kind: http-request
-name: GET /profile/recovery/:id/id/content
-url: "{{baseUrl}}/profile/recovery/:id/id/content?token="
-method: GET
-queryParams:
-  token: ""
-pathVariables:
-  id: ""
-order: 19000

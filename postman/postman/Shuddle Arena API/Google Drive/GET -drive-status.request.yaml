@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /drive/status
-url: "{{baseUrl}}/drive/status"
-method: GET
-order: 1000

@@ -1,5 +1,0 @@
-$kind: http-request
-name: GET /auth/integrations/status
-url: "{{baseUrl}}/auth/integrations/status"
-method: GET
-order: 1000
