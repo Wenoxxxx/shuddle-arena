@@ -2195,6 +2195,24 @@ describe('tournament module — slice 2', () => {
     assert.equal(invalid.body.error.code, 'INVALID_ADDRESS');
   });
 
+  it('flags a profile only when a different live account shares its name and birthdate', async () => {
+    const lastName = `Dup${new mongoose.Types.ObjectId()}`;
+    const owner = await account();
+    const first = await owner.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(first.body.data.duplicateFlag, false, 'the account never matches itself');
+    // A second device is a new session on the same account, so saving again (unchanged or re-spaced) stays clean.
+    const again = await owner.agent.patch('/api/profile').send({ firstName: ' rica ', lastName: lastName.toUpperCase() }).expect(200);
+    assert.equal(again.body.data.duplicateFlag, false);
+
+    const other = await account();
+    const twin = await other.agent.patch('/api/profile').send({ firstName: 'RICA', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(twin.body.data.duplicateFlag, true, 'a different account with the same details is flagged');
+
+    await models.users.updateOne({ _id: other.user._id }, { $set: { status: 'deleted' } });
+    const cleared = await owner.agent.patch('/api/profile').send({ firstName: 'Rica' }).expect(200);
+    assert.equal(cleared.body.data.duplicateFlag, false, 'a deleted account is not a duplicate');
+  });
+
   it('blocks a second verified identity with the same name and birthdate', async () => {
     const first = await readyPlayer({ firstName: 'Jamie', lastName: 'Reyes', birthdate: '1998-03-04' });
     assert.equal(first.user.profile.verificationStatus, 'verified');

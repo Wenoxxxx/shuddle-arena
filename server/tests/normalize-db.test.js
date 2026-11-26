@@ -40,6 +40,9 @@ describe('db:normalize', () => {
     const active = await user(' Active@Example.com ', ['staff', 'player', 'staff'], { firstName: '  Ana   Maria ', middleInitial: 'b.', phone: '+63 917 123 4567', team: '  ' });
     const benched = await user('benched@example.com', ['player'], { birthdate: new Date('2000-01-02'), lastName: 'Twin' });
     const twin = await user('twin@example.com', ['player'], { birthdate: new Date('2000-01-02'), lastName: ' twin', suffix: 'Jr.', duplicateFlag: false });
+    const survivor = await user('survivor@example.com', ['player'], { birthdate: new Date('2001-03-04'), firstName: 'Solo', duplicateFlag: true });
+    const removed = await user('removed@example.com', ['player'], { birthdate: new Date('2001-03-04'), firstName: 'Solo' });
+    await db.collection('users').updateOne({ _id: removed }, { $set: { status: 'deleted' } });
     const pending = await user('pending@example.com', ['player']);
     const declined = await user('declined@example.com', ['player']);
     const roleOnly = await user('roleonly@example.com', ['staff']);
@@ -92,6 +95,7 @@ describe('db:normalize', () => {
     assert.equal((await byId(benched)).staff.status, 'inactive');
     assert.equal((await byId(benched)).profile.duplicateFlag, true);
     assert.equal((await byId(twin)).profile.duplicateFlag, true);
+    assert.equal((await byId(survivor)).profile.duplicateFlag, false, 'a deleted account is not a duplicate');
     const sneakyUser = await byId(sneaky);
     assert.equal(sneakyUser.staff.status, 'inactive', 'migration never grants the staff role');
     assert.deepEqual(sneakyUser.roles, ['player']);
