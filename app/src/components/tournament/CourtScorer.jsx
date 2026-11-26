@@ -43,16 +43,20 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
   const courtAt = (side, bottom) => ((side === leftSide) === bottom ? 'right' : 'left');
   const cell = (side, bottom) => {
     const court = courtAt(side, bottom);
-    const id = scoreState.courtSides?.[side]?.[court];
     const serving = side === serverSide && court === serverCourt;
     const receiving = side === receivingSide && court === receiverCourt;
+    const teamPlayers = match.sides?.[side === 'A' ? 0 : 1]?.players ?? [];
+    const singles = teamPlayers.length === 1;
+    // Singles: the one player stands in the court parity selects; the other box stays empty.
+    const id = singles ? String(teamPlayers[0].id) : scoreState.courtSides?.[side]?.[court];
+    const showName = id && (!singles || serving || receiving);
     return (
       <div key={`${side}-${bottom}`} className={cn(
         'grid min-h-36 place-content-center gap-2 p-3 text-center sm:min-h-44',
         serving ? 'bg-[#d2553f] text-white' : 'bg-[#1e1f1e] text-[#ececec]',
         receiving && 'ring-[3px] ring-inset ring-[#2dd4bf]',
       )}>
-        {id && <span className="break-words text-base font-semibold sm:text-lg">{names.get(String(id))}</span>}
+        {showName && <span className="break-words text-base font-semibold sm:text-lg">{names.get(String(id))}</span>}
         {serving && <span className="text-xs font-bold uppercase tracking-widest">Serving</span>}
         {receiving && <span className="text-xs font-bold uppercase tracking-widest text-[#2dd4bf]">Receiving</span>}
       </div>
