@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({
@@ -45,7 +45,10 @@ beforeEach(() => {
   api.schedulePlayer.mockResolvedValue(schedule);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('player Matches page', () => {
   it('renders day tabs without a TBA tab, and checks My matches when the player has an entry', async () => {
@@ -58,6 +61,33 @@ describe('player Matches page', () => {
     expect(calls.some(query => query.mine === 'true')).toBe(true);
     expect(calls.some(query => query.date === '2028-05-01')).toBe(true);
     expect(calls.every(query => !('tba' in query))).toBe(true);
+  });
+
+  it('keeps the same match card mounted and updates its score during a background refresh', async () => {
+    let poll;
+    const setInterval = window.setInterval.bind(window);
+    vi.spyOn(window, 'setInterval').mockImplementation((callback, delay, ...args) => {
+      if (delay === 5000) poll = callback;
+      return setInterval(callback, delay, ...args);
+    });
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    render(<MemoryRouter><MatchesPage /></MemoryRouter>);
+    await waitFor(() => expect(api.schedulePlayer).toHaveBeenLastCalledWith('t1', expect.objectContaining({ date: '2028-05-01', mine: 'true' })));
+    const card = await screen.findByRole('article');
+    let finishRefresh;
+    api.schedulePlayer.mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+    await act(async () => { poll(); });
+    expect(screen.getByRole('article')).toBe(card);
+    expect(screen.queryByText('Loading matches…')).toBeNull();
+    await act(async () => {
+      finishRefresh({ ...schedule, data: [{ ...match, status: 'live', scores: [{ a: 4, b: 2 }] }] });
+    });
+    expect(screen.getByRole('article')).toBe(card);
+    expect(screen.getByText('4')).toBeTruthy();
+    api.schedulePlayer.mockRejectedValueOnce(new Error('Network interrupted'));
+    await act(async () => { poll(); });
+    expect(screen.getByRole('article')).toBe(card);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('unchecking My matches reloads without the filter and paginates', async () => {

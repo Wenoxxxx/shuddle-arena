@@ -90,6 +90,7 @@ async function doublesSetup({ minutes = 5 } = {}) {
     tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 1,
     round: 'Semifinal 1', matchNumber: 'SF1', entryA: entryA._id, entryB: entryB._id,
     registrationIds: [entryA._id, entryB._id], status: 'scheduled', courtId: court._id,
+    designatedUmpireAssignmentId: assignment._id,
     scheduledAt: new Date(now.getTime() - 30000), scheduledEndAt: new Date(now.getTime() + 1800000),
   });
   return { manager, umpire, tournament, category, entryA, entryB, a1, a2, b1, b2, court, assignment, match };
@@ -109,6 +110,28 @@ describe('default timer duration and arrival', () => {
     const dueAt = new Date(res.body.data.match?.defaultDueAt ?? res.body.data.defaultDueAt ?? 0).getTime();
     assert.ok(dueAt >= before + 12 * 60000 - 5000, 'timer honors the configured minutes');
     assert.ok(dueAt <= Date.now() + 12 * 60000 + 5000);
+  });
+
+  it('tracks missing players on both sides and cancels only after the last player arrives', async () => {
+    const f = await doublesSetup();
+    const absentA = String(f.a1._id);
+    const absentB = String(f.b2._id);
+    const started = await startTimer(f.umpire.agent, f.match, f.assignment, {
+      absentSide: 'both', absentPlayerIds: [absentA, absentB],
+    }).expect(200);
+    assert.deepEqual(started.body.data.defaultAbsentPlayerIds, [absentA, absentB]);
+    const attendance = (expectedSequence, absentPlayerIds) => f.umpire.agent
+      .post(`/api/umpire/matches/${f.match._id}/default-arrived`)
+      .send({ assignmentId: String(f.assignment._id), expectedSequence, absentPlayerIds });
+    const invalid = await attendance(1, [String(f.umpire.user._id)]).expect(422);
+    assert.equal(invalid.body.error.code, 'VALIDATION_ERROR');
+    const remaining = await attendance(1, [absentB]).expect(200);
+    assert.equal(remaining.body.data.defaultAbsentSide, 'B');
+    assert.deepEqual(remaining.body.data.defaultAbsentPlayerIds, [absentB]);
+    assert.equal(remaining.body.data.defaultDueAt, started.body.data.defaultDueAt);
+    const allPresent = await attendance(2, []).expect(200);
+    assert.equal(allPresent.body.data.defaultDueAt, null);
+    assert.equal(allPresent.body.data.defaultAbsentSide, null);
   });
 
   it('lets the umpire record the arrival and clear the timer', async () => {

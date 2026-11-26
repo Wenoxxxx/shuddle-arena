@@ -65,8 +65,9 @@ export const defaultTimerInput = z.object({
   expectedSequence: z.number().int().nonnegative(),
   absentSide: z.enum(['A', 'B', 'both']),
   absentPlayerId: id.optional(),
+  absentPlayerIds: z.array(id).min(1).max(4).optional(),
 }).strict();
-export const defaultArrivedInput = scoreActionInput;
+export const defaultArrivedInput = scoreActionInput.extend({ absentPlayerIds: z.array(id).max(4).optional() });
 export const defaultOverrideInput = z.object({
   note: z.string().trim().max(500).optional(),
 }).strict();
@@ -122,4 +123,5 @@ export const organizerCorrectionInput = z.object({
 export const matchUmpireInput = z.object({
   assignmentId: id.nullable(),
   confirmEliminated: z.boolean().default(false),
+  resendCode: z.boolean().default(false),
 }).strict();
