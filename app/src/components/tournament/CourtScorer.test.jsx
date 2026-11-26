@@ -49,6 +49,21 @@ it('locks scoring while a prompt is open and offers Continue', () => {
   view.unmount();
 });
 
+it('calls game and match point', () => {
+  const view = render(<CourtScorer
+    match={{ ...match, gamesPerMatch: 3 }}
+    scoreState={state({ games: [{ a: 21, b: 19 }, { a: 20, b: 18 }], gamesWonA: 1, gamesWonB: 0 })}
+    busy={false} onPoint={() => {}} onUndo={() => {}} onComplete={() => {}} onContinuePrompt={() => {}} />);
+  expect(screen.getByText(/Match point Juan Santos/)).toBeTruthy();
+  view.unmount();
+  const view2 = render(<CourtScorer
+    match={{ ...match, gamesPerMatch: 3 }}
+    scoreState={state({ games: [{ a: 21, b: 19 }, { a: 20, b: 18 }], gamesWonA: 0, gamesWonB: 1 })}
+    busy={false} onPoint={() => {}} onUndo={() => {}} onComplete={() => {}} onContinuePrompt={() => {}} />);
+  expect(screen.getByText(/Game point Juan Santos/)).toBeTruthy();
+  view2.unmount();
+});
+
 it('shows undo always and completion only when the winner is decided', () => {
   const onUndo = vi.fn();
   const onComplete = vi.fn();

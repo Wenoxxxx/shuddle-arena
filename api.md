@@ -465,10 +465,10 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both",absentPlayerId?}`; starts the organizer-configured no-show window (default 5 minutes) at scheduled time. `absentPlayerId` names the missing partner when only part of a doubles side is absent |
 | `POST /umpire/matches/:matchId/default-arrived` | Assigned player after unlock | `{assignmentId,expectedSequence}`; player arrived, clears the running timer |
 | `POST /tournaments/:id/matches/:matchId/default-override` | Linked organizer/admin | `{note?}`; lets a partially absent doubles pair play on, clears the timer, logs `default_overridden` |
-| `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}`; records the automatic walkover once the timer expires (timers also expire on their own via the job run) |
+| `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}`; records the automatic walkover once the timer expires (timers also expire on their own via the job run). Both sides absent records no result, clears the timer, and notifies the organizer to decide |
 | `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only. Each row has `sport` and, for pickleball, `serve {side, serverNumber, call, timeoutsUsed}` (no player ids) |
-| `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport` and the pickleball `serve` block |
+| `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport`, the pickleball `serve` block, and for badminton `serve {side,server}` plus the scoring `prompt` (`interval`, `change_ends`, `next_game`) |
 | `GET /matches/:matchId/point-log` | Player | Point-by-point log for published schedules; `{sequence,side,scorer,server,game,score,at}` per rally, oldest first. Read-only |
 
 ### History, reports, exports, audit and editions

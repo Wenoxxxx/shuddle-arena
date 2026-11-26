@@ -15,6 +15,20 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
   }
   const serverName = serverSide ? names.get(String(scoreState.serverPlayerId)) ?? `Side ${serverSide}` : null;
   const serviceCourt = serverSide ? (serverPoints % 2 === 0 ? 'right' : 'left') : null;
+  const target = (match.gamesPerMatch ?? 3) === 1 ? 31 : 21;
+  const needed = Math.ceil((match.gamesPerMatch ?? 3) / 2);
+  const gamePointSide = ['A', 'B'].find(side => {
+    const x = side === 'A' ? game.a : game.b;
+    const y = side === 'A' ? game.b : game.a;
+    return (x >= target - 1 && x - y >= 2) || x === 29;
+  }) ?? null;
+  const sideNames = index => match.sides?.[index]?.names?.join(' / ') || `Side ${index ? 'B' : 'A'}`;
+  const wins = gamePointSide === 'A' ? scoreState.gamesWonA ?? 0 : scoreState.gamesWonB ?? 0;
+  const pointCall = gamePointSide && !scoreState.matchWinnerSide
+    ? wins + 1 >= needed
+      ? `Match point ${sideNames(gamePointSide === 'A' ? 0 : 1)}`
+      : `Game point ${sideNames(gamePointSide === 'A' ? 0 : 1)}`
+    : null;
   const boxName = side => court => {
     const id = scoreState.courtSides?.[side]?.[court];
     return id ? names.get(String(id)) ?? null : null;
@@ -31,7 +45,6 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
     return `grid min-h-28 place-items-center p-2 text-center text-sm font-medium sm:min-h-36 ${
       isServerBox ? 'bg-brand-accent/15 text-foreground' : 'text-muted-foreground'}`;
   };
-  const sideNames = index => match.sides?.[index]?.names?.join(' / ') || `Side ${index ? 'B' : 'A'}`;
   return (
     <div className="space-y-3">
       <div className="rounded-xl bg-muted/30 p-4 text-center">
@@ -42,6 +55,7 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
         <p className="text-sm text-muted-foreground" aria-live="polite">
           Games {scoreState.gamesWonA ?? 0}–{scoreState.gamesWonB ?? 0}
           {serverName ? ` · ${call}, ${serverName} serving (${serviceCourt})` : ` · ${call}`}
+          {pointCall ? ` · ${pointCall}` : ''}
         </p>
       </div>
       {promptText && (

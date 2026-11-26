@@ -465,9 +465,11 @@ describe('umpire flow — isolated deterministic test data', () => {
     const doubleTimer = await umpireService.startDefaultTimer(umpireUser, doublesGroups[1]._id, umpireAssignment._id, 0, 'both');
     flow.setClock(new Date(+flow.getClock() + 5 * 60000));
     const doubleDefault = await umpireService.finalizeDefault(umpireUser, doublesGroups[1]._id, umpireAssignment._id, doubleTimer.scoreSequence);
-    assert.equal(doubleDefault.outcomeType, 'DOUBLE_DEFAULT');
-    assert.equal(doubleDefault.winnerRegistrationId, null);
-    assert.equal(doubleDefault.loserRegistrationId, null);
+    assert.equal(doubleDefault.status, 'scheduled');
+    assert.equal(doubleDefault.outcomeType ?? null, null);
+    assert.equal(doubleDefault.defaultDueAt ?? null, null);
+    assert.ok(await models.score_events.exists({ matchId: doublesGroups[1]._id, action: 'default_expired' }));
+    assert.ok(await models.notifications.exists({ userId: manager._id, title: 'Default expired with no result' }));
 
     const resumeMatch = singlesGroups[2];
     const resumeStarted = await umpireService.startMatch(umpireUser, umpireAssignment._id, resumeMatch._id, 0);
@@ -527,7 +529,7 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal(final.resultStats.sideA.pointsFor, 6);
     assert.equal((await models.matches.findById(retired._id)).outcomeType, 'RETIRED');
     assert.equal((await models.matches.findById(walkover._id)).outcomeType, 'WALKOVER');
-    assert.equal((await models.matches.findById(doubleDefault._id)).outcomeType, 'DOUBLE_DEFAULT');
+    assert.equal((await models.matches.findById(doubleDefault._id)).status, 'scheduled');
   });
 
   it('hides BYE and unscheduled matches from live monitoring and sorts by time', async () => {

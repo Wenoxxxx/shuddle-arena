@@ -9,20 +9,27 @@ import MatchCard from '../../components/tournament/MatchCard';
 import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
 import { umpirePlayerApi } from '../../lib/api';
 import CourtScorer from '../../components/tournament/CourtScorer';
+import PointLog from '../../components/tournament/PointLog';
 import { useConfirm } from '../../hooks/use-confirm';
 import PromptDialog from '../../components/shared/PromptDialog';
 
 function CoinToss({ match, assignmentId, onSave, busy }) {
   const [servingTeam, setServingTeam] = useState('A');
-  const [serverPlayerId, setServerPlayerId] = useState('');
-  const [receiverPlayerId, setReceiverPlayerId] = useState('');
+  const [serverPlayerId, setServerPlayerId] = useState(() => singlePlayer('A'));
+  const [receiverPlayerId, setReceiverPlayerId] = useState(() => singlePlayer('B'));
   const [endA, setEndA] = useState('near');
-  const teamPlayers = side => match.sides[side === 'A' ? 0 : 1].players;
+  function teamPlayers(side) {
+    return match.sides[side === 'A' ? 0 : 1].players ?? [];
+  }
+  function singlePlayer(side) {
+    const players = teamPlayers(side);
+    return players.length === 1 ? String(players[0].id) : '';
+  }
   const otherTeam = servingTeam === 'A' ? 'B' : 'A';
   const pickTeam = team => {
     setServingTeam(team);
-    setServerPlayerId('');
-    setReceiverPlayerId('');
+    setServerPlayerId(singlePlayer(team));
+    setReceiverPlayerId(singlePlayer(team === 'A' ? 'B' : 'A'));
   };
   const teamSection = team => {
     const serves = servingTeam === team;
@@ -322,7 +329,7 @@ export default function UmpirePage() {
             onClick={() => request('start', {})}>Resume saved match</Button>}
           {warning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">{warning}</p>}
           {selectedMatch.status === 'live' && !selectedMatch.scoreState && <CoinToss
-            match={selectedMatch} assignmentId={assignmentId} busy={busy}
+            key={selectedMatch.id} match={selectedMatch} assignmentId={assignmentId} busy={busy}
             onSave={values => request('coinToss', values)} />}
           {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport === 'pickleball' && <PickleballScoreboard
             match={selectedMatch} rules={dashboard.pickleballRules} busy={busy} request={request} />}
@@ -365,6 +372,7 @@ export default function UmpirePage() {
                 onClick={() => request('finalizeDefault', {})}>Record default result</Button>
             </div>
           </div>}
+          <PointLog matchId={selectedMatch.id} />
           {(busy || saved || error) && <p className="text-sm" role={error ? 'alert' : 'status'}>
             {busy ? 'Saving score…' : error || saved}
           </p>}

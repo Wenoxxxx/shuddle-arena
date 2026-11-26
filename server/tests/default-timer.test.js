@@ -150,6 +150,20 @@ describe('automatic default walkovers', () => {
     assert.equal(String(done.winnerRegistrationId), String(f.entryB._id));
   });
 
+  it('records no result when both sides are absent and notifies the organizer', async () => {
+    const f = await doublesSetup();
+    await startTimer(f.umpire.agent, f.match, f.assignment, { absentSide: 'both' }).expect(200);
+    await models.matches.updateOne({ _id: f.match._id }, { $set: { defaultDueAt: new Date(Date.now() - 1000) } });
+    const { expired } = await runDefaultTimerExpiryJob({ models, connection });
+    assert.equal(expired, 1);
+    const done = await models.matches.findById(f.match._id).lean();
+    assert.equal(done.status, 'scheduled');
+    assert.ok(!done.outcomeType);
+    assert.equal(done.defaultDueAt, null);
+    assert.ok(await models.score_events.exists({ matchId: f.match._id, action: 'default_expired' }));
+    assert.ok(await models.notifications.exists({ userId: f.manager.user._id, title: 'Default expired with no result' }));
+  });
+
   it('lets the organizer override a partial absence so the pair plays', async () => {
     const f = await doublesSetup();
     await startTimer(f.umpire.agent, f.match, f.assignment, {

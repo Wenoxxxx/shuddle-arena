@@ -75,6 +75,12 @@ function auditRow(actorId, targetId, targetType, action, before, after, reason =
   };
 }
 
+function badmintonServe(scoreState, names) {
+  if (!scoreState?.serverSide) return null;
+  const serverId = scoreState.serverPlayerId ? String(scoreState.serverPlayerId) : null;
+  return { side: scoreState.serverSide, server: serverId ? names.get(serverId)?.name ?? null : null };
+}
+
 async function addScoreEvent(models, session, { match, sequence, actorId, assignmentId, action, side, reversesSequence, before, after }) {
   await models.score_events.create([{
     matchId: match._id, sequence, actorId, umpireAssignmentId: assignmentId ?? null,
@@ -748,7 +754,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!assignment) fail(404, 'NOT_FOUND', 'Umpire invitation not found');
       if (!assignment.tournamentCourtId || !assignment.day) {
         fail(409, 'UMPIRE_NOT_ASSIGNED', 'This umpire is not assigned to a court yet');
-}
+      }
       const tournament = await models.tournaments.findById(assignment.tournamentId).lean();
       const current = now();
       const ended = !tournament || ['cancelled', 'postponed', 'completed'].includes(tournament.status)
@@ -955,21 +961,38 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       }, { side: ['A', 'B'].includes(absentSide) ? absentSide : undefined, allowScheduled: true },
     ),
 
-    finalizeDefault: async (user, matchId, assignmentId, expectedSequence) => runScoreMutation(
-      user, matchId, assignmentId, expectedSequence, 'walkover',
-      ({ match, tournament }) => {
-        if (!match.defaultDueAt || now() < match.defaultDueAt) {
-          const minutes = tournamentSettings(tournament).umpireSettings.defaultTimerMinutes ?? 5;
-          fail(409, 'DEFAULT_TIMER_RUNNING', `Wait for the ${minutes}-minute defaulting time`);
+    finalizeDefault: async (user, matchId, assignmentId, expectedSequence) => {
+      const pre = await models.matches.findById(matchId).select('defaultAbsentSide tournamentId').lean();
+      const result = await runScoreMutation(
+        user, matchId, assignmentId, expectedSequence, 'walkover',
+        ({ match, tournament }) => {
+          if (!match.defaultDueAt || now() < match.defaultDueAt) {
+            const minutes = tournamentSettings(tournament).umpireSettings.defaultTimerMinutes ?? 5;
+            fail(409, 'DEFAULT_TIMER_RUNNING', `Wait for the ${minutes}-minute defaulting time`);
+          }
+          if (match.defaultAbsentSide === 'both') {
+            return { scoreState: match.scoreState ?? null, score: match.score ?? { sets: [], walkover: false }, result: {
+              defaultDueAt: null, defaultAbsentSide: null, defaultAbsentPlayerIds: [],
+            }, eventAction: 'default_expired' };
+          }
+          const { outcomeType, result } = defaultExpiryResult(match, tournament);
+          return { scoreState: null, score: result.score, result: {
+            status: 'completed', outcomeType, winnerRegistrationId: result.winnerRegistrationId,
+            loserRegistrationId: result.loserRegistrationId, resultStats: result.resultStats,
+            defaultDueAt: null,
+          }, eventAction: outcomeType === 'DOUBLE_DEFAULT' ? 'double_default' : 'walkover' };
+        }, { allowScheduled: true },
+      );
+      if (pre?.defaultAbsentSide === 'both') {
+        const tournament = await models.tournaments.findById(pre.tournamentId).select('organizerId').lean();
+        if (tournament?.organizerId) {
+          await notifyUsers(models, [tournament.organizerId],
+            'Both sides missed the match. No result was recorded; please decide what happens next.',
+            { tournamentId: pre.tournamentId, matchId }, null, 'Default expired with no result');
         }
-        const { outcomeType, result } = defaultExpiryResult(match, tournament);
-        return { scoreState: null, score: result.score, result: {
-          status: 'completed', outcomeType, winnerRegistrationId: result.winnerRegistrationId,
-          loserRegistrationId: result.loserRegistrationId, resultStats: result.resultStats,
-          defaultDueAt: null,
-        }, eventAction: outcomeType === 'DOUBLE_DEFAULT' ? 'double_default' : 'walkover' };
-      }, { allowScheduled: true },
-    ),
+      }
+      return result;
+    },
 
     arriveDefault: async (user, matchId, assignmentId, expectedSequence) => runScoreMutation(
       user, matchId, assignmentId, expectedSequence, 'player_arrived',
@@ -1086,7 +1109,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
               ? publicSide(buildSideSummaries([entry], names)[0])
               : { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
           }),
-          sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
+          sport: sportOf(tournament),
+          serve: liveServe(tournament, match.scoreState) ?? badmintonServe(match.scoreState, names),
+          prompt: match.scoreState?.prompt ?? null,
         })),
         meta: { page: query.page, limit: query.limit, total },
       };
@@ -1135,7 +1160,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             ? publicSide(buildSideSummaries([entry], names)[0])
             : { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
         }),
-        sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
+        sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState) ?? badmintonServe(match.scoreState, names),
+        prompt: match.scoreState?.prompt ?? null,
       };
     },
 
@@ -1535,6 +1561,32 @@ export async function runDefaultTimerExpiryJob({ models, connection, at = new Da
         if (!match || !match.defaultDueAt) return false;
         const tournament = await models.tournaments.findById(match.tournamentId).session(session).lean();
         if (!tournament || tournament.resultsLockedAt) return false;
+        if (match.defaultAbsentSide === 'both') {
+          const cleared = await models.matches.findOneAndUpdate(
+            { _id: match._id, status: 'scheduled', defaultDueAt: match.defaultDueAt, ...sequenceFilter(match.scoreSequence ?? 0) },
+            { $set: {
+              defaultDueAt: null, defaultAbsentSide: null, defaultAbsentPlayerIds: []
+            }, $inc: { scoreSequence: 1 } },
+            { new: true, runValidators: true, session },
+          ).lean();
+          if (!cleared) return false;
+          await addScoreEvent(models, session, {
+            match: cleared, sequence: (match.scoreSequence ?? 0) + 1, actorId: tournament.organizerId, assignmentId: null,
+            action: 'default_expired',
+            before: { scoreState: match.scoreState ?? null, score: match.score ?? null, status: match.status },
+            after: { scoreState: cleared.scoreState ?? null, score: cleared.score ?? null, status: 'scheduled', noResult: true },
+          });
+          await models.admin_audit.create([auditRow(tournament.organizerId ?? null, cleared._id, 'match', 'score_default_expired',
+            { status: match.status, defaultDueAt: match.defaultDueAt },
+            { status: 'scheduled', outcomeType: null }, 'Defaulting time expired with both sides absent; organizer decides')], { session });
+          if (tournament.organizerId) {
+            await notifyUsers(models, [tournament.organizerId],
+              'Both sides missed the match. No result was recorded; please decide what happens next.',
+              { tournamentId: match.tournamentId, matchId: match._id }, session, 'Default expired with no result');
+          }
+          emitLiveScore(cleared._id);
+          return true;
+        }
         const { outcomeType, result } = defaultExpiryResult(match, tournament);
         const sequence = (match.scoreSequence ?? 0) + 1;
         const updated = await models.matches.findOneAndUpdate(
