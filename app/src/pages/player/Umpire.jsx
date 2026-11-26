@@ -172,8 +172,9 @@ export default function UmpirePage() {
     umpirePlayerApi.dashboard(String(open.id)).then(result => {
       if (!live || !result?.data) return;
       const next = result.data.matches?.find(match => ['scheduled', 'live'].includes(match.status));
+      if (!next) return;
       setAssignmentId(String(open.id));
-      setMatchId(next ? String(next.id) : '');
+      setMatchId(String(next.id));
       setDashboard(result.data);
     }).catch(() => {});
     return () => { live = false; };
@@ -222,7 +223,14 @@ export default function UmpirePage() {
       if (action === 'start') setWarning(response?.data?.warning ?? '');
       setSaved(action === 'point' ? 'Last point saved.' : 'Action saved.');
       setRetryAction(null);
-      await reloadDashboard();
+      if (['complete', 'withdraw', 'retire'].includes(action)) {
+        setDashboard(null);
+        setMatchId('');
+        setSaved('');
+        await loadAssignments();
+      } else {
+        await reloadDashboard();
+      }
     } catch (failure) {
       if (failure.status === 409 || failure.code === 'OUT_OF_ORDER') {
         setRetryAction(null);
