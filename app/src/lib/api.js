@@ -212,11 +212,11 @@ export const umpireManagerApi = {
   assignments: (tournamentId, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments?${new URLSearchParams(params)}`),
   invite: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments`, { method: 'POST', body }),
   regenerate: (tournamentId, assignmentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/regenerate`, { method: 'POST', body }),
+  assignCourt: (tournamentId, assignmentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/assign`, { method: 'POST', body }),
   revoke: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: 'POST', body: {} }),
   assignMatch: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/umpire`, { method: 'POST', body }),
   overrideDefault: (tournamentId, matchId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/default-override`, { method: 'POST', body }),
   correctMatch: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
-  markCodeSent: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/code-sent`, { method: 'POST', body: {} }),
   matches: params => apiRequest(`/organizer/matches?${new URLSearchParams(params)}`),
 };
 
