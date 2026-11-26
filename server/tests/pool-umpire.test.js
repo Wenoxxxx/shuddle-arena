@@ -60,7 +60,22 @@ async function fixture() {
     windows: [{ startAt: new Date(now.getTime() - 3600000), endAt: new Date(now.getTime() + 3600000) }],
   });
   const service = createUmpiresService(models, connection);
-  return { manager, umpire, tournament, court, day, service };
+  const category = await models.tournament_categories.create({
+    tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 0,
+    slotLimit: 8, format: 'single_elimination',
+  });
+  const mkEntry = tag => models.tournament_registrations.create({
+    tournamentId: tournament._id, categoryId: category._id, playerIds: [new mongoose.Types.ObjectId()],
+    registeredBy: new mongoose.Types.ObjectId(), status: 'active', paymentStatus: 'paid', entryCode: `${tag}${Date.now() % 100000}`,
+  });
+  const [entryA, entryB] = await Promise.all([mkEntry('PA'), mkEntry('PB')]);
+  const match = await models.matches.create({
+    tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 1,
+    round: 'Semifinal', matchNumber: 'SF1', entryA: entryA._id, entryB: entryB._id,
+    registrationIds: [entryA._id, entryB._id], status: 'scheduled', courtId: court._id,
+    scheduledAt: new Date(now.getTime() - 30000), scheduledEndAt: new Date(now.getTime() + 1800000),
+  });
+  return { manager, umpire, tournament, court, day, service, match };
 }
 
 describe('invite-first umpire pool', () => {
@@ -80,15 +95,16 @@ describe('invite-first umpire pool', () => {
       f.service.unlock(f.umpire.user, { assignmentId: invited.assignment.id, name: 'Pool Umpire', code: '000000' }),
       error => error.code === 'UMPIRE_NOT_ASSIGNED',
     );
-    const assigned = await f.service.assignCourt(f.manager.user, f.tournament._id, invited.assignment.id, {
-      tournamentCourtId: f.court._id, day: f.day,
+    const assigned = await f.service.assignMatch(f.manager.user, f.tournament._id, invited.assignment.id, {
+      matchId: f.match._id,
     });
     assert.equal(String(assigned.assignment.tournamentCourtId), String(f.court._id));
-    const note = await models.notifications.findOne({ userId: f.umpire.user._id, title: 'Umpire court assigned' }).lean();
-    assert.ok(note && /\d{6}/.test(note.message));
+    assert.equal(String((await models.matches.findById(f.match._id).lean()).designatedUmpireAssignmentId), String(invited.assignment.id));
+    const note = await models.notifications.findOne({ userId: f.umpire.user._id, title: 'Umpire match assigned' }).lean();
+    assert.ok(note && /code is \d{6}/.test(note.message));
     assert.ok(await models.admin_audit.exists({ targetId: invited.assignment.id, action: 'umpire_assigned' }));
     const unlocked = await f.service.unlock(f.umpire.user, {
-      assignmentId: invited.assignment.id, name: 'Pool Umpire', code: note.message.match(/\d{6}/)[0],
+      assignmentId: invited.assignment.id, name: 'Pool Umpire', code: note.message.match(/code is (\d{6})/)[1],
     });
     assert.ok(unlocked.matches);
   });
@@ -97,15 +113,15 @@ describe('invite-first umpire pool', () => {
     const f = await fixture();
     const invited = await f.service.invite(f.manager.user, f.tournament._id, { playerId: f.umpire.user._id });
     await assert.rejects(
-      f.service.assignCourt(f.manager.user, f.tournament._id, invited.assignment.id, {
-        tournamentCourtId: f.court._id, day: f.day,
+      f.service.assignMatch(f.manager.user, f.tournament._id, invited.assignment.id, {
+        matchId: f.match._id,
       }),
       error => error.status === 409,
     );
     const outsider = await login(['player'], 'Out', 'Sider');
     const res = await outsider.agent.post(
       `/api/tournaments/${f.tournament._id}/umpire-assignments/${invited.assignment.id}/assign`).send({
-      tournamentCourtId: String(f.court._id), day: f.day,
+      matchId: String(f.match._id),
     });
     assert.equal(res.status, 403);
     await assert.rejects(
