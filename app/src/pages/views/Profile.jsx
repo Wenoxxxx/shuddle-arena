@@ -440,7 +440,7 @@ export default function Profile({ role = 'User' }) {
                     <span className={`grid size-10 shrink-0 place-items-center rounded-lg max-[359px]:hidden ${document ? 'bg-brand-accent/10 text-brand-accent' : 'bg-muted text-muted-foreground'}`}>{document ? <FileCheck2 size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-foreground">{kind.label}</p><Badge variant={document ? 'secondary' : 'outline'} className={document ? undefined : 'max-sm:sr-only'}>{document ? 'Uploaded' : 'Missing'}</Badge></div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : 'JPG, PNG, HEIC or PDF'}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{document ? '1 image or pdf attached' : 'JPG, PNG, HEIC or PDF'}</p>
                     </div>
                     <div className="flex gap-2">
                       {document && <Button type="button" variant="outline" size="sm" onClick={() => openDocument(kind.value)}><ExternalLink aria-hidden="true" /> <span className="max-sm:sr-only">View</span></Button>}
