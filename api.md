@@ -441,10 +441,10 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `GET /tournaments/:id/umpire-players` | Linked organizer/admin | Paginated search for eligible signed-in players |
 | `GET /tournaments/:id/umpire-eligibility` | Linked organizer/admin | Required `playerId,courtId,day`; eligibility and warnings |
 | `GET /tournaments/:id/umpire-assignments` | Linked organizer/admin | Paginated filters `day,courtId,status`; never returns court codes |
-| `POST /tournaments/:id/umpire-assignments` | Linked organizer/admin | `{playerId,tournamentCourtId,day,confirmEliminated?}`; six-digit code returned once |
-| `POST /tournaments/:id/umpire-assignments/:assignmentId/regenerate` | Linked organizer/admin | `{playerId?,confirmEliminated?}`; new code returned once |
+| `POST /tournaments/:id/umpire-assignments` | Linked organizer/admin | `{playerId}` pool invite (no court/day). The umpire accepts first; the organizer then assigns their court. `{playerId,tournamentCourtId,day,confirmEliminated?}` direct court+day assignment; refused while the player still has unplayed matches |
+| `POST /tournaments/:id/umpire-assignments/:assignmentId/assign` | Linked organizer/admin | Assign an accepted pool umpire to a court and day; `{tournamentCourtId,day,confirmEliminated?}`. Generates a one-time code delivered straight to the umpire's Umpire area; the organizer never handles it |
+| `POST /tournaments/:id/umpire-assignments/:assignmentId/regenerate` | Linked organizer/admin | New code generated and sent straight to the umpire's Umpire area; `{playerId?,confirmEliminated?}` swaps the holder for rotation |
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/revoke` | Linked organizer/admin | `{}` |
-| `POST /tournaments/:id/umpire-assignments/:assignmentId/code-sent` | Linked organizer/admin | `{}`; records manual code delivery |
 | `GET /organizer/matches` | Linked organizer/admin | Read-only monitor. Required `tournamentId`; optional `status`, `q` (player or team) and pagination. Organizers cannot enter or change scores |
 | `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
 | `PATCH /tournaments/:id/matches/:matchId/correction` | Linked organizer/admin | Organizer-only correction of a completed match; `{expectedSequence,outcomeType,winnerSide?,games?,reason}` with a required reason that is logged to the audit trail. Manual umpire result entry was removed: umpires score point by point |

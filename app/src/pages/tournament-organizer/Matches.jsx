@@ -107,6 +107,31 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
   );
 }
 
+/** Why an umpire cannot take this court and day, if anything blocks it. */
+function EligibilityNotes({ eligibility }) {
+  if (!eligibility) return null;
+  return <>
+    {eligibility.remainingMatches?.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+      <p className="text-sm font-semibold text-foreground">Unplayed matches</p>
+      {eligibility.remainingMatches.map((match, index) => <p key={index} className="break-words text-sm text-foreground">
+        {match.round} · {match.matchNumber} · {manilaTime(match.scheduledAt)} · {match.status}
+      </p>)}
+    </div>}
+    {eligibility.hardConflicts?.map((conflict, index) => <p key={index} className="break-words text-sm text-destructive">
+      Hard block: {conflict.round} · {conflict.matchNumber} · {manilaTime(conflict.scheduledAt)} · {conflict.status}
+    </p>)}
+    {eligibility && !eligibility.eligible && !eligibility.hardConflicts?.length
+      && !eligibility.remainingMatches?.length && eligibility.lastMatchDay && (
+        <p className="text-sm text-destructive">This player can officiate after {eligibility.lastMatchDay} (Manila).</p>
+      )}
+    {eligibility && !eligibility.eligible && !eligibility.hardConflicts?.length
+      && !eligibility.remainingMatches?.length && !eligibility.lastMatchDay && (
+        <p className="text-sm text-destructive">This player cannot be assigned for this court and day.</p>
+      )}
+    {eligibility.warnings?.map(warning => <p key={warning} className="text-sm text-amber-700">Warning: {warning}</p>)}
+  </>;
+}
+
 /** Let a partially absent doubles pair play on despite the running default timer. */
 function DefaultOverride({ match, busy, onOverride }) {
   const [open, setOpen] = useState(false);
@@ -155,12 +180,13 @@ export default function MatchesPage() {
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [eligibility, setEligibility] = useState(null);
   const [confirmEliminated, setConfirmEliminated] = useState(false);
-  const [reassignId, setReassignId] = useState('');
   const [assignError, setAssignError] = useState('');
+  const [pool, setPool] = useState([]);
+  const [assigningId, setAssigningId] = useState('');
+  const [assignCourtId, setAssignCourtId] = useState('');
+  const [assignDay, setAssignDay] = useState('');
   const [correctingId, setCorrectingId] = useState('');
   const [requestConfirm, confirmDialog] = useConfirm();
-  const [issuedCode, setIssuedCode] = useState('');
-  const [issuedAssignmentId, setIssuedAssignmentId] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -188,6 +214,12 @@ export default function MatchesPage() {
     setAssignmentMeta(result?.meta ?? null);
   }, [tournamentId, assignmentPage, day, courtId]);
 
+  const loadPool = useCallback(async () => {
+    if (!tournamentId) return;
+    const result = await umpireManagerApi.assignments(tournamentId, { page: 1, limit: 100 });
+    setPool((result?.data ?? []).filter(item => !item.tournamentCourtId));
+  }, [tournamentId]);
+
   const loadCourts = useCallback(async () => {
     if (!tournamentId) return;
     const result = await schedulingApi.manager(tournamentId, { page: 1, limit: 1 });
@@ -197,10 +229,10 @@ export default function MatchesPage() {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      await Promise.all([loadMatches(), loadAssignments(), loadCourts()]);
+      await Promise.all([loadMatches(), loadAssignments(), loadCourts(), loadPool()]);
     } catch (error) { toast.error(error.message); }
     finally { setLoading(false); }
-  }, [loadMatches, loadAssignments, loadCourts]);
+  }, [loadMatches, loadAssignments, loadCourts, loadPool]);
 
   useEffect(() => {
     const timer = window.setTimeout(reload, 0);
@@ -219,9 +251,10 @@ export default function MatchesPage() {
   }, [playerQuery, tournamentId, tab]);
 
   useEffect(() => {
-    if (!selectedPlayer || !tournamentId || !courtId || !day) return undefined;
+    const row = pool.find(item => String(item.id) === String(assigningId));
+    if (!row || !tournamentId || !assignCourtId || !assignDay) return undefined;
     let active = true;
-    umpireManagerApi.eligibility(tournamentId, { playerId: selectedPlayer.id, courtId, day })
+    umpireManagerApi.eligibility(tournamentId, { playerId: row.playerId, courtId: assignCourtId, day: assignDay })
       .then(result => { if (active) setEligibility(result?.data ?? null); })
       .catch(error => {
         if (active) {
@@ -230,43 +263,48 @@ export default function MatchesPage() {
         }
       });
     return () => { active = false; };
-  }, [selectedPlayer, tournamentId, courtId, day]);
+  }, [pool, assigningId, tournamentId, assignCourtId, assignDay]);
 
-  async function assignUmpire() {
+  async function inviteUmpire() {
     if (!selectedPlayer) return;
-    if (!courtId) { setAssignError('Choose a court first.'); return; }
     setBusy(true);
     setAssignError('');
     try {
-      const result = await umpireManagerApi.invite(tournamentId, {
-        playerId: selectedPlayer.id, tournamentCourtId: courtId, day, confirmEliminated,
-      });
-      setIssuedCode(result.data.code);
-      setIssuedAssignmentId(String(result.data.assignment.id));
+      await umpireManagerApi.invite(tournamentId, { playerId: selectedPlayer.id });
+      toast.success('Invitation sent. The umpire accepts first, then you assign their court.');
       setSelectedPlayer(null);
       setPlayerQuery('');
       setPlayers([]);
-      setEligibility(null);
-      setConfirmEliminated(false);
-      await loadAssignments();
+      await loadPool();
     } catch (error) { setAssignError(error.message); toast.error(error.message); }
     finally { setBusy(false); }
   }
 
-  async function regenerate(assignment, reassign = false) {
+  async function assignToCourt() {
+    if (!assigningId) return;
+    if (!assignCourtId) { setAssignError('Choose a court first.'); return; }
     setBusy(true);
+    setAssignError('');
     try {
-      const result = await umpireManagerApi.regenerate(tournamentId, assignment.id, {
-        ...(reassign && selectedPlayer ? { playerId: selectedPlayer.id } : {}),
-        confirmEliminated,
+      await umpireManagerApi.assignCourt(tournamentId, assigningId, {
+        tournamentCourtId: assignCourtId, day: assignDay, confirmEliminated,
       });
-      setIssuedCode(result.data.code);
-      setIssuedAssignmentId(String(result.data.assignment.id));
-      setReassignId('');
-      setSelectedPlayer(null);
-      setPlayerQuery('');
+      toast.success('Court assigned. The code was sent straight to the umpire.');
+      setAssigningId('');
+      setAssignCourtId('');
+      setAssignDay('');
       setEligibility(null);
       setConfirmEliminated(false);
+      await Promise.all([loadPool(), loadAssignments()]);
+    } catch (error) { setAssignError(error.message); toast.error(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function regenerate(assignment) {
+    setBusy(true);
+    try {
+      await umpireManagerApi.regenerate(tournamentId, assignment.id, {});
+      toast.success('New code sent straight to the umpire.');
       await loadAssignments();
     } catch (error) { toast.error(error.message); }
     finally { setBusy(false); }
@@ -375,58 +413,17 @@ export default function MatchesPage() {
                 onChange={event => { setPlayerQuery(event.target.value); if (event.target.value.trim().length < 2) setPlayers([]); }} />
             </div>
           </div>
-          {issuedCode && <Card className="border-brand-accent/50">
-            <CardHeader><CardTitle>Code shown once</CardTitle></CardHeader>
-            <CardContent><p className="font-mono text-3xl tracking-[0.3em]" aria-label="New umpire code">{issuedCode}</p>
-              <p className="mt-2 text-sm text-muted-foreground">Send this code to assigned umpire now. It is not stored in plain text.</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button size="sm" onClick={async () => {
-                  try {
-                    await umpireManagerApi.markCodeSent(tournamentId, issuedAssignmentId);
-                    toast.success('Code delivery notification sent');
-                  } catch (error) { toast.error(error.message); }
-                }}>Mark sent and notify umpire</Button>
-                <Button size="sm" variant="outline" onClick={() => { setIssuedCode(''); setIssuedAssignmentId(''); }}>Dismiss code</Button>
-              </div>
-            </CardContent>
-          </Card>}
+
           {selectedPlayer && <Card>
-            <CardHeader><CardTitle>{reassignId ? 'Reassign umpire' : 'Assign umpire'}: {selectedPlayer.name}</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Invite umpire: {selectedPlayer.name}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
-              {!courtId && <p className="text-sm text-amber-700">Choose a court above first — umpires are assigned per court and day.</p>}
-              {courtId && !eligibility && <p role="status" className="text-sm text-muted-foreground">Checking eligibility…</p>}
-              {eligibility?.remainingMatches?.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-                <p className="text-sm font-semibold text-foreground">Unplayed matches</p>
-                {eligibility.remainingMatches.map((match, index) => <p key={index} className="break-words text-sm text-foreground">
-                  {match.round} · {match.matchNumber} · {manilaTime(match.scheduledAt)} · {match.status}
-                </p>)}
-              </div>}
-              {eligibility?.hardConflicts?.map((conflict, index) => <p key={index} className="break-words text-sm text-destructive">
-                Hard block: {conflict.round} · {conflict.matchNumber} · {manilaTime(conflict.scheduledAt)} · {conflict.status}
-              </p>)}
-              {eligibility && !eligibility.eligible && !eligibility.hardConflicts?.length
-                && !eligibility.remainingMatches?.length && eligibility.lastMatchDay && (
-                  <p className="text-sm text-destructive">This player can officiate after {eligibility.lastMatchDay} (Manila).</p>
-                )}
-              {eligibility && !eligibility.eligible && !eligibility.hardConflicts?.length
-                && !eligibility.remainingMatches?.length && !eligibility.lastMatchDay && (
-                  <p className="text-sm text-destructive">This player cannot be assigned for this court and day.</p>
-                )}
-              {eligibility?.warnings?.map(warning => <p key={warning} className="text-sm text-amber-700">Warning: {warning}</p>)}
-              {eligibility?.requiresEliminationConfirmation && <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" checked={confirmEliminated} onChange={event => setConfirmEliminated(event.target.checked)} />
-                <span>Automatic elimination could not confirm that all of this player's entries are out. Confirm manually (fallback, recorded in the audit log).</span>
-              </label>}
+              <p className="text-sm text-muted-foreground">They accept first. You assign their court next, and the code goes straight to them.</p>
               {assignError && <p role="alert" className="text-sm text-destructive">{assignError}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={busy || !courtId || !eligibility?.eligible
-                  || (eligibility.requiresEliminationConfirmation && !confirmEliminated)}
-                  onClick={() => reassignId
-                    ? regenerate(assignments.find(item => String(item.id) === reassignId), true)
-                    : assignUmpire()}>
-                  {busy ? 'Saving…' : reassignId ? 'Reassign and generate code' : 'Invite and generate code'}
+                <Button size="sm" disabled={busy} onClick={inviteUmpire}>
+                  {busy ? 'Saving…' : 'Send invite'}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => { setSelectedPlayer(null); setReassignId(''); setAssignError(''); }}>Cancel</Button>
+                <Button size="sm" variant="outline" onClick={() => { setSelectedPlayer(null); setAssignError(''); }}>Cancel</Button>
               </div>
             </CardContent>
           </Card>}
@@ -438,6 +435,55 @@ export default function MatchesPage() {
                 <span className="break-words font-medium">{player.name}</span>
                 <span className="break-words text-sm text-muted-foreground">Team: {player.team}</span>
               </button>)}
+            </CardContent>
+          </Card>}
+          {pool.length > 0 && <Card>
+            <CardHeader><CardTitle>Invited umpires</CardTitle></CardHeader>
+            <CardContent className="divide-y divide-border p-0">
+              {pool.map(row => <div key={row.id} className="space-y-2 px-3 py-2">
+                <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="break-words font-medium">{row.playerName}</span>
+                  <span className="flex items-center gap-2">
+                    <StatusPill tone={row.status === 'active' ? 'success' : 'neutral'} className="capitalize">
+                      {row.status === 'active' ? 'Accepted' : 'Pending'}
+                    </StatusPill>
+                    {row.status === 'active' && <Button size="sm" variant="outline" disabled={busy}
+                      onClick={() => { setAssigningId(String(row.id)); setAssignCourtId(''); setAssignDay(day); setEligibility(null); setConfirmEliminated(false); setAssignError(''); }}>
+                      {String(assigningId) === String(row.id) ? 'Assigning…' : 'Assign court'}
+                    </Button>}
+                  </span>
+                </div>
+                {String(assigningId) === String(row.id) && (
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <label className="grid gap-1 text-sm">Court
+                      <select className="h-10 rounded-lg border border-border bg-background px-3" value={assignCourtId}
+                        onChange={event => { setAssignCourtId(event.target.value); setEligibility(null); }}>
+                        <option value="">Choose court</option>
+                        {courts.filter(court => court.status === 'active').map(court => <option key={String(court._id)} value={String(court._id)}>{court.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="grid gap-1 text-sm">Manila day
+                      <DatePicker id={'assign-day-' + row.id} value={assignDay} onChange={value => { setAssignDay(value || manilaToday()); setEligibility(null); }} />
+                    </label>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <Button size="sm" disabled={busy || !assignCourtId || !assignDay || !eligibility?.eligible
+                        || (eligibility?.requiresEliminationConfirmation && !confirmEliminated)} onClick={assignToCourt}>
+                        {busy ? 'Saving…' : 'Assign'}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => { setAssigningId(''); setEligibility(null); setAssignError(''); }}>Cancel</Button>
+                    </div>
+                  </div>
+                )}
+                {String(assigningId) === String(row.id) && <>
+                  {assignCourtId && !eligibility && <p role="status" className="text-sm text-muted-foreground">Checking eligibility…</p>}
+                  <EligibilityNotes eligibility={eligibility} />
+                  {eligibility?.requiresEliminationConfirmation && <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" checked={confirmEliminated} onChange={event => setConfirmEliminated(event.target.checked)} />
+                    <span>Automatic elimination could not confirm that all of this player's entries are out. Confirm manually (fallback, recorded in the audit log).</span>
+                  </label>}
+                  {assignError && <p role="alert" className="text-sm text-destructive">{assignError}</p>}
+                </>}
+              </div>)}
             </CardContent>
           </Card>}
           <DataTable headers={['Umpire', 'Court', 'Day', 'Status', 'Code expires', { label: 'Actions', align: 'right' }]} minWidth={820}>
@@ -453,10 +499,6 @@ export default function MatchesPage() {
                 {['invited', 'accepted', 'active'].includes(assignment.status) ? (
                   <div className="flex justify-end gap-2">
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => regenerate(assignment)}>Regenerate code</Button>
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => {
-                      setReassignId(String(assignment.id)); setCourtId(String(assignment.tournamentCourtId));
-                      setDay(assignment.day); setSelectedPlayer(null); setPlayerQuery('');
-                    }}>Reassign</Button>
                     <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => revoke(assignment.id)}>Revoke</Button>
                   </div>
                 ) : <span className="text-xs text-muted-foreground">No actions</span>}

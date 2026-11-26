@@ -16,12 +16,21 @@ export const umpireAssignmentQuery = pageQuery.extend({
 export const umpireEligibilityQuery = z.object({ playerId: id, courtId: id, day }).strict();
 export const umpireInviteInput = z.object({
   playerId: id,
-  tournamentCourtId: id,
-  day,
+  tournamentCourtId: id.optional(),
+  day: day.optional(),
   confirmEliminated: z.boolean().default(false),
-}).strict();
+}).strict().superRefine((value, context) => {
+  if ((!value.tournamentCourtId && value.day) || (value.tournamentCourtId && !value.day)) {
+    context.addIssue({ code: 'custom', message: 'Choose both a court and a day, or neither for a pool invite' });
+  }
+});
 export const umpireRegenerateInput = z.object({
   playerId: id.optional(),
+  confirmEliminated: z.boolean().default(false),
+}).strict();
+export const umpireAssignInput = z.object({
+  tournamentCourtId: id,
+  day,
   confirmEliminated: z.boolean().default(false),
 }).strict();
 export const assignmentActionInput = z.object({}).strict();

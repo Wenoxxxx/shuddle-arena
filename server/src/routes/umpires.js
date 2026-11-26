@@ -6,7 +6,7 @@ import {
   assignmentActionInput, assignmentIdQuery, coinTossInput, defaultArrivedInput, defaultOverrideInput, defaultTimerInput,
   liveMatchesQuery, managerMatchesQuery, matchStartInput, matchUmpireInput, organizerCorrectionInput,
   retirementInput, scoreActionInput, scoreInput, umpireAssignmentQuery,
-  umpireEligibilityQuery, umpireInviteInput, umpirePlayerQuery, umpireRegenerateInput,
+  umpireEligibilityQuery, umpireInviteInput, umpirePlayerQuery, umpireRegenerateInput, umpireAssignInput,
   umpireUnlockInput,
 } from '../validators/umpires.js';
 import { createUmpiresController } from '../controllers/umpires.js';
@@ -29,8 +29,8 @@ export function umpireRouter(models, connection, auth) {
     ...manager, validate(umpireRegenerateInput), controller.regenerate);
   router.post('/tournaments/:id/umpire-assignments/:assignmentId/revoke',
     ...manager, validate(assignmentActionInput), controller.revoke);
-  router.post('/tournaments/:id/umpire-assignments/:assignmentId/code-sent',
-    ...manager, validate(assignmentActionInput), controller.codeSent);
+  router.post('/tournaments/:id/umpire-assignments/:assignmentId/assign',
+    ...manager, validate(umpireAssignInput), controller.assignCourt);
   router.get('/organizer/matches', ...manager, query(managerMatchesQuery), controller.managerMatches);
   router.patch('/tournaments/:id/matches/:matchId/correction', ...manager, validate(organizerCorrectionInput), controller.organizerCorrect);
   router.post('/tournaments/:id/matches/:matchId/umpire', ...manager, validate(matchUmpireInput), controller.assignMatchUmpire);

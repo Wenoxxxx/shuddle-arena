@@ -790,7 +790,7 @@ const collections = {
   },
 
   umpire_assignments: {
-    required: ['tournamentId', 'tournamentCourtId', 'day', 'playerId', 'invitedBy', 'status', 'codeHash', 'codeSalt', 'codeExpiresAt', 'wrongAttempts', 'createdAt', 'updatedAt'],
+    required: ['tournamentId', 'playerId', 'invitedBy', 'status', 'wrongAttempts', 'createdAt', 'updatedAt'],
     properties: {
       tournamentId: { bsonType: 'objectId' },
       tournamentCourtId: { bsonType: 'objectId' },
@@ -1143,7 +1143,7 @@ const indexes = [
   },
   { collection: 'court_blocks', keys: { matchId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'court_blocks', keys: { courtId: 1, status: 1, startAt: 1, endAt: 1 }, options: {} },
-  { collection: 'umpire_assignments', keys: { tournamentCourtId: 1, day: 1 }, options: { unique: true } },
+  { collection: 'umpire_assignments', keys: { tournamentCourtId: 1, day: 1 }, options: { unique: true, partialFilterExpression: { tournamentCourtId: { $exists: true }, day: { $exists: true } } } },
   { collection: 'umpire_assignments', keys: { playerId: 1, day: 1, status: 1 }, options: {} },
   { collection: 'umpire_assignments', keys: { status: 1, codeExpiresAt: 1 }, options: {} },
   { collection: 'score_events', keys: { matchId: 1, sequence: 1 }, options: { unique: true } },

@@ -98,7 +98,7 @@ async function notifyUsers(models, userIds, message, related, session, title = '
 function serializeAssignment(assignment, court) {
   return {
     id: assignment._id, tournamentId: assignment.tournamentId,
-    tournamentCourtId: assignment.tournamentCourtId, court: court?.name ?? 'Court',
+    tournamentCourtId: assignment.tournamentCourtId, court: court?.name ?? 'Unassigned',
     day: assignment.day, playerId: assignment.playerId, status: assignment.status,
     codeExpiresAt: assignment.codeExpiresAt, wrongAttempts: assignment.wrongAttempts,
     lockedUntil: assignment.lockedUntil, unlockedAt: assignment.unlockedAt,
@@ -223,6 +223,44 @@ function buildSideSummaries(entries, names) {
 }
 const publicSide = side => ({ names: side.names, rosterNames: side.rosterNames ?? side.names, team: side.team });
 
+async function inviteToPool({ models, connection, user, tournament, playerId }) {
+  let assignment;
+  await connection.transaction(async session => {
+    const existing = await models.umpire_assignments.findOne({
+      tournamentId: tournament._id, playerId, tournamentCourtId: { $exists: false },
+    }).session(session).lean();
+    if (existing && OPEN_ASSIGNMENT_STATUSES.includes(existing.status)) {
+      fail(409, 'CONFLICT', 'This player is already invited as an umpire');
+    }
+    const values = {
+      tournamentId: tournament._id, playerId, invitedBy: user._id, status: 'invited',
+      wrongAttempts: 0, lockedUntil: null, unlockedAt: null, acceptedAt: null,
+      codeGeneration: (existing?.codeGeneration ?? 0), scoreRevision: (existing?.scoreRevision ?? 0),
+    };
+    if (existing) {
+      const updated = await models.umpire_assignments.findOneAndUpdate(
+        { _id: existing._id, status: existing.status },
+        { $set: values, $unset: { tournamentCourtId: '', day: '', courtListingId: '', codeHash: '', codeSalt: '', codeExpiresAt: '', codeDeliveredAt: '' } },
+        { new: true, runValidators: true, session },
+      );
+      if (!updated) fail(409, 'CONFLICT', 'Umpire invitation changed; reload');
+      assignment = updated;
+    } else {
+      [assignment] = await models.umpire_assignments.create([values], { session });
+    }
+    await notifyUsers(models, [playerId], `${tournament.name}: you are invited to umpire. Accept in your Umpire area; the organizer assigns your court next.`, {
+      tournamentId: tournament._id, umpireAssignmentId: assignment._id,
+    }, session, 'Umpire invitation');
+    await models.admin_audit.create([
+      auditRow(user._id, assignment._id, 'umpire_assignment', 'umpire_invited', existing, { playerId }),
+    ], { session, ordered: true });
+  });
+  return {
+    assignment: serializeAssignment(assignment.toObject?.() ?? assignment, { name: 'Unassigned' }),
+    code: null, warnings: [],
+  };
+}
+
 export function createUmpiresService(models, connection, { now = () => new Date() } = {}) {
   async function getAssignmentForUser(user, assignmentId, { requireUnlocked = false, session } = {}) {
     const query = models.umpire_assignments.findOne({
@@ -231,6 +269,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     if (session) query.session(session);
     const assignment = await query.lean();
     if (!assignment) fail(403, 'FORBIDDEN', 'This court has no active umpire assignment for your account');
+    if (!assignment.tournamentCourtId || !assignment.day) {
+      fail(409, 'UMPIRE_NOT_ASSIGNED', 'This umpire is not assigned to a court yet');
+    }
     const tournament = await models.tournaments.findById(assignment.tournamentId).session(session ?? null).lean();
     const current = now();
     const ended = ['cancelled', 'postponed', 'completed'].includes(tournament?.status)
@@ -459,11 +500,15 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (['cancelled', 'postponed', 'completed'].includes(tournament.status)) {
         fail(409, 'CONFLICT', 'Tournament is no longer accepting umpire assignments');
       }
+      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
+      if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
+      if ((!tournamentCourtId && day) || (tournamentCourtId && !day)) {
+        fail(422, 'VALIDATION_ERROR', 'Choose both a court and a day, or neither for a pool invite');
+      }
+      if (!tournamentCourtId) return inviteToPool({ models, connection, user, tournament, playerId });
       const court = await models.tournament_courts.findOne({ _id: tournamentCourtId, tournamentId, status: 'active' }).lean();
       if (!court) fail(404, 'NOT_FOUND', 'Active tournament court not found');
       if (!court.windows.some(window => manilaDayKey(window.startAt) === day)) fail(422, 'VALIDATION_ERROR', 'Court is not available on this Manila day');
-      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
-      if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       const eligibility = await getEligibility(models, tournament, court, playerId, day);
       if (eligibility.hardConflicts.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player has a match in progress or an overlapping match', eligibility);
       if (eligibility.remainingMatches.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player still has unplayed matches', eligibility);
@@ -525,6 +570,64 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       };
     },
 
+    assignCourt: async (user, tournamentId, assignmentId, { tournamentCourtId, day, confirmEliminated = false }) => {
+      const tournament = await tournamentAccess(models, user, tournamentId);
+      if (['cancelled', 'postponed', 'completed'].includes(tournament.status)) {
+        fail(409, 'CONFLICT', 'Tournament is no longer accepting umpire assignments');
+      }
+      const row = await models.umpire_assignments.findOne({ _id: assignmentId, tournamentId }).lean();
+      if (!row) fail(404, 'NOT_FOUND', 'Umpire assignment not found');
+      if (row.tournamentCourtId || row.day) fail(409, 'CONFLICT', 'This umpire is already assigned to a court');
+      if (row.status !== 'active') fail(409, 'CONFLICT', 'The umpire must accept the invitation first');
+      const court = await models.tournament_courts.findOne({ _id: tournamentCourtId, tournamentId, status: 'active' }).lean();
+      if (!court) fail(404, 'NOT_FOUND', 'Active tournament court not found');
+      if (!court.windows.some(window => manilaDayKey(window.startAt) === day)) fail(422, 'VALIDATION_ERROR', 'Court is not available on this Manila day');
+      const eligibility = await getEligibility(models, tournament, court, row.playerId, day);
+      if (eligibility.hardConflicts.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player has a match in progress or an overlapping match', eligibility);
+      if (eligibility.remainingMatches.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player still has unplayed matches', eligibility);
+      if (eligibility.lastMatchDay && day <= eligibility.lastMatchDay) fail(409, 'UMPIRE_INELIGIBLE', 'Players with entries may officiate from the day after their last match', eligibility);
+      if (eligibility.requiresEliminationConfirmation && !confirmEliminated) {
+        fail(409, 'ELIMINATION_CONFIRMATION_REQUIRED', 'Confirm the player is eliminated before assigning them', eligibility);
+      }
+      const code = newCode();
+      const codeSalt = randomBytes(16).toString('hex');
+      const codeExpiresAt = expiryForDay(day, tournament);
+      if (codeExpiresAt <= now()) fail(409, 'UMPIRE_CODE_EXPIRED', 'Court day is past tournament end');
+      let updated;
+      await connection.transaction(async session => {
+        const clash = await models.umpire_assignments.findOne({
+          tournamentCourtId, day, status: { $nin: ['revoked', 'declined', 'expired'] },
+        }).session(session).lean();
+        if (clash) fail(409, 'CONFLICT', 'This court already has an umpire assigned for that day');
+        updated = await models.umpire_assignments.findOneAndUpdate(
+          { _id: row._id, status: 'active', tournamentCourtId: { $exists: false } },
+          { $set: {
+            tournamentCourtId, courtListingId: court.courtListingId ?? null, day,
+            codeHash: hashCode(codeSalt, code), codeSalt, codeExpiresAt,
+            wrongAttempts: 0, lockedUntil: null, unlockedAt: null, codeDeliveredAt: now(),
+            eligibilityConfirmedBy: eligibility.requiresEliminationConfirmation ? user._id : null,
+            eligibilityConfirmedAt: eligibility.requiresEliminationConfirmation ? now() : null,
+            codeGeneration: (row.codeGeneration ?? 0) + 1,
+          } },
+          { new: true, runValidators: true, session },
+        ).lean();
+        if (!updated) fail(409, 'CONFLICT', 'Umpire assignment changed; reload');
+        await notifyUsers(models, [row.playerId], `${tournament.name}: you umpire ${court.name} on ${day}. Your one-time code is ${code}. Open your Umpire area and unlock with your name and code.`, {
+          tournamentId, umpireAssignmentId: row._id,
+        }, session, 'Umpire court assigned');
+        await models.admin_audit.create([
+          auditRow(user._id, row._id, 'umpire_assignment', 'umpire_assigned', { status: row.status }, {
+            tournamentCourtId, day, codeExpiresAt,
+            eligibilityConfirmedBy: eligibility.requiresEliminationConfirmation ? user._id : null,
+          }),
+          auditRow(user._id, row._id, 'umpire_assignment', 'umpire_code_generated', null, {
+            codeGeneration: updated.codeGeneration, codeExpiresAt,
+          }),
+        ], { session, ordered: true });
+      });
+      return { assignment: serializeAssignment(updated, court), warnings: eligibility.warnings };
+    },
+
     regenerate: async (user, tournamentId, assignmentId, { playerId, confirmEliminated = false } = {}) => {
       const tournament = await tournamentAccess(models, user, tournamentId);
       if (['cancelled', 'postponed', 'completed'].includes(tournament.status)) {
@@ -532,6 +635,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       }
       const previous = await models.umpire_assignments.findOne({ _id: assignmentId, tournamentId }).lean();
       if (!previous) fail(404, 'NOT_FOUND', 'Umpire assignment not found');
+      if (!previous.tournamentCourtId || !previous.day) fail(409, 'CONFLICT', 'Assign a court before generating a code');
       if (previous.day < manilaDayKey(now())) fail(409, 'CONFLICT', 'Past-day umpire codes cannot be regenerated');
       const court = await models.tournament_courts.findById(previous.tournamentCourtId).lean();
       if (!court) fail(404, 'NOT_FOUND', 'Tournament court not found');
@@ -573,7 +677,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           { new: true, runValidators: true, session },
         );
         if (!updated) fail(409, 'CONFLICT', 'Umpire assignment is no longer active');
-        await notifyUsers(models, [nextPlayerId], `${tournament.name}: a court code was regenerated or reassigned for ${court.name} on ${previous.day}.`, {
+        await notifyUsers(models, [nextPlayerId], `${tournament.name}: your one-time code for ${court.name} on ${previous.day} is ${code}. Open your Umpire area and unlock with your name and code.`, {
           tournamentId, umpireAssignmentId: previous._id,
         }, session, samePlayer ? 'Umpire code regenerated' : 'Umpire assignment updated');
         await models.admin_audit.create([
@@ -599,30 +703,12 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       return { id: assignment._id, status: assignment.status };
     },
 
-    markCodeSent: async (user, tournamentId, assignmentId) => {
-      await tournamentAccess(models, user, tournamentId);
-      return connection.transaction(async session => {
-        const assignment = await models.umpire_assignments.findOneAndUpdate({
-          _id: assignmentId, tournamentId, status: { $in: OPEN_ASSIGNMENT_STATUSES }, codeDeliveredAt: null,
-        }, { $set: { codeDeliveredAt: now() } }, { new: true, session });
-        if (!assignment) fail(409, 'CONFLICT', 'Code is already marked sent or assignment is no longer active');
-        await models.notifications.create([{
-          userId: assignment.playerId, type: 'match', channel: 'in_app',
-          title: 'Umpire code delivered',
-          message: 'Your manager marked your court code as sent. Open the Umpire area and enter your name and six-digit code.',
-          related: { tournamentId, umpireAssignmentId: assignment._id }, actionUrl: '/player/umpire',
-        }], { session });
-        await models.admin_audit.create([auditRow(user._id, assignment._id, 'umpire_assignment', 'umpire_code_delivered', null, {
-          playerId: assignment.playerId, deliveredBy: user._id, deliveredAt: assignment.codeDeliveredAt,
-        })], { session });
-        return { delivered: true };
-      });
-    },
 
     listMine: async user => {
       const day = manilaDayKey(now());
       const rows = await models.umpire_assignments.find({
-        playerId: user._id, day: { $gte: day }, status: { $in: ['invited', 'accepted', 'active'] },
+        playerId: user._id, status: { $in: ['invited', 'accepted', 'active'] },
+        $or: [{ day: { $gte: day } }, { day: { $exists: false } }],
       }).sort({ day: 1 }).lean();
       const courts = await models.tournament_courts.find({ _id: { $in: rows.map(row => row.tournamentCourtId) } }).select('name').lean();
       const tournaments = await models.tournaments.find({ _id: { $in: rows.map(row => row.tournamentId) } }).select('name').lean();
@@ -636,7 +722,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
 
     accept: async (user, assignmentId) => {
       const updated = await models.umpire_assignments.findOneAndUpdate(
-        { _id: assignmentId, playerId: user._id, status: 'invited', codeExpiresAt: { $gt: now() } },
+        { _id: assignmentId, playerId: user._id, status: 'invited',
+          $or: [{ codeExpiresAt: { $gt: now() } }, { codeExpiresAt: { $exists: false } }] },
         { $set: { status: 'active', acceptedAt: now() } }, { new: true },
       );
       if (!updated) fail(409, 'CONFLICT', 'Invitation is expired or no longer available');
@@ -659,6 +746,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         _id: assignmentId, playerId: user._id, status: 'active',
       }).lean();
       if (!assignment) fail(404, 'NOT_FOUND', 'Umpire invitation not found');
+      if (!assignment.tournamentCourtId || !assignment.day) {
+        fail(409, 'UMPIRE_NOT_ASSIGNED', 'This umpire is not assigned to a court yet');
+}
       const tournament = await models.tournaments.findById(assignment.tournamentId).lean();
       const current = now();
       const ended = !tournament || ['cancelled', 'postponed', 'completed'].includes(tournament.status)
