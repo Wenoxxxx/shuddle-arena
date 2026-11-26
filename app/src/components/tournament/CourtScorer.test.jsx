@@ -26,6 +26,22 @@ it('shows game number, big score, server box and status call', () => {
   view.unmount();
 });
 
+it('shows a singles player only in the court parity selects', () => {
+  const singlesMatch = { sides: [
+    { names: ['Ged Lopez'], players: [{ id: 's1', name: 'Ged Lopez' }] },
+    { names: ['Shareef Diayon'], players: [{ id: 's2', name: 'Shareef Diayon' }] },
+  ] };
+  const view = render(<CourtScorer match={singlesMatch} busy={false}
+    scoreState={state({ games: [{ a: 1, b: 3 }], serverSide: 'A', serverPlayerId: 's1', receiverPlayerId: 's2',
+      courtSides: { A: { left: 's1', right: null }, B: { left: 's2', right: null } }, ends: { A: 'near', B: 'far' } })}
+    onPoint={noop} onUndo={noop} onComplete={noop} onContinuePrompt={noop} />);
+  expect(screen.getByText('Ged Lopez')).toBeTruthy();
+  expect(screen.getByText('Shareef Diayon')).toBeTruthy();
+  expect(screen.getByText('Serving')).toBeTruthy();
+  expect(screen.getByText('Receiving')).toBeTruthy();
+  view.unmount();
+});
+
 it('awards points with the +1 buttons under the court', () => {
   const onPoint = vi.fn();
   const view = render(<CourtScorer match={match} scoreState={state()} busy={false}
