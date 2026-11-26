@@ -46,11 +46,11 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
   useEffect(() => {
     if (!open || roster !== null) return undefined;
     let live = true;
-    umpireManagerApi.assignments(tournamentId, { day: manilaDateInput(match.scheduledAt), limit: 100 })
+    umpireManagerApi.assignments(tournamentId, { limit: 100 })
       .then(result => { if (live) setRoster(result?.data ?? []); })
       .catch(failure => { if (live) setError(failure.message); });
     return () => { live = false; };
-  }, [open, tournamentId, match.scheduledAt, roster]);
+  }, [open, tournamentId, roster]);
   const save = async (assignmentId, confirmed = false) => {
     setSaving(true);
     setError('');
@@ -77,7 +77,8 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
       </div>
     );
   }
-  const options = (roster ?? []).filter(item => ['invited', 'accepted', 'active'].includes(item.status));
+  const options = (roster ?? []).filter(item => ['accepted', 'active'].includes(item.status)
+    && (!item.day || !match.scheduledAt || item.day === manilaDateInput(match.scheduledAt)));
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
       <p className="text-sm font-semibold">Assign umpire · {match.round} {match.matchNumber}</p>

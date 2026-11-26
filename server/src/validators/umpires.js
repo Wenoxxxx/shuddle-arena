@@ -35,7 +35,7 @@ export const umpireAssignInput = z.object({
 export const assignmentActionInput = z.object({}).strict();
 export const umpireUnlockInput = z.object({
   assignmentId: id,
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(120).optional(),
   code: z.string().regex(/^\d{6}$/),
 }).strict();
 export const assignmentIdQuery = z.object({ assignmentId: id }).strict();

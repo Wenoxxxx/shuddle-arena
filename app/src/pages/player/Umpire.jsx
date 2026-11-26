@@ -116,7 +116,6 @@ function AbsentControls({ match, busy, onStart }) {
 export default function UmpirePage() {
   const [assignments, setAssignments] = useState([]);
   const [assignmentId, setAssignmentId] = useState('');
-  const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [dashboard, setDashboard] = useState(null);
   const [matchId, setMatchId] = useState('');
@@ -177,7 +176,7 @@ export default function UmpirePage() {
     setBusy(true);
     setError('');
     try {
-      const result = await umpirePlayerApi.unlock({ assignmentId, name, code });
+      const result = await umpirePlayerApi.unlock({ assignmentId, code });
       setDashboard(result?.data ?? null);
       const next = result?.data?.matches?.find(match => ['scheduled', 'live'].includes(match.status));
       setMatchId(next ? String(next.id) : '');
@@ -268,10 +267,9 @@ export default function UmpirePage() {
         <CardHeader><CardTitle className="text-base">Unlock assigned court</CardTitle></CardHeader>
         <CardContent>
           <form className="grid max-w-xl gap-3" onSubmit={unlock} noValidate>
-            <Input autoComplete="name" aria-label="Your name" placeholder="Enter your full name" value={name} onChange={event => setName(event.target.value)} />
-            <Input inputMode="numeric" autoComplete="one-time-code" aria-label="Six-digit court code"
+            <Input inputMode="numeric" autoComplete="one-time-code" aria-label="Six-digit court code" autoFocus
               placeholder="6-digit court code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
-            <Button type="submit" disabled={busy || code.length !== 6 || !name.trim()}>{busy ? 'Checking…' : 'Unlock court'}</Button>
+            <Button type="submit" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Unlock court'}</Button>
           </form>
         </CardContent>
       </Card>}
