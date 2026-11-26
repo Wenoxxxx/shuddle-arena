@@ -308,7 +308,7 @@ export default function UmpirePage() {
         {!(selectedMatch.status === 'live' && selectedMatch.scoreState) && <CardHeader><CardTitle className="text-base">{selectedMatch.round} · {selectedMatch.matchNumber}</CardTitle></CardHeader>}
         <CardContent className="space-y-4">
           {!(selectedMatch.status === 'live' && selectedMatch.scoreState) && <p className="break-words text-sm text-muted-foreground">{selectedMatch.sides.map(side => `${side.names.join(' / ')} · ${side.team}`).join(' vs ')}</p>}
-          {['scheduled', 'live'].includes(selectedMatch.status) && <div className="flex flex-wrap gap-2">
+          {selectedMatch.status === 'scheduled' && <div className="flex flex-wrap gap-2">
             {['A', 'B'].map((side, index) => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={async () => {
               if (await requestConfirm({ title: 'Record withdrawal?', message: `Record ${sideLabel(selectedMatch, index)} as withdrawn from this match and award the opponent the win?`, confirmLabel: 'Record withdrawal', tone: 'danger' })) {
                 request('withdraw', { losingSide: side });
