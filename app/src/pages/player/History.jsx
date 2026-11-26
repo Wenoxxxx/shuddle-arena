@@ -98,7 +98,7 @@ export default function HistoryPage() {
   const [tab, setTab] = useTabParam('tab', 'tournaments');
   return (
     <Page>
-      <PageHeader eyebrow="Compete" title="Tournament history" description="Completed tournaments with champions, standings, brackets and scores." />
+      <PageHeader title="Tournament history" description="Completed tournaments with champions, standings, brackets and scores." />
       <SubTabs tabs={[{ value: 'tournaments', label: 'Tournaments' }, { value: 'record', label: 'My record' }]} value={tab} onChange={setTab} label="History sections" />
       {tab === 'record' ? <PlayerRecord /> : <TournamentsList />}
     </Page>

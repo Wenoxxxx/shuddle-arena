@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { fail, sameId } from '../utils/http.js';
+import { fail, get, isAdmin, sameId } from '../utils/http.js';
 import { sendBrevoEmail } from './brevo.js';
 import { integrationEnabled, recoveryConfigured, resendSettings } from './integrations.js';
 
@@ -78,16 +78,62 @@ export async function respondToInvite(models, connection, actor, inviteeId, stat
   });
 }
 
+/** A court owner row for the admin oversight list, shaped like staffRow. An inactive owner is a suspended account. */
+export function ownerRow(user) {
+  return {
+    _id: user._id, userId: user._id, status: user.status === 'suspended' ? 'inactive' : user.status, createdAt: user.createdAt,
+    user: { _id: user._id, email: user.email, status: user.status, profile: { firstName: user.profile?.firstName, lastName: user.profile?.lastName, suffix: user.profile?.suffix }, roles: user.roles },
+  };
+}
+
+const EMAIL_INVITES = {
+  staff: {
+    audit: 'staff', lastName: 'Staff', subject: 'You have been invited to Shuddle Arena staff', intro: 'invited you to join the staff',
+    invitedBy: user => user.staff?.invitedBy,
+    prepare: (user, invite) => setStaffStatus(user, 'active', invite),
+    auditStatus: user => user.staff.status,
+  },
+  court_owner: {
+    audit: 'owner', lastName: 'Owner', subject: 'You have been invited as a Shuddle Arena court owner', intro: 'invited you to join as a court owner',
+    invitedBy: user => user.roles.includes('court_owner') && user.ownerInvite?.invitedBy,
+    prepare: (user, invite) => { user.roles = ['court_owner']; user.ownerInvite = invite; return user; },
+    auditStatus: user => user.status,
+  },
+};
+
+/** Whether an emailed invite for this role was never taken up, so inviting the same email again resends it. */
+export const awaitingSetup = (user, role = 'staff') => Boolean(EMAIL_INVITES[role].invitedBy(user) && !user.passwordHash && !user.googleId);
+
+/** Superadmin switch between active and inactive for a staff member or court owner, audited with the reason. */
+export async function setOversightStatus(models, connection, actor, userId, role, { status, reason }) {
+  return connection.transaction(async session => {
+    const user = await get(models.users, userId, session);
+    if (user.status === 'deleted' || !(role === 'staff' ? user.staff : user.roles.includes('court_owner'))) fail(404, 'NOT_FOUND', 'Resource not found');
+    if (isAdmin(user)) fail(403, 'FORBIDDEN', 'Superadmin accounts must be provisioned separately');
+    const current = role === 'staff' ? user.staff.status : ownerRow(user).status;
+    if (!['active', 'inactive'].includes(current)) fail(409, 'CONFLICT', 'Only active or inactive accounts can be changed here');
+    if (current === status) fail(409, 'CONFLICT', `This account is already ${status}`);
+    if (role === 'staff') setStaffStatus(user, status);
+    else user.status = status === 'active' ? 'active' : 'suspended';
+    await user.save({ session });
+    await models.admin_audit.create([{
+      actorId: actor._id, targetId: user._id, targetType: role === 'staff' ? 'staff' : 'user',
+      action: role === 'staff' ? 'staff_status_updated' : 'owner_status_updated', reason, before: current, after: status,
+    }], { session });
+    return user;
+  });
+}
+
 /**
- * Create a staff account for a new email and mail it a one-time set-password link.
+ * Create a staff or court owner account for a new email and mail it a one-time set-password link.
  * If the email cannot be sent the account is removed again, so a retry starts clean.
  */
-/** Whether an emailed staff invite was never taken up, so inviting the same email again resends it. */
-export const awaitingSetup = user => Boolean(user.staff?.invitedBy && !user.passwordHash && !user.googleId);
-
-export async function inviteStaffByEmail(models, connection, config, actor, email) {
+export async function inviteByEmail(models, connection, config, actor, email, role) {
+  const invite = EMAIL_INVITES[role];
+  const targetType = role === 'staff' ? 'staff' : 'user';
   const existing = await models.users.findOne({ email }).select('+passwordHash');
-  if (existing && !awaitingSetup(existing)) fail(409, 'CONFLICT', 'An account with this email already exists; change its roles instead');
+  if (existing && !awaitingSetup(existing, role)) fail(409, 'CONFLICT', 'An account with this email already exists; change its roles instead');
+  if (existing && existing.status !== 'active') fail(409, 'CONFLICT', 'This account is inactive; activate it before resending the invite');
   // Sent through Brevo directly, as password recovery is, so the invite really goes out in development too.
   const { credentials } = await resendSettings(models, config);
   if (!recoveryConfigured(credentials) || !await integrationEnabled(models, 'resend')) {
@@ -99,22 +145,22 @@ export async function inviteStaffByEmail(models, connection, config, actor, emai
     // A new link replaces any earlier one, so only the latest email works.
     await models.password_resets.deleteMany({ userId: existing._id }, { session });
     await models.password_resets.create([{ userId: existing._id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(now.getTime() + 24 * 3600000) }], { session });
-    await models.admin_audit.create([{ actorId: actor._id, targetId: existing._id, targetType: 'staff', action: 'staff_invite_resent', reason: `Resent invite to ${email}`, after: existing.staff.status }], { session });
+    await models.admin_audit.create([{ actorId: actor._id, targetId: existing._id, targetType, action: `${invite.audit}_invite_resent`, reason: `Resent invite to ${email}`, after: invite.auditStatus(existing) }], { session });
     return existing;
   }) : await connection.transaction(async session => {
-    // Names are required by the schema; the staff member replaces these placeholders after signing in.
-    const created = setStaffStatus(new models.users({ email, status: 'active', roles: [], profile: { firstName: email.split('@')[0], lastName: 'Staff' } }),
-      'active', { invitedBy: actor._id, invitedAt: now });
+    // Names are required by the schema; the invitee replaces these placeholders after signing in.
+    const created = invite.prepare(new models.users({ email, status: 'active', roles: [], profile: { firstName: email.split('@')[0], lastName: invite.lastName } }),
+      { invitedBy: actor._id, invitedAt: now });
     await created.save({ session });
     await models.password_resets.create([{ userId: created._id, tokenHash: createHash('sha256').update(token).digest('hex'), expiresAt: new Date(now.getTime() + 24 * 3600000) }], { session });
-    await models.admin_audit.create([{ actorId: actor._id, targetId: created._id, targetType: 'staff', action: 'staff_invited', reason: `Invited ${email} by email`, after: 'active' }], { session });
+    await models.admin_audit.create([{ actorId: actor._id, targetId: created._id, targetType, action: `${invite.audit}_invited`, reason: `Invited ${email} by email`, after: 'active' }], { session });
     return created;
   });
   const sent = await sendBrevoEmail(credentials, {
     to: email,
-    subject: 'You have been invited to Shuddle Arena staff',
+    subject: invite.subject,
     textContent: [
-      'A Shuddle Arena administrator invited you to join the staff.',
+      `A Shuddle Arena administrator ${invite.intro}.`,
       '',
       `Create your password here to activate your account (works once, expires in 24 hours):`,
       `${config.CORS_ORIGIN ?? ''}/auth/reset-password?token=${token}`,
@@ -130,7 +176,7 @@ export async function inviteStaffByEmail(models, connection, config, actor, emai
     await Promise.all([
       models.users.deleteOne({ _id: user._id }),
       models.password_resets.deleteMany({ userId: user._id }),
-      models.admin_audit.deleteMany({ targetId: user._id, action: 'staff_invited' }),
+      models.admin_audit.deleteMany({ targetId: user._id, action: `${invite.audit}_invited` }),
     ]);
     fail(503, 'DELIVERY_FAILED', 'Invitation email could not be sent.');
   }
