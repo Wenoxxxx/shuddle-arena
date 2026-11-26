@@ -617,7 +617,7 @@ CREATE TABLE IF NOT EXISTS `umpire_assignments` (
   `score_revision` INT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
-  UNIQUE KEY `uq_umpire_assignments_tournament_court_id_day` (`tournament_court_id`, `day`),
+  KEY `idx_umpire_assignments_tournament_court_id_day` (`tournament_court_id`, `day`),
   KEY `idx_umpire_assignments_player_id_day_status` (`player_id`, `day`, `status`),
   KEY `idx_umpire_assignments_status_code_expires_at` (`status`, `code_expires_at`)
 );

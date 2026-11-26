@@ -459,9 +459,9 @@ export function createSchedulingService(models, connection) {
             umpire: match.scheduledAt && court
               ? managerUmpireBySlot.get(`${court._id}:${manilaDayKey(match.scheduledAt)}`) ?? null
               : null,
-            sides: [match.entryA, match.entryB].map(entryId => {
+            sides: [match.entryA, match.entryB].map((entryId, index) => {
               const entry = managerEntries.get(String(entryId));
-              if (!entry) return 'TBD';
+              if (!entry) return { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
               return {
                 names: entry.playerIds.map(id => managerNameById.get(String(id))).filter(Boolean),
                 rosterNames: entry.playerIds.map(id => managerRosterById.get(String(id))).filter(Boolean),
@@ -870,8 +870,8 @@ export function createSchedulingService(models, connection) {
             ? [match.entryA, match.entryB].findIndex(entry => String(entry) === String(match.winnerRegistrationId))
             : null,
           court: courtNameById.get(String(match.courtId)) ?? 'Court',
-          sides: sideEntries(match).map(entry => {
-            if (!entry) return 'TBD';
+          sides: sideEntries(match).map((entry, index) => {
+            if (!entry) return { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
             const names = entry.playerIds.map(id => nameById.get(String(id))).filter(Boolean);
             const rosterNames = entry.playerIds.map(id => rosterNameById.get(String(id))).filter(Boolean);
             return { names, rosterNames, team: entry.teamName || 'None' };

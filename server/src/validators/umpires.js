@@ -121,4 +121,5 @@ export const organizerCorrectionInput = z.object({
 /** Organizer picks (or clears) the one umpire for a match. */
 export const matchUmpireInput = z.object({
   assignmentId: id.nullable(),
+  confirmEliminated: z.boolean().default(false),
 }).strict();
