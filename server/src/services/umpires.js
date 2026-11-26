@@ -708,7 +708,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       await tournamentAccess(models, user, tournamentId);
       const assignment = await models.umpire_assignments.findOneAndUpdate(
         { _id: assignmentId, tournamentId, status: { $in: OPEN_ASSIGNMENT_STATUSES } },
-        { $set: { status: 'revoked', unlockedAt: null, lockedUntil: null }, $inc: { scoreRevision: 1 } },
+        { $set: { status: 'revoked', unlockedAt: null, lockedUntil: null },
+          $unset: { tournamentCourtId: '', courtListingId: '', day: '', codeHash: '', codeSalt: '', codeExpiresAt: '', codeDeliveredAt: '' },
+          $inc: { scoreRevision: 1 } },
         { new: true },
       );
       if (!assignment) fail(409, 'CONFLICT', 'No active umpire assignment to revoke');
@@ -716,6 +718,25 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         tournamentId, day: assignment.day, playerId: assignment.playerId,
       });
       return { id: assignment._id, status: assignment.status };
+    },
+
+    removeAssignment: async (user, tournamentId, assignmentId) => {
+      await tournamentAccess(models, user, tournamentId);
+      const row = await models.umpire_assignments.findOne({ _id: assignmentId, tournamentId }).lean();
+      if (!row) fail(404, 'NOT_FOUND', 'Umpire assignment not found');
+      const terminal = ['revoked', 'declined', 'expired'].includes(row.status);
+      if (!terminal && row.tournamentCourtId) fail(409, 'CONFLICT', 'Revoke the assignment before removing it');
+      const [matchRefs, eventRefs] = await Promise.all([
+        models.matches.countDocuments({ $or: [
+          { designatedUmpireAssignmentId: row._id }, { activeUmpireAssignmentId: row._id } ] }),
+        models.score_events.countDocuments({ umpireAssignmentId: row._id }),
+      ]);
+      if (matchRefs || eventRefs) fail(409, 'CONFLICT', 'This umpire has matches or scores on record and cannot be removed');
+      const removed = await models.umpire_assignments.deleteOne({ _id: row._id });
+      if (!removed.deletedCount) fail(409, 'CONFLICT', 'Umpire assignment changed; reload');
+      recordAudit(models, user._id, row._id, 'umpire_assignment', 'umpire_assignment_removed',
+        { status: row.status, playerId: row.playerId }, null);
+      return { id: row._id };
     },
 
 

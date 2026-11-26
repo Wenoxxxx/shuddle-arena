@@ -129,4 +129,23 @@ describe('invite-first umpire pool', () => {
       error => error.code === 'CONFLICT',
     );
   });
+
+  it('revoking releases the court slot and remove deletes only unreferenced rows', async () => {
+    const f = await fixture();
+    const invited = await f.service.invite(f.manager.user, f.tournament._id, { playerId: f.umpire.user._id });
+    await f.service.accept(f.umpire.user, invited.assignment.id);
+    await f.service.assignMatch(f.manager.user, f.tournament._id, invited.assignment.id, { matchId: f.match._id });
+    await f.service.revoke(f.manager.user, f.tournament._id, invited.assignment.id);
+    const second = await login(['player'], 'Second', 'Umpire');
+    const invited2 = await f.service.invite(f.manager.user, f.tournament._id, { playerId: second.user._id });
+    await f.service.accept(second.user, invited2.assignment.id);
+    await f.service.assignMatch(f.manager.user, f.tournament._id, invited2.assignment.id, { matchId: f.match._id });
+    const removed = await f.service.removeAssignment(f.manager.user, f.tournament._id, invited.assignment.id);
+    assert.equal(String(removed.id), String(invited.assignment.id));
+    assert.equal(await models.umpire_assignments.countDocuments({ _id: invited.assignment.id }), 0);
+    await assert.rejects(
+      f.service.removeAssignment(f.manager.user, f.tournament._id, invited2.assignment.id),
+      error => error.status === 409,
+    );
+  });
 });

@@ -331,7 +331,18 @@ export default function MatchesPage() {
     try {
       await umpireManagerApi.revoke(tournamentId, assignmentId);
       toast.success('Umpire assignment revoked');
-      await loadAssignments();
+      await Promise.all([loadAssignments(), loadPool().catch(() => {})]);
+    } catch (error) { toast.error(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function removeRow(assignmentId) {
+    if (!await requestConfirm({ title: 'Remove umpire?', message: 'This permanently removes the invitation record. Matches and scores already recorded are kept.', confirmLabel: 'Remove', tone: 'danger' })) return;
+    setBusy(true);
+    try {
+      await umpireManagerApi.removeAssignment(tournamentId, assignmentId);
+      toast.success('Umpire record removed');
+      await Promise.all([loadAssignments(), loadPool().catch(() => {})]);
     } catch (error) { toast.error(error.message); }
     finally { setBusy(false); }
   }
@@ -467,6 +478,7 @@ export default function MatchesPage() {
                       onClick={() => { setAssigningId(String(row.id)); setAssignMatchId(''); setEligibility(null); setConfirmEliminated(false); setAssignError(''); loadAssignMatches(); }}>
                       {String(assigningId) === String(row.id) ? 'Assigning…' : 'Assign match'}
                     </Button>}
+                    <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => removeRow(row.id)}>Remove</Button>
                   </span>
                 </div>
                 {String(assigningId) === String(row.id) && (
@@ -516,7 +528,7 @@ export default function MatchesPage() {
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => regenerate(assignment)}>Regenerate code</Button>
                     <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => revoke(assignment.id)}>Revoke</Button>
                   </div>
-                ) : <span className="text-xs text-muted-foreground">No actions</span>}
+                ) : <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => removeRow(assignment.id)}>Remove</Button>}
               </TableCell>
             </TableRow>)}
           </DataTable>
