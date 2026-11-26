@@ -282,12 +282,12 @@ export default function SchedulePage() {
                               <option value="">Choose court</option>
                               {schedule.courts.filter(item => item.status === 'active').map(item => <option key={item._id} value={item._id}>{item.name}</option>)}
                             </select>
-                            <Input type="date" required value={form.date} onChange={event => setForm(value => ({ ...value, date: event.target.value }))} />
-                            <Input type="time" required value={form.startTime} onChange={event => setForm(value => ({ ...value, startTime: event.target.value }))} />
+                            <DatePicker label="Match date" required value={form.date} onChange={date => setForm(value => ({ ...value, date }))} />
+                            <Input aria-label="Match start time" type="time" required value={form.startTime} onChange={event => setForm(value => ({ ...value, startTime: event.target.value }))} />
                             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.locked}
                               onChange={event => setForm(value => ({ ...value, locked: event.target.checked }))} />Lock time</label>
                             <div className="flex gap-2 sm:col-span-2">
-                              <Button size="sm" disabled={busy || !matchLock.canEdit}>Save</Button>
+                              <Button size="sm" disabled={busy || !form.date || !matchLock.canEdit}>Save</Button>
                               <Button size="sm" type="button" variant="outline" onClick={() => setEditing('')}>Cancel</Button>
                             </div>
                           </form>

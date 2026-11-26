@@ -6,7 +6,7 @@ const superadminNavigationGroups = [
   { label: 'Management', icon: Building2, items: [
     { name: 'Users', segment: 'users', icon: Users },
     { name: 'Recovery', segment: 'recovery', icon: KeyRound },
-    { name: 'Staff oversight', segment: 'staff', icon: ClipboardCheck },
+    { name: 'Owners & staff', segment: 'staff', icon: ClipboardCheck },
     { name: 'Courts', segment: 'courts', icon: Home },
     { name: 'Problems', segment: 'problems', icon: ShieldAlert },
     { name: 'Tournaments', segment: 'tournaments', icon: Trophy },

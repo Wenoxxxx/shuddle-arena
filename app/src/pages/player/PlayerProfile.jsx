@@ -20,7 +20,7 @@ export default function PlayerProfile() {
   }, [id, reloadKey]);
   return (
     <Page>
-      <PageHeader eyebrow="Player" title={player?.name ?? 'Player record'} description={player ? `Team: ${player.team}` : 'Public tournament results'} />
+      <PageHeader title={player?.name ?? 'Player record'} description={player ? `Team: ${player.team}` : 'Public tournament results'} />
       {error && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">{error}<button type="button" className="underline" onClick={() => setReloadKey(value => value + 1)}>Retry</button></p>}
       <Link to="/player/history" className="text-sm font-medium text-brand-accent hover:underline">Tournament history</Link>
       <PlayerRecord key={id} playerId={id} />
