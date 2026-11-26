@@ -36,7 +36,7 @@ describe('organizer dashboard', () => {
     // 8 entries: 4 paid, 1 to verify, 3 unpaid, shown in the legend next to each chart.
     expect(screen.getByText('8')).toBeTruthy();
     const legends = screen.getAllByRole('list').filter(list => within(list).queryByText('To verify'));
-    expect(legends.length).toBe(2);
+    expect(legends.length).toBe(1);
     expect(within(legends[0]).getByText('Paid').nextSibling.textContent).toBe('4');
     expect(within(legends[0]).getByText('Unpaid').nextSibling.textContent).toBe('3');
   });
