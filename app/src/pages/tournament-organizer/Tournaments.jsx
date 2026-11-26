@@ -1,4 +1,5 @@
 import StageFormats from './StageFormats';
+import { playerName } from '../../../../shared/player-name.mjs';
 import { initialFormats } from '../../lib/category-formats';
 import { formatOptionsFor, initialFormatsFor, isEliminationOnly, sportLabel, sportOf } from '../../lib/sports';
 import { useAuth } from '../../app/auth';
@@ -704,15 +705,16 @@ function CoManagersPanel({ tournamentId }) {
         <p className="text-sm text-muted-foreground">No co-managers yet.</p>
       ) : (
         <div className="space-y-2">
+          {/* The API returns userId as a plain id and the account under `user`. */}
           {organizers.map(o => (
-            <div key={o.userId?._id ?? o._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
+            <div key={o.userId ?? o._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
               <div className="min-w-0">
-                <p className="break-words font-medium text-foreground">{o.userId?.name ?? '—'}</p>
+                <p className="break-words font-medium text-foreground">{playerName(o.user?.profile) || o.user?.email || '—'}</p>
                 <p className="text-xs capitalize text-muted-foreground">{o.role}</p>
               </div>
               {o.role !== 'main' && (
                 <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
-                  onClick={() => handleRevoke(o.userId?._id)}>Remove</Button>
+                  onClick={() => handleRevoke(o.userId)}>Remove</Button>
               )}
             </div>
           ))}
