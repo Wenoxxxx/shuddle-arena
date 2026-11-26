@@ -34,7 +34,11 @@ function Paged({ page, total, onChange }) {
   </div>;
 }
 
-/** Assign one umpire to a match from the day's roster. Clears back to the court umpire. */
+function UmpireCode({ code }) {
+  return <span className="text-sm font-normal text-muted-foreground">Code <span className="font-mono font-bold text-foreground">{code}</span></span>;
+}
+
+/** Assign one umpire to a match from the day's roster. */
 function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
   const [open, setOpen] = useState(false);
   const [roster, setRoster] = useState(null);
@@ -43,7 +47,6 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
   const [saving, setSaving] = useState(false);
   const [confirmEliminated, setConfirmEliminated] = useState(false);
   const [confirmNeeded, setConfirmNeeded] = useState(false);
-  const [issued, setIssued] = useState(null);
   useEffect(() => {
     if (!open || roster !== null) return undefined;
     let live = true;
@@ -52,33 +55,36 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
       .catch(failure => { if (live) setError(failure.message); });
     return () => { live = false; };
   }, [open, tournamentId, roster]);
-  const save = async (assignmentId, confirmed = false) => {
+  const save = async (assignmentId, confirmed = false, resendCode = false) => {
     setSaving(true);
     setError('');
     try {
-      const result = await umpireManagerApi.assignMatch(tournamentId, match.id, { assignmentId, confirmEliminated: confirmed });
-      setIssued(result?.data?.code ?? null);
-      toast.success(assignmentId ? 'Match umpire assigned.' : 'Match umpire cleared.');
+      await umpireManagerApi.assignMatch(tournamentId, match.id, { assignmentId, confirmEliminated: confirmed, resendCode });
+      if (assignmentId) toast.success(resendCode ? 'Code sent to the umpire.' : 'Match umpire assigned and code sent.');
+      else toast.success('Match umpire cleared.');
       setOpen(false);
       setConfirmNeeded(false);
       setConfirmEliminated(false);
-      onAssigned();
+      await onAssigned().catch(failure => toast.error(failure.message));
     } catch (failure) {
-      setError(failure.message);
+      if (resendCode) toast.error(failure.message);
+      else setError(failure.message);
       if (failure.code === 'ELIMINATION_CONFIRMATION_REQUIRED') setConfirmNeeded(true);
     } finally {
       setSaving(false);
     }
   };
-  const current = match.designatedUmpire ?? match.umpire ?? null;
+  const current = match.umpire;
   const openForm = () => { setChoice(''); setRoster(null); setError(''); setConfirmNeeded(false); setConfirmEliminated(false); setOpen(true); };
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">Umpire: <span className="font-medium text-foreground">{current ?? 'No umpire assigned'}</span></span>
-        {issued && <span className="text-muted-foreground">Code <span className="font-mono font-bold text-foreground">{issued}</span></span>}
-        {!current && match.status !== 'completed' && <Button size="sm" variant="outline" disabled={busy} onClick={openForm}>Assign</Button>}
-        {current && match.status === 'scheduled' && <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={openForm}>Replace</Button>}
+        {match.umpireCode && <UmpireCode code={match.umpireCode} />}
+        {match.umpireCodeAssignmentId && <Button size="sm" variant="outline" disabled={busy || saving}
+          onClick={() => save(match.umpireCodeAssignmentId, false, true)}>Send code</Button>}
+        {!current && ['scheduled', 'live'].includes(match.status) && <Button size="sm" variant="outline" disabled={busy} onClick={openForm}>Assign</Button>}
+        {current && match.status === 'scheduled' && !match.defaultDueAt && <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={openForm}>Replace</Button>}
       </div>
     );
   }
@@ -210,12 +216,22 @@ export default function MatchesPage() {
     setAssignError('');
     try {
       await umpireManagerApi.invite(tournamentId, { playerId: selectedPlayer.id });
-      toast.success('Invitation sent. The umpire accepts first, then you assign their court.');
+      toast.success('Invitation sent. The umpire accepts first, then you can assign them to a match.');
       setSelectedPlayer(null);
       setPlayerQuery('');
       setPlayers([]);
       await loadPool();
     } catch (error) { setAssignError(error.message); toast.error(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function sendCode(assignmentId) {
+    setBusy(true);
+    try {
+      await umpireManagerApi.regenerate(tournamentId, assignmentId, {});
+      await loadPool();
+      toast.success('New code sent to the umpire’s notifications.');
+    } catch (error) { toast.error(error.message); }
     finally { setBusy(false); }
   }
 
@@ -284,7 +300,7 @@ export default function MatchesPage() {
 
   return <Page>
     {confirmDialog}
-    <PageHeader title="Matches" description="Monitor live play and manage court umpires." />
+    <PageHeader title="Matches" description="Monitor live play and assign match umpires." />
     <SubTabs tabs={[{ value: 'live', label: 'Live monitoring' }, { value: 'umpires', label: 'Umpires' }]}
       value={tab} onChange={value => { setTab(value); setPage(1); setPlayers([]); }} label="Match sections" />
     {!current?.tournament && !current?.loading ? <p className="text-sm text-muted-foreground">Choose a current tournament on the Dashboard to monitor its matches.</p> : (
@@ -297,7 +313,7 @@ export default function MatchesPage() {
                 <Button key={value} size="sm" variant={status === value ? 'default' : 'outline'} aria-pressed={status === value}
                   onClick={() => { setStatus(value); setPage(1); }}>{label}</Button>)}
             </div>
-            <p className="text-xs text-muted-foreground">Scores and results are recorded by each court's assigned umpire. Updates arrive live.</p>
+            <p className="text-xs text-muted-foreground">Assign an umpire on each match card. Scores and results update live.</p>
           </div>
           {loading ? <div role="status" aria-label="Loading matches" className="grid min-w-0 gap-4 lg:grid-cols-2"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>
             : matches.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No matches in this view.</p>
@@ -305,7 +321,7 @@ export default function MatchesPage() {
                 {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} hideUmpire next={getNextMatch(matches, match)}>
                   <div className="space-y-2">
                     {(match.defaultDueAt || match.status !== 'scheduled') && <MatchLiveStatus match={match} />}
-                    <MatchUmpire match={match} tournamentId={tournamentId} busy={busy} onAssigned={() => loadMatches().catch(() => {})} />
+                    <MatchUmpire match={match} tournamentId={tournamentId} busy={busy} onAssigned={loadMatches} />
                     <DefaultOverride match={match} busy={busy} onOverride={overrideDefault} />
                     <PointLog matchId={match.id} />
                     {match.status === 'completed' && (String(correctingId) === String(match.id)
@@ -365,15 +381,17 @@ export default function MatchesPage() {
               </div>)}
               {pool.filter(row => row.tournamentCourtId).map(row => <div key={row.id} className="space-y-2 px-3 py-2">
                 <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="break-words font-medium">{row.playerName}
-                    <span className="break-words text-sm font-normal text-muted-foreground"> · {row.court} · {row.day}</span>
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="break-words font-medium">{row.playerName}</span>
+                    {row.code && <UmpireCode code={row.code} />}
                   </span>
                   <span className="flex items-center gap-2">
                     <StatusPill tone={row.unlockedAt ? 'success' : 'neutral'} className="capitalize">
                       {row.unlockedAt ? 'Active now' : row.status}
                     </StatusPill>
                     {['invited', 'accepted', 'active'].includes(row.status)
-                      ? <span className="flex gap-2">
+                      ? <span className="flex flex-wrap gap-2">
+                        {row.canSendCode && <Button size="sm" variant="outline" disabled={busy} onClick={() => sendCode(row.id)}>Send new code</Button>}
                         <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => revoke(row.id)}>Revoke</Button>
                       </span>
                       : <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => removeRow(row.id)}>Remove</Button>}

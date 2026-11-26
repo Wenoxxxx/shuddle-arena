@@ -26,11 +26,13 @@ const doubles = {
   ],
 };
 
-it('shows a one-game singles card with points, winner emphasis and a WON badge', () => {
+it('shows points and dims the losing player on a completed singles card', () => {
   const view = render(<MatchCard match={singles} category="Mid-level men's singles" />);
   expect(screen.getByText('Santos, Juan D.')).toBeTruthy();
   expect(screen.getByText('21')).toBeTruthy();
-  expect(screen.getByText('WON')).toBeTruthy();
+  expect(screen.getByText('Santos, Juan D.').classList.contains('text-muted-foreground')).toBe(false);
+  expect(screen.getByText('Reyes, Ana').classList.contains('text-muted-foreground')).toBe(true);
+  expect(screen.queryByText(/^(won|lost)$/i)).toBeNull();
   expect(screen.getByText(/MID-LEVEL MEN'S SINGLES \[QUARTERFINAL 1\]/i)).toBeTruthy();
   expect(screen.getByText('Court 1')).toBeTruthy();
   view.unmount();
@@ -43,8 +45,11 @@ it('shows one column per game for best-of-3 and red-marks each game winner', () 
   expect(columns[0].textContent).toBe('182115');
   expect(columns[1].textContent).toBe('211921');
   expect(view.container.querySelectorAll('.text-red-600')).toHaveLength(3);
-  expect(screen.getByText('LOST')).toBeTruthy();
-  expect(screen.getByText('WON')).toBeTruthy();
+  for (const name of doubles.sides[0].rosterNames) {
+    expect(screen.getByText(name).classList.contains('text-muted-foreground')).toBe(true);
+  }
+  expect(screen.getByText('Reyes, Ana').classList.contains('text-muted-foreground')).toBe(false);
+  expect(screen.queryByText(/^(won|lost)$/i)).toBeNull();
   view.unmount();
 });
 

@@ -3,6 +3,17 @@ const opposite = side => side === 'A' ? 'B' : 'A';
 const parityCourt = points => points % 2 === 0 ? 'right' : 'left';
 const gamesToWin = gamesPerMatch => Math.ceil(gamesPerMatch / 2);
 const id = value => value == null ? null : String(value);
+export function normalizeDoublesCourts(state) {
+  const { courtSides, serverSide } = state ?? {};
+  if (!courtSides?.A?.right || !courtSides?.B?.right) return state;
+  const receivingSide = opposite(serverSide);
+  const receiving = courtSides[receivingSide];
+  const court = id(courtSides[serverSide].right) === id(state.serverPlayerId) ? 'right' : 'left';
+  if (id(receiving[court]) === id(state.receiverPlayerId)) return state;
+  // Earlier doubles scores stored the receiving pair's courts in reverse.
+  return { ...state, courtSides: { ...courtSides, [receivingSide]: { left: receiving.right, right: receiving.left } } };
+}
+
 const cloneState = state => ({
   ...state,
   games: (state.games ?? []).map(game => ({ a: game.a, b: game.b })),
@@ -50,7 +61,7 @@ export function createInitialScoreState({ playersA, playersB, serverSide, server
   if (sides.A.length === 2) {
     const partner = sides[serverSide].find(playerId => playerId !== server);
     courtSides[serverSide] = { left: partner, right: server };
-    courtSides[receivingSide] = { left: receiver, right: sides[receivingSide].find(playerId => playerId !== receiver) };
+    courtSides[receivingSide] = { left: sides[receivingSide].find(playerId => playerId !== receiver), right: receiver };
   }
   return {
     currentGame: 1, games: [{ a: 0, b: 0 }], gamesWonA: 0, gamesWonB: 0,
@@ -70,7 +81,7 @@ function receiverFor(state) {
   const court = serviceCourt(state);
   const receivingSide = opposite(state.serverSide);
   if (!state.courtSides[receivingSide].right) return state.courtSides[receivingSide].left;
-  return state.courtSides[receivingSide][court === 'right' ? 'left' : 'right'];
+  return state.courtSides[receivingSide][court];
 }
 
 export function awardPoint(state, side, settings, round) {
@@ -78,7 +89,7 @@ export function awardPoint(state, side, settings, round) {
   if (state.prompt) throw new Error('Resolve score prompt before adding a point');
   if (state.matchWinnerSide) throw new Error('Match already has a winner');
   const rules = rulesFor(settings, round);
-  const next = cloneState(state);
+  const next = cloneState(normalizeDoublesCourts(state));
   const game = next.games.at(-1);
   game[scoreKey(side)] += 1;
   const winner = gameWinner(game, rules);
@@ -120,7 +131,7 @@ export function awardPoint(state, side, settings, round) {
 
 export function acknowledgePrompt(state) {
   if (!state.prompt) throw new Error('No score prompt to resolve');
-  const next = cloneState(state);
+  const next = cloneState(normalizeDoublesCourts(state));
   const prompt = next.prompt;
   next.prompt = null;
   if (prompt === 'change_ends' || prompt === 'next_game') {
@@ -142,7 +153,7 @@ export function acknowledgePrompt(state) {
 export function undoPointState(_state, pointEvent) {
   if (!pointEvent || pointEvent.action !== 'point') throw new Error('No point available to undo');
   const before = JSON.parse(pointEvent.before);
-  return before.scoreState ?? before;
+  return normalizeDoublesCourts(before.scoreState ?? before);
 }
 
 function countWins(games, settings, round) {

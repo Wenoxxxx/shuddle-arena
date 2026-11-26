@@ -67,8 +67,8 @@ export function createUmpiresController(models, connection) {
       return service.withdraw(req.user,id.parse(req.params.matchId),assignmentId,expectedSequence,losingSide,reason);
     }),
     retirement: scored(req => service.retire(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.losingSide, req.input.reason)),
-    defaultTimer: scored(req => service.startDefaultTimer(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.absentSide, req.input.absentPlayerId)),
-    defaultArrived: scored(req => service.arriveDefault(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence)),
+    defaultTimer: scored(req => service.startDefaultTimer(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.absentSide, req.input.absentPlayerId, req.input.absentPlayerIds)),
+    defaultArrived: scored(req => service.arriveDefault(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.absentPlayerIds)),
     defaultFinalize: scored(req => service.finalizeDefault(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence)),
     defaultOverride: async (req, res) => {
       const data = await service.overrideDefault(req.user, id.parse(req.params.id), id.parse(req.params.matchId), req.input);

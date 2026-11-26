@@ -242,6 +242,9 @@ describe('umpire-only scoring lockdown and correction window', () => {
       tournamentCourtId: court._id, playerId: umpireUser._id, day, confirmEliminated: false,
     });
     await umpireService.accept(umpireUser, invitation.assignment.id);
+    for (const match of [semi1, semi2]) {
+      await umpireService.assignMatchUmpire(manager, tournament._id, match._id, { assignmentId: invitation.assignment.id });
+    }
     await umpireService.unlock(umpireUser, {
       assignmentId: invitation.assignment.id, name: 'Court Umpire', code: invitation.code,
     });
@@ -330,6 +333,8 @@ describe('umpire flow — isolated deterministic test data', () => {
     await assert.rejects(withdraw(umpireUser),e=>e.status===403);
     await umpireService.unlock(umpireUser,{assignmentId,name:'Court Umpire',code:invitation.code});
     await assert.rejects(withdraw(replacementUmpire),e=>e.status===403);
+    await assert.rejects(withdraw(umpireUser),e=>e.status===403);
+    await umpireService.assignMatchUmpire(manager, tournament._id, match._id, { assignmentId });
     const result=await withdraw(umpireUser);
     assert.equal(result.outcomeType,'WITHDRAWN');
     assert.equal(String(result.winnerRegistrationId),String(match.entryA));
@@ -389,13 +394,10 @@ describe('umpire flow — isolated deterministic test data', () => {
     }), error => error.code === 'CONFLICT');
 
     await umpireService.accept(umpireUser, umpireAssignment._id);
-    let dashboard = await umpireService.unlock(umpireUser, {
+    const initialDashboard = await umpireService.unlock(umpireUser, {
       assignmentId: umpireAssignment._id, name: 'Court Umpire', code: invitation.code,
     });
-    assert.equal(dashboard.matches.length, flow.matches.length);
-    assert.ok(dashboard.matches.every(match => !('contact' in match) && !('code' in match)));
-    assert.ok(dashboard.matches.every(match => match.category && match.court && Array.isArray(match.scores)),
-      'dashboard carries the match card fields');
+    assert.equal(initialDashboard.matches.length, 0);
 
     const singlesGroups = await models.matches.find({
       categoryId: singles._id, stage: 'group',
@@ -403,6 +405,15 @@ describe('umpire flow — isolated deterministic test data', () => {
     const doublesGroups = await models.matches.find({
       categoryId: doubles._id, stage: 'group',
     }).sort({ scheduledAt: 1 }).lean();
+    const selections = [...singlesGroups.slice(0, 3), ...doublesGroups.slice(0, 2)];
+    for (const match of selections) {
+      await umpireService.assignMatchUmpire(manager, tournament._id, match._id, { assignmentId: umpireAssignment._id });
+    }
+    const dashboard = await umpireService.dashboard(umpireUser, umpireAssignment._id);
+    assert.equal(dashboard.matches.length, selections.length);
+    assert.ok(dashboard.matches.every(match => !('contact' in match) && !('code' in match)));
+    assert.ok(dashboard.matches.every(match => match.category && match.court && Array.isArray(match.scores)),
+      'dashboard carries the match card fields');
     const normalMatch = await umpireService.startMatch(umpireUser, umpireAssignment._id, singlesGroups[0]._id, 0);
     assert.equal(normalMatch.match.status, 'live');
     let match = await coinToss(flow, umpireUser, normalMatch.match, umpireAssignment._id);

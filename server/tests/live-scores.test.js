@@ -96,6 +96,7 @@ async function seedLiveMatch() {
     tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 1,
     round: 'Semifinal 1', matchNumber: 'SF1', entryA: entryA._id, entryB: entryB._id,
     registrationIds: [entryA._id, entryB._id], status: 'scheduled', courtId: court._id,
+    designatedUmpireAssignmentId: assignment._id,
     scheduledAt: new Date(now.getTime() - 30000), scheduledEndAt: new Date(now.getTime() + 1800000),
   });
   return { manager, umpire, playerA, playerB, tournament, category, entryA, entryB, court, assignment, match };

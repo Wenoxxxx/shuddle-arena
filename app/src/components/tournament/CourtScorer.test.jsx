@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import CourtScorer from './CourtScorer';
 
@@ -20,9 +20,10 @@ it('shows game number, big score, server box and status call', () => {
   const view = render(<CourtScorer match={match} scoreState={state()} busy={false}
     onPoint={noop} onUndo={noop} onComplete={noop} onContinuePrompt={noop} />);
   expect(screen.queryByText(/serving \(/)).toBeNull();
-  expect(screen.getByText('Juan Santos')).toBeTruthy();
-  expect(screen.getByText('Serving')).toBeTruthy();
-  expect(screen.getByText('Receiving')).toBeTruthy();
+  expect(within(screen.getByText('Juan Santos').parentElement).getByText('Serving')).toBeTruthy();
+  expect(within(screen.getByText('Ana Reyes').parentElement).getByText('Receiving')).toBeTruthy();
+  expect(screen.getByText('Ramon de la Cruz')).toBeTruthy();
+  expect(screen.getByText('Liza Cruz')).toBeTruthy();
   view.unmount();
 });
 
@@ -79,6 +80,16 @@ it('calls game and match point', () => {
     busy={false} onPoint={noop} onUndo={noop} onComplete={noop} onContinuePrompt={noop} />);
   expect(screen.getByText(/Game point Juan Santos/)).toBeTruthy();
   view2.unmount();
+});
+
+it('uses the configured doubles game target and win margin for match point', () => {
+  const configured = { ...match, scoringRules: { pointsPerGame: 15, cap: 21, winBy: 2, gamesPerMatch: 1 } };
+  const props = { match: configured, busy: false, onPoint: noop, onUndo: noop, onComplete: noop, onContinuePrompt: noop };
+  const view = render(<CourtScorer {...props} scoreState={state({ games: [{ a: 14, b: 13 }], gamesWonA: 0 })} />);
+  expect(screen.getByText('Match point Juan Santos / Ramon de la Cruz')).toBeTruthy();
+  view.rerender(<CourtScorer {...props} scoreState={state({ games: [{ a: 14, b: 14 }], gamesWonA: 0 })} />);
+  expect(screen.queryByText(/Match point/)).toBeNull();
+  view.unmount();
 });
 
 it('shows undo always and completion only when the winner is decided', () => {

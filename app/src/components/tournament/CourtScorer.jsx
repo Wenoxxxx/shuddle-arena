@@ -18,19 +18,20 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
   }
   const sideName = side => match.sides?.[side === 'A' ? 0 : 1]?.names?.join(' / ') || `Side ${side}`;
   const teamLabel = side => (match.sides?.[side === 'A' ? 0 : 1]?.players ?? []).map(player => lastName(player.name)).join(' / ') || sideName(side);
-  const target = (match.gamesPerMatch ?? 3) === 1 ? 31 : 21;
-  const needed = Math.ceil((match.gamesPerMatch ?? 3) / 2);
-  const gamePointSide = ['A', 'B'].find(side => {
-    const x = points(side);
-    const y = points(other(side));
-    return (x >= target - 1 && x - y >= 2) || x === 29;
-  }) ?? null;
-  const wins = gamePointSide ? (gamePointSide === 'A' ? scoreState.gamesWonA : scoreState.gamesWonB) ?? 0 : 0;
-  const pointCall = gamePointSide && !scoreState.matchWinnerSide
-    ? `${wins + 1 >= needed ? 'Match point' : 'Game point'} ${sideName(gamePointSide)}`
-    : null;
-  const promptText = scoreState.prompt === 'interval' ? 'Interval at 11'
-    : scoreState.prompt === 'change_ends' ? 'Change ends at 11'
+  const { pointsPerGame = 21, winBy = 2, cap = 30, gamesPerMatch = match.gamesPerMatch ?? 3 } = match.scoringRules ?? {};
+  const needed = Math.ceil(gamesPerMatch / 2);
+  const gameFinished = scoreState.prompt === 'next_game' || Boolean(scoreState.matchWinnerSide);
+  const gamePointSides = gameFinished ? [] : ['A', 'B'].filter(side => {
+    const nextPoint = points(side) + 1;
+    return nextPoint >= cap || (nextPoint >= pointsPerGame && nextPoint - points(other(side)) >= winBy);
+  });
+  const pointCall = gamePointSides.map(side => {
+    const wins = (side === 'A' ? scoreState.gamesWonA : scoreState.gamesWonB) ?? 0;
+    return `${wins + 1 >= needed ? 'Match point' : 'Game point'} ${sideName(side)}`;
+  }).join(' · ');
+  const intervalAt = Math.ceil(pointsPerGame / 2);
+  const promptText = scoreState.prompt === 'interval' ? `Interval at ${intervalAt}`
+    : scoreState.prompt === 'change_ends' ? `Change ends at ${intervalAt}`
     : scoreState.prompt === 'next_game' ? 'Next game: sides switch ends'
     : scoreState.prompt === 'match_complete' ? 'Match winner determined' : null;
   const scoringLocked = busy || Boolean(scoreState.prompt) || Boolean(scoreState.matchWinnerSide);
@@ -43,8 +44,8 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
   const courtAt = (side, bottom) => ((side === leftSide) === bottom ? 'right' : 'left');
   const cell = (side, bottom) => {
     const court = courtAt(side, bottom);
-    const serving = side === serverSide && court === serverCourt;
-    const receiving = side === receivingSide && court === serverCourt;
+    const serving = !gameFinished && side === serverSide && court === serverCourt;
+    const receiving = !gameFinished && side === receivingSide && court === serverCourt;
     const teamPlayers = match.sides?.[side === 'A' ? 0 : 1]?.players ?? [];
     const singles = teamPlayers.length === 1;
     // Singles: the one player stands in the court parity selects; the other box stays empty.
@@ -82,7 +83,7 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
         {rail(rightSide)}
       </div>
       <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 break-words text-sm font-semibold text-brand-accent" aria-live="polite">{pointCall ?? ''}</p>
+        <p className="min-w-0 break-words text-sm font-semibold text-brand-accent" aria-live="polite">{pointCall}</p>
         <Button type="button" variant="outline" disabled={busy} onClick={onUndo}>Undo last point</Button>
       </div>
       {promptText && (

@@ -85,9 +85,10 @@ async function pickleballFlow({ pickleballRules = { timeoutsPerGame: 1 }, format
   });
   const assignmentId = invitation.assignment.id;
   await umpireService.accept(umpireUser, assignmentId);
-  const dashboard = await umpireService.unlock(umpireUser, { assignmentId, name: 'Court Umpire', code: invitation.code });
   const firstMatch = await models.matches.findOne({ categoryId: doubles._id, entryA: { $ne: null }, entryB: { $ne: null } })
     .sort({ scheduledAt: 1 }).lean();
+  await umpireService.assignMatchUmpire(manager, tournament._id, firstMatch._id, { assignmentId });
+  const dashboard = await umpireService.unlock(umpireUser, { assignmentId, name: 'Court Umpire', code: invitation.code });
   return { umpireService, umpireUser, assignmentId, dashboard, firstMatch, tournament, doubles, manager };
 }
 

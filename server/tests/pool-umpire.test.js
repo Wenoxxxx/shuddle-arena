@@ -79,7 +79,7 @@ async function fixture() {
 }
 
 describe('invite-first umpire pool', () => {
-  it('invites without a court, accepts, then assigns with the code delivered to the player', async () => {
+  it('keeps the assigned code visible and reusable until the match ends', async () => {
     const f = await fixture();
     const invited = await f.service.invite(f.manager.user, f.tournament._id, { playerId: f.umpire.user._id });
     assert.equal(invited.code, null);
@@ -102,11 +102,60 @@ describe('invite-first umpire pool', () => {
     assert.equal(String((await models.matches.findById(f.match._id).lean()).designatedUmpireAssignmentId), String(invited.assignment.id));
     const note = await models.notifications.findOne({ userId: f.umpire.user._id, title: 'Umpire match assigned' }).lean();
     assert.ok(note && /code is \d{6}/.test(note.message));
+    assert.equal(note.actionUrl, '/player/umpire');
+    assert.equal(String(note.related.matchId), String(f.match._id));
+    const assignmentsUrl = `/api/tournaments/${f.tournament._id}/umpire-assignments`;
+    const matchesUrl = `/api/organizer/matches?tournamentId=${f.tournament._id}`;
+    const roster = await f.manager.agent.get(assignmentsUrl).expect('Cache-Control', 'no-store').expect(200);
+    assert.equal(roster.body.data[0].playerName, 'Pool Umpire');
+    assert.equal(roster.body.data[0].code, assigned.code);
+    const monitor = await f.manager.agent.get(matchesUrl).expect('Cache-Control', 'no-store').expect(200);
+    assert.equal(monitor.body.data[0].designatedUmpire, 'Pool Umpire');
+    assert.equal(monitor.body.data[0].umpireCode, assigned.code);
+    await f.umpire.agent.get(assignmentsUrl).expect(403);
+    const player = await f.umpire.agent.get('/api/umpire/assignments').expect(200);
+    assert.equal(player.body.data[0].code, undefined);
     assert.ok(await models.admin_audit.exists({ targetId: invited.assignment.id, action: 'umpire_assigned' }));
     const unlocked = await f.service.unlock(f.umpire.user, {
       assignmentId: invited.assignment.id, name: 'Pool Umpire', code: note.message.match(/code is (\d{6})/)[1],
     });
     assert.ok(unlocked.matches);
+    const afterUnlock = await f.manager.agent.get(assignmentsUrl).expect(200);
+    assert.equal(afterUnlock.body.data[0].code, null);
+    assert.equal(afterUnlock.body.data[0].canSendCode, false);
+    await f.service.startMatch(f.umpire.user, invited.assignment.id, f.match._id, 0);
+    const monitorAfterUnlock = await f.manager.agent.get(matchesUrl).expect(200);
+    assert.equal(monitorAfterUnlock.body.data[0].umpireCode, assigned.code);
+    await f.service.unlock(f.umpire.user, { assignmentId: invited.assignment.id, code: assigned.code });
+    await models.matches.updateOne({ _id: f.match._id }, { $set: { status: 'completed' } });
+    const monitorAfterFinish = await f.manager.agent.get(matchesUrl).expect(200);
+    assert.equal(monitorAfterFinish.body.data[0].umpireCode, null);
+    await assert.rejects(
+      f.service.unlock(f.umpire.user, { assignmentId: invited.assignment.id, code: assigned.code }),
+      { code: 'INVALID_UMPIRE_CODE' },
+    );
+  });
+
+  it('lets the organizer recover when an existing assignment has no code notification', async () => {
+    const f = await fixture();
+    const invited = await f.service.invite(f.manager.user, f.tournament._id, { playerId: f.umpire.user._id });
+    const assignmentId = invited.assignment.id;
+    await f.service.accept(f.umpire.user, assignmentId);
+    await f.service.assignMatch(f.manager.user, f.tournament._id, assignmentId, { matchId: f.match._id });
+    await models.notifications.deleteOne({ userId: f.umpire.user._id, title: 'Umpire match assigned' });
+    const roster = () => f.service.listManager(f.manager.user, f.tournament._id, { page: 1, limit: 20 });
+    const [missing] = (await roster()).data;
+    assert.equal(missing.code, null);
+    assert.equal(missing.canSendCode, true);
+    const monitor = () => f.service.managerMatches(f.manager.user, f.tournament._id, { page: 1, limit: 20 });
+    assert.equal((await monitor()).data[0].umpireCodeAssignmentId, String(assignmentId));
+    const issued = await f.service.assignMatchUmpire(f.manager.user, f.tournament._id, f.match._id, { assignmentId, resendCode: true });
+    const [recovered] = (await roster()).data;
+    assert.equal(recovered.code, issued.code);
+    assert.equal(recovered.canSendCode, false);
+    const notice = await models.notifications.findOne({ userId: f.umpire.user._id, title: 'Umpire match assigned' }).lean();
+    assert.equal(notice.actionUrl, '/player/umpire');
+    assert.ok(notice.message.includes(issued.code));
   });
 
   it('refuses assignment before accept and on ineligible or unknown scope', async () => {
