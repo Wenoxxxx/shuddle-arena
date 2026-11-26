@@ -2,9 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const mocks = vi.hoisted(() => ({ apiRequest: vi.fn(), refresh: vi.fn(), navigate: vi.fn(), user: null }));
+const mocks = vi.hoisted(() => ({
+  apiRequest: vi.fn(), refresh: vi.fn(), navigate: vi.fn(), user: null,
+  verificationStatus: () => Promise.resolve({ data: { status: 'verified', tournamentPlayerId: 'TP-TEST' } }),
+}));
 
-vi.mock('../../lib/api', () => ({ apiRequest: mocks.apiRequest }));
+vi.mock('../../lib/api', () => ({
+  apiRequest: mocks.apiRequest,
+  verificationApi: { status: () => mocks.verificationStatus() },
+}));
 vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: mocks.user, refresh: mocks.refresh }) }));
 vi.mock('react-router-dom', async importOriginal => ({ ...await importOriginal(), useNavigate: () => mocks.navigate }));
 

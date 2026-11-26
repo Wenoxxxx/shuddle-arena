@@ -60,6 +60,7 @@ export default function StaffPage() {
 
   const record = async event => {
     event.preventDefault();
+    if (reason.trim().length < 5) { setError('Enter findings of at least 5 characters.'); return; }
     setBusy(true);
     try {
       await adminApi.oversight(selected._id, { action, reason });
@@ -79,6 +80,7 @@ export default function StaffPage() {
 
   const invite = async event => {
     event.preventDefault();
+    if (!inviteEmail.trim()) { setInviteError('Enter an email address.'); return; }
     setBusy(true);
     try {
       const { data } = await adminApi.inviteStaff({ email: inviteEmail.trim() });
@@ -138,7 +140,7 @@ export default function StaffPage() {
     </Card>
     <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
       <DialogContent className="max-w-xl">
-        {selected && <form onSubmit={record}>
+        {selected && <form onSubmit={record} noValidate>
           <DialogHeader>
             <DialogTitle>Record staff oversight</DialogTitle>
             <DialogDescription className="break-all">{selected.user?.email ?? 'Unassigned staff'}</DialogDescription>
@@ -157,7 +159,7 @@ export default function StaffPage() {
     </Dialog>
     <Dialog open={inviting} onOpenChange={open => { if (!open && !busy) setInviting(false); }}>
       <DialogContent className="max-w-xl">
-        <form onSubmit={invite}>
+        <form onSubmit={invite} noValidate>
           <DialogHeader>
             <DialogTitle>Invite staff</DialogTitle>
             <DialogDescription>They will get an email with a link to create their staff account. The link expires in 24 hours.</DialogDescription>

@@ -229,7 +229,8 @@ function catLabel(c) {
 /** Labelled form control; ties the label to its single child so clicks and screen readers reach it. */
 function Field({ label, hint, required = false, className = '', children }) {
   const fallbackId = useId();
-  const id = children.props.id ?? fallbackId;
+  const firstChild = Array.isArray(children) ? children[0] : children;
+  const id = firstChild?.props?.id ?? fallbackId;
   return (
     <div className={`grid content-start gap-1.5 ${className}`}>
       <Label htmlFor={id}>{label}{required && <span aria-hidden="true" className="text-destructive">*</span>}</Label>
@@ -769,6 +770,7 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
   const [reached, setReached] = useState(0);
   const headingRef = useRef(null);
   const lastStep = CREATE_STEPS.length - 1;
+  const [nameError, setNameError] = useState('');
 
   // Move focus to the new step's heading so keyboard and screen-reader users land at its start.
   const goTo = next => {
@@ -781,14 +783,25 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
     e.preventDefault();
     // Enter or Continue on an earlier step advances; only the last step creates the tournament.
     if (stepped && step < lastStep) goTo(step + 1);
-    else onSave(formToBody(f), { posterFile: f.posterFile, qrFile: f.paymentGcashQrFile });
+    else {
+      if (!f.name.trim()) {
+        setNameError('Enter a tournament name.');
+        return;
+      }
+      setNameError('');
+      onSave(formToBody(f), { posterFile: f.posterFile, qrFile: f.paymentGcashQrFile });
+    }
   }
 
   const basics = <>
         <FormSection title="Basic info" description="What players see first on the tournament page.">
-          <Field label="Tournament name" required className="sm:col-span-2">
-            <Input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Metro Open 2026" required />
-          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Tournament name" required>
+              <Input id="tournament-name" value={f.name} onChange={e => { set('name', e.target.value); setNameError(''); }} placeholder="Metro Open 2026"
+                aria-invalid={Boolean(nameError) || undefined} aria-describedby={nameError ? 'tournament-name-error' : undefined} />
+            </Field>
+            {nameError ? <p id="tournament-name-error" role="alert" className="text-sm text-destructive">{nameError}</p> : null}
+          </div>
           <Field label="Venue">
             <Input value={f.venue} onChange={e => set('venue', e.target.value)} placeholder="Eastwood Sports Complex, Quezon City" />
           </Field>
@@ -863,7 +876,7 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
 
   if (!stepped) {
     return (
-      <form onSubmit={submit}>
+      <form onSubmit={submit} noValidate>
         <EditLockNotice lock={lock} />
         <div className="divide-y divide-border">{basics}{dates}{payment}{contact}</div>
         <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
@@ -878,7 +891,7 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
 
   const current = CREATE_STEPS[step];
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} noValidate>
       <StepProgress step={step} reached={reached} onPick={goTo} />
       <div className="mb-2 mt-8 space-y-1">
         <h2 ref={headingRef} tabIndex={-1} className="font-display text-lg font-semibold text-foreground outline-none">{current.title}</h2>

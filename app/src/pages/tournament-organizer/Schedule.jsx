@@ -272,8 +272,9 @@ export default function SchedulePage() {
                         {match.status === 'scheduled' && <Button size="sm" variant="outline" onClick={() => startEdit(match)}>Move / lock</Button>}
                       </div>
                         {editing === String(match._id) && (
-                          <form className="grid min-w-0 gap-2 sm:max-w-sm sm:grid-cols-2" onSubmit={event => {
+                          <form className="grid min-w-0 gap-2 sm:max-w-sm sm:grid-cols-2" noValidate onSubmit={event => {
                             event.preventDefault();
+                            if (!form.courtId || !form.date || !form.startTime) { toast.error('Choose a court, date and start time'); return; }
                             act('edit', { matchId: String(match._id), ...form });
                           }}>
                             <div className="sm:col-span-2"><EditLockNotice lock={matchLock} /></div>

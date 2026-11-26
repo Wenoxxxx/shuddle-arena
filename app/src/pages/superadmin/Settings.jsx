@@ -195,7 +195,7 @@ function IntegrationsPanel() {
     const enteredSiteKey = (draft.siteKey ?? '').trim();
     const testSiteKey = enteredSiteKey || integration.siteKey?.value || '';
     const testingRecaptcha = key === 'recaptcha' && Boolean(enteredSiteKey || (draft.secretKey ?? '').trim());
-    return <form onSubmit={saveCredentials} className="space-y-4 border-t border-border pt-4">
+    return <form onSubmit={saveCredentials} className="space-y-4 border-t border-border pt-4" noValidate>
       <p className="text-xs text-brand-text-mute">Leave a field blank to keep its current value. New values are checked with the provider before they are saved.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         {fields.map(field => {

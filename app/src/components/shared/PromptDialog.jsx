@@ -36,7 +36,7 @@ export default function PromptDialog({
           {message && <DialogDescription className="whitespace-pre-line">{message}</DialogDescription>}
         </DialogHeader>
         <DialogBody>
-          <form onSubmit={submit} className="grid gap-4">
+          <form onSubmit={submit} className="grid gap-4" noValidate>
             {fieldLabel && (
               <div className="grid gap-2">
                 <Label htmlFor="prompt-dialog-input">{fieldLabel}{required ? '' : ' (optional)'}</Label>
