@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { setupDatabase } from '../src/models/index.js';
-import { cleanProfileFields, isPlayerOnly } from '../src/services/profile.js';
+import { cleanProfileFields, duplicateKey, isPlayerOnly } from '../src/services/profile.js';
 import { normalizeTeamKey } from '../src/services/teams.js';
 import { normalizeAddress } from '../src/services/psgc.js';
 import { derivePaymentStatus } from '../src/services/payments.js';
@@ -23,7 +23,6 @@ const ORPHAN_DELETES = [['notifications', 'userId'], ['tournament_organizers', '
 // An integration_audit row and the admin_audit row the same change already wrote land within this window.
 const TWIN_WINDOW_MS = 60000;
 
-const squash = value => String(value ?? '').trim().replace(/\s+/g, ' ');
 const sameValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 async function inTransaction(connection, work) {
@@ -117,11 +116,6 @@ function profileChanges(user, candidate, duplicateKeys, report) {
   return { set, unset };
 }
 
-function duplicateKey(profile) {
-  const day = profile?.birthdate instanceof Date && !Number.isNaN(profile.birthdate.getTime()) ? profile.birthdate.toISOString().slice(0, 10) : null;
-  if (!day || !profile.firstName || !profile.lastName) return null;
-  return `${squash(profile.firstName).toLowerCase()}|${squash(profile.lastName).toLowerCase()}|${day}`;
-}
 
 const defined = row => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined));
 

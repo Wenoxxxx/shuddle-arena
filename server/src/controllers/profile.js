@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { fail, sameId } from '../utils/http.js';
 import { text } from '../validators/common.js';
-import { cleanProfileFields, normalizeProfile, findDuplicateProfiles } from '../services/profile.js';
+import { birthdateDay, cleanProfileFields, normalizeProfile, findDuplicateProfiles } from '../services/profile.js';
 import { listRegionOptions, listProvinceOptions, listCityOptions, listBarangayOptions, normalizeAddress } from '../services/psgc.js';
 import { resolveTeam, normalizeTeamKey } from '../services/teams.js';
 import {
@@ -33,7 +33,9 @@ export function createProfileController(models, connection, config) {
       const locked = status === 'pending' || status === 'verified';
       const LOCKED_FIELDS = ['firstName', 'lastName', 'middleName', 'middleInitial', 'suffix', 'sex', 'birthdate'];
       // Birthdate can never be changed once set, on any path; other identity fields lock while pending/verified.
-      if ('birthdate' in req.input && req.user.profile?.birthdate) {
+      // Resending the stored day is not a change: the profile form submits every field on each save.
+      if ('birthdate' in req.input && req.user.profile?.birthdate
+        && birthdateDay(req.input.birthdate) !== birthdateDay(req.user.profile.birthdate)) {
         fail(409, 'BIRTHDATE_LOCKED', 'Birthdate cannot be changed. It is locked after verification review.');
       }
       if (locked) {
@@ -61,6 +63,8 @@ export function createProfileController(models, connection, config) {
       const next = {
         ...normalizeProfile(req.user.profile),
         ...input,
+        // A cleared field (e.g. middle initial) is compared as blank, not as its old stored value.
+        ...Object.fromEntries(unset.map(key => [key, ''])),
         ...(input.address ? { address: $set['profile.address'] } : {}),
       };
       const duplicates = await findDuplicateProfiles(models, req.user, next);

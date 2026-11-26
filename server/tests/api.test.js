@@ -2195,7 +2195,7 @@ describe('tournament module — slice 2', () => {
     assert.equal(invalid.body.error.code, 'INVALID_ADDRESS');
   });
 
-  it('flags a profile only when a different live account shares its name and birthdate', async () => {
+  it('flags a profile only when a different live player account shares every identity detail', async () => {
     const lastName = `Dup${new mongoose.Types.ObjectId()}`;
     const owner = await account();
     const first = await owner.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, birthdate: '1999-05-06' }).expect(200);
@@ -2224,6 +2224,19 @@ describe('tournament module — slice 2', () => {
     await models.users.updateOne({ _id: other.user._id }, { $set: { status: 'deleted' } });
     const cleared = await owner.agent.patch('/api/profile').send({ firstName: 'Rica' }).expect(200);
     assert.equal(cleared.body.data.duplicateFlag, false, 'a deleted account is not a duplicate');
+
+    // Every identity field must match: people can share a name and birthday.
+    const third = await account();
+    const otherInitial = await third.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, middleInitial: 'q', birthdate: '1999-05-06' }).expect(200);
+    assert.equal(otherInitial.body.data.duplicateFlag, false, 'a different middle initial is a different person');
+    const blankInitial = await third.agent.patch('/api/profile').send({ middleInitial: '', birthdate: '1999-05-06' }).expect(200);
+    assert.equal(blankInitial.body.data.duplicateFlag, true, 'a cleared initial compares as blank, and resending the stored birthdate is allowed');
+    const otherSuffix = await owner.agent.patch('/api/profile').send({ suffix: 'Jr.' }).expect(200);
+    assert.equal(otherSuffix.body.data.duplicateFlag, false, 'a different suffix is a different person');
+    const sameSuffix = await owner.agent.patch('/api/profile').send({ suffix: '' }).expect(200);
+    assert.equal(sameSuffix.body.data.duplicateFlag, true);
+    const otherSex = await third.agent.patch('/api/profile').send({ sex: 'male' }).expect(200);
+    assert.equal(otherSex.body.data.duplicateFlag, false, 'a different sex is a different person');
   });
 
   it('blocks a second verified identity with the same name and birthdate', async () => {
