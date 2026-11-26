@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import MatchCard from '../../components/tournament/MatchCard';
-import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
+import PickleballResultForm from '../../components/tournament/PickleballResultForm';
 import { umpirePlayerApi } from '../../lib/api';
 import { useConfirm } from '../../hooks/use-confirm';
 
@@ -136,6 +136,7 @@ export default function UmpirePage() {
     [dashboard, matchId],
   );
   const selectedAssignment = assignments.find(item => String(item.id) === assignmentId);
+  const pickleball = dashboard?.sport === 'pickleball';
 
   const loadAssignments = useCallback(async () => {
     setLoadingAssignments(true);
@@ -323,10 +324,10 @@ export default function UmpirePage() {
         : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           {dashboard.matches.map(match => {
             const selected = String(match.id) === String(matchId);
-            return <MatchCard key={match.id} match={match} category={match.category} selected={selected} compact>
+            return <MatchCard key={match.id} match={match} category={match.category} sport={dashboard.sport} selected={selected} compact>
               <Button size="sm" className="w-full" variant={selected ? 'default' : 'outline'} aria-pressed={selected}
                 onClick={() => { setMatchId(String(match.id)); setEditing(false); }}>
-                {selected ? 'Selected' : match.status === 'completed' ? 'Review result' : 'Score this match'}
+                {selected ? 'Selected' : match.status === 'completed' ? 'Review result' : pickleball ? 'Enter result' : 'Score this match'}
               </Button>
             </MatchCard>;
           })}
@@ -343,13 +344,18 @@ export default function UmpirePage() {
               }
             }}>Withdraw side {side}</Button>)}
           </div>}
-          {editing ? <ResultEditor key={selectedMatch.id} match={selectedMatch} correction={selectedMatch.status === 'completed'}
-            busy={busy} onSave={saveResult} onCancel={() => setEditing(false)} />
-            : selectedMatch.sides.every(side => side.players.length) && <Button size="sm" variant="outline" disabled={busy}
-              onClick={() => setEditing(true)}>{selectedMatch.status === 'completed' ? 'Correct result' : 'Enter final score manually'}</Button>}
+          {editing && pickleball ? <PickleballResultForm key={selectedMatch.id} match={selectedMatch} referee
+            editing={selectedMatch.status === 'completed'} busy={busy} error={error} onCancel={() => setEditing(false)}
+            onSubmit={({ outcomeType, games, winnerSide, notes }) => saveResult({ outcomeType, games, winnerSide, reason: notes })} />
+            : editing ? <ResultEditor key={selectedMatch.id} match={selectedMatch} correction={selectedMatch.status === 'completed'}
+              busy={busy} onSave={saveResult} onCancel={() => setEditing(false)} />
+              : selectedMatch.sides.every(side => side.players.length) && <Button size={pickleball ? 'default' : 'sm'} variant={pickleball ? 'default' : 'outline'}
+                className={pickleball ? 'min-h-12 w-full' : ''} disabled={busy} onClick={() => setEditing(true)}>
+                {selectedMatch.status === 'completed' ? 'Correct result' : pickleball ? 'Enter final result' : 'Enter final score manually'}</Button>}
           {selectedMatch.status === 'scheduled' && !selectedMatch.scoreState && !selectedMatch.defaultDueAt && (
             <div className="space-y-2">
-              <Button className="min-h-14 w-full text-lg" disabled={busy} onClick={() => request('start', {})}>Start match</Button>
+              {/* Pickleball is not scored live: the referee records the final result after the match instead. */}
+              {!pickleball && <Button className="min-h-14 w-full text-lg" disabled={busy} onClick={() => request('start', {})}>Start match</Button>}
               <p className="text-xs text-muted-foreground">If a side is absent, start defaulting time at the scheduled time.</p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'A' })}>Side A absent</Button>
@@ -364,9 +370,7 @@ export default function UmpirePage() {
           {selectedMatch.status === 'live' && !selectedMatch.scoreState && <CoinToss
             match={selectedMatch} assignmentId={assignmentId} busy={busy}
             onSave={values => request('coinToss', values)} />}
-          {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport === 'pickleball' && <PickleballScoreboard
-            match={selectedMatch} rules={dashboard.pickleballRules} busy={busy} request={request} />}
-          {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport !== 'pickleball' && <>
+          {selectedMatch.status === 'live' && selectedMatch.scoreState && <>
             <div className="rounded-xl bg-muted/30 p-4 text-center">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Game {selectedMatch.scoreState.currentGame}</p>
               <p className="my-2 font-display text-5xl font-bold tabular-nums">{score.a} – {score.b}</p>

@@ -4,16 +4,19 @@ import { formatNextSide } from '../../lib/next-match';
 const dateFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
 const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
 
-const statusLabel = match => {
+// Pickleball results are entered after the match, so its cards are only upcoming or completed, never live.
+const statusLabel = (match, sport) => {
   if (match.outcomeType === 'RETIRED') return 'RET.';
   if (['WITHDRAWN', 'WALKOVER', 'DOUBLE_DEFAULT'].includes(match.outcomeType)) return 'W.O.';
+  if (sport === 'pickleball' && ['scheduled', 'live'].includes(match.status)) return 'UPCOMING';
   return { scheduled: 'PENDING', live: 'LIVE', completed: 'COMPLETED', walkover: 'W.O.', bye: 'BYE', cancelled: 'CANCELLED' }[match.status] ?? match.status;
 };
 
 const courtHue = name => [...String(name ?? '')].reduce((hue, char) => (hue * 31 + char.charCodeAt(0)) % 360, 7);
 
-/** Read-only match summary card; `children` renders below the footer for page-specific actions. */
-export default function MatchCard({ match, category, selected = false, compact = false, children = null, next = null }) {
+/** Read-only match summary card; `children` renders below the footer for page-specific actions. `sport` picks the status labels. */
+export default function MatchCard({ match, category, sport = 'badminton', selected = false, compact = false, children = null, next = null }) {
+  const live = match.status === 'live' && sport !== 'pickleball';
   const when = match.scheduledAt && new Date(match.scheduledAt);
   const sides = Array.isArray(match.sides) ? match.sides : [];
   const sets = Array.isArray(match.scores) ? match.scores : [];
@@ -30,9 +33,9 @@ export default function MatchCard({ match, category, selected = false, compact =
           color: `hsl(${courtHue(match.court)} 45% 26%)`,
         }}>{match.court}</span></>
         : null}
-      <span className={`ml-auto inline-flex shrink-0 items-center gap-1.5 ${match.status === 'live' ? 'text-emerald-600' : 'text-muted-foreground'}`}>
-        {match.status === 'live' && <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-emerald-400" />}
-        {statusLabel(match)}{match.corrected ? ' · Corrected' : ''}
+      <span className={`ml-auto inline-flex shrink-0 items-center gap-1.5 ${live ? 'text-emerald-600' : 'text-muted-foreground'}`}>
+        {live && <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-emerald-400" />}
+        {statusLabel(match, sport)}{match.corrected ? ' · Corrected' : ''}
       </span>
     </header>
     {sides.map((side, index) => {
@@ -48,9 +51,9 @@ export default function MatchCard({ match, category, selected = false, compact =
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {oneGame
-            ? <span aria-label="Points" className="font-mono text-xl font-bold tabular-nums">{sets.map(game => index === 0 ? game.a : game.b).join(' · ') || (match.status === 'scheduled' ? '0' : '—')}</span>
+            ? <span aria-label="Points" className="font-mono text-xl font-bold tabular-nums">{sets.map(game => index === 0 ? game.a : game.b).join(' · ') || (match.status === 'scheduled' && sport !== 'pickleball' ? '0' : '—')}</span>
             : <>
-              <span aria-label="Games won" className="font-mono text-xl font-bold tabular-nums">{sets.length ? wins : match.status === 'scheduled' ? '0' : '—'}</span>
+              <span aria-label="Games won" className="font-mono text-xl font-bold tabular-nums">{sets.length ? wins : match.status === 'scheduled' && sport !== 'pickleball' ? '0' : '—'}</span>
               {sets.length > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{sets.map(game => `${game.a}-${game.b}`).join(' · ')}</span>}
             </>}
           {match.mySide !== null && match.mySide !== undefined && decided && (

@@ -639,7 +639,7 @@ export function createResultsService(models, connection, { now = () => new Date(
     };
     return {
       tournament: {
-        id: String(tournament._id), name: tournament.name, status: tournament.status,
+        id: String(tournament._id), name: tournament.name, status: tournament.status, sport: sportOf(tournament),
         schedulePublishedAt: tournament.schedulePublishedAt ?? null, resultsLockedAt: tournament.resultsLockedAt ?? null,
       },
       category: {
@@ -687,7 +687,7 @@ export function createResultsService(models, connection, { now = () => new Date(
       const categories = await models.tournament_categories.find({ tournamentId }).sort({ createdAt: 1, _id: 1 }).lean();
       return {
         tournament: {
-          id: String(tournament._id), name: tournament.name, status: tournament.status,
+          id: String(tournament._id), name: tournament.name, status: tournament.status, sport: sportOf(tournament),
           completedAt: tournament.completedAt ?? null, resultsLockedAt: tournament.resultsLockedAt ?? null,
         },
         manager,
