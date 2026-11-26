@@ -56,6 +56,7 @@ export function umpireRouter(models, connection, auth) {
   router.post('/umpire/matches/:matchId/complete', ...player, validate(scoreActionInput), controller.complete);
   router.get('/tournaments/:id/live', ...player, query(liveMatchesQuery), controller.liveMatches);
   router.get('/matches/:matchId/live', ...player, controller.liveMatch);
+  router.get('/matches/:matchId/point-log', ...player, controller.pointLog);
   router.get('/live/stream', ...player, controller.liveStream);
   return router;
 }

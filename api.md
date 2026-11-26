@@ -451,7 +451,7 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `GET /umpire/assignments` | Player | Own invitations and active assignments |
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
-| `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP |
+| `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP. The code is single-use: first unlock burns it, the session stays unlocked via the assignment |
 | `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`). Also `sport`, and `pickleballRules` for pickleball |
 | `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/coin-toss` | Assigned player after unlock | Serving/receiving players and court ends |
@@ -468,6 +468,7 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only. Each row has `sport` and, for pickleball, `serve {side, serverNumber, call, timeoutsUsed}` (no player ids) |
 | `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport` and the pickleball `serve` block |
+| `GET /matches/:matchId/point-log` | Player | Point-by-point log for published schedules; `{sequence,side,scorer,server,game,score,at}` per rally, oldest first. Read-only |
 
 ### History, reports, exports, audit and editions
 

@@ -1,5 +1,6 @@
 import MatchCard from '../../components/tournament/MatchCard';
 import MatchLiveStatus from '../../components/tournament/MatchLiveStatus';
+import PointLog from '../../components/tournament/PointLog';
 import ResultEditor from '../../components/tournament/ResultEditor';
 import { useConfirm } from '../../hooks/use-confirm';
 import PromptDialog from '../../components/shared/PromptDialog';
@@ -280,6 +281,7 @@ export default function MatchesPage() {
                   <div className="space-y-2">
                     {(match.defaultDueAt || match.status !== 'scheduled') && <MatchLiveStatus match={match} />}
                     <DefaultOverride match={match} busy={busy} onOverride={overrideDefault} />
+                    <PointLog matchId={match.id} />
                     {match.status === 'completed' && (String(correctingId) === String(match.id)
                       ? <ResultEditor key={match.id} match={match} correction busy={busy}
                         onSave={body => correctMatch(match, body)} onCancel={() => setCorrectingId('')} />
