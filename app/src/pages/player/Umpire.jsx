@@ -8,6 +8,7 @@ import { Input } from '../../components/ui/input';
 import MatchCard from '../../components/tournament/MatchCard';
 import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
 import { umpirePlayerApi } from '../../lib/api';
+import CourtScorer from '../../components/tournament/CourtScorer';
 import { useConfirm } from '../../hooks/use-confirm';
 import PromptDialog from '../../components/shared/PromptDialog';
 
@@ -197,20 +198,6 @@ export default function UmpirePage() {
 
 
 
-  const sideNames = selectedMatch?.sides ?? [];
-  const scoreState = selectedMatch?.scoreState;
-  const serverSideIndex = scoreState?.serverSide === 'B' ? 1 : 0;
-  const server = scoreState?.serverPlayerId
-    ? sideNames[serverSideIndex]?.players?.find(player => String(player.id) === String(scoreState.serverPlayerId))?.name
-    : null;
-  const receiver = scoreState?.receiverPlayerId
-    ? sideNames[1 - serverSideIndex]?.players?.find(player => String(player.id) === String(scoreState.receiverPlayerId))?.name
-    : null;
-  const score = scoreState?.games?.at(-1) ?? { a: 0, b: 0 };
-  const court = scoreState?.serverSide
-    ? ((scoreState.games.at(-1)?.[scoreState.serverSide === 'A' ? 'a' : 'b'] ?? 0) % 2 === 0 ? 'Right' : 'Left')
-    : '—';
-
   return <Page>
     {confirmDialog}
     {retireSide && (
@@ -315,36 +302,11 @@ export default function UmpirePage() {
           {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport === 'pickleball' && <PickleballScoreboard
             match={selectedMatch} rules={dashboard.pickleballRules} busy={busy} request={request} />}
           {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport !== 'pickleball' && <>
-            <div className="rounded-xl bg-muted/30 p-4 text-center">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Game {selectedMatch.scoreState.currentGame}</p>
-              <p className="my-2 font-display text-5xl font-bold tabular-nums">{score.a} – {score.b}</p>
-              <p className="break-words text-sm text-muted-foreground">
-                Server: {server ?? '—'} · Receiver: {receiver ?? '—'} · Service court: {court}
-              </p>
-              <p className="mt-2 break-words text-xs text-muted-foreground">
-                Games: {selectedMatch.scoreState.games.map(game => `${game.a}-${game.b}`).join(' · ')}
-              </p>
-            </div>
-            {selectedMatch.scoreState.prompt && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3">
-              <p className="font-semibold text-amber-900">
-                {selectedMatch.scoreState.prompt === 'interval' ? 'Interval at 11' :
-                  selectedMatch.scoreState.prompt === 'change_ends' ? 'Change ends at 11' :
-                    selectedMatch.scoreState.prompt === 'next_game' ? 'Next game: sides switch ends' : 'Match winner determined'}
-              </p>
-              {selectedMatch.scoreState.prompt !== 'match_complete' && <Button size="sm" className="mt-2"
-                disabled={busy} onClick={() => request('resolvePrompt', {})}>Continue</Button>}
-            </div>}
-            <div className="grid grid-cols-2 gap-3">
-              <Button className="min-h-20 text-2xl" disabled={busy || Boolean(selectedMatch.scoreState.prompt)}
-                onClick={() => request('point', { side: 'A' })}>+ Side A</Button>
-              <Button className="min-h-20 text-2xl" disabled={busy || Boolean(selectedMatch.scoreState.prompt)}
-                onClick={() => request('point', { side: 'B' })}>+ Side B</Button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Button size="lg" variant="outline" className="min-h-14" disabled={busy} onClick={() => request('undo', {})}>Undo last point</Button>
-              {selectedMatch.scoreState.matchWinnerSide && <Button size="lg" className="min-h-14" disabled={busy}
-                onClick={() => request('complete', {})}>Confirm completion</Button>}
-            </div>
+            <CourtScorer match={selectedMatch} scoreState={selectedMatch.scoreState} busy={busy}
+              onPoint={side => request('point', { side })}
+              onUndo={() => request('undo', {})}
+              onComplete={() => request('complete', {})}
+              onContinuePrompt={() => request('resolvePrompt', {})} />
             <div className="flex flex-wrap gap-2">
               {['A', 'B'].map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => setRetireSide(side)}>Retire side {side}</Button>)}
               {!selectedMatch.defaultDueAt && (
