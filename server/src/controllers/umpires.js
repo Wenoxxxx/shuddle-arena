@@ -80,6 +80,9 @@ export function createUmpiresController(models, connection) {
       await runDefaultTimerExpiryJob({ models, connection });
       res.json({ data: await service.liveMatch(req.user, id.parse(req.params.matchId)) });
     },
+    pointLog: async (req, res) => {
+      res.json({ data: await service.pointLog(req.user, id.parse(req.params.matchId)) });
+    },
     /** Server-sent events: pushes the fresh snapshot whenever a subscribed match scores. */
     liveStream: async (req, res) => {
       const { match, tournament } = liveStreamQuery.parse(req.query);

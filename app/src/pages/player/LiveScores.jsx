@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import MatchCard from '../../components/tournament/MatchCard';
 import MatchLiveStatus from '../../components/tournament/MatchLiveStatus';
+import PointLog from '../../components/tournament/PointLog';
 import { getNextMatch } from '../../lib/next-match';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -118,6 +119,7 @@ export default function LiveScoresPage() {
                 <div className="space-y-2">
                   <MatchLiveStatus match={match} />
                   <Score games={match.score} currentGame={match.currentGame} status={match.status} />
+                  <PointLog matchId={match.id} />
                   {!selectedMatchId && <Link className="text-sm font-medium text-brand-accent hover:underline"
                     to={`/player/live?match=${encodeURIComponent(match.id)}`}>Follow match</Link>}
                 </div>

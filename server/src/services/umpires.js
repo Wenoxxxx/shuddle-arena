@@ -64,6 +64,10 @@ function gamesWon(match, tournament) {
 }
 const scoringEngine = tournament => pickleballEngine(tournament) ?? badmintonEngine;
 
+function parseSnapshot(raw) {
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
 function auditRow(actorId, targetId, targetType, action, before, after, reason = '') {
   return {
     actorId, targetId, targetType, action, reason: reason || action,
@@ -671,6 +675,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         await recordWrongAttempt(models, connection, assignment, user._id, settings, current);
         fail(401, 'INVALID_UMPIRE_CODE', 'Name or court code is incorrect');
       }
+      // Single-use code: burn the delivered code on first unlock so it cannot be reused
+      // or shared. The umpire stays unlocked via unlockedAt; a new code needs regenerate.
+      const burnSalt = randomBytes(16).toString('hex');
       const updated = await connection.transaction(async session => {
         const result = await models.umpire_assignments.findOneAndUpdate(
           {
@@ -678,7 +685,10 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             codeHash: assignment.codeHash, codeExpiresAt: { $gt: current },
             $or: [{ lockedUntil: null }, { lockedUntil: { $lte: current } }],
           },
-          { $set: { unlockedAt: current, wrongAttempts: 0, lockedUntil: null } },
+          { $set: {
+            unlockedAt: current, wrongAttempts: 0, lockedUntil: null,
+            codeSalt: burnSalt, codeHash: hashCode(burnSalt, newCode()),
+          } },
           { new: true, session },
         );
         if (!result) fail(409, 'CONFLICT', 'Code changed or expired; reload your umpire assignments');
@@ -1028,6 +1038,43 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             : { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
         }),
         sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState),
+      };
+    },
+
+    pointLog: async (_user, matchId) => {
+      const match = await models.matches.findById(matchId).lean();
+      if (!match) fail(404, 'NOT_FOUND', 'Match not found');
+      const tournament = await models.tournaments.findOne({
+        _id: match.tournamentId, schedulePublishedAt: { $type: 'date' },
+        status: { $in: ['open', 'closed', 'ongoing', 'completed'] },
+      }).select('_id').lean();
+      if (!tournament) fail(404, 'NOT_FOUND', 'Published match not found');
+      const events = await models.score_events.find({ matchId: match._id, action: 'point' })
+        .sort({ sequence: 1 }).select('sequence side after createdAt').lean();
+      const entries = await models.tournament_registrations.find({
+        _id: { $in: [match.entryA, match.entryB].filter(Boolean) },
+      }).select('_id playerIds teamName').lean();
+      const names = await getPlayerNames(models, entries);
+      const sideNames = [match.entryA, match.entryB].map(entryId => {
+        const entry = entries.find(item => String(item._id) === String(entryId));
+        return entry ? buildSideSummaries([entry], names)[0].names : [];
+      });
+      return {
+        matchId: match._id,
+        points: events.map(event => {
+          const state = parseSnapshot(event.after)?.scoreState ?? null;
+          const last = state?.games?.at(-1) ?? null;
+          const serverId = state?.serverPlayerId ? String(state.serverPlayerId) : null;
+          return {
+            sequence: event.sequence,
+            side: event.side ?? null,
+            scorer: event.side === 'A' ? sideNames[0] : event.side === 'B' ? sideNames[1] : [],
+            server: serverId ? names.get(serverId)?.name ?? 'Player' : null,
+            game: state?.currentGame ?? null,
+            score: last ? { a: last.a, b: last.b } : null,
+            at: event.createdAt,
+          };
+        }),
       };
     },
 
