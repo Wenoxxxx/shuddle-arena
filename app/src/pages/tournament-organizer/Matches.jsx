@@ -328,6 +328,8 @@ export default function MatchesPage() {
           {selectedPlayer && <Card>
             <CardHeader><CardTitle>{reassignId ? 'Reassign umpire' : 'Assign umpire'}: {selectedPlayer.name}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
+              {!courtId && <p className="text-sm text-amber-700">Choose a court above first — umpires are assigned per court and day.</p>}
+              {courtId && !eligibility && <p role="status" className="text-sm text-muted-foreground">Checking eligibility…</p>}
               {eligibility?.remainingMatches?.length > 0 && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
                 <p className="text-sm font-semibold text-foreground">Unplayed matches</p>
                 {eligibility.remainingMatches.map((match, index) => <p key={index} className="break-words text-sm text-foreground">
@@ -340,6 +342,10 @@ export default function MatchesPage() {
               {eligibility && !eligibility.eligible && !eligibility.hardConflicts?.length
                 && !eligibility.remainingMatches?.length && eligibility.lastMatchDay && (
                   <p className="text-sm text-destructive">This player can officiate after {eligibility.lastMatchDay} (Manila).</p>
+                )}
+              {eligibility && !eligibility.eligible && !eligibility.hardConflicts?.length
+                && !eligibility.remainingMatches?.length && !eligibility.lastMatchDay && (
+                  <p className="text-sm text-destructive">This player cannot be assigned for this court and day.</p>
                 )}
               {eligibility?.warnings?.map(warning => <p key={warning} className="text-sm text-amber-700">Warning: {warning}</p>)}
               {eligibility?.requiresEliminationConfirmation && <label className="flex items-start gap-2 text-sm">
@@ -363,7 +369,7 @@ export default function MatchesPage() {
             <CardContent className="divide-y divide-border p-0">
               {players.map(player => <button type="button" key={player.id}
                 className="flex w-full min-w-0 flex-col items-start gap-1 px-3 py-2 text-left hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between"
-                onClick={() => { setSelectedPlayer(player); setEligibility(null); setConfirmEliminated(false); }}>
+                onClick={() => { setSelectedPlayer(player); setEligibility(null); setConfirmEliminated(false); setAssignError(''); }}>
                 <span className="break-words font-medium">{player.name}</span>
                 <span className="break-words text-sm text-muted-foreground">Team: {player.team}</span>
               </button>)}
