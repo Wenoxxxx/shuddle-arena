@@ -23,7 +23,7 @@ import { resolveTeam } from '../services/teams.js';
 import { storeTournamentImage, removeTournamentImage, openTournamentMediaStream } from '../services/tournament-media.js';
 import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
 import { notifyUsers } from '../services/notifications.js';
-import { organizerCanCancel } from '../services/withdrawals.js';
+import { organizerCanCancel, createWithdrawalsService } from '../services/withdrawals.js';
 
 /** Every detail the create form collects must be set before a draft can go live. */
 export const publishRequiredPaymentFields = ['gcashQrUrl', 'bankDetails', 'paymentDeadline', 'refundPolicyText'];
@@ -847,6 +847,18 @@ export function createTournamentsController(models, connection, config) {
       });
       if (!result.deletedCount) fail(404, 'NOT_FOUND', 'Category not found');
       res.status(204).end();
+    },
+
+    cancelCategory: async (req, res) => {
+      const tournamentId = id.parse(req.params.id);
+      const categoryId = id.parse(req.params.catId);
+      const withdrawals = createWithdrawalsService(models, connection, config);
+      const data = await withdrawals.cancelCategory(req.user, tournamentId, categoryId, req.input);
+      recordActivity(models, {
+        actorId: req.user._id, targetId: categoryId,
+        targetType: 'tournament_category', action: 'category_cancelled',
+      });
+      res.json({ data });
     },
 
     // ── Organizer: co-manager direct add ─────────────────────────────────────

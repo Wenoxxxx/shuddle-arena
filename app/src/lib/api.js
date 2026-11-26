@@ -160,6 +160,7 @@ export const tournamentApi = {
   addCategory: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`, { method: 'POST', body }),
   updateCategory: (id, catId, body, version) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'PATCH', body, version }),
   deleteCategory: (id, catId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'DELETE' }),
+  cancelCategory: (id, catId, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}/cancel`, { method: 'PATCH', body }),
   organizers: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers`),
   addCoManager: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/co-managers`, { method: 'POST', body: { userId } }),
   uploadPoster: (id, file) => {

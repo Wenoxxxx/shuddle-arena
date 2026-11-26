@@ -414,7 +414,7 @@ const collections = {
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'Eligible amount snapshot (PHP) when requested' },
       refundedAmount: { bsonType: ['double', 'int', 'decimal', 'null'] },
       currency: { bsonType: 'string' },
-      source: { enum: ['booking_cancelled', 'withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled', 'organizer_cancelled'] },
+      source: { enum: ['booking_cancelled', 'withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled', 'organizer_cancelled', 'category_cancelled'] },
       reason: { bsonType: 'string' },
       status: {
         enum: ['pending', 'approved', 'rejected', 'processed', 'refunded', 'denied'],
@@ -589,6 +589,9 @@ const collections = {
       drawGeneratedAt: { bsonType: ['date', 'null'] },
       drawLockedAt: { bsonType: ['date', 'null'] },
       drawLockedBy: { bsonType: ['objectId', 'null'] },
+      status: { enum: ['active', 'cancelled'], description: 'Cancelled categories stop entries and end live ones with refunds' },
+      cancellationReason: { bsonType: 'string', description: 'Organizer-stated reason, e.g. insufficient entries' },
+      cancelledAt: { bsonType: ['date', 'null'] },
       citySeparation: { bsonType: 'bool' },
       requiresBirthCert: { bsonType: 'bool', description: 'Age categories require birth certificate' },
       thirdPlaceMatch: { bsonType: 'bool', description: 'Optional third-place match; default off. When off, beaten semifinalists share third place' },
