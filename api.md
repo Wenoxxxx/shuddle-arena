@@ -152,7 +152,7 @@ non-localhost URI and needs a bcrypt hash of a local demo password passed as
 `SEED_PASSWORD_HASH` (see the file header). Never run it against real data.
 For a real deployment, provision an administrator instead.
 
-Player names accept an optional ID suffix of `Jr.`, `Sr.`, `II`, `III`, `IV`, or `V`. An omitted or empty suffix displays as blank. Duplicate checks compare given name, surname, and birthdate regardless of suffix.
+Player names accept an optional ID suffix of `Jr.`, `Sr.`, `II`, `III`, `IV`, or `V`. An omitted or empty suffix displays as blank. Duplicate checks compare given name, surname, and birthdate regardless of suffix. The profile `duplicateFlag` (`PATCH /profile`, `db:normalize`) only compares live player-only accounts (`roles` is exactly `["player"]`): deleted accounts and any account that also holds a staff, owner or admin role are never flagged and never flag a player.
 
 ## Calling the API
 
