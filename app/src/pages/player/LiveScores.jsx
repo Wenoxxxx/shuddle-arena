@@ -2,22 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import MatchCard from '../../components/tournament/MatchCard';
 import MatchLiveStatus from '../../components/tournament/MatchLiveStatus';
-import PointLog from '../../components/tournament/PointLog';
 import { getNextMatch } from '../../lib/next-match';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { liveScoreApi, entryApi } from '../../lib/api';
 import { useLiveScore } from '../../hooks/use-live-score';
-
-function Score({ games, currentGame, status }) {
-  return <div className="flex flex-wrap items-center gap-2">
-    {games?.map((game, index) => <span key={index} className={`rounded-md px-2 py-1 font-mono text-sm tabular-nums ${index + 1 === currentGame ? 'bg-brand-accent/10 font-bold text-brand-accent' : 'bg-muted text-foreground'}`}>
-      {game.a}-{game.b}
-    </span>)}
-    {status === 'live' && <span className="live-pulse text-xs font-semibold text-destructive">Game {currentGame ?? games?.length ?? 1} · Live</span>}
-  </div>;
-}
 
 /** Live matches from the tournaments the signed-in player has joined. No filters. */
 export default function LiveScoresPage() {
@@ -115,15 +105,7 @@ export default function LiveScoresPage() {
             {section.tournament && <h2 className="font-display text-lg font-semibold">{section.tournament.name}</h2>}
             {section.matches.map(match => {
               const pool = section.matches;
-              return <MatchCard key={match.id} match={{ ...match, scores: match.score ?? [] }} category={match.category} next={getNextMatch(pool, match)}>
-                <div className="space-y-2">
-                  <MatchLiveStatus match={match} />
-                  <Score games={match.score} currentGame={match.currentGame} status={match.status} />
-                  <PointLog matchId={match.id} />
-                  {!selectedMatchId && <Link className="text-sm font-medium text-brand-accent hover:underline"
-                    to={`/player/live?match=${encodeURIComponent(match.id)}`}>Follow match</Link>}
-                </div>
-              </MatchCard>;
+              return <MatchCard key={match.id} match={{ ...match, scores: match.score ?? [] }} category={match.category} next={getNextMatch(pool, match)} />;
             })}
           </section>)}
         </div>}

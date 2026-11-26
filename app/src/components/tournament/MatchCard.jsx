@@ -49,10 +49,12 @@ export default function MatchCard({ match, category, selected = false, compact =
         <div className="flex shrink-0 flex-col items-end gap-1">
           {oneGame
             ? <span aria-label="Points" className="font-mono text-xl font-bold tabular-nums">{sets.map(game => index === 0 ? game.a : game.b).join(' · ') || (match.status === 'scheduled' ? '0' : '—')}</span>
-            : <>
-              <span aria-label="Games won" className="font-mono text-xl font-bold tabular-nums">{sets.length ? wins : match.status === 'scheduled' ? '0' : '—'}</span>
-              {sets.length > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{sets.map(game => `${game.a}-${game.b}`).join(' · ')}</span>}
-            </>}
+            : match.status === 'live' && sets.length
+              ? <span aria-label="Points in current game" className="font-mono text-xl font-bold tabular-nums">{index === 0 ? sets.at(-1).a : sets.at(-1).b}</span>
+              : <>
+                <span aria-label="Games won" className="font-mono text-xl font-bold tabular-nums">{sets.length ? wins : match.status === 'scheduled' ? '0' : '—'}</span>
+                {sets.length > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{sets.map(game => `${game.a}-${game.b}`).join(' · ')}</span>}
+              </>}
           {match.mySide !== null && match.mySide !== undefined && decided && (
             <span className={`rounded px-2 py-0.5 text-xs font-bold uppercase ${won ? 'bg-emerald-800 text-white' : 'bg-muted text-muted-foreground'}`}>
               {won ? 'WON' : 'LOST'}

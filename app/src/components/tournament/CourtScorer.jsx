@@ -111,7 +111,8 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
       </div>
       <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 break-words text-sm font-semibold" aria-live="polite">
-          {status}{pointCall && <> · <em className="not-italic text-brand-accent">{pointCall}</em></>}
+          Games {scoreState.gamesWonA ?? 0}–{scoreState.gamesWonB ?? 0} · {status}, {names.get(String(scoreState.serverPlayerId))} serving ({serverCourt})
+          {pointCall && <> · <em className="not-italic text-brand-accent">{pointCall}</em></>}
         </p>
         <Button type="button" variant="outline" disabled={busy} onClick={onUndo}>Undo last point</Button>
       </div>
