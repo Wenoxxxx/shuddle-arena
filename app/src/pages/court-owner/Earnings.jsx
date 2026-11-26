@@ -21,7 +21,7 @@ import { useReportDownload } from '../../lib/use-report-download';
 
 const peso = value => `₱${Number(value ?? 0).toLocaleString()}`;
 const label = value => String(value).replaceAll('_', ' ');
-const chartConfig = { revenue: { label: 'Collected', theme: { light: '#0c6017', dark: '#8fc79a' } } };
+
 const trendMetrics = [
   { key: 'revenue', label: 'Collected', format: peso, decimals: true },
   { key: 'bookings', label: 'Paid bookings', format: value => Number(value).toLocaleString() },

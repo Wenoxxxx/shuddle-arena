@@ -97,7 +97,7 @@ describe('tournament entry verification gating', () => {
 
   it('hides the withdraw button once the schedule is published', async () => {
     const { tournament, singles } = await openTournament();
-    const { agent, user } = await account();
+    const { agent } = await account();
     for (const kind of ['valid_id', 'birth_certificate']) {
       const file = pdf(kind);
       await agent.post(`/api/profile/documents/${kind}`).attach('file', file.buffer, { filename: file.filename, contentType: file.type }).expect(201);
