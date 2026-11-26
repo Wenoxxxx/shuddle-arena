@@ -51,7 +51,7 @@ function CoinToss({ match, assignmentId, onSave, busy }) {
         </select>
       </label>
     </div>
-    <Button disabled={busy || !serverPlayerId || !receiverPlayerId}>Save coin toss</Button>
+    <Button type="submit" disabled={busy || !serverPlayerId || !receiverPlayerId}>Save coin toss</Button>
   </form>;
 }
 
