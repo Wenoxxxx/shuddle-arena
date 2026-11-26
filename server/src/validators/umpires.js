@@ -29,8 +29,7 @@ export const umpireRegenerateInput = z.object({
   confirmEliminated: z.boolean().default(false),
 }).strict();
 export const umpireAssignInput = z.object({
-  tournamentCourtId: id,
-  day,
+  matchId: id,
   confirmEliminated: z.boolean().default(false),
 }).strict();
 export const assignmentActionInput = z.object({}).strict();

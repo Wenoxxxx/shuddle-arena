@@ -183,8 +183,9 @@ export default function MatchesPage() {
   const [assignError, setAssignError] = useState('');
   const [pool, setPool] = useState([]);
   const [assigningId, setAssigningId] = useState('');
-  const [assignCourtId, setAssignCourtId] = useState('');
-  const [assignDay, setAssignDay] = useState('');
+  const [assignMatchId, setAssignMatchId] = useState('');
+  const [assignMatches, setAssignMatches] = useState([]);
+  const [assignLoading, setAssignLoading] = useState(false);
   const [correctingId, setCorrectingId] = useState('');
   const [requestConfirm, confirmDialog] = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -252,9 +253,11 @@ export default function MatchesPage() {
 
   useEffect(() => {
     const row = pool.find(item => String(item.id) === String(assigningId));
-    if (!row || !tournamentId || !assignCourtId || !assignDay) return undefined;
+    const picked = assignMatches.find(item => String(item.id) === String(assignMatchId));
+    const court = picked ? courts.find(item => item.status === 'active' && item.name === picked.court) : null;
+    if (!row || !tournamentId || !picked || !court) return undefined;
     let active = true;
-    umpireManagerApi.eligibility(tournamentId, { playerId: row.playerId, courtId: assignCourtId, day: assignDay })
+    umpireManagerApi.eligibility(tournamentId, { playerId: row.playerId, courtId: String(court._id), day: manilaDateInput(picked.scheduledAt) })
       .then(result => { if (active) setEligibility(result?.data ?? null); })
       .catch(error => {
         if (active) {
@@ -263,7 +266,7 @@ export default function MatchesPage() {
         }
       });
     return () => { active = false; };
-  }, [pool, assigningId, tournamentId, assignCourtId, assignDay]);
+  }, [pool, assigningId, assignMatches, courts, tournamentId, assignMatchId]);
 
   async function inviteUmpire() {
     if (!selectedPlayer) return;
@@ -280,22 +283,35 @@ export default function MatchesPage() {
     finally { setBusy(false); }
   }
 
-  async function assignToCourt() {
+  const loadAssignMatches = useCallback(async () => {
+    if (!tournamentId) return [];
+    setAssignLoading(true);
+    try {
+      const [scheduled, live] = await Promise.all([
+        umpireManagerApi.matches({ tournamentId, status: 'scheduled', page: 1, limit: 100 }),
+        umpireManagerApi.matches({ tournamentId, status: 'live', page: 1, limit: 100 }),
+      ]);
+      const rows = [...(scheduled?.data ?? []), ...(live?.data ?? [])];
+      setAssignMatches(rows);
+      return rows;
+    } catch (failure) { toast.error(failure.message); return []; }
+    finally { setAssignLoading(false); }
+  }, [tournamentId]);
+
+  async function assignToMatch() {
     if (!assigningId) return;
-    if (!assignCourtId) { setAssignError('Choose a court first.'); return; }
+    if (!assignMatchId) { setAssignError('Choose a match first.'); return; }
     setBusy(true);
     setAssignError('');
     try {
-      await umpireManagerApi.assignCourt(tournamentId, assigningId, {
-        tournamentCourtId: assignCourtId, day: assignDay, confirmEliminated,
-      });
-      toast.success('Court assigned. The code was sent straight to the umpire.');
+      await umpireManagerApi.assignUmpireMatch(tournamentId, assigningId, { matchId: assignMatchId, confirmEliminated });
+      toast.success('Match assigned. The code was sent straight to the umpire.');
       setAssigningId('');
-      setAssignCourtId('');
-      setAssignDay('');
+      setAssignMatchId('');
+      setAssignMatches([]);
       setEligibility(null);
       setConfirmEliminated(false);
-      await Promise.all([loadPool(), loadAssignments()]);
+      await Promise.all([loadPool(), loadAssignments(), loadMatches().catch(() => {})]);
     } catch (error) { setAssignError(error.message); toast.error(error.message); }
     finally { setBusy(false); }
   }
@@ -448,34 +464,33 @@ export default function MatchesPage() {
                       {row.status === 'active' ? 'Accepted' : 'Pending'}
                     </StatusPill>
                     {row.status === 'active' && <Button size="sm" variant="outline" disabled={busy}
-                      onClick={() => { setAssigningId(String(row.id)); setAssignCourtId(''); setAssignDay(day); setEligibility(null); setConfirmEliminated(false); setAssignError(''); }}>
-                      {String(assigningId) === String(row.id) ? 'Assigning…' : 'Assign court'}
+                      onClick={() => { setAssigningId(String(row.id)); setAssignMatchId(''); setEligibility(null); setConfirmEliminated(false); setAssignError(''); loadAssignMatches(); }}>
+                      {String(assigningId) === String(row.id) ? 'Assigning…' : 'Assign match'}
                     </Button>}
                   </span>
                 </div>
                 {String(assigningId) === String(row.id) && (
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <label className="grid gap-1 text-sm">Court
-                      <select className="h-10 rounded-lg border border-border bg-background px-3" value={assignCourtId}
-                        onChange={event => { setAssignCourtId(event.target.value); setEligibility(null); }}>
-                        <option value="">Choose court</option>
-                        {courts.filter(court => court.status === 'active').map(court => <option key={String(court._id)} value={String(court._id)}>{court.name}</option>)}
+                  <div className="grid gap-2">
+                    <label className="grid gap-1 text-sm">Match (court and day come from the match)
+                      <select className="h-10 rounded-lg border border-border bg-background px-3" value={assignMatchId}
+                        onChange={event => { setAssignMatchId(event.target.value); setEligibility(null); }}>
+                        <option value="">Choose match…</option>
+                        {assignMatches.map(item => <option key={String(item.id)} value={String(item.id)}>
+                          {item.round} {item.matchNumber} — {item.court} — {item.scheduledAt ? manilaDateInput(item.scheduledAt) : 'unscheduled'} — {item.status}
+                        </option>)}
                       </select>
                     </label>
-                    <label className="grid gap-1 text-sm">Manila day
-                      <DatePicker id={'assign-day-' + row.id} value={assignDay} onChange={value => { setAssignDay(value || manilaToday()); setEligibility(null); }} />
-                    </label>
-                    <div className="flex flex-wrap items-end gap-2">
-                      <Button size="sm" disabled={busy || !assignCourtId || !assignDay || !eligibility?.eligible
-                        || (eligibility?.requiresEliminationConfirmation && !confirmEliminated)} onClick={assignToCourt}>
+                    {assignLoading && <p role="status" className="text-sm text-muted-foreground">Loading matches…</p>}
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" disabled={busy || !assignMatchId || (eligibility && !eligibility.eligible)
+                        || (eligibility?.requiresEliminationConfirmation && !confirmEliminated)} onClick={assignToMatch}>
                         {busy ? 'Saving…' : 'Assign'}
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => { setAssigningId(''); setEligibility(null); setAssignError(''); }}>Cancel</Button>
+                      <Button size="sm" variant="outline" onClick={() => { setAssigningId(''); setAssignMatchId(''); setEligibility(null); setAssignError(''); }}>Cancel</Button>
                     </div>
                   </div>
                 )}
                 {String(assigningId) === String(row.id) && <>
-                  {assignCourtId && !eligibility && <p role="status" className="text-sm text-muted-foreground">Checking eligibility…</p>}
                   <EligibilityNotes eligibility={eligibility} />
                   {eligibility?.requiresEliminationConfirmation && <label className="flex items-start gap-2 text-sm">
                     <input type="checkbox" checked={confirmEliminated} onChange={event => setConfirmEliminated(event.target.checked)} />

@@ -33,7 +33,7 @@ export function createUmpiresController(models, connection) {
       res.json({ data: await service.revoke(req.user, id.parse(req.params.id), id.parse(req.params.assignmentId)) });
     },
     assignCourt: async (req, res) => {
-      res.json({ data: await service.assignCourt(req.user, id.parse(req.params.id), id.parse(req.params.assignmentId), req.input) });
+      res.json({ data: await service.assignMatch(req.user, id.parse(req.params.id), id.parse(req.params.assignmentId), req.input) });
     },
     myAssignments: async (req, res) => {
       res.json({ data: await service.listMine(req.user) });
