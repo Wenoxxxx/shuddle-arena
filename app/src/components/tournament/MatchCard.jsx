@@ -37,7 +37,6 @@ export default function MatchCard({ match, category, selected = false, compact =
     </header>
     {sides.map((side, index) => {
       const names = typeof side === 'string' ? [side] : side.rosterNames ?? side.names ?? [];
-      const wins = sets.filter(game => index === 0 ? game.a > game.b : game.b > game.a).length;
       const won = decided && match.winnerSide === index;
       const lost = decided && match.winnerSide !== index;
       return <div key={index} className="flex items-center justify-between gap-3 py-3 sm:py-4">
@@ -49,12 +48,17 @@ export default function MatchCard({ match, category, selected = false, compact =
         <div className="flex shrink-0 flex-col items-end gap-1">
           {oneGame
             ? <span aria-label="Points" className="font-mono text-xl font-bold tabular-nums">{sets.map(game => index === 0 ? game.a : game.b).join(' · ') || (match.status === 'scheduled' ? '0' : '—')}</span>
-            : match.status === 'live' && sets.length
-              ? <span aria-label="Points in current game" className="font-mono text-xl font-bold tabular-nums">{index === 0 ? sets.at(-1).a : sets.at(-1).b}</span>
-              : <>
-                <span aria-label="Games won" className="font-mono text-xl font-bold tabular-nums">{sets.length ? wins : match.status === 'scheduled' ? '0' : '—'}</span>
-                {sets.length > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{sets.map(game => `${game.a}-${game.b}`).join(' · ')}</span>}
-              </>}
+            : sets.length
+              ? <div aria-label="Points by game" className="flex gap-3 font-mono text-xl font-bold tabular-nums">
+                {sets.map((game, i) => {
+                  const done = i < sets.length - 1 || match.status !== 'live';
+                  const gameWinner = game.a > game.b ? 0 : 1;
+                  return <span key={i} className={`min-w-[2.5rem] text-right ${done && gameWinner === index ? 'text-red-600' : ''}`}>
+                    {index === 0 ? game.a : game.b}
+                  </span>;
+                })}
+              </div>
+              : <span className="font-mono text-xl font-bold tabular-nums">{match.status === 'scheduled' ? '0' : '—'}</span>}
           {match.mySide !== null && match.mySide !== undefined && decided && (
             <span className={`rounded px-2 py-0.5 text-xs font-bold uppercase ${won ? 'bg-emerald-800 text-white' : 'bg-muted text-muted-foreground'}`}>
               {won ? 'WON' : 'LOST'}
