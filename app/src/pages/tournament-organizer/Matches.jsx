@@ -92,6 +92,7 @@ export default function MatchesPage() {
   const [eligibility, setEligibility] = useState(null);
   const [confirmEliminated, setConfirmEliminated] = useState(false);
   const [reassignId, setReassignId] = useState('');
+  const [assignError, setAssignError] = useState('');
   const [correctingId, setCorrectingId] = useState('');
   const [requestConfirm, confirmDialog] = useConfirm();
   const [issuedCode, setIssuedCode] = useState('');
@@ -168,8 +169,10 @@ export default function MatchesPage() {
   }, [selectedPlayer, tournamentId, courtId, day]);
 
   async function assignUmpire() {
-    if (!selectedPlayer || !courtId) return;
+    if (!selectedPlayer) return;
+    if (!courtId) { setAssignError('Choose a court first.'); return; }
     setBusy(true);
+    setAssignError('');
     try {
       const result = await umpireManagerApi.invite(tournamentId, {
         playerId: selectedPlayer.id, tournamentCourtId: courtId, day, confirmEliminated,
@@ -182,7 +185,7 @@ export default function MatchesPage() {
       setEligibility(null);
       setConfirmEliminated(false);
       await loadAssignments();
-    } catch (error) { toast.error(error.message); }
+    } catch (error) { setAssignError(error.message); toast.error(error.message); }
     finally { setBusy(false); }
   }
 
@@ -343,15 +346,16 @@ export default function MatchesPage() {
                 <input type="checkbox" checked={confirmEliminated} onChange={event => setConfirmEliminated(event.target.checked)} />
                 <span>Automatic elimination could not confirm that all of this player's entries are out. Confirm manually (fallback, recorded in the audit log).</span>
               </label>}
+              {assignError && <p role="alert" className="text-sm text-destructive">{assignError}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={busy || !eligibility?.eligible
+                <Button size="sm" disabled={busy || !courtId || !eligibility?.eligible
                   || (eligibility.requiresEliminationConfirmation && !confirmEliminated)}
                   onClick={() => reassignId
                     ? regenerate(assignments.find(item => String(item.id) === reassignId), true)
                     : assignUmpire()}>
                   {busy ? 'Saving…' : reassignId ? 'Reassign and generate code' : 'Invite and generate code'}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => { setSelectedPlayer(null); setReassignId(''); }}>Cancel</Button>
+                <Button size="sm" variant="outline" onClick={() => { setSelectedPlayer(null); setReassignId(''); setAssignError(''); }}>Cancel</Button>
               </div>
             </CardContent>
           </Card>}
@@ -375,14 +379,16 @@ export default function MatchesPage() {
               <TableCell className="px-3"><StatusPill tone={assignment.unlockedAt ? 'success' : 'neutral'} className="capitalize">{assignment.unlockedAt ? 'Active now' : assignment.status}</StatusPill></TableCell>
               <TableCell className="px-3 text-sm tabular-nums text-muted-foreground">{manilaTime(assignment.codeExpiresAt)}</TableCell>
               <TableCell className="px-3 text-right">
-                <div className="flex justify-end gap-2">
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => regenerate(assignment)}>Regenerate code</Button>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => {
-                    setReassignId(String(assignment.id)); setCourtId(String(assignment.tournamentCourtId));
-                    setDay(assignment.day); setSelectedPlayer(null); setPlayerQuery('');
-                  }}>Reassign</Button>
-                  <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => revoke(assignment.id)}>Revoke</Button>
-                </div>
+                {['invited', 'accepted', 'active'].includes(assignment.status) ? (
+                  <div className="flex justify-end gap-2">
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => regenerate(assignment)}>Regenerate code</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+                      setReassignId(String(assignment.id)); setCourtId(String(assignment.tournamentCourtId));
+                      setDay(assignment.day); setSelectedPlayer(null); setPlayerQuery('');
+                    }}>Reassign</Button>
+                    <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => revoke(assignment.id)}>Revoke</Button>
+                  </div>
+                ) : <span className="text-xs text-muted-foreground">No actions</span>}
               </TableCell>
             </TableRow>)}
           </DataTable>
