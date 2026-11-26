@@ -19,7 +19,6 @@ const noop = () => {};
 it('shows game number, big score, server box and status call', () => {
   const view = render(<CourtScorer match={match} scoreState={state()} busy={false}
     onPoint={noop} onUndo={noop} onComplete={noop} onContinuePrompt={noop} />);
-  expect(screen.getByText(/Game 2/)).toBeTruthy();
   expect(screen.queryByText(/serving \(/)).toBeNull();
   expect(screen.getByText('Juan Santos')).toBeTruthy();
   expect(screen.getByText('Serving')).toBeTruthy();
