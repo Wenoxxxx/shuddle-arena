@@ -236,12 +236,12 @@ export default function SchedulePage() {
                   <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || (unscheduledCount ?? 0) > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
                     onClick={() => act('publish')}>{schedule.tournament.schedulePublishedAt ? 'Published' : 'Publish schedule'}</Button>
                 </div>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm tabular-nums text-muted-foreground">
                   {schedule.tournament.schedulePublishedAt ? 'Players can now view this schedule.' : `${schedule.meta.total} matches · ${conflictsCount} conflict warnings.`}
                 </p>
                 {(unscheduledCount ?? 0) > 0 && !schedule.tournament.schedulePublishedAt && (
                   <div role="alert" className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                    <p className="font-semibold text-destructive">{unscheduledCount} match{unscheduledCount === 1 ? '' : 'es'} still need{unscheduledCount === 1 ? 's' : ''} a time — publishing is blocked until every match is placed.</p>
+                    <p className="text-balance font-semibold tabular-nums text-destructive">{unscheduledCount} match{unscheduledCount === 1 ? '' : 'es'} still need{unscheduledCount === 1 ? 's' : ''} a time — publishing is blocked until every match is placed.</p>
                     {unscheduled.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-destructive">
                       {unscheduled.map(item => <li key={String(item.id)} className="break-words">{item.round} · {item.number} — {item.reason}</li>)}
                     </ul>}

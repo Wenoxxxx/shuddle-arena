@@ -48,7 +48,9 @@ const STATUS_TONES = {
   ongoing: 'success', completed: 'brand', postponed: 'neutral', cancelled: 'danger',
 };
 
-const PUBLISH_REQUIRED = ['name', 'venue', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt'];
+const PUBLISH_REQUIRED = ['name', 'venue', 'description', 'rules', 'posterUrl', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt'];
+const PUBLISH_REQUIRED_CONTACT = ['name', 'phone', 'email'];
+const PUBLISH_REQUIRED_PAYMENT = ['gcashQrUrl', 'bankDetails', 'paymentDeadline', 'refundPolicyText'];
 const ENTRIES_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 10;
 
@@ -57,8 +59,22 @@ function fmt(iso) {
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 }
 
+/** Mirrors the server publish gate: every tournament detail must be set before going live. */
+function missingPublishFields(t) {
+  const missing = PUBLISH_REQUIRED.filter(field => !t[field]);
+  const contact = t.contactPerson ?? {};
+  for (const field of PUBLISH_REQUIRED_CONTACT) {
+    if (!contact[field]) missing.push(`contactPerson.${field}`);
+  }
+  const payment = t.payment ?? {};
+  for (const field of PUBLISH_REQUIRED_PAYMENT) {
+    if (payment[field] == null || payment[field] === '') missing.push(`payment.${field}`);
+  }
+  return missing;
+}
+
 function canPublish(t) {
-  return t.status === 'draft' && PUBLISH_REQUIRED.every(f => t[f]);
+  return t.status === 'draft' && missingPublishFields(t).length === 0;
 }
 
 // ── empty form state ──────────────────────────────────────────────────────────
@@ -924,8 +940,13 @@ function StepProgress({ step, reached, onPick }) {
 }
 
 const PUBLISH_FIELDS = [
-  ['venue', 'Venue'], ['startsAtDate', 'Start date'], ['endsAtDate', 'End date'],
+  ['venue', 'Venue'], ['description', 'Description'], ['rules', 'Rules'],
+  ['posterFile', 'Poster image'],
+  ['startsAtDate', 'Start date'], ['endsAtDate', 'End date'],
   ['registrationOpensAtDate', 'Registration opening'], ['registrationClosesAtDate', 'Registration closing'],
+  ['contactPersonName', 'Contact name'], ['contactPersonPhone', 'Contact phone'], ['contactPersonEmail', 'Contact email'],
+  ['paymentGcashQrFile', 'GCash QR code'],
+  ['paymentBankDetails', 'Bank details'], ['paymentPaymentDeadlineDate', 'Payment deadline'], ['paymentRefundPolicyText', 'Refund policy'],
 ];
 const reviewDate = (date, time) => date
   ? `${new Date(`${date}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}${time ? `, ${clock12(time)}` : ''}`
@@ -933,12 +954,22 @@ const reviewDate = (date, time) => date
 
 /** Last-step summary: what will be saved, and what publishing still needs (drafts can be saved without it). */
 function CreateReview({ form, sport }) {
-  const missing = PUBLISH_FIELDS.filter(([key]) => !form[key]).map(([, label]) => label);
+  const missing = PUBLISH_FIELDS.filter(([key]) => {
+    // An uploaded file or an already-saved image both satisfy the image rows.
+    if (key === 'posterFile') return !form.posterUrl && !form.posterFile;
+    if (key === 'paymentGcashQrFile') return !form.paymentGcashQrUrl && !form.paymentGcashQrFile;
+    return !form[key];
+  }).map(([, label]) => label);
   const rows = [
     ['Tournament', form.name], ['Sport', sportLabel(sport)], ['Venue', form.venue],
+    ['Poster', form.posterFile?.name || form.posterUrl],
+    ['Description', form.description?.slice(0, 80)], ['Rules', form.rules?.slice(0, 80)],
     ['Starts', reviewDate(form.startsAtDate, form.startsAtTime)], ['Ends', reviewDate(form.endsAtDate, form.endsAtTime)],
     ['Registration opens', reviewDate(form.registrationOpensAtDate, form.registrationOpensAtTime)],
     ['Registration closes', reviewDate(form.registrationClosesAtDate, form.registrationClosesAtTime)],
+    ['Contact', [form.contactPersonName, form.contactPersonPhone].filter(Boolean).join(' · ')],
+    ['GCash QR', form.paymentGcashQrFile?.name || form.paymentGcashQrUrl],
+    ['Bank details', form.paymentBankDetails],
     ['Payment deadline', reviewDate(form.paymentPaymentDeadlineDate, form.paymentPaymentDeadlineTime)],
   ];
   return (
@@ -1007,8 +1038,12 @@ function OfficialPlayersSetting({ tournament, onMutate }) {
 }
 
 const PUBLISH_LABELS = {
-  name: 'a name', venue: 'a venue', startsAt: 'a start date', endsAt: 'an end date',
+  name: 'a name', venue: 'a venue', description: 'a description', rules: 'tournament rules',
+  posterUrl: 'a poster image', startsAt: 'a start date', endsAt: 'an end date',
   registrationOpensAt: 'a registration opening', registrationClosesAt: 'a registration closing',
+  'contactPerson.name': 'a contact name', 'contactPerson.phone': 'a contact phone', 'contactPerson.email': 'a contact email',
+  'payment.gcashQrUrl': 'a GCash QR code', 'payment.bankDetails': 'bank details',
+  'payment.paymentDeadline': 'a payment deadline', 'payment.refundPolicyText': 'a refund policy',
 };
 const DAY_MS = 86400000;
 
@@ -1151,7 +1186,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     } finally { setActing(false); }
   }
 
-  const missingForPublish = PUBLISH_REQUIRED.filter(field => !t[field]).map(field => PUBLISH_LABELS[field]);
+  const missingForPublish = missingPublishFields(t).map(field => PUBLISH_LABELS[field] ?? field);
   const contact = t.contactPerson ?? {};
 
   return (

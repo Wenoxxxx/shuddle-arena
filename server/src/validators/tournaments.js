@@ -23,7 +23,8 @@ export const transitions = {
 
 /** Fields that must be present before a draft may be published (draft -> open). */
 export const publishRequiredFields = [
-  'name', 'venue', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt',
+  'name', 'venue', 'description', 'rules', 'posterUrl',
+  'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt',
 ];
 
 const timeHHmm = z.string().regex(/^\d{2}:\d{2}$/, 'Time must be HH:mm').optional();

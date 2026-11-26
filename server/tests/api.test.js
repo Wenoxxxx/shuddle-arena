@@ -1559,10 +1559,18 @@ describe('tournament module — slice 1', () => {
     return {
       name: 'Full Cup 2026',
       venue: 'Makati Sports Complex',
+      description: 'Season opener for all levels',
+      rules: 'Standard tournament rules apply',
+      posterUrl: 'https://example.com/poster.png',
       startsAt: new Date(base + 86400000 * 10).toISOString(),
       endsAt:   new Date(base + 86400000 * 12).toISOString(),
       registrationOpensAt:  new Date(base).toISOString(),
       registrationClosesAt: new Date(base + 86400000 * 8).toISOString(),
+      contactPerson: { name: 'Coach Dela Cruz', phone: '+63 917 000 0000', email: 'coach@example.com' },
+      payment: {
+        gcashQrUrl: 'https://example.com/qr.png', bankDetails: 'BDO 0012 3456 789',
+        paymentDeadline: new Date(base + 86400000 * 9).toISOString(), refundPolicyText: 'Refunds only before the withdrawal cutoff',
+      },
     };
   }
 
