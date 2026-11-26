@@ -74,5 +74,5 @@ export function categoryLabel(category) {
 export function entryName(entry) {
   const names = (entry?.players ?? []).map(player => player.name).filter(Boolean);
   if (names.length > 0) return names.join(' & ');
-  return entry?.teamName || 'Unknown player';
+  return entry?.teamName || 'Deleted player';
 }

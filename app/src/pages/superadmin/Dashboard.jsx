@@ -6,14 +6,15 @@ import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import DashboardTrend from '../../components/dashboard/DashboardTrend';
 import SectionCard from '../../components/dashboard/SectionCard';
-import ListItemCard, { EmptyState } from '../../components/dashboard/ListItemCard';
+import { EmptyState } from '../../components/dashboard/ListItemCard';
 import DashboardDonut from '../../components/dashboard/DashboardDonut';
 import { ChartSkeleton, ListRowsSkeleton } from '../../components/dashboard/SkeletonBlocks';
 import PageHeader from '../../components/shared/PageHeader';
 import Page from '../../components/shared/Page';
 import { adminApi, integrationApi, problemApi } from '../../lib/api';
-import { integrationIcon, integrationKeys, integrationLabel } from '../../lib/integrations';
 import { shiftDateKey } from '../../lib/calendar-date';
+import { ActivityTimeline, IntegrationList } from './OverviewPanels';
+import { useSkeletonTiming } from '../../hooks/use-skeleton-timing';
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 2 });
 const trendMetrics = [
@@ -23,7 +24,7 @@ const trendMetrics = [
 const trendRanges = [7, 30, 90].map(days => ({ key: days, label: `${days} days` }));
 
 function ActivitySkeleton() {
-  return <ListRowsSkeleton label="Loading recent administration activity" rows={6} />;
+  return <ListRowsSkeleton label="Loading recent administration activity" rows={5} />;
 }
 
 /** Hidden final content holds the exact card height, so real data does not shift the page. */
@@ -54,6 +55,8 @@ export default function Dashboard() {
   const [historyError, setHistoryError] = useState('');
   const [integrationsLoading, setIntegrationsLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [activity, setActivity] = useState(null);
+  const [activityLoading, setActivityLoading] = useState(true);
   const [report, setReport] = useState(null);
   const [to] = useState(() => new Date().toISOString().slice(0, 10));
   const from = shiftDateKey(to, -89);
@@ -61,6 +64,7 @@ export default function Dashboard() {
   const [audience, setAudience] = useState(null);
   const [audienceLoading, setAudienceLoading] = useState(true);
   const [openProblems, setOpenProblems] = useState(null);
+  const activitySkeleton = useSkeletonTiming(activityLoading);
   useEffect(() => {
     let active = true;
     problemApi.list().then(({ data }) => { if (active) setOpenProblems(data.filter(item => ['pending', 'open', 'in_progress'].includes(item.status)).length); })
@@ -71,6 +75,13 @@ export default function Dashboard() {
     let active = true;
     adminApi.overview().then(({ data }) => { if (active) setOverview(data); }).catch(failure => { if (active) setError(failure.message); })
       .finally(() => { if (active) setOverviewLoading(false); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    // The audit list names the actor; overview.recent only has ids. 30 rows leave room for merged repeats.
+    adminApi.audit({ limit: 30 }).then(({ data }) => { if (active) setActivity(data); }).catch(() => {})
+      .finally(() => { if (active) setActivityLoading(false); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -135,33 +146,16 @@ export default function Dashboard() {
       <SectionCard title="Recent administration activity" subtitle="Latest decisions recorded across the platform"
         viewAll={{ to: '/superadmin/audit', label: 'Audit history' }} revealIndex={8}>
         <div className="h-[380px] overflow-y-auto lg:h-[400px]">
-          {overviewLoading ? <ActivitySkeleton /> : overview?.recent.length ? <ol className="space-y-1">{overview.recent.map((entry, index) => <li key={entry._id} className="reveal" style={{ '--reveal-index': Math.min(index, 5) }}>
-            <ListItemCard
-              icon={ShieldCheck}
-              title={entry.reason}
-              titleHref="/superadmin/audit"
-              meta={`${entry.action.replaceAll('_', ' ')} · ${entry.targetType} · ${new Date(entry.createdAt).toLocaleDateString()}`}
-            />
-          </li>)}</ol> : <EmptyState icon={ShieldCheck} title={error ? 'Administration activity unavailable.' : 'No administration activity yet.'} />}
+          {activitySkeleton ? <ActivitySkeleton /> : activity?.length ? <ActivityTimeline entries={activity} />
+            : !activityLoading && <EmptyState icon={ShieldCheck} title={activity ? 'No administration activity yet.' : 'Administration activity unavailable.'} />}
         </div>
       </SectionCard>
-      <div className="grid min-w-0 content-stretch gap-4">
       <SectionCard title="Integrations" viewAll={{ to: '/superadmin/settings', label: 'Manage' }} revealIndex={9}>
-          {integrationsLoading ? <ListRowsSkeleton label="Loading integrations" rows={3} /> : integrations ? <div className="flex flex-wrap gap-2">{integrationKeys(integrations).map(key => {
-            const service = integrations[key];
-            return <span key={key} className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs"><span className={`size-1.5 rounded-full ${service?.enabled ? 'bg-brand-accent' : 'bg-muted-foreground/40'}`} />{integrationLabel(key)} · {service?.enabled ? 'On' : service?.configured ? 'Off' : 'Setup needed'}</span>;
-          })}</div> : <p className="text-sm text-muted-foreground">{integrationError ? 'Integration status unavailable.' : 'No integration status available.'}</p>}
-          {historyLoading ? <ListRowsSkeleton label="Loading integration history" rows={2} /> : integrationHistory.length ? <ol className="space-y-1 border-t border-border/70 pt-4">{integrationHistory.slice(0, 2).map(entry => {
-            const Icon = integrationIcon(entry.key === 'google_auth' ? 'google' : entry.key);
-            return <li key={entry._id}><ListItemCard
-              icon={Icon}
-              title={integrationLabel(entry.key === 'google_auth' ? 'google' : entry.key)}
-              meta={new Date(entry.changedAt).toLocaleDateString()}
-              right={<span className={`inline-flex items-center gap-1 text-xs font-medium ${entry.enabled ? 'text-brand-accent' : 'text-muted-foreground'}`}><span className={`size-1.5 rounded-full ${entry.enabled ? 'bg-brand-accent' : 'bg-muted-foreground/50'}`} />{entry.enabled ? 'Enabled' : 'Disabled'}</span>}
-            /></li>;
-          })}</ol> : <p className="text-xs text-muted-foreground">{historyError ? 'History unavailable.' : 'No changes recorded.'}</p>}
+        {integrationsLoading || historyLoading ? <ListRowsSkeleton label="Loading integrations" rows={5} />
+          : integrations ? <IntegrationList integrations={integrations} history={integrationHistory} />
+            : <p className="text-sm text-muted-foreground">{integrationError ? 'Integration status unavailable.' : 'No integration status available.'}</p>}
+        {historyError && <p className="mt-2 text-xs text-muted-foreground">Change history unavailable.</p>}
       </SectionCard>
-      </div>
     </div>
   </Page>;
 }

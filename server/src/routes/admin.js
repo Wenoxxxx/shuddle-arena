@@ -6,10 +6,9 @@ import { validate } from '../middleware/validate.js';
 import { fail, get, list, sameId } from '../utils/http.js';
 import { id } from '../validators/common.js';
 import { email } from '../validators/auth.js';
-import { courtInput } from '../validators/facilities.js';
 import { consumeApproval } from '../services/integration-confirmation.js';
 import { integrationEnabled } from '../services/integrations.js';
-import { LISTED_STAFF, awaitingSetup, inviteStaffByEmail, setStaffStatus, staffRow } from '../services/staff.js';
+import { LISTED_STAFF, awaitingSetup, inviteByEmail, ownerRow, setOversightStatus, setStaffStatus, staffRow } from '../services/staff.js';
 import { SPORTS, organizerSportOf } from '../services/sports.js';
 import { deletePictureFiles } from '../services/profile-pictures.js';
 import { playerName } from '../../../shared/player-name.mjs';
@@ -28,6 +27,8 @@ const accountUpdate = z.object({
   organizerSport: z.enum(SPORTS).optional(),
   reason,
 }).strict().refine(value => value.status !== undefined || value.roles !== undefined || value.organizerSport !== undefined);
+
+const oversightInput = z.object({ status: z.enum(['active', 'inactive']), reason }).strict();
 
 export function adminRouter(models, connection, config, auth) {
   const router = Router();
@@ -110,6 +111,12 @@ export function adminRouter(models, connection, config, auth) {
         await models.verification_change_requests.deleteMany({ userId: targetId }, { session });
         await models.organizer_requests.deleteMany({ playerId: targetId }, { session });
         await models.tournament_organizers.deleteMany({ userId: targetId }, { session });
+        // Frees the court day for another umpire.
+        await models.umpire_assignments.updateMany({ playerId: targetId, status: { $in: ['invited', 'accepted', 'active'] } },
+          { $set: { status: 'revoked', unlockedAt: null, lockedUntil: null }, $inc: { scoreRevision: 1 } }, { session });
+        // An open recovery would otherwise still move the old account to the deleted user's email.
+        await models.account_recovery_requests.updateMany({ requesterId: targetId, status: { $in: ['pending', 'approved_hold'] } },
+          { $set: { status: 'cancelled', decisionNote: 'Requester account deleted' } }, { session });
         await connection.db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${String(targetId)}"` } }, { session });
         // The actor's roles go onto their past audit entries so the audit columns still place them once the user is gone.
         await models.admin_audit.updateMany({ actorId: targetId }, { $set: { actorRoles: user.roles } }, { session });
@@ -151,45 +158,31 @@ export function adminRouter(models, connection, config, auth) {
     })), meta: { page, limit, total } });
   });
   router.get('/staff', async (_req, res) => {
-    const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
+    const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF }, status: { $ne: 'deleted' } })
       .select('email status roles profile staff createdAt +passwordHash googleId').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
     res.json({ data: users.map(user => ({ ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: awaitingSetup(user) })) });
   });
   router.post('/staff/invite', validate(z.object({ email }).strict()), async (req, res) => {
-    const user = await inviteStaffByEmail(models, connection, config, req.user, req.input.email);
+    const user = await inviteByEmail(models, connection, config, req.user, req.input.email, 'staff');
     res.status(201).json({ data: { ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: true } });
   });
-  router.post('/staff/:id/oversight', validate(z.object({ action: z.enum(['investigated', 'warning_issued', 'referred']), reason }).strict()), async (req, res) => {
-    const user = await get(models.users, req.params.id);
-    if (!user.staff) fail(404, 'NOT_FOUND', 'Resource not found');
-    const record = await models.admin_audit.create({ actorId: req.user._id, targetId: user._id, targetType: 'staff', action: req.input.action, reason: req.input.reason, before: user.staff.status, after: user.staff.status });
-    res.status(201).json({ data: record });
+  router.patch('/staff/:id/status', validate(oversightInput), respectLock(models, 'staff'), async (req, res) => {
+    const user = await setOversightStatus(models, connection, req.user, id.parse(req.params.id), 'staff', req.input);
+    res.json({ data: staffRow(user, { roles: user.roles, profile: user.profile }) });
   });
-  router.get('/courts', async (_req, res) => {
-    const courts = await models.courts.find({}).sort({ courtNumber: 1 }).lean();
-    res.json({ data: { courts } });
+  router.get('/owners', async (_req, res) => {
+    // shortcut: newest 100 owners only, as the staff list, add paging once the platform outgrows that
+    const users = await models.users.find({ roles: 'court_owner', status: { $ne: 'deleted' } })
+      .select('email status roles profile ownerInvite createdAt +passwordHash googleId').sort({ createdAt: -1, _id: -1 }).limit(100).lean();
+    res.json({ data: users.map(user => ({ ...ownerRow(user), awaitingSetup: awaitingSetup(user, 'court_owner') })) });
   });
-  router.post('/courts', validate(courtInput), async (req, res) => {
-    const court = await models.courts.create({ ...req.input, status: 'available' });
-    res.status(201).json({ data: court });
+  router.post('/owners/invite', validate(z.object({ email }).strict()), async (req, res) => {
+    const user = await inviteByEmail(models, connection, config, req.user, req.input.email, 'court_owner');
+    res.status(201).json({ data: { ...ownerRow(user), awaitingSetup: true } });
   });
-  router.patch('/courts/rates', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), async (req, res) => {
-    const result = await models.courts.updateMany({}, { $set: { hourlyRate: req.input.hourlyRate } });
-    res.json({ data: { updated: result.matchedCount } });
-  });
-  router.patch('/courts/:id/rate', validate(z.object({ hourlyRate: z.number().min(0).max(1000000) }).strict()), respectLock(models, 'court'), async (req, res) => {
-    const court = await get(models.courts, id.parse(req.params.id));
-    court.hourlyRate = req.input.hourlyRate;
-    await court.save();
-    res.json({ data: court });
-  });
-  router.patch('/courts/:id/status', validate(z.object({ status: z.enum(['available', 'maintenance', 'inactive']), statusNote: z.string().trim().max(1000).optional() }).strict()), respectLock(models, 'court'), async (req, res) => {
-    const court = await get(models.courts, id.parse(req.params.id));
-    if (req.input.status !== 'available' && !req.input.statusNote?.trim()) fail(400, 'VALIDATION_ERROR', 'Taking a court offline requires a reason');
-    court.status = req.input.status;
-    court.statusNote = req.input.status === 'available' ? '' : req.input.statusNote;
-    await court.save();
-    res.json({ data: court });
+  router.patch('/owners/:id/status', validate(oversightInput), respectLock(models, 'user'), async (req, res) => {
+    const user = await setOversightStatus(models, connection, req.user, id.parse(req.params.id), 'court_owner', req.input);
+    res.json({ data: ownerRow(user) });
   });
   router.get('/tournaments', (req, res) => {
     const { sport } = z.object({ sport: z.enum(SPORTS).optional() }).parse({ sport: req.query.sport });

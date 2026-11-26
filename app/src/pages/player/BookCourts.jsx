@@ -196,7 +196,7 @@ export default function BookCourtsPage() {
         <div className="w-full sm:w-52"><Label htmlFor="booking-date">Date</Label>
           <div className="booking-date">
             {mobile && <Button variant="outline" size="icon" aria-label="Previous day" disabled={!validCalendarDate(shiftDateKey(date, -1))} onClick={() => pickDate(shiftDateKey(date, -1))}><ChevronLeft aria-hidden="true" /></Button>}
-            <div className="min-w-0 flex-1"><DatePicker id="booking-date" min={manilaDate()} max={manilaDate(new Date(), 30)} value={date} onChange={pickDate} /></div>
+            <div className="min-w-0 flex-1"><DatePicker id="booking-date" required min={manilaDate()} max={manilaDate(new Date(), 30)} value={date} onChange={pickDate} /></div>
             {mobile && <Button variant="outline" size="icon" aria-label="Next day" disabled={!validCalendarDate(shiftDateKey(date, 1))} onClick={() => pickDate(shiftDateKey(date, 1))}><ChevronRight aria-hidden="true" /></Button>}
           </div></div>
         <div className="w-full sm:w-48"><Label htmlFor="booking-court">Filter courts</Label>
