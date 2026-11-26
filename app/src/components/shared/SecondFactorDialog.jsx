@@ -131,7 +131,7 @@ export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="button" onClick={sendCode} disabled={busy}>{busy ? 'Sending…' : email ? 'Resend code' : 'Send code'}</Button>
         </div>}
-        {step === 'code' && <form onSubmit={submitCode} className="mt-5 space-y-4">
+        {step === 'code' && <form onSubmit={submitCode} className="mt-5 space-y-4" noValidate>
           <DigitBoxes id="second-factor-code" label="6-digit code" value={code} onChange={setCode} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-center gap-2">
@@ -139,7 +139,7 @@ export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly
             <Button type="submit" disabled={busy}>{busy ? 'Checking…' : 'Verify code'}</Button>
           </div>
         </form>}
-        {step === 'pin' && <form onSubmit={submitPin} className="mt-5 space-y-4">
+        {step === 'pin' && <form onSubmit={submitPin} className="mt-5 space-y-4" noValidate>
           <DigitBoxes id="second-factor-pin" label="Admin PIN" value={pin} onChange={setPin} masked />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-center gap-2">

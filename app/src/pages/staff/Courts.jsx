@@ -89,7 +89,7 @@ function ManageDialog({ court, onClose, onSaved }) {
     <div ref={setDialogNode} role="alertdialog" aria-modal="true" aria-labelledby="court-manage-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl">
       <h2 id="court-manage-title" className="font-display text-lg font-bold text-foreground">Manage {court.name}</h2>
       <p className="mt-0.5 text-xs text-muted-foreground">Details, pricing, hours, and availability.</p>
-      <form onSubmit={submit} className="mt-4 space-y-4">
+      <form onSubmit={submit} className="mt-4 space-y-4" noValidate>
         <EditLockNotice lock={lock} />
         <fieldset className="space-y-2">
           <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Details</legend>

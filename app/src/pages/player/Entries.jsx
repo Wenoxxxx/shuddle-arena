@@ -357,7 +357,7 @@ function Entries({ entryId }) {
 
       {cancelTarget && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
-          <form onSubmit={submitCancel} className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:p-6">
+          <form onSubmit={submitCancel} className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:p-6" noValidate>
             <div>
               <h2 className="font-display text-lg font-semibold text-foreground">Cancel this entry?</h2>
               <p className="mt-1 text-sm text-muted-foreground">

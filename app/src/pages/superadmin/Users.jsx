@@ -137,6 +137,7 @@ export default function UsersPage() {
 
   const save = async event => {
     event.preventDefault();
+    if (reason.trim().length < 5) { setError('Enter a reason of at least 5 characters.'); return; }
     if (selectedRoles.includes('superadmin') || needsStaffAssignment) setVerifying(true);
     else await submit();
   };
@@ -190,7 +191,7 @@ export default function UsersPage() {
     </Card>
     <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy && !verifying) setSelected(null); }}>
       <DialogContent className="max-w-3xl">
-        {selected && <form onSubmit={save}>
+        {selected && <form onSubmit={save} noValidate>
           <DialogHeader>
             <DialogTitle className="break-all">Manage {selected.email}</DialogTitle>
             <DialogDescription>Update status or roles. Changes require a reason and are recorded.</DialogDescription>

@@ -118,7 +118,7 @@ function DecisionDialog({ item, title, reasons, docsId, children, onClose, onDec
   return (
     <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
       <DialogContent className="max-w-xl">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} noValidate>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="break-all">{item.name} · {item.email}</DialogDescription>

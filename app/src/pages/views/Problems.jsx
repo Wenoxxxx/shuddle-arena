@@ -116,7 +116,7 @@ export default function ProblemsPage() {
     </Card>
     <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
       <DialogContent className="max-w-xl">
-        {selected && <form onSubmit={decide}>
+        {selected && <form onSubmit={decide} noValidate>
           <DialogHeader>
             <DialogTitle>Review {problemLabel(selected).toLowerCase()}</DialogTitle>
             <DialogDescription>Your decision and reason will be shared with the requester.</DialogDescription>

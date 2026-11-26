@@ -77,7 +77,7 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
         {canCancel && <Button size="sm" variant="destructive" disabled={busy} onClick={() => setMode(mode === 'cancel' ? null : 'cancel')}>Cancel tournament</Button>}
       </div>
       {mode === 'postpone' && (
-        <form onSubmit={postpone} className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2">
+        <form onSubmit={postpone} className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2" noValidate>
           <label className="grid min-w-0 gap-1.5 text-sm font-medium">New start (Manila)
             <Input type="datetime-local" required value={startsAt} onChange={event => setStartsAt(event.target.value)} />
           </label>
@@ -94,7 +94,7 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
         </form>
       )}
       {mode === 'cancel' && (
-        <form onSubmit={cancel} className="grid gap-3 rounded-xl border border-destructive/30 p-3">
+        <form onSubmit={cancel} className="grid gap-3 rounded-xl border border-destructive/30 p-3" noValidate>
           <p className="text-sm text-muted-foreground">Every entry ends. Paid entries move to the refund queue, court blocks are released, the schedule is unpublished and all players are notified by email and in-app.</p>
           <label className="grid min-w-0 gap-1.5 text-sm font-medium">Reason (sent to players)
             <Input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />

@@ -139,7 +139,7 @@ export default function OrganizerPage() {
                 <Button type="button" size="sm" variant="outline" onClick={() => navigate('/player/profile')}>Open tournament profile</Button>
               </div>
             ) : (
-              <form onSubmit={submitRequest} className="space-y-5">
+              <form onSubmit={submitRequest} className="space-y-5" noValidate>
                 {latest?.status === 'rejected' && (
                   <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
                     <StatusPill tone="danger">Rejected</StatusPill>

@@ -58,6 +58,10 @@ export default function ChangeRequestPanel({ profile }) {
   const submit = async event => {
     event.preventDefault();
     setError('');
+    if (!form.requestedFirstName.trim() || !form.requestedLastName.trim()) {
+      setError('Enter the new first and last name.');
+      return;
+    }
     setSubmitting(true);
     try {
       await verificationApi.submitChangeRequest(form);
@@ -83,7 +87,7 @@ export default function ChangeRequestPanel({ profile }) {
           <CardDescription>Name and sex only. One open request at a time, up to 3 per month. New entries are blocked while a request is pending.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit}>
+          <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit} noValidate>
             <div className="profile-grid">
               <div className="wide grid gap-1.5">
                 <Label>Reason</Label>

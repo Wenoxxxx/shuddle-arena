@@ -28,6 +28,10 @@ export default function RecoveryPage({ embedded = false }) {
   const submit = async event => {
     event.preventDefault();
     setError('');
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.note.trim()) {
+      setError('Enter your first name, last name and a note about your old account.');
+      return;
+    }
     if (!file) { setError('Attach a photo of your valid ID.'); return; }
     setSubmitting(true);
     try {
@@ -53,7 +57,7 @@ export default function RecoveryPage({ embedded = false }) {
             <CardDescription>Enter the name and birthdate on your old verified account, exactly as on your ID.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form className="space-y-4 pt-4" onSubmit={submit}>
+            <form className="space-y-4 pt-4" onSubmit={submit} noValidate>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5"><Label htmlFor="rc-first">First name</Label><Input id="rc-first" required value={form.firstName} onChange={event => update('firstName', event.target.value)} /></div>
                 <div className="grid gap-1.5"><Label htmlFor="rc-last">Last name</Label><Input id="rc-last" required value={form.lastName} onChange={event => update('lastName', event.target.value)} /></div>

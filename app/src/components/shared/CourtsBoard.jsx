@@ -64,6 +64,15 @@ export default function CourtsBoard({ api, description, extraActions, reloadSign
   };
   const save = async event => {
     event.preventDefault();
+    if (editing.kind === 'add' && (!name.trim() || !courtNumber.trim() || hourlyRate === '')) {
+      setError('Enter the court name, number and hourly rate.');
+      return;
+    }
+    if (editing.kind === 'rate' && hourlyRate === '') { setError('Enter the hourly rate.'); return; }
+    if (editing.kind === 'status' && editing.status !== 'available' && reason.trim().length < 5) {
+      setError('Describe the maintenance in at least 5 characters.');
+      return;
+    }
     setBusy(true);
     try {
       if (editing.kind === 'add') {
@@ -128,7 +137,7 @@ export default function CourtsBoard({ api, description, extraActions, reloadSign
     </Card>
     <Dialog open={Boolean(editing)} onOpenChange={open => { if (!open && !busy) setEditing(null); }}>
       <DialogContent className="max-w-xl">
-        {editing && <form onSubmit={save}>
+        {editing && <form onSubmit={save} noValidate>
           <DialogHeader>
             <DialogTitle>{editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? editing.court ? `Set rate for ${editing.court.name}` : 'Set rate for all courts' : `${editing.status === 'available' ? 'Restore' : editing.status === 'maintenance' ? 'Set maintenance for' : 'Disable'} ${editing.court.name}`}</DialogTitle>
             <DialogDescription>{editing.kind === 'add' ? 'Add a playable court to the arena.' : editing.kind === 'rate' ? editing.court ? 'Change the hourly rate for this court only.' : `Apply the same hourly rate to all ${courts.length} courts.` : 'Update court availability for bookings.'}</DialogDescription>

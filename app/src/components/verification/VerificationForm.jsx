@@ -91,6 +91,10 @@ export default function VerificationForm({ profile, onSubmitted }) {
       setError('Confirm your birthdate is correct. It cannot be changed.');
       return;
     }
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.phone.trim()) {
+      setError('Enter your first name, last name and contact number.');
+      return;
+    }
     setSubmitting(true);
     try {
       const { data } = await verificationApi.submit({
@@ -121,7 +125,7 @@ export default function VerificationForm({ profile, onSubmitted }) {
         <CardDescription>Only Tournament Players can enter tournaments. Your birthdate cannot be changed after this.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit}>
+        <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit} noValidate>
           <div className="profile-grid">
             <Field id="vf-first" label="First name"><Input id="vf-first" required value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Field>
             <Field id="vf-last" label="Last name"><Input id="vf-last" required value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Field>

@@ -130,7 +130,7 @@ export default function MyBookingsPage() {
             {target && <DialogDescription>{formatDay(target.startAt)}, {formatTime(target.startAt)} · {target.courtName || 'Court'} · PHP {target.amount?.toFixed(2)}</DialogDescription>}
           </DialogHeader>
           <DialogBody>
-            <form onSubmit={cancel} className="grid gap-3">
+            <form onSubmit={cancel} className="grid gap-3" noValidate>
               <div className="grid gap-1.5">
                 <Label htmlFor="cancel-reason">Cancellation reason</Label>
                 <Input id="cancel-reason" required value={reason} onChange={event => setReason(event.target.value)} />

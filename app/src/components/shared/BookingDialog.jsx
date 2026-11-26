@@ -124,7 +124,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
           </Dialog.Description>
         </div>
 
-        <form onSubmit={submit}>
+        <form onSubmit={submit} noValidate>
           <div className="space-y-5 px-6 py-5">
             <EditLockNotice lock={lock} />
             <div className="grid gap-6 md:grid-cols-2">

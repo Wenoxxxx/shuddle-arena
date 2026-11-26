@@ -18,7 +18,7 @@ function CoinToss({ match, assignmentId, onSave, busy }) {
   const [endA, setEndA] = useState('near');
   const serverPlayers = match.sides[serverSide === 'A' ? 0 : 1].players;
   const receiverPlayers = match.sides[serverSide === 'A' ? 1 : 0].players;
-  return <form className="space-y-3 rounded-xl border border-border p-3" onSubmit={event => {
+  return <form className="space-y-3 rounded-xl border border-border p-3" noValidate onSubmit={event => {
     event.preventDefault();
     onSave({ assignmentId, expectedSequence: match.scoreSequence, serverSide, serverPlayerId, receiverPlayerId, endA });
   }}>
@@ -64,7 +64,7 @@ function ResultEditor({ match, correction, busy, onSave, onCancel }) {
   const [games, setGames] = useState(match.scores?.length ? match.scores.map(({ a, b }) => ({ a, b })) : [{ a: 21, b: 0 }, { a: 21, b: 0 }]);
   const setGame = (index, side, value) => setGames(current => current.map((game, i) => i === index ? { ...game, [side]: Number(value) } : game));
   const selectClass = 'h-10 rounded-lg border border-border bg-background px-3';
-  return <form className="grid gap-3 rounded-xl border border-border p-3" onSubmit={event => {
+  return <form className="grid gap-3 rounded-xl border border-border p-3" noValidate onSubmit={event => {
     event.preventDefault();
     onSave({
       outcomeType, reason,
@@ -316,11 +316,11 @@ export default function UmpirePage() {
       {assignmentId && selectedAssignment?.status === 'active' && <Card>
         <CardHeader><CardTitle className="text-base">Unlock assigned court</CardTitle></CardHeader>
         <CardContent>
-          <form className="grid max-w-xl gap-3" onSubmit={unlock}>
-            <Input autoComplete="name" aria-label="Your name" placeholder="Enter your full name" value={name} onChange={event => setName(event.target.value)} required />
+          <form className="grid max-w-xl gap-3" onSubmit={unlock} noValidate>
+            <Input autoComplete="name" aria-label="Your name" placeholder="Enter your full name" value={name} onChange={event => setName(event.target.value)} />
             <Input inputMode="numeric" autoComplete="one-time-code" aria-label="Six-digit court code"
-              placeholder="6-digit court code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required />
-            <Button type="submit" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Unlock court'}</Button>
+              placeholder="6-digit court code" value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
+            <Button type="submit" disabled={busy || code.length !== 6 || !name.trim()}>{busy ? 'Checking…' : 'Unlock court'}</Button>
           </form>
         </CardContent>
       </Card>}

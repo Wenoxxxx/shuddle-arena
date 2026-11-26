@@ -49,7 +49,7 @@ export default function WithdrawDialog({ entry, onClose, onDone }) {
   const request = info?.mode === 'request';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <form onSubmit={submit} className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-6 shadow-xl">
+      <form onSubmit={submit} className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-6 shadow-xl" noValidate>
         <div className="min-w-0">
           <h2 className="font-display text-lg font-semibold text-foreground">{request ? 'Request withdrawal?' : 'Withdraw this entry?'}</h2>
           <p className="mt-1 break-words text-sm text-muted-foreground">{entry.entryCode} · {entry.tournament?.name ?? 'Tournament'}</p>

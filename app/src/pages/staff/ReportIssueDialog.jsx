@@ -23,6 +23,10 @@ export default function ReportIssueDialog({ onClose }) {
 
   const submit = async event => {
     event.preventDefault();
+    if (!form.title.trim() || form.description.trim().length < 5) {
+      setError('Enter a title and details of at least 5 characters.');
+      return;
+    }
     setBusy(true);
     try {
       await apiRequest('/issues', { method: 'POST', body: { ...form, title: form.title.trim(), description: form.description.trim() } });
@@ -38,7 +42,7 @@ export default function ReportIssueDialog({ onClose }) {
         <DialogDescription>Court and facility problems go to staff; system problems go to superadmins.</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form onSubmit={submit} className="grid gap-4">
+        <form onSubmit={submit} className="grid gap-4" noValidate>
           <div className="grid gap-2"><Label htmlFor="issue-title">Title</Label><Input id="issue-title" required maxLength={255} value={form.title} onChange={event => set('title')(event.target.value)} placeholder="Net sagging on Court 04" /></div>
           <div className="grid gap-2"><Label htmlFor="issue-details">Details</Label><Textarea id="issue-details" required minLength={5} maxLength={2000} rows={4} value={form.description} onChange={event => set('description')(event.target.value)} placeholder="What is broken and where exactly?" /></div>
           <div className="grid gap-2"><Label>Problem type</Label><FormSelect label="Problem type" value={form.category} onValueChange={set('category')} options={categories} /></div>

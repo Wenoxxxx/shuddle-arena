@@ -55,6 +55,10 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
   const startGuestCheck = async event => {
     event.preventDefault();
     setFormError('');
+    if (!guestCheck.firstName.trim() || !guestCheck.lastName.trim()) {
+      setFormError('Enter the guest first and last name.');
+      return;
+    }
     setSubmitting(true);
     try {
       await entryApi.guestCheck(tournament._id, guestCheck);
@@ -70,6 +74,10 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
     event.preventDefault();
     setFormError('');
     if (!guest.consent) { setFormError('Confirm you are authorized to register this person and share their data.'); return; }
+    if (!guest.firstName.trim() || !guest.lastName.trim() || !guest.cityName.trim()) {
+      setFormError('Enter the guest first name, last name and city.');
+      return;
+    }
     setSubmitting(true);
     try {
       const { data } = await entryApi.create(tournament._id, {
@@ -207,7 +215,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
         )}
 
         {step === 'guest-check' && (
-          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={startGuestCheck}>
+          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={startGuestCheck} noValidate>
             <p className="font-medium">Guest check</p>
             <p className="text-xs text-muted-foreground">Enter the name and birthdate first. Registration continues only when no account matches.</p>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -232,7 +240,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
         )}
 
         {step === 'guest' && (
-          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={createGuestEntry}>
+          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={createGuestEntry} noValidate>
             <p className="font-medium">Guest form</p>
             {earlierGuests.length > 0 && (
               <Label className="grid gap-1.5 text-sm">Use details from my earlier guest entry in this tournament
