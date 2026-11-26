@@ -408,8 +408,11 @@ export function createSchedulingService(models, connection) {
         : (match.status === 'bye' || match.status === 'cancelled' ? 2 : 1));
       const knownSides = match => (match.entryA ? 1 : 0) + (match.entryB ? 1 : 0);
       const timeOf = match => (match.scheduledAt ? +new Date(match.scheduledAt) : 0);
+      const courtOrder = new Map(courts.map((court, index) => [String(court.courtListingId ?? court._id), index]));
+      const courtRank = match => courtOrder.get(String(match.courtId)) ?? Number.MAX_SAFE_INTEGER;
       const ordered = [...matches].sort((left, right) =>
         rank(left) - rank(right) || knownSides(right) - knownSides(left) || timeOf(left) - timeOf(right) ||
+        courtRank(left) - courtRank(right) ||
         String(left.stage ?? '').localeCompare(String(right.stage ?? '')) ||
         (left.roundNo ?? 0) - (right.roundNo ?? 0) || (left.position ?? 0) - (right.position ?? 0) ||
         String(left._id).localeCompare(String(right._id)));
