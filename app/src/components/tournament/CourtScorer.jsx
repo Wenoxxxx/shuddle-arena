@@ -35,16 +35,16 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
     : scoreState.prompt === 'match_complete' ? 'Match winner determined' : null;
   const scoringLocked = busy || Boolean(scoreState.prompt) || Boolean(scoreState.matchWinnerSide);
 
-  // Even score = right court, odd = left court. The server stands there; the receiver is diagonal.
+  // Even score = right court, odd = left court. The server stands there and serves diagonally
+  // to the receiver in the same-named court of the other side.
   const serverCourt = points(serverSide) % 2 === 0 ? 'right' : 'left';
-  const receiverCourt = serverCourt === 'right' ? 'left' : 'right';
 
   // Each team's right court is the bottom box on the left column and the top box on the right column.
   const courtAt = (side, bottom) => ((side === leftSide) === bottom ? 'right' : 'left');
   const cell = (side, bottom) => {
     const court = courtAt(side, bottom);
     const serving = side === serverSide && court === serverCourt;
-    const receiving = side === receivingSide && court === receiverCourt;
+    const receiving = side === receivingSide && court === serverCourt;
     const teamPlayers = match.sides?.[side === 'A' ? 0 : 1]?.players ?? [];
     const singles = teamPlayers.length === 1;
     // Singles: the one player stands in the court parity selects; the other box stays empty.
