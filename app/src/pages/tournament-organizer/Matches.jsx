@@ -43,6 +43,7 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
   const [saving, setSaving] = useState(false);
   const [confirmEliminated, setConfirmEliminated] = useState(false);
   const [confirmNeeded, setConfirmNeeded] = useState(false);
+  const [issued, setIssued] = useState(null);
   useEffect(() => {
     if (!open || roster !== null) return undefined;
     let live = true;
@@ -55,7 +56,8 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
     setSaving(true);
     setError('');
     try {
-      await umpireManagerApi.assignMatch(tournamentId, match.id, { assignmentId, confirmEliminated: confirmed });
+      const result = await umpireManagerApi.assignMatch(tournamentId, match.id, { assignmentId, confirmEliminated: confirmed });
+      setIssued(result?.data?.code ?? null);
       toast.success(assignmentId ? 'Match umpire assigned.' : 'Match umpire cleared.');
       setOpen(false);
       setConfirmNeeded(false);
@@ -69,11 +71,14 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
     }
   };
   const current = match.designatedUmpire ?? match.umpire ?? null;
+  const openForm = () => { setChoice(''); setRoster(null); setError(''); setConfirmNeeded(false); setConfirmEliminated(false); setOpen(true); };
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">Umpire: <span className="font-medium text-foreground">{current ?? 'No umpire assigned'}</span></span>
-        {match.status !== 'completed' && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setChoice(''); setRoster(null); setError(''); setConfirmNeeded(false); setConfirmEliminated(false); setOpen(true); }}>Assign</Button>}
+        {issued && <span className="text-muted-foreground">Code <span className="font-mono font-bold text-foreground">{issued}</span></span>}
+        {!current && match.status !== 'completed' && <Button size="sm" variant="outline" disabled={busy} onClick={openForm}>Assign</Button>}
+        {current && match.status === 'scheduled' && <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={openForm}>Replace</Button>}
       </div>
     );
   }
@@ -211,16 +216,6 @@ export default function MatchesPage() {
       setPlayers([]);
       await loadPool();
     } catch (error) { setAssignError(error.message); toast.error(error.message); }
-    finally { setBusy(false); }
-  }
-
-  async function regenerate(assignment) {
-    setBusy(true);
-    try {
-      await umpireManagerApi.regenerate(tournamentId, assignment.id, {});
-      toast.success('New code sent straight to the umpire.');
-      await loadPool();
-    } catch (error) { toast.error(error.message); }
     finally { setBusy(false); }
   }
 
@@ -379,7 +374,6 @@ export default function MatchesPage() {
                     </StatusPill>
                     {['invited', 'accepted', 'active'].includes(row.status)
                       ? <span className="flex gap-2">
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => regenerate(row)}>Regenerate code</Button>
                         <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => revoke(row.id)}>Revoke</Button>
                       </span>
                       : <Button size="sm" variant="ghost" className="text-destructive" disabled={busy} onClick={() => removeRow(row.id)}>Remove</Button>}

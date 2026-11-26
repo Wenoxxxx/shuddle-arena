@@ -305,7 +305,7 @@ async function provisionUmpireForMatch({ models, connection, now, user, tourname
       }),
     ], { session, ordered: true });
   });
-  return { assignment: serializeAssignment(updated, court), warnings: eligibility.warnings };
+  return { assignment: serializeAssignment(updated, court), warnings: eligibility.warnings, code };
 }
 
 export function createUmpiresService(models, connection, { now = () => new Date() } = {}) {
@@ -1331,6 +1331,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!match) fail(404, 'NOT_FOUND', 'Match not found');
       if (!['scheduled', 'live'].includes(match.status)) fail(409, 'CONFLICT', 'Only a scheduled or live match can take an umpire');
       let designation = null;
+      let issuedCode = null;
       if (assignmentId) {
         const target = await models.umpire_assignments.findOne({ _id: assignmentId, tournamentId }).lean();
         if (!target || !OPEN_ASSIGNMENT_STATUSES.includes(target.status)) fail(404, 'NOT_FOUND', 'Active umpire assignment not found');
@@ -1350,7 +1351,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           if (eligibility.requiresEliminationConfirmation && !confirmEliminated) {
             fail(409, 'ELIMINATION_CONFIRMATION_REQUIRED', 'Confirm the player is eliminated before assigning them', eligibility);
           }
-          await provisionUmpireForMatch({ models, connection, now, user, tournament, row: target, assigned: match, court, day, eligibility, confirmEliminated });
+          issuedCode = (await provisionUmpireForMatch({ models, connection, now, user, tournament, row: target, assigned: match, court, day, eligibility, confirmEliminated })).code;
         }
         designation = target._id;
       }
@@ -1368,7 +1369,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         { designatedUmpireAssignmentId: match.designatedUmpireAssignmentId ?? null },
         { designatedUmpireAssignmentId: designation },
         designation ? 'Organizer assigned the match umpire' : 'Organizer cleared the match umpire')], { });
-      return { id: updated._id, status: updated.status, designatedUmpireAssignmentId: designation };
+      return { id: updated._id, status: updated.status, designatedUmpireAssignmentId: designation, code: issuedCode };
     },
 
     umpireResult: async (user, matchId, input, { correction = false, asManager = false, tournamentId: scopedTournamentId } = {}) => {
