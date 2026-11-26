@@ -19,7 +19,7 @@ import { CANCEL_REASONS } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
 const CATEGORY_FIELDS = '_id type gender ageGroup levelLabel entryFee slotLimit requiresBirthCert';
-const TOURNAMENT_FIELDS = 'name status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson';
+const TOURNAMENT_FIELDS = 'name status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson schedulePublishedAt';
 
 const ARCHIVABLE_STATUSES = ['cancelled', 'withdrawn'];
 // A pending refund keeps the entry visible so the player can follow it to the end.
@@ -123,7 +123,8 @@ async function presentEntries(models, entries, viewerId) {
       canRespond: (sameId(entry.partnerId, viewerId) && entry.status === 'pending_partner')
         || (sameId(entry.registrantId, viewerId) && entry.status === 'pending_invitee'),
       canWithdraw: isSubmitter
-        && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending',
+        && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending'
+        && !tournament?.schedulePublishedAt,
       canPay: isSubmitter && !paymentWindowBlock(entry),
       paymentHandledBy: !isSubmitter && entry.submittedBy
         ? userSummary(submitter)?.name || 'the entry submitter'
