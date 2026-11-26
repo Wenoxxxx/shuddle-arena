@@ -307,7 +307,7 @@ export default function MatchesPage() {
           {loading ? <div role="status" aria-label="Loading matches" className="grid min-w-0 gap-4 lg:grid-cols-2"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>
             : matches.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No matches in this view.</p>
               : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-                {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} next={getNextMatch(matches, match)}>
+                {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} hideUmpire next={getNextMatch(matches, match)}>
                   <div className="space-y-2">
                     {(match.defaultDueAt || match.status !== 'scheduled') && <MatchLiveStatus match={match} />}
                     <MatchUmpire match={match} tournamentId={tournamentId} busy={busy} onAssigned={() => loadMatches().catch(() => {})} />
