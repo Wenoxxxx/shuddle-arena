@@ -96,6 +96,7 @@ describe('account recovery', () => {
   it('approves with a 48-hour hold, notifies the old email, and applies atomically afterwards', async () => {
     const old = await verified('old', 'Old', 'Timer');
     const { agent, user: fresh } = await account();
+    await models.users.updateOne({ _id: fresh._id }, { $set: { googleId: 'google-sub-new-device' } });
     await submitRecovery(agent).expect(201);
     const admin = await account(['superadmin']);
     const queue = await admin.agent.get('/api/admin/recovery-requests?status=pending').expect(200);
@@ -118,6 +119,9 @@ describe('account recovery', () => {
     assert.equal(await connection.db.collection('sessions').countDocuments({ session: { $regex: `"userId":"${String(old.user._id)}"` } }), 0);
     assert.equal((await models.users.findById(old.user._id).lean()).passwordHash, undefined);
     assert.equal((await models.users.findById(fresh._id).lean()).status, 'deleted');
+    // Google sign-in moves with the email, so it opens the recovered account instead of the deleted one.
+    assert.equal((await models.users.findById(old.user._id).lean()).googleId, 'google-sub-new-device');
+    assert.equal((await models.users.findById(fresh._id).lean()).googleId, undefined);
     // Set-password link works for the transferred account.
     const linkMail = devOutbox.find(item => item.to === fresh.email && /set a new password/.test(item.subject));
     assert.ok(linkMail);

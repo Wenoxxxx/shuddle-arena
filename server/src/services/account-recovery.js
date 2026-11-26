@@ -93,13 +93,16 @@ export async function runRecoveryJobs({ models, connection, config, now = new Da
 async function applyRecovery(models, connection, updated, oldUser, setPasswordToken, config) {
   const now = new Date();
   await connection.transaction(async session => {
-    // Free the new email first: the new account is removed and its email released.
+    // Free the new email and Google link first: the new account is removed and both are released.
+    const requester = await models.users.findById(updated.requesterId).select('googleId').session(session).lean();
     await models.users.updateOne({ _id: updated.requesterId }, {
       $set: { status: 'deleted', email: `removed+${updated.requesterId}@removed.invalid` },
+      $unset: { googleId: 1 },
     }, { session });
+    // The Google sign-in used for the new account now opens the recovered one; left on the deleted account it fails.
     await models.users.updateOne({ _id: oldUser._id }, {
-      $set: { email: updated.newEmail, emailVerifiedAt: now },
-      $unset: { passwordHash: 1, passwordSetAt: 1, googleId: 1 },
+      $set: { email: updated.newEmail, emailVerifiedAt: now, ...(requester?.googleId ? { googleId: requester.googleId } : {}) },
+      $unset: { passwordHash: 1, passwordSetAt: 1, ...(requester?.googleId ? {} : { googleId: 1 }) },
     }, { session });
     await connection.db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${String(oldUser._id)}"` } }, { session });
     await models.password_resets.create([{
