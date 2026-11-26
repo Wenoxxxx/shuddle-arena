@@ -13,7 +13,7 @@ const statusLabel = match => {
 const courtHue = name => [...String(name ?? '')].reduce((hue, char) => (hue * 31 + char.charCodeAt(0)) % 360, 7);
 
 /** Read-only match summary card; `children` renders below the footer for page-specific actions. */
-export default function MatchCard({ match, category, selected = false, compact = false, children = null, next = null }) {
+export default function MatchCard({ match, category, selected = false, compact = false, children = null, next = null, hideUmpire = false }) {
   const when = match.scheduledAt && new Date(match.scheduledAt);
   const sides = Array.isArray(match.sides) ? match.sides : [];
   const sets = Array.isArray(match.scores) ? match.scores : [];
@@ -65,7 +65,7 @@ export default function MatchCard({ match, category, selected = false, compact =
     })}
     <footer className="break-words py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
       {(category ?? '').toUpperCase()} [{match.group ? `BRACKET ${match.group}` : (match.round ?? '').toUpperCase()}]
-      {match.umpire !== undefined && <p className="mt-1 normal-case">{match.umpire ? `Umpire: ${match.umpire}` : 'No umpire assigned'}</p>}
+      {match.umpire !== undefined && !hideUmpire && <p className="mt-1 normal-case">{match.umpire ? `Umpire: ${match.umpire}` : 'No umpire assigned'}</p>}
       {next && (
         <p title={nextText} className="mt-1 min-w-0 truncate text-[11px] font-medium normal-case text-muted-foreground">
           {nextText}
