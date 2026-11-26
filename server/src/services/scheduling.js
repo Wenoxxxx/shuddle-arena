@@ -403,11 +403,13 @@ export function createSchedulingService(models, connection) {
       const conflicts = await detectScheduleConflicts(models, tournament._id, matches, courts, tournament);
       // Timed matches first (by time), then unscheduled playable matches, then BYE/cancelled.
       // MongoDB sorts null scheduledAt first, which buried real matches under TBD cards.
+      // Inside each band, confirmed matchups (both sides known) come before TBD placeholders.
       const rank = match => (match.scheduledAt && match.courtId ? 0
         : (match.status === 'bye' || match.status === 'cancelled' ? 2 : 1));
+      const knownSides = match => (match.entryA ? 1 : 0) + (match.entryB ? 1 : 0);
       const timeOf = match => (match.scheduledAt ? +new Date(match.scheduledAt) : 0);
       const ordered = [...matches].sort((left, right) =>
-        rank(left) - rank(right) || timeOf(left) - timeOf(right) ||
+        rank(left) - rank(right) || knownSides(right) - knownSides(left) || timeOf(left) - timeOf(right) ||
         String(left.stage ?? '').localeCompare(String(right.stage ?? '')) ||
         (left.roundNo ?? 0) - (right.roundNo ?? 0) || (left.position ?? 0) - (right.position ?? 0) ||
         String(left._id).localeCompare(String(right._id)));

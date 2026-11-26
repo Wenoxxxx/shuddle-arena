@@ -97,7 +97,7 @@ export default function SchedulePage() {
   const [affectedMatches, setAffectedMatches] = useState([]);
 
   const load = useCallback(async () => {
-    if (!tournamentId) return;
+    if (!tournamentId) { setLoading(false); return; }
     try {
       const result = await schedulingApi.manager(tournamentId, { page, limit: PAGE_SIZE });
       setSchedule(result?.data ?? null);
@@ -107,9 +107,9 @@ export default function SchedulePage() {
   }, [tournamentId, page]);
 
   useEffect(() => {
-    if (!tournamentId) return undefined;
     let active = true;
     async function loadCourts() {
+      if (!tournamentId) { if (active) setLoading(false); return; }
       setLoading(true);
       try {
         const result = await apiRequest('/courts');
@@ -137,6 +137,8 @@ export default function SchedulePage() {
   }, [tab, tournamentId, page]);
 
   const currentTournament = current?.tournament ?? null;
+  // Keep showing the loaded schedule while paging; the skeleton is for the first load only.
+  const showSkeleton = loading && !schedule;
   const courtMap = useMemo(() => new Map((schedule?.courts ?? []).map(court => [
     String(court.courtListingId ?? court._id), court,
   ])), [schedule]);
@@ -221,7 +223,7 @@ export default function SchedulePage() {
         {loadError && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
           {loadError}<Button size="sm" variant="outline" onClick={() => { setLoading(true); load(); }}>Retry</Button>
         </p>}
-        {loading ? <Skeleton role="status" aria-label="Loading schedule" className="h-64 w-full" /> : !schedule ? null : (
+        {showSkeleton ? <Skeleton role="status" aria-label="Loading schedule" className="h-64 w-full" /> : !schedule ? null : (
           <>
             {tab === 'generate' && <Card>
               <CardHeader><CardTitle>Generate schedule</CardTitle></CardHeader>
@@ -257,8 +259,7 @@ export default function SchedulePage() {
                 <p className="text-sm text-muted-foreground">Schedule shown in Asia/Manila time. Locked times stay fixed during regeneration.</p>
                 {selectedMatches.length === 2 && <Button variant="outline" disabled={busy} onClick={() => act('swap')}>Swap selected matches</Button>}
               </div>
-              {matches.length === 0 ? <p className="text-sm text-muted-foreground">No drawn matches on this page.</p> : (
-                <div className="space-y-2">
+              {matches.length === 0 ? <p className="text-sm text-muted-foreground">No drawn matches on this page.</p> : (                <div className="space-y-2">
                   {matches.map(match => {
                     const checked = selectedMatches.includes(String(match._id));
                     return <MatchCard key={match._id} match={{ ...match, mySide: null }} category={match.category} selected={checked}>
@@ -297,7 +298,7 @@ export default function SchedulePage() {
                   })}
                 </div>
               )}
-              <PagerRow page={page} total={schedule.meta.total} onChange={value => { setLoading(true); setPage(value); }} />
+              <PagerRow page={page} total={schedule.meta.total} onChange={value => setPage(value)} />
             </>}
 
             {tab === 'conflicts' && <>
@@ -333,7 +334,7 @@ export default function SchedulePage() {
                   </CardContent></Card>
                 </div>
               )}
-              <PagerRow page={page} total={conflictsCount} onChange={value => { setLoading(true); setPage(value); }} />
+              <PagerRow page={page} total={conflictsCount} onChange={value => setPage(value)} />
             </>}
 
             {tab === 'courts' && <>
