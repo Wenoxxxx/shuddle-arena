@@ -232,11 +232,13 @@ export function createWithdrawalsService(models, connection, config, { now = () 
       const { tournament, category } = await entryFacts(entry);
       const deadline = withdrawalDeadline(tournament);
       const beforeCutoff = !deadline || now() < deadline;
-      const withdrawable = WITHDRAWABLE_STATUSES.includes(entry.status) && WITHDRAWAL_TOURNAMENT_STATUSES.includes(tournament.status);
+      const schedulePublished = Boolean(tournament.schedulePublishedAt);
+      const withdrawable = WITHDRAWABLE_STATUSES.includes(entry.status) && WITHDRAWAL_TOURNAMENT_STATUSES.includes(tournament.status) && !schedulePublished;
       const pendingRequest = entry.withdrawalRequest?.status === 'pending';
       return {
         status: entry.status, refundStatus: entry.refundStatus ?? null,
         cutoff: deadline, cutoffSource: tournament.payment?.withdrawalCutoff ? 'withdrawal_cutoff' : 'tournament_start',
+        schedulePublished,
         beforeCutoff, paid: isPaid(entry), amount: entry.amount ?? 0, currency: entry.currency ?? 'PHP',
         refundPolicyText: tournament.payment?.refundPolicyText ?? '',
         drawLocked: category?.drawStatus === 'locked',
@@ -254,6 +256,7 @@ export function createWithdrawalsService(models, connection, config, { now = () 
         if (!WITHDRAWABLE_STATUSES.includes(entry.status)) fail(409, 'CONFLICT', 'Only active or payment-submitted entries can be withdrawn here');
         const facts = await entryFacts(entry, session);
         if (!WITHDRAWAL_TOURNAMENT_STATUSES.includes(facts.tournament.status)) fail(409, 'CONFLICT', 'This tournament no longer accepts withdrawals');
+        if (facts.tournament.schedulePublishedAt) fail(409, 'CONFLICT', 'The schedule is published; entries can no longer be withdrawn');
         const deadline = withdrawalDeadline(facts.tournament);
         if (deadline && now() >= deadline) {
           if (entry.withdrawalRequest?.status === 'pending') fail(409, 'CONFLICT', 'A withdrawal request is already waiting for the organizer');

@@ -59,7 +59,7 @@ export default function WithdrawDialog({ entry, onClose, onDone }) {
         </p>
           : !info ? <p role="status" className="text-sm text-muted-foreground">Loading withdrawal rules…</p>
             : info.mode === 'none' || info.mode === 'pending_request'
-              ? <p className="text-sm text-muted-foreground">{info.mode === 'pending_request' ? 'Your request is waiting for the organizer.' : 'This entry can no longer be withdrawn.'}</p>
+              ? <p className="text-sm text-muted-foreground">{info.mode === 'pending_request' ? 'Your request is waiting for the organizer.' : info.schedulePublished ? 'The schedule is published; entries can no longer be withdrawn.' : 'This entry can no longer be withdrawn.'}</p>
               : <>
                 <ul className="space-y-1.5 text-sm text-muted-foreground">
                   <li>{request

@@ -25,12 +25,29 @@ import { releaseTournamentCourtBlocks } from '../services/scheduling.js';
 import { notifyUsers } from '../services/notifications.js';
 import { organizerCanCancel } from '../services/withdrawals.js';
 
+/** Every detail the create form collects must be set before a draft can go live. */
+export const publishRequiredPaymentFields = ['gcashQrUrl', 'bankDetails', 'paymentDeadline', 'refundPolicyText'];
+const publishRequiredContactFields = ['name', 'phone', 'email'];
+
+/** Missing publish-required fields on the (possibly merged) object. */
+export function missingPublishFields(tournament) {
+  const missing = publishRequiredFields.filter(field => !tournament[field]);
+  const contact = tournament.contactPerson ?? {};
+  for (const field of publishRequiredContactFields) {
+    if (!contact[field]) missing.push(`contactPerson.${field}`);
+  }
+  const payment = tournament.payment ?? {};
+  for (const field of publishRequiredPaymentFields) {
+    if (payment[field] == null || payment[field] === '') missing.push(`payment.${field}`);
+  }
+  return missing;
+}
+
 /** Throw 422 if any publish-required field is missing on the (possibly merged) object. */
 function assertPublishReady(tournament) {
-  for (const field of publishRequiredFields) {
-    if (!tournament[field]) {
-      fail(422, 'VALIDATION_ERROR', `Field '${field}' is required before publishing`);
-    }
+  const missing = missingPublishFields(tournament);
+  if (missing.length) {
+    fail(422, 'VALIDATION_ERROR', `Fields required before publishing: ${missing.join(', ')}`);
   }
 }
 
@@ -520,7 +537,11 @@ export function createTournamentsController(models, connection, config) {
         }
         if (nextStatus === 'open') {
           // Merge pending edits into current state for publish check
-          assertPublishReady({ ...tournament.toObject(), ...fields });
+          const merged = { ...tournament.toObject(), ...fields };
+          for (const key of ['payment', 'contactPerson']) {
+            if (fields[key]) merged[key] = { ...(tournament[key] ?? {}), ...fields[key] };
+          }
+          assertPublishReady(merged);
           // Categories can only be added to drafts, so an empty published pickleball tournament could never take entries.
           // Pickleball only: badminton publishing keeps its existing behaviour.
           if (sportOf(tournament) === 'pickleball' && !await models.tournament_categories.exists({ tournamentId: tournament._id })) {

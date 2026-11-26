@@ -9,6 +9,7 @@ import MatchCard from '../../components/tournament/MatchCard';
 import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
 import { umpirePlayerApi } from '../../lib/api';
 import { useConfirm } from '../../hooks/use-confirm';
+import PromptDialog from '../../components/shared/PromptDialog';
 
 function CoinToss({ match, assignmentId, onSave, busy }) {
   const [serverSide, setServerSide] = useState('A');
@@ -126,6 +127,7 @@ export default function UmpirePage() {
   const [retryAction, setRetryAction] = useState(null);
   const [busy, setBusy] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
+  const [retireSide, setRetireSide] = useState(null);
   const [warning, setWarning] = useState('');
   const [tick, setTick] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -272,6 +274,21 @@ export default function UmpirePage() {
 
   return <Page>
     {confirmDialog}
+    {retireSide && (
+      <PromptDialog
+        key={retireSide}
+        title={`Retire side ${retireSide}?`}
+        message="The opponent is awarded the win."
+        fieldLabel="Reason for retiring"
+        placeholder="Required"
+        required
+        confirmLabel="Retire side"
+        tone="danger"
+        busy={busy}
+        onClose={() => { if (!busy) setRetireSide(null); }}
+        onConfirm={reason => { setRetireSide(null); request('retire', { losingSide: retireSide, reason }); }}
+      />
+    )}
     <PageHeader eyebrow="Community" title="Umpire area" description="Your assigned court and its matches only. All times use Asia/Manila." />
     {!dashboard ? <>
       {assignmentError && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
@@ -398,12 +415,7 @@ export default function UmpirePage() {
                 onClick={() => request('complete', {})}>Confirm completion</Button>}
             </div>
             <div className="flex flex-wrap gap-2">
-              {['A', 'B'].map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => {
-                const reason = window.prompt(`Reason for retiring side ${side} (required)`);
-                if (reason === null) return;
-                if (!reason.trim()) { toast.error('Retirement needs a reason'); return; }
-                request('retire', { losingSide: side, reason: reason.trim() });
-              }}>Retire side {side}</Button>)}
+              {['A', 'B'].map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => setRetireSide(side)}>Retire side {side}</Button>)}
               <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'A' })}>Side A absent</Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'B' })}>Side B absent</Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => request('startDefault', { absentSide: 'both' })}>Both absent</Button>

@@ -1118,7 +1118,7 @@ const indexes = [
   { collection: 'payments', keys: { userId: 1, createdAt: -1 }, options: {} },
   { collection: 'payments', keys: { bookingId: 1 }, options: {} },
   { collection: 'payments', keys: { registrationId: 1 }, options: {} },
-  { collection: 'payments', keys: { providerReference: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'payments', keys: { providerReference: 1 }, options: { unique: true, partialFilterExpression: { providerReference: { $exists: true }, status: { $in: ['pending', 'paid', 'refunded', 'partially_refunded'] } } } },
   { collection: 'refunds', keys: { type: 1, status: 1, createdAt: -1 }, options: {} },
   { collection: 'refunds', keys: { bookingId: 1, status: 1 }, options: { partialFilterExpression: { type: 'booking' } } },
   { collection: 'refunds', keys: { registrationId: 1 }, options: { unique: true, partialFilterExpression: { type: 'tournament' } } },

@@ -131,9 +131,13 @@ async function pay(player, manager, entryId) {
 async function createTournament(manager, name, now, overrides = {}) {
   const created = await manager.agent.post('/api/tournaments').send({
     name: `TEST DATA - ${name}`, venue: 'TEST DATA Sports Hall',
+    description: 'TEST DATA - season tournament', rules: 'TEST DATA - standard rules',
+    posterUrl: 'https://example.com/test-poster.png',
     startsAt: new Date(now + DAY), endsAt: new Date(now + 3 * DAY),
     registrationOpensAt: new Date(now - DAY), registrationClosesAt: new Date(now + DAY / 2),
+    contactPerson: { name: 'TEST DATA Coach', phone: '+63 917 000 0000', email: 'coach@example.test' },
     payment: {
+      gcashQrUrl: 'https://example.com/test-qr.png', bankDetails: 'TEST DATA Bank 0000',
       paymentDeadline: new Date(now + 2 * DAY), refundPolicyText: 'TEST DATA - full refund before the cutoff',
       withdrawalCutoff: new Date(now + DAY / 2),
     },

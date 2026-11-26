@@ -1,5 +1,6 @@
-import { toast } from 'sonner';
+import { useState } from 'react';
 import { Button } from '../ui/Button';
+import PromptDialog from '../shared/PromptDialog';
 import { scoreCall, serviceCourt, timeoutsLeft } from '../../lib/pickleball';
 
 const SIDES = ['A', 'B'];
@@ -16,14 +17,24 @@ export default function PickleballScoreboard({ match, rules, busy, request }) {
   const game = state.games.at(-1) ?? { a: 0, b: 0 };
   const perGame = rules?.timeoutsPerGame ?? 2;
   const blocked = busy || Boolean(state.prompt);
-  const retire = side => {
-    const reason = window.prompt(`Reason for retiring side ${side} (required)`);
-    if (reason === null) return;
-    if (!reason.trim()) { toast.error('Retirement needs a reason'); return; }
-    request('retire', { losingSide: side, reason: reason.trim() });
-  };
+  const [retireSide, setRetireSide] = useState(null);
 
   return <div className="space-y-3">
+    {retireSide && (
+      <PromptDialog
+        key={retireSide}
+        title={`Retire side ${retireSide}?`}
+        message="The opponent is awarded the win."
+        fieldLabel="Reason for retiring"
+        placeholder="Required"
+        required
+        confirmLabel="Retire side"
+        tone="danger"
+        busy={busy}
+        onClose={() => { if (!busy) setRetireSide(null); }}
+        onConfirm={reason => { setRetireSide(null); request('retire', { losingSide: retireSide, reason }); }}
+      />
+    )}
     <div className="rounded-[8px] bg-muted/30 p-4 text-center">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         Game {state.currentGame} · {state.rallyScoring ? 'Rally scoring' : 'Side-out scoring'}
@@ -69,7 +80,7 @@ export default function PickleballScoreboard({ match, rules, busy, request }) {
         onClick={() => request('complete', {})}>Confirm completion</Button>}
     </div>
     <div className="flex flex-wrap gap-2">
-      {SIDES.map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => retire(side)}>Retire side {side}</Button>)}
+      {SIDES.map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => setRetireSide(side)}>Retire side {side}</Button>)}
       {['A', 'B', 'both'].map(side => <Button key={side} size="sm" variant="outline" disabled={busy}
         onClick={() => request('startDefault', { absentSide: side })}>{side === 'both' ? 'Both absent' : `Side ${side} absent`}</Button>)}
     </div>

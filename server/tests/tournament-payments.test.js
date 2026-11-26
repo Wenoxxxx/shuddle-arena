@@ -307,6 +307,22 @@ describe('tournament payments — manager decisions', () => {
     assert.equal(expired.status, 'expired');
   });
 
+  it('lets the player repay with the same reference after a rejection', async () => {
+    const { organizer, tournament, category } = await openTournament();
+    const player = await readyPlayer();
+    const entry = await entryWith({ tournament, category, players: [player] });
+    await submitProof(player.agent, entry, { reference: 'GC-SAME-REF' }).expect(201);
+    const first = await models.payments.findOne({ registrationId: entry._id }).lean();
+    await organizer.agent.patch(`/api/organizer/payments/${first._id}`)
+      .send({ action: 'reject', rejectionReason: 'unclear_proof' }).expect(200);
+    assert.equal((await models.tournament_registrations.findById(entry._id).lean()).status, 'approved');
+    // The failed proof keeps its reference for the audit trail, but the same
+    // reference can be used again for the new proof.
+    const repaid = await submitProof(player.agent, entry, { reference: 'GC-SAME-REF' }).expect(201);
+    assert.equal(repaid.body.data.status, 'pending');
+    assert.equal(await models.payments.countDocuments({ registrationId: entry._id, providerReference: 'GC-SAME-REF' }), 2);
+  });
+
   it('writes audit entries for submission, confirmation, and proof views', async () => {
     const { organizer, tournament, category } = await openTournament();
     const player = await readyPlayer();
