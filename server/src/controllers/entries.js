@@ -154,6 +154,7 @@ export function createEntriesController(models, connection, config) {
         _id: id.parse(req.input.categoryId), tournamentId: tournament._id,
       });
       if (!category) fail(404, 'NOT_FOUND', 'Category not found');
+      if (category.status === 'cancelled') fail(409, 'CONFLICT', 'This category was cancelled and is no longer accepting entries');
 
       const entrant = req.user;
       const entrantStatus = entrant.profile?.verificationStatus ?? 'none';

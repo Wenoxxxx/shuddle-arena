@@ -1989,6 +1989,59 @@ describe('tournament module — slice 1', () => {
     assert.equal((await player.agent.get('/api/tournaments').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), true);
   });
 
+  it('lets organizers cancel a published category with refunds for paid entries', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    const cat = (await agent.post(`/api/tournaments/${created._id}/categories`).send(anyCategory).expect(201)).body.data;
+    const cancelPath = `/api/tournaments/${created._id}/categories/${cat._id}/cancel`;
+    await agent.patch(cancelPath).send({ reason: 'Too few entries', confirm: true }).expect(409);
+
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    const paidUser = await models.users.create({
+      email: `paid${Date.now()}@example.com`, passwordHash: hash,
+      profile: { firstName: 'Paid', lastName: 'Player', verificationStatus: 'verified' }, roles: ['player'], status: 'active',
+    });
+    const paid = await models.tournament_registrations.create({
+      tournamentId: created._id, categoryId: cat._id, playerIds: [paidUser._id],
+      registeredBy: paidUser._id, submittedBy: paidUser._id, status: 'active', paymentStatus: 'paid',
+      amount: 500, currency: 'PHP', entryCode: `ENT-CC${Date.now()}`, approvedAt: new Date(),
+      paymentDeadline: new Date(Date.now() + 86400000), submittedAt: new Date(), createdAt: new Date(),
+    });
+    await models.payments.create({
+      userId: paidUser._id, type: 'tournament', registrationId: paid._id, amount: 500, currency: 'PHP',
+      method: 'gcash', status: 'paid', paidAt: new Date(), createdAt: new Date(),
+    });
+    const unpaidUser = await models.users.create({
+      email: `unpaid${Date.now()}@example.com`, passwordHash: hash,
+      profile: { firstName: 'Unpaid', lastName: 'Player', verificationStatus: 'verified' }, roles: ['player'], status: 'active',
+    });
+    const unpaid = await models.tournament_registrations.create({
+      tournamentId: created._id, categoryId: cat._id, playerIds: [unpaidUser._id],
+      registeredBy: unpaidUser._id, submittedBy: unpaidUser._id, status: 'approved', paymentStatus: 'unpaid',
+      amount: 500, currency: 'PHP', entryCode: `ENT-CU${Date.now()}`, approvedAt: new Date(),
+      paymentDeadline: new Date(Date.now() + 86400000), submittedAt: new Date(), createdAt: new Date(),
+    });
+
+    const first = await agent.patch(cancelPath).send({ reason: 'Insufficient entries' }).expect(409);
+    assert.equal(first.body.error.code, 'CONFIRMATION_REQUIRED');
+    assert.equal(first.body.error.details.paidEntries, 1);
+    const done = await agent.patch(cancelPath).send({ reason: 'Insufficient entries', confirm: true }).expect(200);
+    assert.equal(done.body.data.category.status, 'cancelled');
+    assert.equal(done.body.data.cancelledEntries, 2);
+    assert.equal(done.body.data.refunds, 1);
+    assert.equal((await models.refunds.findOne({ registrationId: paid._id }).lean()).source, 'category_cancelled');
+    assert.equal((await models.tournament_registrations.findById(unpaid._id).lean()).status, 'cancelled');
+    await agent.patch(cancelPath).send({ reason: 'Again', confirm: true }).expect(409);
+
+    const { agent: playerAgent, user: playerUser } = await account(['player']);
+    await models.users.updateOne({ _id: playerUser._id }, { $set: { 'profile.verificationStatus': 'verified' } });
+    await models.tournaments.updateOne({ _id: created._id }, { $set: {
+      registrationOpensAt: new Date(Date.now() - 86400000), registrationClosesAt: new Date(Date.now() + 86400000),
+    } });
+    const blocked = await playerAgent.post(`/api/tournaments/${created._id}/entries`).send({ categoryId: String(cat._id) }).expect(409);
+    assert.match(blocked.body.error.message, /cancelled/);
+  });
+
   it('main organizer can add a player as co-manager', async () => {
     const { agent } = await organizer();
     const player = await models.users.create({

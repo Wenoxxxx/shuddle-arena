@@ -185,9 +185,11 @@ export function PlayerTournamentDetail() {
                       {c.drawStatus === 'locked'
                         ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="flex min-h-10 items-center text-sm font-medium text-brand-accent">Standings &amp; bracket</Link>
                         : <p className="text-xs text-muted-foreground">Draw not published</p>}
-                      {t.registrationOpen && remaining > 0
-                        ? <Button className="w-full" onClick={() => startEntry(c)}>Enter</Button>
-                        : <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">{t.registrationOpen ? 'Full' : 'Closed'}</p>}
+                      {c.status === 'cancelled'
+                        ? <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">Cancelled</p>
+                        : t.registrationOpen && remaining > 0
+                          ? <Button className="w-full" onClick={() => startEntry(c)}>Enter</Button>
+                          : <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">{t.registrationOpen ? 'Full' : 'Closed'}</p>}
                     </li>
                   );
                 })}
@@ -209,7 +211,7 @@ export function PlayerTournamentDetail() {
                   <tbody>
                     {categories.map(c => {
                       const remaining = c.slotsRemaining ?? c.slotLimit;
-                      const canEnter = t.registrationOpen && remaining > 0;
+                      const canEnter = c.status !== 'cancelled' && t.registrationOpen && remaining > 0;
                       return (
                         <tr key={c._id} className="border-b border-border last:border-0">
                           <td className="py-2 pr-4 capitalize text-foreground">{c.type}</td>
@@ -224,9 +226,11 @@ export function PlayerTournamentDetail() {
                               : <span className="text-xs text-muted-foreground">Not published</span>}
                           </td>
                           <td className="py-2 text-right">
-                            {canEnter
-                              ? <Button size="xs" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => startEntry(c)}>Enter</Button>
-                              : <span className="text-xs text-muted-foreground">{!t.registrationOpen ? 'Closed' : 'Full'}</span>}
+                            {c.status === 'cancelled'
+                              ? <span className="text-xs text-muted-foreground">Cancelled</span>
+                              : canEnter
+                                ? <Button size="xs" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => startEntry(c)}>Enter</Button>
+                                : <span className="text-xs text-muted-foreground">{!t.registrationOpen ? 'Closed' : 'Full'}</span>}
                           </td>
                         </tr>
                       );

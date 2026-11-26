@@ -27,6 +27,7 @@ import { registrationApi, tournamentApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import PromptDialog from '../../components/shared/PromptDialog';
 import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
 import { useConfirm } from '../../hooks/use-confirm';
 import SchedulingSettings from './SchedulingSettings';
@@ -385,14 +386,16 @@ function CategoryForm({ tournamentId, categoryId, initial, onSave, onCancel, sav
 // Mirrors the server: published tournaments can still edit categories until play starts.
 const CATEGORY_EDITABLE_STATUSES = ['draft', 'open', 'closed', 'postponed'];
 
-function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
+function CategoriesPanel({ tournamentId, isDraft, canEdit, sport, status }) {
   const [cats, setCats] = useState(null);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
   const editingVersion = cats?.find(cat => cat._id === editingId)?.updatedAt;
   const categoryLock = useEditLock('category', editingId, editingVersion);
   const [saving, setSaving] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
+  const liveCancellable = ['open', 'closed', 'ongoing'].includes(status);
 
   const load = useCallback(async () => {
     try {
@@ -447,9 +450,47 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
     }
   }
 
+  async function handleCancel(cat, reason, confirmed = false) {
+    try {
+      const res = await tournamentApi.cancelCategory(tournamentId, cat._id, { reason, ...(confirmed ? { confirm: true } : {}) });
+      setCancelling(null);
+      toast.success(`Category cancelled. ${res?.data?.cancelledEntries ?? 0} entries ended${res?.data?.refunds ? `, ${res.data.refunds} queued for refund` : ''}.`);
+      if (res?.data?.regenerateDraw) toast.warning('The draft draw still lists this category. Regenerate it afterwards.');
+      load();
+    } catch (e) {
+      if (e.code === 'CONFIRMATION_REQUIRED' && !confirmed) {
+        const details = e.details ?? {};
+        if (await requestConfirm({
+          title: `Cancel ${catLabel(cat)}?`,
+          message: `${e.message}\n\nPaid entries: ${details.paidEntries ?? 0}\nThis cannot be undone.`,
+          confirmLabel: 'Cancel category', tone: 'danger',
+        })) {
+          await handleCancel(cat, reason, true);
+        }
+        return;
+      }
+      toast.error(e.message);
+    }
+  };
+
   return (
     <div className="space-y-3">
       {confirmDialog}
+      {cancelling && (
+        <PromptDialog
+          key={cancelling._id}
+          title={`Cancel ${catLabel(cancelling)}?`}
+          message="Live entries in this category end. Paid entries move to the refund queue."
+          fieldLabel="Reason"
+          placeholder="e.g. Insufficient entries"
+          required
+          confirmLabel="Continue"
+          tone="danger"
+          busy={saving}
+          onClose={() => setCancelling(null)}
+          onConfirm={reason => handleCancel(cancelling, reason)}
+        />
+      )}
       <div className="flex items-center justify-between">
         <SectionTitle>Categories</SectionTitle>
         {isDraft && !adding && (
@@ -474,22 +515,31 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
             ) : (
               <div key={c._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium text-foreground">{catLabel(c)}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                    {catLabel(c)}
+                    {c.status === 'cancelled' && <StatusPill tone="neutral">Cancelled</StatusPill>}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     ₱{c.entryFee?.toLocaleString()} · {c.slotLimit} slots · {c.format?.replace(/_/g, ' ')}
                     {c.ageGroup && ` · ${c.ageGroup}`}
                     {c.levelLabel && ` · ${c.levelLabel}`}
                   </p>
+                  {c.status === 'cancelled' && c.cancellationReason && (
+                    <p className="mt-1 break-words text-xs text-muted-foreground">Reason: {c.cancellationReason}</p>
+                  )}
                 </div>
-                {c.drawStatus === 'locked' ? (
+                {c.status === 'cancelled' ? null : c.drawStatus === 'locked' ? (
                   c.scoringLockReason ? <span className="text-xs">{c.scoringLockReason}</span> : <Button variant="link" onClick={() => setEditingId(c._id)}>Edit scoring</Button>
                 ) : canEdit && (
                   <div className="flex gap-2 shrink-0">
                     <Button size="sm" variant="link" className="h-auto p-0 text-brand-accent"
                       onClick={() => setEditingId(c._id)}>Edit</Button>
-                    {isDraft && (
+                    {isDraft ? (
                       <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
                         onClick={() => handleDelete(c._id)}>Remove</Button>
+                    ) : liveCancellable && (
+                      <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
+                        onClick={() => setCancelling(c)}>Cancel</Button>
                     )}
                   </div>
                 )}
@@ -1320,7 +1370,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
           {activeTab !== 'details' && <Card><CardContent className="pt-6">
             {activeTab === 'categories' && (
-              <CategoriesPanel tournamentId={t._id} isDraft={isDraft} sport={sportOf(t)} canEdit={CATEGORY_EDITABLE_STATUSES.includes(t.status)} />
+              <CategoriesPanel tournamentId={t._id} isDraft={isDraft} sport={sportOf(t)} canEdit={CATEGORY_EDITABLE_STATUSES.includes(t.status)} status={t.status} />
             )}
             {activeTab === 'entries' && <EntriesPanel tournamentId={t._id} />}
             {activeTab === 'co-managers' && <CoManagersPanel tournamentId={t._id} />}
@@ -1487,7 +1537,10 @@ export default function TournamentsPage() {
       ) : (
         <div className="card-collection grid gap-4 lg:grid-cols-2" data-view={collectionView} data-list-rows>
           {pageTournaments.map(t => (
-            <Card key={t._id}>
+            <Card key={t._id} className="overflow-hidden">
+              {t.posterUrl && (
+                <img src={t.posterUrl} alt="" aria-hidden="true" className="h-36 w-full object-cover" />
+              )}
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle className="min-w-0 break-words">{t.name}</CardTitle>

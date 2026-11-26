@@ -57,6 +57,9 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   router.post('/tournaments/:id/categories', auth, roles('tournament_organizer'), validate(categoryInput), c.createCategory);
   router.patch('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), validate(categoryPatch), respectLock(models, 'category', 'catId'), c.updateCategory);
   router.delete('/tournaments/:id/categories/:catId', auth, roles('tournament_organizer'), respectLock(models, 'category', 'catId'), c.deleteCategory);
+  router.patch('/tournaments/:id/categories/:catId/cancel', auth, roles('tournament_organizer'),
+    validate(z.object({ reason: text.max(500), confirm: z.boolean().optional() }).strict()),
+    respectLock(models, 'category', 'catId'), c.cancelCategory);
 
   // Co-managers
   router.get('/tournaments/:id/organizers', auth, roles('tournament_organizer'), c.getTournamentOrganizers);
