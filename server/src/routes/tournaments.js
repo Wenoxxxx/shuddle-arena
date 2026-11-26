@@ -32,6 +32,8 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   router.post('/tournaments', auth, roles('tournament_organizer'), validate(tournamentInput), c.postTournaments);
   router.patch('/tournaments/:id', auth, roles('tournament_organizer'), validate(tournamentPatch), respectLock(models, 'tournament'), c.patchTournamentsById);
   router.delete('/tournaments/:id', auth, roles('tournament_organizer'), respectLock(models, 'tournament'), c.deleteTournamentById);
+  router.patch('/tournaments/:id/archive', auth, roles('tournament_organizer'),
+    validate(z.object({ archived: z.boolean() }).strict()), c.patchTournamentArchive);
 
   // Tournament images: uploaded files, not pasted URLs
   const imageUpload = field => multer({

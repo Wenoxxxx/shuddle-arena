@@ -1078,12 +1078,13 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
   const [tab, setTab] = useTabParam('tab', 'details');
+  const [requestConfirm, confirmDialog] = useConfirm();
   const detailTabs = [
     { value: 'details', label: 'Details' },
     { value: 'categories', label: 'Categories' },
     { value: 'entries', label: 'Entries' },
     { value: 'co-managers', label: 'Co-managers' },
-    ...(isDraft ? [] : [{ value: 'payment', label: 'Payment settings' }]),
+    ...(isDraft ? [] : [{ value: 'payment', label: 'Publish Players' }]),
     { value: 'scheduling', label: 'Courts' },
     ...(isDraft ? [] : [{ value: 'results', label: 'Results' }]),
     { value: 'audit', label: 'Audit' },
@@ -1126,6 +1127,30 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     } finally { setActing(false); }
   }
 
+  async function handleRemove() {
+    if (!await requestConfirm({ title: `Remove ${t.name}?`, message: 'The draft and its categories are removed. This cannot be undone.', confirmLabel: 'Remove', tone: 'danger' })) return;
+    setActing(true);
+    try {
+      await tournamentApi.remove(t._id);
+      toast.success('Tournament removed');
+      onMutate();
+      onBack();
+    } catch (e) {
+      toast.error(e.message);
+    } finally { setActing(false); }
+  }
+
+  async function handleArchive() {
+    setActing(true);
+    try {
+      await tournamentApi.archive(t._id, !t.archivedAt);
+      toast.success(t.archivedAt ? 'Tournament unarchived' : 'Tournament archived');
+      onMutate();
+    } catch (e) {
+      toast.error(e.message);
+    } finally { setActing(false); }
+  }
+
   const missingForPublish = PUBLISH_REQUIRED.filter(field => !t[field]).map(field => PUBLISH_LABELS[field]);
   const contact = t.contactPerson ?? {};
 
@@ -1145,6 +1170,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="break-words font-display text-2xl font-bold tracking-tight text-brand-text">{t.name}</h1>
             <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>
+            {t.archivedAt && <StatusPill tone="neutral">Archived</StatusPill>}
           </div>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><Trophy size={14} aria-hidden="true" className="text-brand-accent" />{sportLabel(sportOf(t))}</span>
@@ -1163,8 +1189,17 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
           {isOpen && (
             <Button variant="outline" disabled={acting} onClick={handleClose}>{acting ? 'Closing…' : 'Close registration'}</Button>
           )}
+          {isDraft && !editing && (
+            <Button variant="destructive" disabled={acting} onClick={handleRemove}>{acting ? 'Removing…' : 'Remove'}</Button>
+          )}
+          {['cancelled', 'completed'].includes(t.status) && !editing && (
+            <Button variant="outline" disabled={acting} onClick={handleArchive}>
+              {acting ? 'Saving…' : t.archivedAt ? 'Unarchive' : 'Archive'}
+            </Button>
+          )}
         </div>
       </header>
+      {confirmDialog}
 
       {isDraft && !editing && missingForPublish.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
@@ -1272,23 +1307,24 @@ export default function TournamentsPage() {
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState({});
   const [page, setPage] = useState(0);
+  const [showArchived, setShowArchived] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const res = await tournamentApi.mine();
+      const res = await tournamentApi.mine(showArchived ? { archived: 'true' } : {});
       setTournaments(res?.data ?? []);
     } catch (e) {
       toast.error(e.message);
     }
-  }, []);
+  }, [showArchived]);
 
   useEffect(() => {
     let active = true;
-    tournamentApi.mine()
+    tournamentApi.mine(showArchived ? { archived: 'true' } : {})
       .then(res => { if (active) setTournaments(res?.data ?? []); })
       .catch(e => { if (active) toast.error(e.message); });
     return () => { active = false; };
-  }, []);
+  }, [showArchived]);
 
   const selected = tournaments?.find(tournament => tournament._id === selectedId) ?? null;
   const listPageCount = Math.max(1, Math.ceil((tournaments?.length ?? 0) / LIST_PAGE_SIZE));
@@ -1383,6 +1419,9 @@ export default function TournamentsPage() {
         description="Create events and manage them from draft to finals."
         actions={<>
           {tournaments?.length > 0 && <CollectionViewToggle view={collectionView} onChange={setCollectionView} label="Tournament layout" />}
+          <Button variant={showArchived ? 'default' : 'outline'} className="w-fit" onClick={() => { setShowArchived(v => !v); setPage(0); }}>
+            {showArchived ? 'Hide archived' : 'Show archived'}
+          </Button>
           <Button className="w-fit" onClick={() => setView('create')}>
             <Plus size={16} /> Create tournament
           </Button>
@@ -1404,7 +1443,10 @@ export default function TournamentsPage() {
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle className="min-w-0 break-words">{t.name}</CardTitle>
-                  <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                    <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>
+                    {t.archivedAt && <StatusPill tone="neutral">Archived</StatusPill>}
+                  </span>
                 </div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">{sportLabel(sportOf(t))}</p>
                 {t.venue && <CardDescription className="break-words">{t.venue}</CardDescription>}
