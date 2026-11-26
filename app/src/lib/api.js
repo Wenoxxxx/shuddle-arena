@@ -99,6 +99,7 @@ export const courtApi = {
   setStatus: (id, body, version) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body, version }),
   update: (id, body, version) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   setRate: (id, hourlyRate, version) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate }, version }),
+  setAllRates: hourlyRate => apiRequest('/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
@@ -117,18 +118,16 @@ export const adminApi = {
   updateUser: (id, body, version) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   deleteUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE', body }),
   audit: (params = {}) => apiRequest(`/admin/audit?${new URLSearchParams({ limit: 25, ...params })}`),
-  courts: () => apiRequest('/admin/courts'),
-  createCourt: body => apiRequest('/admin/courts', { method: 'POST', body }),
-  setCourtRate: (courtId, hourlyRate, version) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/rate`, { method: 'PATCH', body: { hourlyRate }, version }),
-  setAllCourtRates: hourlyRate => apiRequest('/admin/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
-  setCourtStatus: (courtId, body, version) => apiRequest(`/admin/courts/${encodeURIComponent(courtId)}/status`, { method: 'PATCH', body, version }),
   tournaments: (params = {}) => apiRequest(`/admin/tournaments?${new URLSearchParams(params)}`),
   overview: () => apiRequest('/admin/overview'),
   reports: params => apiRequest(`/admin/reports?${new URLSearchParams(params)}`),
   reportCsv: params => apiRequest(`/admin/reports?${new URLSearchParams({ ...params, format: 'csv' })}`, { blob: true }),
   staff: () => apiRequest('/admin/staff'),
   inviteStaff: body => apiRequest('/admin/staff/invite', { method: 'POST', body }),
-  oversight: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/oversight`, { method: 'POST', body }),
+  setStaffStatus: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
+  owners: () => apiRequest('/admin/owners'),
+  inviteOwner: body => apiRequest('/admin/owners/invite', { method: 'POST', body }),
+  setOwnerStatus: (id, body) => apiRequest(`/admin/owners/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
 };
 
 /** Problems queue, scoped by the server to the caller's role. */
