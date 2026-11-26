@@ -2204,6 +2204,19 @@ describe('tournament module — slice 2', () => {
     const again = await owner.agent.patch('/api/profile').send({ firstName: ' rica ', lastName: lastName.toUpperCase() }).expect(200);
     assert.equal(again.body.data.duplicateFlag, false);
 
+    // The same person's admin account is not a second player identity (#130), in either direction.
+    const admin = await account(['superadmin']);
+    const adminSave = await admin.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(adminSave.body.data.duplicateFlag, false);
+    const besideAdmin = await owner.agent.patch('/api/profile').send({ firstName: 'Rica' }).expect(200);
+    assert.equal(besideAdmin.body.data.duplicateFlag, false, 'an admin account with the same details does not flag a player');
+    // Only player-only accounts are compared, so a player who is also staff neither flags nor is flagged.
+    const staffPlayer = await account(['player', 'staff']);
+    const staffSave = await staffPlayer.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(staffSave.body.data.duplicateFlag, false);
+    const besideStaff = await owner.agent.patch('/api/profile').send({ firstName: 'Rica' }).expect(200);
+    assert.equal(besideStaff.body.data.duplicateFlag, false, 'a player+staff account with the same details does not flag a player');
+
     const other = await account();
     const twin = await other.agent.patch('/api/profile').send({ firstName: 'RICA', lastName, birthdate: '1999-05-06' }).expect(200);
     assert.equal(twin.body.data.duplicateFlag, true, 'a different account with the same details is flagged');

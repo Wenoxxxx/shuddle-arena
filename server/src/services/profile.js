@@ -63,16 +63,25 @@ export function normalizeProfile(profile = {}) {
   };
 }
 
-/** Duplicate accounts are flagged, never blocked; the review screen arrives later. */
-export async function findDuplicateProfiles(models, userId, { firstName, lastName, birthdate }) {
+/** True when `player` is the account's only role, the only accounts the duplicate flag compares. */
+export const isPlayerOnly = roles => Array.isArray(roles) && roles.length === 1 && roles[0] === 'player';
+
+/**
+ * Duplicate player accounts are flagged, never blocked; the review screen arrives later.
+ * Only player-only accounts count: an account that also holds staff, owner or admin roles is a
+ * known, vetted person, not a second anonymous player identity.
+ */
+export async function findDuplicateProfiles(models, user, { firstName, lastName, birthdate }) {
+  if (!isPlayerOnly(user.roles)) return [];
   if (!firstName || !lastName || !birthdate) return [];
   const day = new Date(birthdate);
   if (Number.isNaN(day.getTime())) return [];
   const start = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()));
   const end = new Date(start.getTime() + 86400000);
   return models.users.find({
-    _id: { $ne: userId },
+    _id: { $ne: user._id },
     status: { $ne: 'deleted' },
+    roles: ['player'],
     'profile.firstName': { $regex: `^${escapeRegex(firstName.trim())}$`, $options: 'i' },
     'profile.lastName': { $regex: `^${escapeRegex(lastName.trim())}$`, $options: 'i' },
     'profile.birthdate': { $gte: start, $lt: end },

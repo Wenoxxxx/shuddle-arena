@@ -63,7 +63,7 @@ export function createProfileController(models, connection, config) {
         ...input,
         ...(input.address ? { address: $set['profile.address'] } : {}),
       };
-      const duplicates = await findDuplicateProfiles(models, req.user._id, next);
+      const duplicates = await findDuplicateProfiles(models, req.user, next);
       $set['profile.duplicateFlag'] = duplicates.length > 0;
       $set['profile.idStatus'] = req.user.profile.idStatus ?? 'unverified';
 
