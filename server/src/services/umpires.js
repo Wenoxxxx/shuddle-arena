@@ -5,7 +5,8 @@ import { fail, sameId } from '../utils/http.js';
 import { redactSecrets } from '../utils/redact.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { manilaDateTime, manilaDayKey, nextManilaMidnight } from './manila-time.js';
-import { awardPoint, acknowledgePrompt, buildMatchResult, createInitialScoreState, undoPointState, validateNormalResult } from './scoring.js';
+import { awardPoint, acknowledgePrompt, buildMatchResult, createInitialScoreState, undoPointState, validateNormalResult, gameWinner as badmintonGameWinner, rulesFor as badmintonRulesFor } from './scoring.js';
+import { gameWinner as pickleballGameWinner, pickleballRulesFor } from './pickleball/scoring.js';
 import { feeders } from './schedule-plan.js';
 import { categoryLabel, afterRecalculation, entriesOut, recalculateCategory } from './results.js';
 import { liveServe, pickleballEngine, pickleballRules, sportOf } from './sports.js';
@@ -46,6 +47,19 @@ const badmintonEngine = Object.freeze({
   undoPointState, validateNormalResult, buildMatchResult,
   callTimeout: () => fail(409, 'CONFLICT', 'Timeouts are tracked for pickleball matches only'),
 });
+
+// Completed games only: an in-progress game is never counted as won.
+function gamesWon(match, tournament) {
+  const wins = { A: 0, B: 0 };
+  const settings = tournamentSettings(tournament);
+  for (const set of match.score?.sets ?? []) {
+    const winner = sportOf(tournament) === 'pickleball'
+      ? pickleballGameWinner(set, pickleballRulesFor(settings, match.round))
+      : badmintonGameWinner(set, badmintonRulesFor(settings, match.round));
+    if (winner) wins[winner] += 1;
+  }
+  return wins;
+}
 const scoringEngine = tournament => pickleballEngine(tournament) ?? badmintonEngine;
 
 function auditRow(actorId, targetId, targetType, action, before, after, reason = '') {
@@ -867,6 +881,15 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       }).select('_id playerIds teamName').lean();
       const names = await getPlayerNames(models, entries);
       const entryMap = new Map(entries.map(entry => [String(entry._id), entry]));
+      const absentees = match => {
+        const ids = match.defaultAbsentSide === 'both' ? [match.entryA, match.entryB]
+          : match.defaultAbsentSide === 'A' ? [match.entryA]
+            : match.defaultAbsentSide === 'B' ? [match.entryB] : [];
+        return ids.map(entryId => {
+          const entry = entryMap.get(String(entryId));
+          return entry ? buildSideSummaries([entry], names)[0].names : ['TBD'];
+        });
+      };
       const courts = await models.tournament_courts.find({ tournamentId }).select('_id courtListingId name').lean();
       const courtNames = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court.name]));
       const liveCategories = await models.tournament_categories.find({ _id: { $in: matches.map(match => match.categoryId) } })
@@ -879,6 +902,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           id: match._id, round: match.round, matchNumber: match.matchNumber,
           status: match.status, scheduledAt: match.scheduledAt,
           score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
+          gamesWon: gamesWon(match, tournament), outcomeType: match.outcomeType ?? null,
+          defaultDueAt: match.defaultDueAt ?? null, defaultAbsentSide: match.defaultAbsentSide ?? null,
+          absent: absentees(match),
           gamesPerMatch: stageRules(liveCategoryById.get(String(match.categoryId)), tournament, match).gamesPerMatch,
           category: liveCategoryNames.get(String(match.categoryId)) ?? 'Category',
           court: courtNames.get(String(match.courtId)) ?? 'Court',
@@ -907,6 +933,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       }).select('_id playerIds teamName').lean();
       const names = await getPlayerNames(models, entries);
       const entryMap = new Map(entries.map(entry => [String(entry._id), entry]));
+      const absentEntryIds = match.defaultAbsentSide === 'both' ? [match.entryA, match.entryB]
+        : match.defaultAbsentSide === 'A' ? [match.entryA]
+          : match.defaultAbsentSide === 'B' ? [match.entryB] : [];
       const court = await models.tournament_courts.findOne({
         tournamentId: match.tournamentId,
         $or: [{ _id: match.courtId }, { courtListingId: match.courtId }],
@@ -915,11 +944,18 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         ? await models.tournament_categories.findById(match.categoryId).select('stageFormats legacyRoundFormats').lean()
         : null;
       const singleTournament = await models.tournaments.findById(match.tournamentId).select('scoringSettings').lean();
+      const wins = gamesWon(match, { ...singleTournament, sport: sportOf(tournament) });
       return {
         round: match.round, matchNumber: match.matchNumber, status: match.status,
         scheduledAt: match.scheduledAt, court: court?.name ?? 'Court',
         gamesPerMatch: stageRules(singleCategory, singleTournament ?? {}, match).gamesPerMatch,
         score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
+        gamesWon: wins, outcomeType: match.outcomeType ?? null,
+        defaultDueAt: match.defaultDueAt ?? null, defaultAbsentSide: match.defaultAbsentSide ?? null,
+        absent: absentEntryIds.map(entryId => {
+          const entry = entryMap.get(String(entryId));
+          return entry ? buildSideSummaries([entry], names)[0].names : ['TBD'];
+        }),
         sides: [match.entryA, match.entryB].map((entryId, index) => {
           const entry = entryMap.get(String(entryId));
           return entry

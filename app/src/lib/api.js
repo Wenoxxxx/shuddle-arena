@@ -285,6 +285,7 @@ export const publicApi = {
 export const liveScoreApi = {
   tournament: (id, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(id)}/live?${new URLSearchParams(params)}`),
   match: id => apiRequest(`/matches/${encodeURIComponent(id)}/live`),
+  streamUrl: params => `${API_URL}/live/stream?${params instanceof URLSearchParams ? params : new URLSearchParams(params)}`,
 };
 
 export const organizerPlayersApi = {

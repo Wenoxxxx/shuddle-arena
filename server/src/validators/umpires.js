@@ -69,6 +69,10 @@ export const managerMatchesQuery = pageQuery.extend({
 export const liveMatchesQuery = pageQuery.extend({
   status: z.enum(['scheduled', 'live', 'completed']).optional(),
 }).strict();
+export const liveStreamQuery = z.object({
+  match: id.optional(),
+  tournament: z.union([id, z.array(id)]).optional(),
+}).strict().refine(value => value.match || value.tournament, 'Subscribe to a match or a tournament');
 export const resultInput = z.object({
   assignmentId: id,
   expectedSequence: z.number().int().nonnegative(),
