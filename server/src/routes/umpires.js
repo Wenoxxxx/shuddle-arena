@@ -34,6 +34,7 @@ export function umpireRouter(models, connection, auth) {
   router.get('/organizer/matches', ...manager, query(managerMatchesQuery), controller.managerMatches);
   router.patch('/tournaments/:id/matches/:matchId/correction', ...manager, validate(organizerCorrectionInput), controller.organizerCorrect);
   router.post('/tournaments/:id/matches/:matchId/umpire', ...manager, validate(matchUmpireInput), controller.assignMatchUmpire);
+  router.delete('/tournaments/:id/umpire-assignments/:assignmentId', ...manager, controller.removeAssignment);
   router.post('/umpire/matches/:matchId/withdraw', ...player, validate(retirementInput), controller.withdraw);
 
   router.get('/umpire/assignments', ...player, controller.myAssignments);

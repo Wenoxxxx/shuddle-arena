@@ -86,7 +86,7 @@ export async function setupDatabase(connection) {
   // Court-day uniqueness used to cover every assignment. Pool invites carry no court or
   // day, so the unique index is now partial; drop the legacy full one first.
   const umpireIndexes = await connection.db.collection('umpire_assignments').indexes().catch(() => []);
-  const legacyUmpire = umpireIndexes.find(i => i.name === 'tournamentCourtId_1_day_1' && !i.partialFilterExpression);
+  const legacyUmpire = umpireIndexes.find(i => i.name === 'tournamentCourtId_1_day_1' && (i.unique || !i.partialFilterExpression));
   if (legacyUmpire) await connection.db.collection('umpire_assignments').dropIndex('tournamentCourtId_1_day_1');
   for (const { collection, keys, options } of indexes) {
     await connection.db.collection(collection).createIndex(keys, options);

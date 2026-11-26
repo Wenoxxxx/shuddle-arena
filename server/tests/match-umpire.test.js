@@ -101,6 +101,20 @@ const start = (agent, match, assignmentId, expectedSequence = 0) => agent
   .post(`/api/umpire/matches/${match._id}/start`).send({ assignmentId: String(assignmentId), expectedSequence });
 
 describe('one umpire per match', () => {
+  it('provisions court and code when designating an unassigned pool umpire', async () => {
+    const f = await fixture();
+    const extra = await login(['player'], 'Pool');
+    const invited = await f.service.invite(f.manager.user, f.tournament._id, { playerId: extra.user._id });
+    await f.service.accept(extra.user, invited.assignment.id);
+    await designate(f.manager.agent, f.tournament, f.match2, { assignmentId: String(invited.assignment.id) }).expect(200);
+    const row = await models.umpire_assignments.findById(invited.assignment.id).lean();
+    assert.equal(String(row.tournamentCourtId), String(f.match2.courtId));
+    assert.ok(row.codeHash);
+    const stored = await models.matches.findById(f.match2._id).lean();
+    assert.equal(String(stored.designatedUmpireAssignmentId), String(invited.assignment.id));
+    assert.ok(await models.notifications.exists({ userId: extra.user._id, title: 'Umpire match assigned' }));
+  });
+
   it('lets the organizer designate a match umpire; only they can start it', async () => {
     const f = await fixture();
     await designate(f.manager.agent, f.tournament, f.match1, { assignmentId: String(f.inviteB.assignment.id) }).expect(200);

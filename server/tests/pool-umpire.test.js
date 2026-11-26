@@ -130,21 +130,29 @@ describe('invite-first umpire pool', () => {
     );
   });
 
-  it('revoking releases the court slot and remove deletes only unreferenced rows', async () => {
+  it('revoking releases the court slot and remove clears pending designations', async () => {
     const f = await fixture();
     const invited = await f.service.invite(f.manager.user, f.tournament._id, { playerId: f.umpire.user._id });
     await f.service.accept(f.umpire.user, invited.assignment.id);
     await f.service.assignMatch(f.manager.user, f.tournament._id, invited.assignment.id, { matchId: f.match._id });
     await f.service.revoke(f.manager.user, f.tournament._id, invited.assignment.id);
+    const removed = await f.service.removeAssignment(f.manager.user, f.tournament._id, invited.assignment.id);
+    assert.equal(String(removed.id), String(invited.assignment.id));
+    assert.equal(await models.umpire_assignments.countDocuments({ _id: invited.assignment.id }), 0);
+    const undesignated = await models.matches.findById(f.match._id).lean();
+    assert.equal(undesignated.designatedUmpireAssignmentId ?? null, null);
     const second = await login(['player'], 'Second', 'Umpire');
     const invited2 = await f.service.invite(f.manager.user, f.tournament._id, { playerId: second.user._id });
     await f.service.accept(second.user, invited2.assignment.id);
     await f.service.assignMatch(f.manager.user, f.tournament._id, invited2.assignment.id, { matchId: f.match._id });
-    const removed = await f.service.removeAssignment(f.manager.user, f.tournament._id, invited.assignment.id);
-    assert.equal(String(removed.id), String(invited.assignment.id));
-    assert.equal(await models.umpire_assignments.countDocuments({ _id: invited.assignment.id }), 0);
+    await f.service.revoke(f.manager.user, f.tournament._id, invited2.assignment.id);
+    const third = await login(['player'], 'Third', 'Umpire');
+    const invited3 = await f.service.invite(f.manager.user, f.tournament._id, { playerId: third.user._id });
+    await f.service.accept(third.user, invited3.assignment.id);
+    await f.service.assignMatch(f.manager.user, f.tournament._id, invited3.assignment.id, { matchId: f.match._id });
+    await models.matches.updateOne({ _id: f.match._id }, { $set: { status: 'live', activeUmpireAssignmentId: invited3.assignment.id } });
     await assert.rejects(
-      f.service.removeAssignment(f.manager.user, f.tournament._id, invited2.assignment.id),
+      f.service.removeAssignment(f.manager.user, f.tournament._id, invited3.assignment.id),
       error => error.status === 409,
     );
   });
