@@ -50,7 +50,11 @@ export function buildDecisionEmail({
     if (paymentDeadline) lines.push(`Payment deadline: ${date(paymentDeadline)}`);
     lines.push('');
     lines.push('Payment details:');
-    if (payment.gcashQrUrl) lines.push(`GCash QR: ${payment.gcashQrUrl}`);
+    if (payment.gcashQrUrl) {
+      lines.push(payment.gcashQrUrl.startsWith('/')
+        ? 'GCash QR: open your entry payment page to view the code.'
+        : `GCash QR: ${payment.gcashQrUrl}`);
+    }
     if (payment.bankDetails) lines.push(`Bank details: ${payment.bankDetails}`);
     if (!payment.gcashQrUrl && !payment.bankDetails) {
       lines.push('The organizer has not published payment details yet; please contact them.');

@@ -35,7 +35,7 @@ import TournamentStatusActions from './TournamentStatusActions';
 import TournamentAudit from './TournamentAudit';
 import TournamentEditionPicker from './TournamentEditionPicker';
 import { clock12 } from '../../lib/calendar-date';
-import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso, manilaDateToIso } from '../../lib/manila-time';
+import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso } from '../../lib/manila-time';
 import {
   CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
   categoryLabel, entryName, statusLabel,
@@ -76,10 +76,10 @@ function emptyForm(sport = 'badminton') {
     endsAtDate: '', endsAtTime: '',
     registrationOpensAtDate: '', registrationOpensAtTime: '',
     registrationClosesAtDate: '', registrationClosesAtTime: '',
-    perPlayerCategoryLimit: '', jerseyOption: false, posterUrl: '',
+    perPlayerCategoryLimit: '', jerseyOption: false, posterUrl: '', posterFile: null,
     contactPersonName: '', contactPersonPhone: '', contactPersonEmail: '',
-    paymentGcashQrUrl: '', paymentBankDetails: '', paymentRefundPolicyText: '',
-    paymentPaymentDeadlineDate: '', paymentReminderLeadHours: '',
+    paymentGcashQrUrl: '', paymentGcashQrFile: null, paymentBankDetails: '', paymentRefundPolicyText: '',
+    paymentPaymentDeadlineDate: '', paymentPaymentDeadlineTime: '', paymentReminderLeadHours: '',
   };
 }
 
@@ -105,13 +105,16 @@ function tournamentToForm(t) {
     perPlayerCategoryLimit: t.perPlayerCategoryLimit ?? '',
     jerseyOption: t.jerseyOption ?? false,
     posterUrl: t.posterUrl ?? '',
+    posterFile: null,
     contactPersonName: t.contactPerson?.name ?? '',
     contactPersonPhone: t.contactPerson?.phone ?? '',
     contactPersonEmail: t.contactPerson?.email ?? '',
     paymentGcashQrUrl: t.payment?.gcashQrUrl ?? '',
+    paymentGcashQrFile: null,
     paymentBankDetails: t.payment?.bankDetails ?? '',
     paymentRefundPolicyText: t.payment?.refundPolicyText ?? '',
     paymentPaymentDeadlineDate: toDate(t.payment?.paymentDeadline),
+    paymentPaymentDeadlineTime: toTime(t.payment?.paymentDeadline),
     paymentReminderLeadHours: t.payment?.reminderLeadHours ? String(t.payment.reminderLeadHours) : '',
   };
 }
@@ -124,10 +127,9 @@ function formToBody(f) {
     email: f.contactPersonEmail || undefined,
   };
   const payment = {
-    gcashQrUrl: f.paymentGcashQrUrl || undefined,
     bankDetails: f.paymentBankDetails || undefined,
     refundPolicyText: f.paymentRefundPolicyText || undefined,
-    paymentDeadline: manilaDateToIso(f.paymentPaymentDeadlineDate),
+    paymentDeadline: toIso(f.paymentPaymentDeadlineDate, f.paymentPaymentDeadlineTime),
     reminderLeadHours: f.paymentReminderLeadHours ? Number(f.paymentReminderLeadHours) : undefined,
   };
   return {
@@ -142,7 +144,6 @@ function formToBody(f) {
     registrationClosesAt: toIso(f.registrationClosesAtDate, f.registrationClosesAtTime),
     perPlayerCategoryLimit: f.perPlayerCategoryLimit ? Number(f.perPlayerCategoryLimit) : undefined,
     jerseyOption: f.jerseyOption,
-    posterUrl: f.posterUrl || undefined,
     ...(Object.values(contactPerson).some(Boolean) ? { contactPerson } : {}),
     ...(Object.values(payment).some(Boolean) ? { payment } : {}),
   };
@@ -258,6 +259,23 @@ function DateTimeField({ label, form, dateKey, timeKey, set, min }) {
         <DatePicker id={id} value={form[dateKey]} min={min || undefined} placeholder="Pick a date" onChange={value => set(dateKey, value)} />
         <Input aria-label={`${label} time`} type="time" value={form[timeKey]} onChange={e => set(timeKey, e.target.value)} />
       </div>
+    </div>
+  );
+}
+
+/** File picker with preview for tournament images; the file uploads when the form saves. */
+function ImageField({ label, hint, currentUrl, file, onFile }) {
+  const id = useId();
+  const preview = useMemo(() => (file ? URL.createObjectURL(file) : currentUrl || ''), [file, currentUrl]);
+  useEffect(() => () => { if (file && preview.startsWith('blob:')) URL.revokeObjectURL(preview); }, [file, preview]);
+  return (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {preview && <img src={preview} alt="" className="max-h-40 w-full rounded-lg border border-border object-cover" />}
+      <Input id={id} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => onFile(event.target.files?.[0] ?? null)} />
+      {file
+        ? <p className="text-xs text-muted-foreground">New: {file.name} — uploads when you save.</p>
+        : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -747,7 +765,7 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
     e.preventDefault();
     // Enter or Continue on an earlier step advances; only the last step creates the tournament.
     if (stepped && step < lastStep) goTo(step + 1);
-    else onSave(formToBody(f));
+    else onSave(formToBody(f), { posterFile: f.posterFile, qrFile: f.paymentGcashQrFile });
   }
 
   const basics = <>
@@ -758,9 +776,8 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
           <Field label="Venue">
             <Input value={f.venue} onChange={e => set('venue', e.target.value)} placeholder="Eastwood Sports Complex, Quezon City" />
           </Field>
-          <Field label="Poster image URL">
-            <Input inputMode="url" value={f.posterUrl} onChange={e => set('posterUrl', e.target.value)} placeholder="https://…" />
-          </Field>
+          <ImageField label="Poster image" hint="JPG, PNG or WebP. Shows on the tournament page."
+            currentUrl={f.posterUrl} file={f.posterFile} onFile={file => set('posterFile', file)} />
           <Field label="Description" className="sm:col-span-2">
             <Textarea rows={3} value={f.description} onChange={e => set('description', e.target.value)} placeholder="About this tournament…" />
           </Field>
@@ -799,12 +816,9 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
 
   const payment = <>
         <FormSection title="Payment details" description="Shown to approved players so they can pay their entry fee.">
-          <Field label="GCash QR image URL">
-            <Input inputMode="url" value={f.paymentGcashQrUrl} onChange={e => set('paymentGcashQrUrl', e.target.value)} placeholder="https://…" />
-          </Field>
-          <Field label="Payment deadline">
-            <DatePicker value={f.paymentPaymentDeadlineDate} placeholder="Pick a date" onChange={value => set('paymentPaymentDeadlineDate', value)} />
-          </Field>
+          <ImageField label="GCash QR code" hint="JPG, PNG or WebP. Players see this when they pay."
+            currentUrl={f.paymentGcashQrUrl} file={f.paymentGcashQrFile} onFile={file => set('paymentGcashQrFile', file)} />
+          <DateTimeField label="Payment deadline" form={f} dateKey="paymentPaymentDeadlineDate" timeKey="paymentPaymentDeadlineTime" set={set} />
           <Field label="Bank details" className="sm:col-span-2">
             <Textarea rows={2} value={f.paymentBankDetails} onChange={e => set('paymentBankDetails', e.target.value)} placeholder="Bank name, account number…" />
           </Field>
@@ -925,7 +939,7 @@ function CreateReview({ form, sport }) {
     ['Starts', reviewDate(form.startsAtDate, form.startsAtTime)], ['Ends', reviewDate(form.endsAtDate, form.endsAtTime)],
     ['Registration opens', reviewDate(form.registrationOpensAtDate, form.registrationOpensAtTime)],
     ['Registration closes', reviewDate(form.registrationClosesAtDate, form.registrationClosesAtTime)],
-    ['Payment deadline', reviewDate(form.paymentPaymentDeadlineDate)],
+    ['Payment deadline', reviewDate(form.paymentPaymentDeadlineDate, form.paymentPaymentDeadlineTime)],
   ];
   return (
     <section className="grid gap-4 py-6 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-10">
@@ -1076,10 +1090,12 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   ];
   const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
 
-  async function handleEdit(body) {
+  async function handleEdit(body, files) {
     setSaving(true);
     try {
       await tournamentApi.update(t._id, body, t.updatedAt);
+      if (files?.posterFile) await tournamentApi.uploadPoster(t._id, files.posterFile);
+      if (files?.qrFile) await tournamentApi.uploadPaymentQr(t._id, files.qrFile);
       toast.success('Tournament updated');
       setEditing(false);
       onMutate();
@@ -1279,14 +1295,20 @@ export default function TournamentsPage() {
   const listPage = Math.min(page, listPageCount - 1);
   const pageTournaments = (tournaments ?? []).slice(listPage * LIST_PAGE_SIZE, listPage * LIST_PAGE_SIZE + LIST_PAGE_SIZE);
 
-  async function handleCreate(body) {
+  async function handleCreate(body, files) {
     setSaving(true);
     try {
       const res = await tournamentApi.create(body);
       const created = res?.data;
       toast.success('Tournament created as draft');
       if (created) {
-        setTournaments(prev => [created, ...(prev ?? [])]);
+        try {
+          if (files?.posterFile) await tournamentApi.uploadPoster(created._id, files.posterFile);
+          if (files?.qrFile) await tournamentApi.uploadPaymentQr(created._id, files.qrFile);
+        } catch (e) {
+          toast.error(`Tournament saved, but an image upload failed: ${e.message}`);
+        }
+        await load();
         setSelectedId(created._id);
         setView('detail');
         current?.setCurrent(created._id).catch(() => {});

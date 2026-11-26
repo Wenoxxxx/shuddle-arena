@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { respectLock } from '../middleware/edit-lock.js';
+import multer from 'multer';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { text } from '../validators/common.js';
+import { ApiError } from '../utils/http.js';
+import { ALLOWED_TOURNAMENT_IMAGE_MIMES, TOURNAMENT_IMAGE_LIMIT } from '../services/tournament-media.js';
 import { roles } from '../middleware/require-role.js';
 import { tournamentInput, tournamentPatch, categoryInput, categoryPatch, registrationDecision, sports } from '../validators/tournaments.js';
 import { guestPatchInput } from '../validators/entries.js';
@@ -29,6 +32,23 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
   router.post('/tournaments', auth, roles('tournament_organizer'), validate(tournamentInput), c.postTournaments);
   router.patch('/tournaments/:id', auth, roles('tournament_organizer'), validate(tournamentPatch), respectLock(models, 'tournament'), c.patchTournamentsById);
   router.delete('/tournaments/:id', auth, roles('tournament_organizer'), respectLock(models, 'tournament'), c.deleteTournamentById);
+
+  // Tournament images: uploaded files, not pasted URLs
+  const imageUpload = field => multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: TOURNAMENT_IMAGE_LIMIT, files: 1 },
+    fileFilter: (_req, file, callback) => {
+      if (!ALLOWED_TOURNAMENT_IMAGE_MIMES.has(file.mimetype)) {
+        callback(new ApiError(422, 'INVALID_IMAGE', 'Choose a JPG, PNG or WebP image'));
+        return;
+      }
+      callback(null, true);
+    },
+  }).single(field);
+  router.post('/tournaments/:id/poster', auth, roles('tournament_organizer'), imageUpload('poster'), c.postTournamentPoster);
+  router.get('/tournaments/:id/poster/content', auth, c.getTournamentPosterContent);
+  router.post('/tournaments/:id/payment-qr', auth, roles('tournament_organizer'), imageUpload('qr'), c.postTournamentPaymentQr);
+  router.get('/tournaments/:id/payment-qr/content', auth, c.getTournamentPaymentQrContent);
 
   // Categories
   router.get('/tournaments/:id/categories', auth, c.listCategories);

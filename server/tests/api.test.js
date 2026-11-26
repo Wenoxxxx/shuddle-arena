@@ -1938,6 +1938,29 @@ describe('tournament module — slice 1', () => {
     await agent.patch(path).send({ entryFee: 700 }).expect(409);
   });
 
+  it('uploads poster and GCash QR images and saves a payment deadline time', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    const png = await sharp({ create: { width: 64, height: 32, channels: 3, background: 'blue' } }).png().toBuffer();
+    const poster = await agent.post(`/api/tournaments/${created._id}/poster`)
+      .attach('poster', png, { filename: 'poster.png', contentType: 'image/png' }).expect(201);
+    assert.equal(poster.body.data.posterUrl, `/api/tournaments/${created._id}/poster/content`);
+    const served = await agent.get(`/api/tournaments/${created._id}/poster/content`).expect(200);
+    assert.equal(served.headers['content-type'], 'image/png');
+    assert.ok(Buffer.compare(served.body, png) === 0);
+    await agent.post(`/api/tournaments/${created._id}/poster`)
+      .attach('poster', Buffer.from('not an image'), { filename: 'x.txt', contentType: 'text/plain' }).expect(422);
+    const qr = await agent.post(`/api/tournaments/${created._id}/payment-qr`)
+      .attach('qr', png, { filename: 'qr.png', contentType: 'image/png' }).expect(201);
+    assert.equal(qr.body.data.payment.gcashQrUrl, `/api/tournaments/${created._id}/payment-qr/content`);
+    await agent.get(`/api/tournaments/${created._id}/payment-qr/content`).expect(200)
+      .expect('Content-Type', 'image/png');
+    const deadline = new Date('2026-12-05T15:30:00+08:00').toISOString();
+    const patched = await agent.patch(`/api/tournaments/${created._id}`)
+      .send({ payment: { paymentDeadline: deadline } }).expect(200);
+    assert.equal(new Date(patched.body.data.payment.paymentDeadline).toISOString(), deadline);
+  });
+
   it('main organizer can add a player as co-manager', async () => {
     const { agent } = await organizer();
     const player = await models.users.create({
