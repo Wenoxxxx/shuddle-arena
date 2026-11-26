@@ -43,6 +43,11 @@ export function PlayerTournamentDetail() {
   const [error, setError] = useState('');
   const [entryCategory, setEntryCategory] = useState(null);
   const [verification, setVerification] = useState(null);
+  const entryRef = useRef(null);
+
+  useEffect(() => {
+    if (entryCategory) entryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [entryCategory]);
 
   useEffect(() => {
     let active = true;
@@ -235,7 +240,8 @@ export function PlayerTournamentDetail() {
       </Card>
 
       {entryCategory && (
-        verification && verification.status !== 'verified' ? (
+        <div ref={entryRef} className="scroll-mt-20">
+        {verification && verification.status !== 'verified' ? (
           <Card className="border-brand-accent/30 bg-card shadow-sm">
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
@@ -268,6 +274,8 @@ export function PlayerTournamentDetail() {
             onSubmitted={() => { closeEntry(); navigate('/player/entries'); }}
           />
         )
+        }
+        </div>
       )}
     </Page>
   );
