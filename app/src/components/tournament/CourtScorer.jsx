@@ -31,9 +31,6 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
     : scoreState.prompt === 'next_game' ? 'Next game: sides switch ends'
     : scoreState.prompt === 'match_complete' ? 'Match winner determined' : null;
   const scoringLocked = busy || Boolean(scoreState.prompt) || Boolean(scoreState.matchWinnerSide);
-  const status = points('A') === 0 && points('B') === 0
-    ? 'Love all, play'
-    : points('A') === points('B') ? `${points('A')} all` : `${points('A')}–${points('B')}`;
 
   // Score parity decides the court: even = right court, odd = left court. The server stands there
   // and serves diagonally to the receiver in the opposite court.
@@ -71,6 +68,15 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
     </div>;
   };
 
+  const rail = side => <Button type="button" aria-label={`Point for ${sideName(side)}`} disabled={scoringLocked}
+    onClick={() => onPoint(side)}
+    className="flex h-full min-h-24 flex-col items-center justify-center gap-2 text-2xl font-bold">
+    <span>+1</span>
+    <small className="text-xs font-semibold uppercase tracking-widest [writing-mode:vertical-rl] rotate-180">
+      {sideName(side)}
+    </small>
+  </Button>;
+
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-card p-3 select-none">
       <div className="flex items-start justify-between gap-3">
@@ -99,21 +105,16 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
           <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{sideName(side)}</p>
         </div>)}
       </div>
-      <div className="grid grid-cols-2 gap-[3px] rounded-lg border border-border bg-border p-[3px]">
-        {half('L')}
-        {half('R')}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        {[leftSide, rightSide].map(side => <Button key={side} type="button" size="lg" className="min-h-14 text-lg"
-          aria-label={`Point for ${sideName(side)}`} disabled={scoringLocked} onClick={() => onPoint(side)}>
-          +1 {sideName(side)}
-        </Button>)}
+      <div className="grid grid-cols-[minmax(56px,88px)_minmax(0,1fr)_minmax(56px,88px)] gap-3">
+        {rail(leftSide)}
+        <div className="grid grid-cols-2 gap-[3px] rounded-lg border border-border bg-border p-[3px]">
+          {half('L')}
+          {half('R')}
+        </div>
+        {rail(rightSide)}
       </div>
       <div className="flex items-center justify-between gap-3">
-        <p className="min-w-0 break-words text-sm font-semibold" aria-live="polite">
-          Games {scoreState.gamesWonA ?? 0}–{scoreState.gamesWonB ?? 0} · {status}, {names.get(String(scoreState.serverPlayerId))} serving ({serverCourt})
-          {pointCall && <> · <em className="not-italic text-brand-accent">{pointCall}</em></>}
-        </p>
+        <p className="min-w-0 break-words text-sm font-semibold text-brand-accent" aria-live="polite">{pointCall ?? ''}</p>
         <Button type="button" variant="outline" disabled={busy} onClick={onUndo}>Undo last point</Button>
       </div>
       {promptText && (

@@ -127,7 +127,6 @@ export default function UmpirePage() {
   const [busy, setBusy] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
   const [retireSide, setRetireSide] = useState(null);
-  const [absentPicker, setAbsentPicker] = useState(false);
   const [warning, setWarning] = useState('');
   const [tick, setTick] = useState(0);
   const busyRef = useRef(false);
@@ -339,15 +338,7 @@ export default function UmpirePage() {
               onContinuePrompt={() => request('resolvePrompt', {})} />
             <div className="flex flex-wrap gap-2">
               {['A', 'B'].map(side => <Button key={side} size="sm" variant="outline" disabled={busy} onClick={() => setRetireSide(side)}>Retire side {side}</Button>)}
-              {!selectedMatch.defaultDueAt && (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => setAbsentPicker(pick => !pick)}>
-                  {absentPicker ? 'Hide absent options' : 'Side absent'}
-                </Button>
-              )}
             </div>
-            {absentPicker && !selectedMatch.defaultDueAt && (
-              <AbsentControls match={selectedMatch} busy={busy} onStart={body => { setAbsentPicker(false); request('startDefault', body); }} />
-            )}
           </>}
           {selectedMatch.defaultDueAt && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-center">
             <p className="font-semibold text-amber-900">Defaulting timer: {tick
