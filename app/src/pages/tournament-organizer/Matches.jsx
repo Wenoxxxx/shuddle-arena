@@ -1,5 +1,7 @@
 import MatchCard from '../../components/tournament/MatchCard';
 import MatchLiveStatus from '../../components/tournament/MatchLiveStatus';
+import ResultEditor from '../../components/tournament/ResultEditor';
+import { useConfirm } from '../../hooks/use-confirm';
 import PromptDialog from '../../components/shared/PromptDialog';
 import { getNextMatch } from '../../lib/next-match';
 import MatchSearch from '../../components/tournament/MatchSearch';
@@ -89,6 +91,8 @@ export default function MatchesPage() {
   const [eligibility, setEligibility] = useState(null);
   const [confirmEliminated, setConfirmEliminated] = useState(false);
   const [reassignId, setReassignId] = useState('');
+  const [correctingId, setCorrectingId] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [issuedCode, setIssuedCode] = useState('');
   const [issuedAssignmentId, setIssuedAssignmentId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -223,7 +227,37 @@ export default function MatchesPage() {
     }
   }
 
+  async function correctMatch(match, body) {
+    setBusy(true);
+    try {
+      let payload = { expectedSequence: match.scoreSequence ?? 0, ...body };
+      for (;;) {
+        try {
+          await umpireManagerApi.correctMatch(tournamentId, match.id, payload);
+          break;
+        } catch (failure) {
+          const lines = (failure.details?.matches ?? []).map(item => `• ${item.round}: ${item.labelA ?? ''} vs ${item.labelB ?? ''} · ${item.status}`).join('\n');
+          if (failure.code === 'DOWNSTREAM_STARTED' && !payload.resetDownstream
+            && await requestConfirm({ title: 'Reset later matches?', message: `${failure.message}\n\n${lines}`, confirmLabel: 'Reset and save', tone: 'danger' })) {
+            payload = { ...payload, resetDownstream: true };
+          } else if (failure.code === 'CONFIRMATION_REQUIRED' && !payload.confirm
+            && await requestConfirm({ title: 'Save anyway?', message: `${failure.message}\n\n${lines || '• no other unplayed matches'}`, confirmLabel: 'Save anyway' })) {
+            payload = { ...payload, confirm: true };
+          } else throw failure;
+        }
+      }
+      toast.success('Correction saved. Standings and bracket recalculated.');
+      setCorrectingId('');
+      loadMatches().catch(() => {});
+    } catch (failure) {
+      toast.error(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <Page>
+    {confirmDialog}
     <PageHeader title="Matches" description="Monitor live play and manage court umpires." />
     <SubTabs tabs={[{ value: 'live', label: 'Live monitoring' }, { value: 'umpires', label: 'Umpires' }]}
       value={tab} onChange={value => { setTab(value); setPage(1); setPlayers([]); }} label="Match sections" />
@@ -237,7 +271,7 @@ export default function MatchesPage() {
                 <Button key={value} size="sm" variant={status === value ? 'default' : 'outline'} aria-pressed={status === value}
                   onClick={() => { setStatus(value); setPage(1); }}>{label}</Button>)}
             </div>
-            <p className="text-xs text-muted-foreground">Scores and results are recorded by each court's assigned umpire. Updates every few seconds.</p>
+            <p className="text-xs text-muted-foreground">Scores and results are recorded by each court's assigned umpire. Updates arrive live.</p>
           </div>
           {loading ? <div role="status" aria-label="Loading matches" className="grid min-w-0 gap-4 lg:grid-cols-2"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>
             : matches.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No matches in this view.</p>
@@ -246,6 +280,12 @@ export default function MatchesPage() {
                   <div className="space-y-2">
                     {(match.defaultDueAt || match.status !== 'scheduled') && <MatchLiveStatus match={match} />}
                     <DefaultOverride match={match} busy={busy} onOverride={overrideDefault} />
+                    {match.status === 'completed' && (String(correctingId) === String(match.id)
+                      ? <ResultEditor key={match.id} match={match} correction busy={busy}
+                        onSave={body => correctMatch(match, body)} onCancel={() => setCorrectingId('')} />
+                      : <Button size="sm" variant="outline" disabled={busy} onClick={() => setCorrectingId(String(match.id))}>
+                        Correct result
+                      </Button>)}
                   </div>
                 </MatchCard>)}
               </div>}

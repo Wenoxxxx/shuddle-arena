@@ -1111,10 +1111,16 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       };
     },
 
-    umpireResult: async (user, matchId, input, { correction = false } = {}) => {
+    umpireResult: async (user, matchId, input, { correction = false, asManager = false, tournamentId: scopedTournamentId } = {}) => {
       const match = await models.matches.findById(matchId).lean();
       if (!match) fail(404, 'NOT_FOUND', 'Match not found');
       const verifyAssignment = async session => {
+        if (asManager) {
+          if (scopedTournamentId && String(match.tournamentId) !== String(scopedTournamentId)) fail(404, 'NOT_FOUND', 'Match not found');
+          await tournamentAccess(models, user, match.tournamentId);
+          const managed = await models.tournaments.findById(match.tournamentId).session(session ?? null).lean();
+          return { assignment: null, tournament: managed };
+        }
         const context = await currentAssignmentForMatch(user, matchId, input.assignmentId, session);
         if (context.match.activeUmpireAssignmentId && !sameId(context.match.activeUmpireAssignmentId, input.assignmentId)) {
           fail(403, 'FORBIDDEN', 'Another umpire owns this match');
@@ -1128,7 +1134,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (input.outcomeType === 'DISQUALIFIED' && !input.reason?.trim()) {
         fail(422, 'VALIDATION_ERROR', 'Disqualification needs a reason');
       }
-      if (correction) await correctionWindowOk(models, match, now());
+      if (asManager && !input.reason?.trim()) fail(422, 'VALIDATION_ERROR', 'Correction needs a reason');
+      if (correction && !asManager) await correctionWindowOk(models, match, now());
       const tournament = await models.tournaments.findById(match.tournamentId).lean();
       if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
       const category = await models.tournament_categories.findById(match.categoryId).lean();
@@ -1178,8 +1185,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       let recalculation = null;
       const updated = await connection.transaction(async session => {
         const { assignment, tournament: current } = await verifyAssignment(session);
-        if (current.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
-        await models.umpire_assignments.updateOne({_id:assignment._id},{ $inc:{scoreRevision:1} },{session});
+        if (!current || current.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
+        if (assignment) await models.umpire_assignments.updateOne({_id:assignment._id},{ $inc:{scoreRevision:1} },{session});
         if (disqualifiedEntryId) {
           await models.tournament_registrations.updateOne(
             { _id: disqualifiedEntryId, status: { $nin: ['disqualified', 'withdrawn'] } },
@@ -1189,7 +1196,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         const changed = await models.matches.findOneAndUpdate(
           { _id: match._id, ...sequenceFilter(expectedSequence) },
           { $set: {
-            ...after, activeUmpireAssignmentId:input.assignmentId, status: 'completed', corrected: correction || Boolean(match.corrected),
+            ...after, ...(asManager ? {} : { activeUmpireAssignmentId: input.assignmentId }), status: 'completed', corrected: correction || Boolean(match.corrected),
             ...(scoreState ? { scoreState } : {}),
             liveUpdatedAt: now(), defaultDueAt: null, defaultAbsentSide: null,
           }, $inc: { scoreSequence: 1 } },
@@ -1198,7 +1205,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         if (!changed) fail(409, 'OUT_OF_ORDER', 'Match changed. Reload before correcting the result.');
         await addScoreEvent(models, session, {
           match: changed, sequence: expectedSequence + 1, actorId: user._id,
-          assignmentId: input.assignmentId, action: eventAction,
+          assignmentId: input.assignmentId ?? match.activeUmpireAssignmentId ?? null, action: eventAction,
           before: match, after,
         });
         recalculation = await recalculateCategory(models, session, match.categoryId, {
@@ -1207,7 +1214,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         });
         return changed;
       });
-      recordAudit(models, user._id, match._id, 'match', correction ? 'match_result_corrected' : 'match_result_recorded', match, updated.toObject());
+      recordAudit(models, user._id, match._id, 'match', correction ? 'match_result_corrected' : 'match_result_recorded', match, updated.toObject(), correction ? (input.reason ?? '') : '');
       const conflicts = await afterRecalculation(models, recalculation);
       return {
         match: updated,
@@ -1218,12 +1225,16 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       };
     },
 
+    organizerCorrect(user, tournamentId, matchId, input) {
+      return this.umpireResult(user, matchId, input, { correction: true, asManager: true, tournamentId });
+    },
+
     runCodeExpiry: (at = now()) => runUmpireCodeExpiryJob({ models, at }),
   };
 }
 
-function recordAudit(models, actorId, targetId, targetType, action, before, after) {
-  models.admin_audit.create([auditRow(actorId, targetId, targetType, action, before, after)]).catch(() => {});
+function recordAudit(models, actorId, targetId, targetType, action, before, after, reason = '') {
+  models.admin_audit.create([auditRow(actorId, targetId, targetType, action, before, after, reason)]).catch(() => {});
 }
 
 /**

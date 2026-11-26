@@ -214,6 +214,7 @@ export const umpireManagerApi = {
   regenerate: (tournamentId, assignmentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/regenerate`, { method: 'POST', body }),
   revoke: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: 'POST', body: {} }),
   overrideDefault: (tournamentId, matchId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/default-override`, { method: 'POST', body }),
+  correctMatch: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
   markCodeSent: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/code-sent`, { method: 'POST', body: {} }),
   matches: params => apiRequest(`/organizer/matches?${new URLSearchParams(params)}`),
 };
@@ -231,8 +232,6 @@ export const umpirePlayerApi = {
   timeout: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/timeout`, { method: 'POST', body }),
   resolvePrompt: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/prompt`, { method: 'POST', body }),
   withdraw: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/withdraw`, { method: 'POST', body }),
-  result: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),
-  correct: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
   retire: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/retire`, { method: 'POST', body }),
   startDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-timer`, { method: 'POST', body }),
   arriveDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-arrived`, { method: 'POST', body }),

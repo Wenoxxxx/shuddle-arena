@@ -130,7 +130,10 @@ export function createUmpiresController(models, connection) {
     managerMatches: async (req, res) => {
       res.json(await service.managerMatches(req.user, req.queryInput.tournamentId, req.queryInput));
     },
-    umpireResult: scored(req => service.umpireResult(req.user, id.parse(req.params.matchId), req.input)),
-    umpireCorrect: scored(req => service.umpireResult(req.user, id.parse(req.params.matchId), req.input, { correction: true })),
+    organizerCorrect: async (req, res) => {
+      const data = await service.organizerCorrect(req.user, id.parse(req.params.id), id.parse(req.params.matchId), req.input);
+      emitLiveScore(req.params.matchId);
+      res.json({ data });
+    },
   };
 }
