@@ -13,41 +13,59 @@ import { useConfirm } from '../../hooks/use-confirm';
 import PromptDialog from '../../components/shared/PromptDialog';
 
 function CoinToss({ match, assignmentId, onSave, busy }) {
-  const [serverSide, setServerSide] = useState('A');
+  const [servingTeam, setServingTeam] = useState('A');
   const [serverPlayerId, setServerPlayerId] = useState('');
   const [receiverPlayerId, setReceiverPlayerId] = useState('');
   const [endA, setEndA] = useState('near');
-  const serverPlayers = match.sides[serverSide === 'A' ? 0 : 1].players;
-  const receiverPlayers = match.sides[serverSide === 'A' ? 1 : 0].players;
+  const teamPlayers = side => match.sides[side === 'A' ? 0 : 1].players;
+  const otherTeam = servingTeam === 'A' ? 'B' : 'A';
+  const pickTeam = team => {
+    setServingTeam(team);
+    setServerPlayerId('');
+    setReceiverPlayerId('');
+  };
+  const teamSection = team => {
+    const serves = servingTeam === team;
+    const players = teamPlayers(team);
+    return <div className={`grid gap-2 rounded-xl border p-3 ${serves ? 'border-brand-accent/60 bg-brand-accent/5' : 'border-border'}`}>
+      <p className="text-sm font-semibold">Team {team}{serves ? ' \u00b7 Serves first' : ' \u00b7 Receives'}{team !== servingTeam && ' (automatic)'}</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={`Team ${team} serves first`}>
+        {['A', 'B'].map(option => <Button key={option} type="button" size="sm"
+          variant={servingTeam === option ? 'default' : 'outline'} disabled={busy}
+          aria-pressed={servingTeam === option} onClick={() => pickTeam(option)}>
+          {option === team ? `Team ${team} serves` : `Team ${option} serves`}
+        </Button>)}
+      </div>
+      <label className="grid gap-1 text-sm">Who serves{serves ? '' : ' (other team serves)'}
+        <select required={serves} disabled={!serves || busy} className="h-10 rounded-lg border border-border bg-background px-3" value={serves ? serverPlayerId : ''}
+          onChange={event => setServerPlayerId(event.target.value)}>
+          <option value="">{serves ? 'Choose player' : 'Other team serves'}</option>
+          {players.map(player => <option key={player.id} value={player.id}>{player.name}</option>)}
+        </select>
+      </label>
+    </div>;
+  };
   return <form className="space-y-3 rounded-xl border border-border p-3" noValidate onSubmit={event => {
     event.preventDefault();
-    onSave({ assignmentId, expectedSequence: match.scoreSequence, serverSide, serverPlayerId, receiverPlayerId, endA });
+    onSave({ assignmentId, expectedSequence: match.scoreSequence, serverSide: servingTeam, serverPlayerId, receiverPlayerId, endA });
   }}>
     <p className="font-semibold">Coin toss</p>
     <div className="grid gap-2 sm:grid-cols-2">
-      <label className="grid gap-1 text-sm">Serving side
-        <select className="h-10 rounded-lg border border-border bg-background px-3" value={serverSide}
-          onChange={event => { setServerSide(event.target.value); setServerPlayerId(''); setReceiverPlayerId(''); }}>
-          <option value="A">Side A</option><option value="B">Side B</option>
-        </select>
-      </label>
-      <label className="grid gap-1 text-sm">Side A end
+      {teamSection('A')}
+      {teamSection('B')}
+    </div>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label className="grid gap-1 text-sm">Side A starts on
         <select className="h-10 rounded-lg border border-border bg-background px-3" value={endA} onChange={event => setEndA(event.target.value)}>
-          <option value="near">Near</option><option value="far">Far</option>
+          <option value="near">Left</option>
+          <option value="far">Right</option>
         </select>
       </label>
-      <label className="grid gap-1 text-sm">First server
-        <select required className="h-10 rounded-lg border border-border bg-background px-3" value={serverPlayerId}
-          onChange={event => setServerPlayerId(event.target.value)}>
-          <option value="">Choose player</option>
-          {serverPlayers.map(player => <option key={player.id} value={player.id}>{player.name}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-1 text-sm">First receiver
+      <label className="grid gap-1 text-sm">First receiver (Team {otherTeam})
         <select required className="h-10 rounded-lg border border-border bg-background px-3" value={receiverPlayerId}
           onChange={event => setReceiverPlayerId(event.target.value)}>
           <option value="">Choose player</option>
-          {receiverPlayers.map(player => <option key={player.id} value={player.id}>{player.name}</option>)}
+          {teamPlayers(otherTeam).map(player => <option key={player.id} value={player.id}>{player.name}</option>)}
         </select>
       </label>
     </div>
@@ -260,9 +278,12 @@ export default function UmpirePage() {
           <p className="break-words font-semibold">{dashboard.tournament} · {dashboard.assignment.court} · {dashboard.assignment.day}</p>
           <p className="text-sm text-muted-foreground">Court matches for this day only.</p>
         </div>
-        <Button size="sm" variant="outline" onClick={async () => { setDashboard(null); await loadAssignments(); }}>Lock screen</Button>
+        {!(selectedMatch && ['scheduled', 'live'].includes(selectedMatch.status)) && (
+          <Button size="sm" variant="outline" onClick={async () => { setDashboard(null); await loadAssignments(); }}>Lock screen</Button>
+        )}
       </div>
-      {dashboard.matches.length === 0 ? <p className="text-sm text-muted-foreground">No matches scheduled on this court today.</p>
+      {selectedMatch && ['scheduled', 'live'].includes(selectedMatch.status) ? null
+      : dashboard.matches.length === 0 ? <p className="text-sm text-muted-foreground">No matches scheduled on this court today.</p>
         : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           {dashboard.matches.map(match => {
             const selected = String(match.id) === String(matchId);
@@ -275,6 +296,9 @@ export default function UmpirePage() {
           })}
         </div>}
 
+      {selectedMatch && ['scheduled', 'live'].includes(selectedMatch.status) && (
+        <p className="rounded-lg bg-muted/40 p-2 text-center text-xs text-muted-foreground">Locked to this match until it ends.</p>
+      )}
       {selectedMatch && <Card className="border-brand-accent/40">
         <CardHeader><CardTitle className="text-base">{selectedMatch.round} · {selectedMatch.matchNumber}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
@@ -288,7 +312,8 @@ export default function UmpirePage() {
           </div>}
           {selectedMatch.status === 'scheduled' && !selectedMatch.scoreState && !selectedMatch.defaultDueAt && (
             <div className="space-y-2">
-              <Button className="min-h-14 w-full text-lg" disabled={busy} onClick={() => request('start', {})}>Start match</Button>
+              <p className="font-semibold">Are all players present?</p>
+              <Button className="min-h-14 w-full text-lg" disabled={busy} onClick={() => request('start', {})}>All present — start match</Button>
               <p className="text-xs text-muted-foreground">If a side is absent, start defaulting time at the scheduled time.</p>
               <AbsentControls match={selectedMatch} busy={busy} onStart={body => request('startDefault', body)} />
             </div>
