@@ -27,6 +27,7 @@ import VerificationStatus from '../../components/verification/VerificationStatus
 import VerificationForm from '../../components/verification/VerificationForm';
 import ChangeRequestPanel from '../../components/verification/ChangeRequestPanel';
 import { dateKey } from '../../lib/calendar-date';
+import { profileChanges } from '../../lib/profile-changes';
 
 const DOCUMENT_KINDS = [
   { value: 'valid_id', label: 'Valid ID' },
@@ -211,32 +212,17 @@ export default function Profile({ role = 'User' }) {
 
   const save = async event => {
     event.preventDefault();
-    setError('');
+    // Save feedback goes to a toast: the page-level alert sits above the fold, out of sight of the Save button.
     const addressKeys = [form.regionCode, form.provinceCode, form.cityCode, form.barangayCode];
-    const hasAddress = addressKeys.some(Boolean);
-    if (hasAddress && !addressKeys.every(Boolean)) {
-      setError('Select a region, province, city, and barangay before saving your address.');
+    if (addressKeys.some(Boolean) && !addressKeys.every(Boolean)) {
+      toast.error('Select a region, province, city, and barangay before saving your address.');
       return;
     }
-
-    const body = {
-      firstName: form.firstName,
-      lastName: form.lastName,
-      suffix: form.suffix,
-      middleInitial: form.middleInitial,
-      phone: form.phone,
-      team: form.team,
-      ...(form.birthdate ? { birthdate: form.birthdate } : {}),
-      ...(form.sex ? { sex: form.sex } : {}),
-      ...(hasAddress ? {
-        address: {
-          regionCode: form.regionCode,
-          provinceCode: form.provinceCode,
-          cityCode: form.cityCode,
-          barangayCode: form.barangayCode,
-        },
-      } : {}),
-    };
+    const body = profileChanges(formFromProfile(profile?.profile), form);
+    if (!Object.keys(body).length) {
+      toast.info('No changes to save');
+      return;
+    }
     setSaving(true);
     try {
       const { data } = await profileApi.update(body);
@@ -244,7 +230,7 @@ export default function Profile({ role = 'User' }) {
       setForm(formFromProfile(data));
       toast.success('Profile updated');
     } catch (failure) {
-      setError(failure.message);
+      toast.error('Could not save your profile', { description: failure.message });
     } finally {
       setSaving(false);
     }
@@ -304,6 +290,8 @@ export default function Profile({ role = 'User' }) {
     ] : []),
   ];
   const identityLocked = verification && ['pending', 'verified'].includes(verification.status);
+  const birthdateLocked = Boolean(details.birthdate);
+  const dirty = Object.keys(profileChanges(formFromProfile(details), form)).length > 0;
 
   const detailsForm = <Card>
     <CardHeader className="border-b">
@@ -321,8 +309,8 @@ export default function Profile({ role = 'User' }) {
             <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} disabled={identityLocked} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="profile-birthdate" label="Birthdate" hint="Birthdate can never be changed."><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
-            <Field label="Sex" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
+            <Field id="profile-birthdate" label="Birthdate" hint={birthdateLocked ? 'Birthdate can never be changed.' : 'Birthdate can never be changed once saved.'}><DatePicker id="profile-birthdate" value={form.birthdate} disabled={birthdateLocked} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
+            <Field label="Sex" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><FormSelect label="Sex" disabled={identityLocked} value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
           </div>
         </section>
         <Separator />
@@ -353,7 +341,7 @@ export default function Profile({ role = 'User' }) {
         </section>
       </CardContent>
       <CardFooter className="mt-6 flex-wrap justify-between gap-3 border-t bg-muted/30">
-        <p className="text-xs text-muted-foreground">Changes apply to every tournament you enter.</p>
+        <p role="status" className="text-xs text-muted-foreground">{dirty ? 'You have unsaved changes.' : 'Changes apply to every tournament you enter.'}</p>
         <Button type="submit" disabled={saving}><Save aria-hidden="true" /> {saving ? 'Saving…' : 'Save changes'}</Button>
       </CardFooter>
     </form>
