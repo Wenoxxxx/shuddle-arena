@@ -34,15 +34,18 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const searching = step === 'search' || (category.type === 'doubles' && step === 'partner');
+
   useEffect(() => {
-    if (step !== 'search' || query.trim().length < 2) return undefined;
+    if (!searching || query.trim().length < 3) return undefined;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      entryApi.partnerSearch(query.trim())
+      entryApi.partnerSearch(query.trim(), controller.signal)
         .then(({ data, meta }) => { setResults(data ?? []); setNotices(meta?.notices ?? []); })
-        .catch(failure => toast.error(failure.message));
+        .catch(failure => { if (failure.name !== 'AbortError') toast.error(failure.message); });
     }, 300);
-    return () => clearTimeout(timer);
-  }, [step, query]);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [searching, query]);
 
   useEffect(() => {
     if (step !== 'guest') return;
@@ -165,25 +168,32 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
           </div>
         )}
 
-        {(step === 'search' || (category.type === 'doubles' && step === 'partner')) && (
+        {searching && (
           <div className="space-y-2">
             <Label className="grid gap-1.5 text-sm font-medium text-foreground">
               {category.type === 'doubles' ? 'Partner' : 'Player'} (name, Tournament Player ID, or exact email · min 3 letters)
               <span className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-                <Input className="pl-10" value={query} onChange={event => { setQuery(event.target.value); if (event.target.value.trim().length < 2) { setResults([]); setNotices([]); } }} placeholder="Search a verified player" />
+                <Input className="pl-10" value={query} onChange={event => { setQuery(event.target.value); if (event.target.value.trim().length < 3) { setResults([]); setNotices([]); } }} placeholder="Search a verified player" />
               </span>
             </Label>
-            {query.trim().length >= 2 && (
+            {query.trim().length >= 3 && (
               <div className="overflow-hidden rounded-lg border border-border">
                 {results.length === 0
                   ? <p className="p-3 text-sm text-muted-foreground">No verified players found.</p>
-                  : results.map(player => (
-                    <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPicked(player); setQuery(''); setResults([]); setStep('confirm'); }}>
-                      <span className="flex min-w-0 items-center gap-2"><InitialsAvatar name={player.name} profile={player} /> <span className="truncate">{player.name}</span></span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{player.age != null ? `${player.age} · ` : ''}{player.city || '—'} · {player.team || 'No team'}</span>
-                    </button>
-                  ))}
+                  : (
+                    <>
+                      <p className="border-b border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground">{results.length} {results.length === 1 ? 'player' : 'players'} found</p>
+                      <div className="max-h-64 overflow-y-auto">
+                        {results.map(player => (
+                          <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPicked(player); setQuery(''); setResults([]); setStep('confirm'); }}>
+                            <span className="flex min-w-0 items-center gap-2"><InitialsAvatar name={player.name} profile={player} /> <span className="truncate">{player.name}</span></span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{player.age != null ? `${player.age} · ` : ''}{player.city || '—'} · {player.team || 'No team'}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 {category.type === 'singles' && (
                   <button type="button" className="w-full p-3 text-left text-sm text-brand-accent hover:bg-muted/40" onClick={() => setStep('guest-check')}>
                     This player has no account →
