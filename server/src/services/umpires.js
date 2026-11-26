@@ -798,15 +798,17 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (assignment.lockedUntil && assignment.lockedUntil > current) {
         fail(423, 'UMPIRE_CODE_LOCKED', 'Umpire code is locked during its cool-down', { retryAt: assignment.lockedUntil });
       }
-      const account = await models.users.findById(user._id).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean();
+      const account = name?.trim()
+        ? await models.users.findById(user._id).select('profile.firstName profile.lastName profile.middleInitial profile.suffix').lean()
+        : null;
       const validCode = /^\d{6}$/.test(code) && timingSafeEqual(
         Buffer.from(hashCode(assignment.codeSalt, code), 'hex'),
         Buffer.from(assignment.codeHash, 'hex'),
       );
-      if (!nameMatches(account, name) || !validCode) {
+      if ((account && !nameMatches(account, name)) || !validCode) {
         const settings = tournamentSettings(tournament).umpireSettings;
         await recordWrongAttempt(models, connection, assignment, user._id, settings, current);
-        fail(401, 'INVALID_UMPIRE_CODE', 'Name or court code is incorrect');
+        fail(401, 'INVALID_UMPIRE_CODE', account ? 'Name or court code is incorrect' : 'Court code is incorrect');
       }
       // Single-use code: burn the delivered code on first unlock so it cannot be reused
       // or shared. The umpire stays unlocked via unlockedAt; a new code needs regenerate.

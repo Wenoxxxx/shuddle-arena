@@ -452,7 +452,7 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `GET /umpire/assignments` | Player | Own invitations and active assignments |
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
-| `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP. The code is single-use: first unlock burns it, the session stays unlocked via the assignment |
+| `POST /umpire/unlock` | Player | `{assignmentId,code}`; code only, no name. Code attempts limited to 20 per 15 minutes/IP. The code is single-use: first unlock burns it, the session stays unlocked via the assignment |
 | `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`). Also `sport`, and `pickleballRules` for pickleball |
 | `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/coin-toss` | Assigned player after unlock | Serving/receiving players and court ends |
