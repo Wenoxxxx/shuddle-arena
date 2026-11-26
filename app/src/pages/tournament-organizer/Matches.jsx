@@ -4,6 +4,7 @@ import PointLog from '../../components/tournament/PointLog';
 import ResultEditor from '../../components/tournament/ResultEditor';
 import { useConfirm } from '../../hooks/use-confirm';
 import PromptDialog from '../../components/shared/PromptDialog';
+import { manilaDateInput } from '../../lib/manila-time';
 import { getNextMatch } from '../../lib/next-match';
 import MatchSearch from '../../components/tournament/MatchSearch';
 import { useCallback, useEffect, useState } from 'react';
@@ -41,6 +42,69 @@ function Paged({ page, total, onChange }) {
       onPrev={() => onChange(Math.max(1, page - 1))}
       onNext={() => onChange(Math.min(count, page + 1))} />
   </div>;
+}
+
+/** Assign one umpire to a match from the day's roster. Clears back to the court umpire. */
+function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
+  const [open, setOpen] = useState(false);
+  const [roster, setRoster] = useState(null);
+  const [choice, setChoice] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!open || roster !== null) return undefined;
+    let live = true;
+    umpireManagerApi.assignments(tournamentId, { day: manilaDateInput(match.scheduledAt), limit: 100 })
+      .then(result => { if (live) setRoster(result?.data ?? []); })
+      .catch(failure => { if (live) setError(failure.message); });
+    return () => { live = false; };
+  }, [open, tournamentId, match.scheduledAt, roster]);
+  const save = async assignmentId => {
+    setSaving(true);
+    setError('');
+    try {
+      await umpireManagerApi.assignMatch(tournamentId, match.id, { assignmentId });
+      toast.success(assignmentId ? 'Match umpire assigned.' : 'Match umpire cleared.');
+      setOpen(false);
+      onAssigned();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const current = match.designatedUmpire ?? match.umpire ?? null;
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Umpire: <span className="font-medium text-foreground">{current ?? 'No umpire assigned'}</span></span>
+        {match.status !== 'completed' && <Button size="sm" variant="outline" disabled={busy} onClick={() => { setChoice(''); setRoster(null); setError(''); setOpen(true); }}>Assign</Button>}
+      </div>
+    );
+  }
+  const options = (roster ?? []).filter(item => ['invited', 'accepted', 'active'].includes(item.status));
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3">
+      <p className="text-sm font-semibold">Assign umpire · {match.round} {match.matchNumber}</p>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {roster === null ? <p role="status" className="text-sm text-muted-foreground">Loading umpires…</p>
+        : options.length === 0 ? <p className="text-sm text-muted-foreground">No active umpires for this day. Invite one on the Umpires tab first.</p>
+        : (
+          <label className="grid gap-1 text-sm">Umpire
+            <select className="h-10 rounded-lg border border-border bg-background px-3" value={choice}
+              onChange={event => setChoice(event.target.value)}>
+              <option value="">Choose an umpire…</option>
+              {options.map(item => <option key={item.id} value={String(item.id)}>{item.playerName} · {item.court} · {item.status}</option>)}
+            </select>
+          </label>
+        )}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={saving || !choice} onClick={() => save(choice)}>Assign</Button>
+        {match.designatedUmpireAssignmentId && <Button size="sm" variant="outline" disabled={saving} onClick={() => save(null)}>Clear</Button>}
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+      </div>
+    </div>
+  );
 }
 
 /** Let a partially absent doubles pair play on despite the running default timer. */
@@ -283,6 +347,7 @@ export default function MatchesPage() {
                 {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} next={getNextMatch(matches, match)}>
                   <div className="space-y-2">
                     {(match.defaultDueAt || match.status !== 'scheduled') && <MatchLiveStatus match={match} />}
+                    <MatchUmpire match={match} tournamentId={tournamentId} busy={busy} onAssigned={() => loadMatches().catch(() => {})} />
                     <DefaultOverride match={match} busy={busy} onOverride={overrideDefault} />
                     <PointLog matchId={match.id} />
                     {match.status === 'completed' && (String(correctingId) === String(match.id)

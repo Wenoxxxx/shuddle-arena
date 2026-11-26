@@ -272,9 +272,11 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     const { assignment, tournament, court } = await getAssignmentForUser(user, assignmentId, { requireUnlocked: true, session });
     const match = await models.matches.findOne({ _id: matchId, tournamentId: tournament._id })
       .session(session ?? null).lean();
-    if (!match || !match.scheduledAt || !matchesForCourt(match, court)
-      || manilaDayKey(match.scheduledAt) !== assignment.day) {
-      fail(404, 'NOT_FOUND', 'Match is not on your court for this Manila day');
+    const designated = match && match.designatedUmpireAssignmentId
+      ? sameId(match.designatedUmpireAssignmentId, assignment._id) : false;
+    if (!match || !match.scheduledAt || manilaDayKey(match.scheduledAt) !== assignment.day
+      || (!matchesForCourt(match, court) && !designated)) {
+      fail(404, 'NOT_FOUND', 'Match is not assigned to you for this Manila day');
     }
     const category = await models.tournament_categories.findById(match.categoryId).session(session ?? null).lean();
     tournament.scoringSettings = { ...tournament.scoringSettings, ...stageRules(category, tournament, match), roundOverrides: [] };
@@ -287,8 +289,11 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     const [dayStart, dayEnd] = dateRange(assignment.day);
     const courtId = court.courtListingId ?? court._id;
     const matches = await models.matches.find({
-      tournamentId: tournament._id, courtId, scheduledAt: { $gte: dayStart, $lt: dayEnd },
-      status: { $in: ['scheduled', 'live', 'completed'] },
+      tournamentId: tournament._id, status: { $in: ['scheduled', 'live', 'completed'] },
+      $or: [
+        { courtId, scheduledAt: { $gte: dayStart, $lt: dayEnd } },
+        { designatedUmpireAssignmentId: assignment._id },
+      ],
     }).sort({ scheduledAt: 1 }).lean();
     const entries = await models.tournament_registrations.find({
       _id: { $in: matches.flatMap(match => [match.entryA, match.entryB]).filter(Boolean) },
@@ -707,6 +712,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const result = await connection.transaction(async session => {
         const { assignment, tournament, match, settings } = await currentAssignmentForMatch(user, matchId, assignmentId, session);
         if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
+        if (match.designatedUmpireAssignmentId && !sameId(match.designatedUmpireAssignmentId, assignment._id)) {
+          fail(403, 'FORBIDDEN', 'This match is assigned to another umpire');
+        }
         if (!match.entryA || !match.entryB) fail(409, 'CONFLICT', 'Both match entries must be resolved before starting');
         await models.tournament_categories.updateOne({_id:match.categoryId},{ $inc:{resultsRevision:1} },{session});
         const earliestStart = new Date(+match.scheduledAt - settings.umpireSettings.startEarlyMinutes * 60000);
@@ -1113,6 +1121,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       }).select('_id playerIds teamName').lean();
       const names = await getPlayerNames(models, entries);
       const assignmentBySlot = new Map(assignments.map(item => [`${item.tournamentCourtId}:${item.day}`, item]));
+      const assignmentById = new Map(assignments.map(item => [String(item._id), item]));
       const userNames = new Map(users.map(user => [String(user._id), playerName(user.profile)]));
       const courtsById = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court.name]));
       const courtByMatchId = new Map(courts.map(court => [String(court.courtListingId ?? court._id), court]));
@@ -1144,6 +1153,11 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             outcomeType: match.outcomeType ?? null,
             corrected: Boolean(match.corrected),
             umpire: assignment ? userNames.get(String(assignment.playerId)) ?? 'Umpire' : null,
+            designatedUmpireAssignmentId: match.designatedUmpireAssignmentId ? String(match.designatedUmpireAssignmentId) : null,
+            designatedUmpire: (() => {
+              const target = match.designatedUmpireAssignmentId ? assignmentById.get(String(match.designatedUmpireAssignmentId)) : null;
+              return target ? userNames.get(String(target.playerId)) ?? 'Umpire' : null;
+            })(),
             umpireStatus: assignment?.status ?? null, umpireActiveNow: Boolean(assignment?.unlockedAt),
             sides: [match.entryA, match.entryB].map((entryId, index) => {
               const entry = entryById.get(String(entryId));
@@ -1156,6 +1170,37 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         }),
         meta: { page: query.page, limit: query.limit, total },
       };
+    },
+
+    assignMatchUmpire: async (user, tournamentId, matchId, { assignmentId }) => {
+      await tournamentAccess(models, user, tournamentId);
+      const match = await models.matches.findOne({ _id: matchId, tournamentId }).lean();
+      if (!match) fail(404, 'NOT_FOUND', 'Match not found');
+      if (!['scheduled', 'live'].includes(match.status)) fail(409, 'CONFLICT', 'Only a scheduled or live match can take an umpire');
+      let designation = null;
+      if (assignmentId) {
+        const target = await models.umpire_assignments.findOne({ _id: assignmentId, tournamentId }).lean();
+        if (!target || !OPEN_ASSIGNMENT_STATUSES.includes(target.status)) fail(404, 'NOT_FOUND', 'Active umpire assignment not found');
+        if (!match.scheduledAt || manilaDayKey(match.scheduledAt) !== target.day) {
+          fail(422, 'VALIDATION_ERROR', 'The umpire is assigned to a different Manila day');
+        }
+        designation = target._id;
+      }
+      const updated = await models.matches.findOneAndUpdate(
+        { _id: match._id },
+        { $set: {
+          designatedUmpireAssignmentId: designation,
+          ...(match.status === 'live' && designation ? { activeUmpireAssignmentId: designation } : {}),
+          liveUpdatedAt: now(),
+        } },
+        { new: true, runValidators: true },
+      ).lean();
+      await models.admin_audit.create([auditRow(user._id, match._id, 'match',
+        designation ? 'umpire_match_assigned' : 'umpire_match_unassigned',
+        { designatedUmpireAssignmentId: match.designatedUmpireAssignmentId ?? null },
+        { designatedUmpireAssignmentId: designation },
+        designation ? 'Organizer assigned the match umpire' : 'Organizer cleared the match umpire')], { });
+      return { id: updated._id, status: updated.status, designatedUmpireAssignmentId: designation };
     },
 
     umpireResult: async (user, matchId, input, { correction = false, asManager = false, tournamentId: scopedTournamentId } = {}) => {
