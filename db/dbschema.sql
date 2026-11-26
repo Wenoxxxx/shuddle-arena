@@ -740,6 +740,7 @@ CREATE TABLE IF NOT EXISTS `matches` (
   `score_state_timeouts_used_a` INT NULL,
   `score_state_timeouts_used_b` INT NULL,
   `active_umpire_assignment_id` CHAR(24) NULL,
+  `designated_umpire_assignment_id` CHAR(24) NULL COMMENT 'Organizer-picked umpire for this match; only they may start and score it',
   `outcome_type` ENUM('NORMAL','WALKOVER','WITHDRAWN','RETIRED','DISQUALIFIED','DOUBLE_DEFAULT') NULL,
   `loser_registration_id` CHAR(24) NULL,
   `result_stats_side_a_games_for` INT NULL,

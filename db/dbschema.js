@@ -956,6 +956,7 @@ const collections = {
         }
       },
       activeUmpireAssignmentId: { bsonType: ['objectId', 'null'] },
+      designatedUmpireAssignmentId: { bsonType: ['objectId', 'null'], description: 'Organizer-picked umpire for this match; only they may start and score it' },
       outcomeType: { enum: ['NORMAL', 'WALKOVER', 'WITHDRAWN', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT', null] },
       loserRegistrationId: { bsonType: ['objectId', 'null'] },
       resultStats: {

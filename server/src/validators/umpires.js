@@ -109,3 +109,8 @@ export const organizerCorrectionInput = z.object({
   confirm: z.boolean().default(false),
   resetDownstream: z.boolean().default(false),
 }).strict().superRefine(resultRefine);
+
+/** Organizer picks (or clears) the one umpire for a match. */
+export const matchUmpireInput = z.object({
+  assignmentId: id.nullable(),
+}).strict();

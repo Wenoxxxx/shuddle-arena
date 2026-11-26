@@ -138,5 +138,9 @@ export function createUmpiresController(models, connection) {
       emitLiveScore(req.params.matchId);
       res.json({ data });
     },
+    assignMatchUmpire: async (req, res) => {
+      const data = await service.assignMatchUmpire(req.user, id.parse(req.params.id), id.parse(req.params.matchId), req.input);
+      res.json({ data });
+    },
   };
 }
