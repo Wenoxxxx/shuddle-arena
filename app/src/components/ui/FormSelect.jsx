@@ -1,7 +1,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 
-export function FormSelect({ value, onValueChange, options, label, portalContainer, className }) {
-  return <Select value={value} onValueChange={onValueChange}>
+export function FormSelect({ value, onValueChange, options, label, portalContainer, className, disabled }) {
+  return <Select value={value} onValueChange={onValueChange} disabled={disabled}>
     <SelectTrigger aria-label={label} className={`w-full rounded-xl border-border bg-background shadow-xs hover:border-primary/50 ${className ?? ''}`}>
       <SelectValue />
     </SelectTrigger>
