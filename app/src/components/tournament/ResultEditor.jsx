@@ -55,7 +55,7 @@ export default function ResultEditor({ match, correction = false, busy = false, 
     <Input aria-label="Correction reason" placeholder={reasonRequired ? 'Reason (required)' : 'Optional note'} maxLength={500}
       required={reasonRequired} value={reason} onChange={event => setReason(event.target.value)} />
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" disabled={busy}>{busy ? 'Saving…' : correction ? 'Save correction' : 'Record result'}</Button>
+      <Button type="submit" size="sm" disabled={busy}>{busy ? 'Saving…' : correction ? 'Save correction' : 'Record result'}</Button>
       <Button size="sm" type="button" variant="outline" onClick={onCancel}>Cancel</Button>
     </div>
   </form>;

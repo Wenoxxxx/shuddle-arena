@@ -223,7 +223,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
               <Label className="grid gap-1.5 text-sm">Last name<Input required value={guestCheck.lastName} onChange={event => setGuestCheck({ ...guestCheck, lastName: event.target.value })} /></Label>
               <Label className="grid gap-1.5 text-sm">Birthdate<DatePicker value={guestCheck.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} onChange={value => setGuestCheck({ ...guestCheck, birthdate: value })} /></Label>
             </div>
-            <Button size="sm" disabled={submitting}>Check for an account</Button>
+            <Button type="submit" size="sm" disabled={submitting}>Check for an account</Button>
           </form>
         )}
 
@@ -265,7 +265,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
               <input type="checkbox" className="mt-1" checked={guest.consent} onChange={event => setGuest({ ...guest, consent: event.target.checked })} />
               I am authorized to register this person and share their data.
             </label>
-            <Button size="sm" disabled={submitting}>Register guest</Button>
+            <Button type="submit" size="sm" disabled={submitting}>Register guest</Button>
           </form>
         )}
 
