@@ -5,10 +5,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { FormSelect } from '../ui/FormSelect';
-import { Search } from 'lucide-react';
+import { BadgeCheck, X } from 'lucide-react';
 import DatePicker from '../shared/DatePicker';
 import SuffixField from '../profile/SuffixField';
 import InitialsAvatar from '../profile/InitialsAvatar';
+import PlayerSearch from './PlayerSearch';
 import { entryApi } from '../../lib/api';
 import { dateKey } from '../../lib/calendar-date';
 
@@ -21,9 +22,6 @@ const GUEST_DOCS = [
 export default function EntryForm({ tournament, category, onClose, onSubmitted }) {
   const [teamName, setTeamName] = useState('');
   const [step, setStep] = useState(category.type === 'doubles' ? 'partner' : 'registrant');
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
-  const [notices, setNotices] = useState([]);
   const [picked, setPicked] = useState(null);
   const [guestCheck, setGuestCheck] = useState({ firstName: '', lastName: '', birthdate: '' });
   const [warningAck, setWarningAck] = useState(false);
@@ -33,16 +31,6 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
   const [guestDocs, setGuestDocs] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (step !== 'search' || query.trim().length < 2) return undefined;
-    const timer = setTimeout(() => {
-      entryApi.partnerSearch(query.trim())
-        .then(({ data, meta }) => { setResults(data ?? []); setNotices(meta?.notices ?? []); })
-        .catch(failure => toast.error(failure.message));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [step, query]);
 
   useEffect(() => {
     if (step !== 'guest') return;
@@ -165,44 +153,41 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
           </div>
         )}
 
+        {/* Doubles opens on the 'partner' step, so the search must render (and run) there too. */}
         {(step === 'search' || (category.type === 'doubles' && step === 'partner')) && (
-          <div className="space-y-2">
-            <Label className="grid gap-1.5 text-sm font-medium text-foreground">
-              {category.type === 'doubles' ? 'Partner' : 'Player'} (name, Tournament Player ID, or exact email · min 3 letters)
-              <span className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-                <Input className="pl-10" value={query} onChange={event => { setQuery(event.target.value); if (event.target.value.trim().length < 2) { setResults([]); setNotices([]); } }} placeholder="Search a verified player" />
-              </span>
-            </Label>
-            {query.trim().length >= 2 && (
-              <div className="overflow-hidden rounded-lg border border-border">
-                {results.length === 0
-                  ? <p className="p-3 text-sm text-muted-foreground">No verified players found.</p>
-                  : results.map(player => (
-                    <button key={player.id} type="button" className="flex w-full items-center justify-between gap-3 border-b border-border p-3 text-left text-sm last:border-0 hover:bg-muted/40" onClick={() => { setPicked(player); setQuery(''); setResults([]); setStep('confirm'); }}>
-                      <span className="flex min-w-0 items-center gap-2"><InitialsAvatar name={player.name} profile={player} /> <span className="truncate">{player.name}</span></span>
-                      <span className="shrink-0 text-xs text-muted-foreground">{player.age != null ? `${player.age} · ` : ''}{player.city || '—'} · {player.team || 'No team'}</span>
-                    </button>
-                  ))}
-                {category.type === 'singles' && (
-                  <button type="button" className="w-full p-3 text-left text-sm text-brand-accent hover:bg-muted/40" onClick={() => setStep('guest-check')}>
-                    This player has no account →
-                  </button>
-                )}
-              </div>
+          <PlayerSearch
+            label={`${category.type === 'doubles' ? 'Partner' : 'Player'} (name, Tournament Player ID, or exact email · min 3 letters)`}
+            categoryId={category._id}
+            onPick={player => { setPicked(player); setFormError(''); setStep('confirm'); }}
+          >
+            {category.type === 'singles' && (
+              <button type="button" className="min-h-11 w-full p-3 text-left text-sm text-brand-accent hover:bg-muted/40" onClick={() => setStep('guest-check')}>
+                This player has no account →
+              </button>
             )}
-            {notices.map(notice => <p key={notice} className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>)}
-          </div>
+          </PlayerSearch>
         )}
 
         {step === 'confirm' && picked && (
-          <div className="space-y-2 rounded-xl border border-border p-4">
-            <p className="font-medium">Invite this player?</p>
-            <p className="text-sm text-muted-foreground">{picked.name}{picked.age != null ? `, ${picked.age}` : ''} · {picked.city || '—'} · {picked.team || 'No team'}</p>
-            <div className="flex gap-2">
-              <Button size="sm" disabled={submitting} onClick={submitAccountEntry}>Send invite</Button>
-              <Button size="sm" variant="outline" onClick={() => { setPicked(null); setStep(category.type === 'doubles' ? 'partner' : 'search'); }}>Back</Button>
+          <div className="space-y-3 rounded-xl border border-border p-4">
+            <p className="font-medium">Invite this {category.type === 'doubles' ? 'partner' : 'player'}?</p>
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 p-3" data-testid="picked-player">
+              <span className="flex min-w-0 items-center gap-2 text-sm">
+                <InitialsAvatar name={picked.name} className="size-8 text-xs" />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1 font-medium text-foreground">
+                    <span className="truncate">{picked.name}</span>
+                    <BadgeCheck className="shrink-0 text-brand-accent" size={15} aria-label="Verified" role="img" />
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">{picked.age != null ? `${picked.age} · ` : ''}{picked.city || '—'} · {picked.team || 'No team'}</span>
+                </span>
+              </span>
+              <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remove ${picked.name}`}
+                onClick={() => { setPicked(null); setStep(category.type === 'doubles' ? 'partner' : 'search'); }}>
+                <X size={16} />
+              </Button>
             </div>
+            <Button size="sm" disabled={submitting} onClick={submitAccountEntry}>Send invite</Button>
           </div>
         )}
 

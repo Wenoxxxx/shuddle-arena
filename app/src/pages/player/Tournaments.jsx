@@ -11,6 +11,7 @@ import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import EntryForm from '../../components/entry/EntryForm';
 import { tournamentApi, verificationApi } from '../../lib/api';
+import { availableSlots, availableSlotsLabel } from '../../lib/slots';
 import VerificationStatus from '../../components/verification/VerificationStatus';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -178,7 +179,7 @@ export function PlayerTournamentDetail() {
                   </thead>
                   <tbody>
                     {categories.map(c => {
-                      const remaining = c.slotsRemaining ?? c.slotLimit;
+                      const remaining = availableSlots(c);
                       const canEnter = t.registrationOpen && remaining > 0;
                       return (
                         <tr key={c._id} className="border-b border-border last:border-0">
@@ -187,7 +188,7 @@ export function PlayerTournamentDetail() {
                           <td className="py-2 pr-4 text-muted-foreground">{c.ageGroup || '—'}</td>
                           <td className="py-2 pr-4 text-muted-foreground">{c.levelLabel || '—'}</td>
                           <td className="py-2 pr-4 text-right text-foreground">₱{c.entryFee?.toLocaleString()}</td>
-                          <td className="py-2 pr-4 text-right text-muted-foreground">{remaining} / {c.slotLimit}</td>
+                          <td className="py-2 pr-4 text-right text-muted-foreground">{availableSlotsLabel(remaining)}</td>
                           <td className="py-2 pr-4 text-right">
                             {c.drawStatus === 'locked'
                               ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">Standings &amp; bracket</Link>

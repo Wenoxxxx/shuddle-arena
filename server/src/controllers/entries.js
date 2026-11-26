@@ -14,8 +14,8 @@ import { recordActivity } from '../services/activity.js';
 import { resolveTeam, normalizeTeamKey } from '../services/teams.js';
 import { cleanProfileFields } from '../services/profile.js';
 import { identityKey } from '../services/verification.js';
-import { ageOn, isUnder18 } from '../services/age.js';
-import { CANCEL_REASONS } from '../validators/entries.js';
+import { ageEligibility, ageOn, isUnder18 } from '../services/age.js';
+import { CANCEL_REASONS, partnerSearchQuery } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
 const CATEGORY_FIELDS = '_id type gender ageGroup levelLabel entryFee slotLimit requiresBirthCert';
@@ -544,7 +544,7 @@ export function createEntriesController(models, connection, config) {
     },
 
     partnerSearch: async (req, res) => {
-      const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
+      const { q, categoryId } = partnerSearchQuery.parse(req.query);
       const trimmed = q.trim();
       const exactTpId = /^TP-[A-Za-z2-9]{8}$/.test(trimmed) ? trimmed.toUpperCase() : null;
       const exactEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? trimmed.toLowerCase() : null;
@@ -552,6 +552,22 @@ export function createEntriesController(models, connection, config) {
         fail(422, 'VALIDATION_ERROR', 'Type at least 3 characters to search by name');
       }
       const base = { _id: { $ne: req.user._id }, status: 'active', roles: 'player', 'profile.verificationStatus': 'verified' };
+      let category = null;
+      if (categoryId) {
+        category = await models.tournament_categories.findById(categoryId).select('type gender ageGroup').lean();
+        if (!category) fail(404, 'NOT_FOUND', 'Category not found');
+        // Pending invites count too: a partner someone else already picked is taken for this category.
+        const taken = await models.tournament_registrations.distinct('playerIds', { categoryId: category._id, status: { $in: LIVE_ENTRY_STATUSES } });
+        base._id = { $nin: [req.user._id, ...taken] };
+        const ownSex = req.user.profile?.sex;
+        const sex = category.gender === 'mens' ? 'male'
+          : category.gender === 'womens' ? 'female'
+            : category.type === 'doubles' && ownSex ? (ownSex === 'male' ? 'female' : 'male') : null;
+        if (sex) base['profile.sex'] = sex;
+      }
+      // Same checks createEntry runs, so the list only offers players who can actually be entered.
+      const enterable = player => !requiredProfileBlock([player])
+        && (!category || !ageEligibility(category.ageGroup, player.profile?.birthdate));
       let players;
       if (exactTpId) {
         players = await models.users.find({ ...base, 'profile.tournamentPlayerId': exactTpId }).select('profile email').limit(5).lean();
@@ -564,7 +580,7 @@ export function createEntriesController(models, connection, config) {
           $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.middleName': regex }, { 'profile.suffix': regex }] })),
         }).select('profile email').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(20).lean();
       }
-      const data = players.map(player => {
+      const data = players.filter(enterable).map(player => {
         const profile = player.profile ?? {};
         const middle = profile.middleName ? ` ${profile.middleName}` : '';
         const suffix = profile.suffix ? ` ${profile.suffix}` : '';
