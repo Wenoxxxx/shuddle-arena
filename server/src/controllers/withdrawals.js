@@ -21,6 +21,7 @@ export function createWithdrawalsController(models, connection, config) {
     lateEntry: send(req => withdrawals.lateEntry(req.user, id.parse(req.params.id), req.input)),
     postpone: send(req => withdrawals.postpone(req.user, id.parse(req.params.id), req.input)),
     cancel: send(req => withdrawals.cancel(req.user, id.parse(req.params.id), req.input)),
+    reopenRegistration: send(req => withdrawals.reopenRegistration(req.user, id.parse(req.params.id), req.input)),
     refunds: async (req, res) => res.json(await refunds.list(req.user, req.queryInput)),
     refund: send(req => refunds.get(req.user, id.parse(req.params.refundId))),
     decideRefund: send(req => refunds.decide(

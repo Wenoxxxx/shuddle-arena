@@ -11,7 +11,7 @@ const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 
 /**
  * Postpone (new dates; entries stay), cancel (paid entries go to the refund queue),
- * and resume a postponed tournament. All times are Asia/Manila.
+ * reopen a closed registration, and resume a postponed tournament. All times are Asia/Manila.
  */
 export default function TournamentStatusActions({ tournament, onMutate }) {
   const [requestConfirm, confirmDialog] = useConfirm();
@@ -19,11 +19,28 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
   const [startsAt, setStartsAt] = useState(manilaDateTimeInput(tournament.startsAt) ?? '');
   const [endsAt, setEndsAt] = useState(manilaDateTimeInput(tournament.endsAt) ?? '');
   const [reason, setReason] = useState('');
+  const [closesAt, setClosesAt] = useState('');
   const [busy, setBusy] = useState(false);
   const canPostpone = ['open', 'closed', 'ongoing'].includes(tournament.status);
   const canCancel = ['draft', 'open', 'closed', 'ongoing', 'postponed'].includes(tournament.status);
   const canResume = tournament.status === 'postponed';
-  if (!canPostpone && !canCancel && !canResume) return null;
+  // Mirrors the API: closed, or open past its deadline, and nothing published that new entries would miss.
+  const deadlinePassed = tournament.registrationClosesAt && new Date(tournament.registrationClosesAt) < new Date();
+  const canReopen = (tournament.status === 'closed' || (tournament.status === 'open' && deadlinePassed)) && !tournament.schedulePublishedAt;
+  if (!canPostpone && !canCancel && !canResume && !canReopen) return null;
+
+  async function reopen(event) {
+    event.preventDefault();
+    if (!closesAt) { toast.error('Set the new registration closing time'); return; }
+    if (!await requestConfirm({ title: 'Reopen registration?', message: 'Players can enter again until the new closing time. Every player is notified.', confirmLabel: 'Reopen registration' })) return;
+    setBusy(true);
+    try {
+      await withdrawalApi.reopenRegistration(tournament._id, { registrationClosesAt: manilaDateTimeToIso(closesAt) });
+      toast.success('Registration reopened. Players were notified.');
+      setMode(null);
+      onMutate();
+    } catch (error) { toast.error(error.message); } finally { setBusy(false); }
+  }
 
   async function postpone(event) {
     event.preventDefault();
@@ -73,10 +90,23 @@ export default function TournamentStatusActions({ tournament, onMutate }) {
     <div className="space-y-3">
       {confirmDialog}
       <div className="flex flex-wrap gap-2">
+        {canReopen && <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode(mode === 'reopen' ? null : 'reopen')}>Reopen registration</Button>}
         {canResume && <Button size="sm" variant="outline" disabled={busy} onClick={resume}>Resume tournament</Button>}
         {canPostpone && <Button size="sm" variant="outline" disabled={busy} onClick={() => setMode(mode === 'postpone' ? null : 'postpone')}>Postpone</Button>}
         {canCancel && <Button size="sm" variant="destructive" disabled={busy} onClick={() => setMode(mode === 'cancel' ? null : 'cancel')}>Cancel tournament</Button>}
       </div>
+      {mode === 'reopen' && (
+        <form onSubmit={reopen} className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-1.5 text-sm font-medium"><label htmlFor="reopen-closes">Registration closes (Manila)</label>
+            <DateTimePicker id="reopen-closes" label="Registration closes (Manila)" required value={closesAt} onChange={setClosesAt} />
+          </div>
+          <p className="text-sm text-muted-foreground sm:self-end">Pick a time before play starts. Existing entries stay as they are.</p>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Button type="submit" size="sm" disabled={busy}>{busy ? 'Reopening…' : 'Reopen registration'}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setMode(null)}>Close</Button>
+          </div>
+        </form>
+      )}
       {mode === 'postpone' && (
         <form onSubmit={postpone} className="grid gap-3 rounded-xl border border-border p-3 sm:grid-cols-2">
           <div className="grid min-w-0 gap-1.5 text-sm font-medium"><label htmlFor="postpone-start">New start (Manila)</label>

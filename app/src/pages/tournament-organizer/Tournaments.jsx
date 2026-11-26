@@ -52,6 +52,22 @@ const PUBLISH_REQUIRED = ['name', 'venue', 'startsAt', 'endsAt', 'registrationOp
 const ENTRIES_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 10;
 
+/** Closing registration takes effect at once, so it asks twice before calling the API. */
+async function confirmCloseRegistration(requestConfirm, name) {
+  const first = await requestConfirm({
+    title: 'Close registration?',
+    message: `${name} will stop taking new entries.`,
+    confirmLabel: 'Continue',
+  });
+  if (!first) return false;
+  return requestConfirm({
+    title: 'Are you sure?',
+    message: 'Players can no longer enter or send partner invites. You can reopen registration later, but only until a draw is locked or the schedule is published.',
+    confirmLabel: 'Yes, close registration',
+    tone: 'danger',
+  });
+}
+
 function fmt(iso) {
   if (!iso) return '—';
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
@@ -1062,6 +1078,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const tournamentLock = useEditLock('tournament', editing ? tournament._id : null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useTabParam('tab', 'details');
   const detailTabs = [
     { value: 'details', label: 'Details' },
@@ -1099,6 +1116,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   }
 
   async function handleClose() {
+    if (!await confirmCloseRegistration(requestConfirm, t.name)) return;
     setActing(true);
     try {
       await tournamentApi.close(t._id);
@@ -1114,6 +1132,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={onBack}>
         <ArrowLeft size={14} aria-hidden="true" /> All tournaments
       </Button>
@@ -1253,6 +1272,7 @@ export default function TournamentsPage() {
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState({});
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
@@ -1308,7 +1328,8 @@ export default function TournamentsPage() {
     } finally { setActing(a => ({ ...a, [id]: false })); }
   }
 
-  async function handleClose(id) {
+  async function handleClose(id, name) {
+    if (!await confirmCloseRegistration(requestConfirm, name)) return;
     setActing(a => ({ ...a, [id]: true }));
     try {
       await tournamentApi.close(id);
@@ -1354,6 +1375,7 @@ export default function TournamentsPage() {
   // ── list view ───────────────────────────────────────────────────────────────
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
         title="Tournaments"
         description="Create events and manage them from draft to finals."
@@ -1406,7 +1428,7 @@ export default function TournamentsPage() {
                     )}
                     {t.status === 'open' && (
                       <Button size="sm" variant="outline" disabled={acting[t._id]}
-                        onClick={() => handleClose(t._id)}>
+                        onClick={() => handleClose(t._id, t.name)}>
                         {acting[t._id] ? '…' : 'Close reg.'}
                       </Button>
                     )}
