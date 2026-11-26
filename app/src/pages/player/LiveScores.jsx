@@ -6,6 +6,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { liveScoreApi, entryApi } from '../../lib/api';
+import { sportOf } from '../../lib/sports';
 
 function Score({ games, currentGame, status }) {
   return <div className="flex flex-wrap items-center gap-2">
@@ -16,7 +17,7 @@ function Score({ games, currentGame, status }) {
   </div>;
 }
 
-/** Live matches from the tournaments the signed-in player has joined. No filters. */
+/** Live matches from the tournaments the signed-in player has joined; pickleball, scored after the match, shows final results. */
 export default function LiveScoresPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedMatchId = searchParams.get('match');
@@ -41,10 +42,13 @@ export default function LiveScoresPage() {
           }
         }
         setJoinedAny(joined.length > 0);
-        const results = await Promise.all(joined.map(async tournament => ({
-          tournament,
-          matches: (await liveScoreApi.tournament(tournament._id, { page: 1, limit: 50, status: 'live' }).catch(() => null))?.data ?? [],
-        })));
+        const results = await Promise.all(joined.map(async tournament => {
+          const finals = sportOf(tournament) === 'pickleball';
+          const page = await liveScoreApi.tournament(tournament._id, { page: 1, limit: finals ? 10 : 50, status: finals ? 'completed' : 'live' }).catch(() => null);
+          // The list is oldest first, so the latest results go on top.
+          const matches = page?.data ?? [];
+          return { tournament, finals, matches: finals ? [...matches].reverse() : matches };
+        }));
         setSections(results.filter(section => section.matches.length > 0));
         setMatchDetail(null);
       }
@@ -72,9 +76,6 @@ export default function LiveScoresPage() {
     <PageHeader title="Live scores" description="Live matches from the tournaments you joined refresh every three seconds." />
     {selectedMatchId && <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted-foreground">Following one match.</p>
-      {matchDetail?.serve && <p className="w-full text-sm font-semibold" aria-live="polite">
-        Call {matchDetail.serve.call} · Side {matchDetail.serve.side} serving{matchDetail.serve.serverNumber ? ` · Server ${matchDetail.serve.serverNumber}` : ''}
-      </p>}
       <Button size="sm" variant="outline" onClick={() => { setSearchParams({}); }}>Back to live scores</Button>
     </div>}
     {error && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
@@ -86,13 +87,13 @@ export default function LiveScoresPage() {
         : <>You haven&apos;t joined a tournament yet. <Link className="font-medium text-brand-accent hover:underline" to="/player/tournaments">Browse tournaments</Link></>}</p>
         : <div className="space-y-6">
           {visibleSections.map(section => <section key={section.tournament?._id ?? 'match'} className="space-y-3">
-            {section.tournament && <h2 className="font-display text-lg font-semibold">{section.tournament.name}</h2>}
+            {section.tournament && <h2 className="font-display text-lg font-semibold">{section.tournament.name}{section.finals ? ' · Final results' : ''}</h2>}
             {section.matches.map(match => {
               const pool = section.matches;
-              return <MatchCard key={match.id} match={{ ...match, scores: match.score ?? [] }} category={match.category} next={getNextMatch(pool, match)}>
+              return <MatchCard key={match.id} match={{ ...match, scores: match.score ?? [] }} category={match.category} sport={match.sport} next={getNextMatch(pool, match)}>
                 <div className="space-y-2">
                   <Score games={match.score} currentGame={match.currentGame} status={match.status} />
-                  {!selectedMatchId && <Link className="text-sm font-medium text-brand-accent hover:underline"
+                  {!selectedMatchId && match.sport !== 'pickleball' && <Link className="text-sm font-medium text-brand-accent hover:underline"
                     to={`/player/live?match=${encodeURIComponent(match.id)}`}>Follow match</Link>}
                 </div>
               </MatchCard>;
