@@ -1,0 +1,13 @@
+$kind: http-request
+name: PATCH /organizer/registrations/:id/guests/:index
+url: "{{baseUrl}}/organizer/registrations/:id/guests/:index"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+  index: ""
+body:
+  type: json
+  content: "{}"
+order: 5000

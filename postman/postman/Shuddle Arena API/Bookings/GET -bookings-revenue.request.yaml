@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /bookings/revenue
+url: "{{baseUrl}}/bookings/revenue?month=2027-01"
+method: GET
+queryParams:
+  month: 2027-01
+order: 5000

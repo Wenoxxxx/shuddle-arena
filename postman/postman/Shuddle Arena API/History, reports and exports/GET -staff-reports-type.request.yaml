@@ -1,0 +1,10 @@
+$kind: http-request
+name: GET /staff/reports/:type
+url: "{{baseUrl}}/staff/reports/:type?from=&to="
+method: GET
+queryParams:
+  from: ""
+  to: ""
+pathVariables:
+  type: ""
+order: 11000

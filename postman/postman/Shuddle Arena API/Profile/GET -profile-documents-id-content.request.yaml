@@ -1,0 +1,9 @@
+$kind: http-request
+name: GET /profile/documents/:id/content
+url: "{{baseUrl}}/profile/documents/:id/content?token="
+method: GET
+queryParams:
+  token: ""
+pathVariables:
+  id: ""
+order: 11000

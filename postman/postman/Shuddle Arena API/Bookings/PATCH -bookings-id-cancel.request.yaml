@@ -1,0 +1,15 @@
+$kind: http-request
+name: PATCH /bookings/:id/cancel
+url: "{{baseUrl}}/bookings/:id/cancel"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Testing from Postman"
+    }
+order: 14000

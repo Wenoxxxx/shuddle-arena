@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /payments
+url: "{{baseUrl}}/payments"
+method: GET
+order: 6000

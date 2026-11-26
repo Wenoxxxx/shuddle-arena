@@ -1,0 +1,10 @@
+$kind: http-request
+name: POST /bookings/walk-in
+url: "{{baseUrl}}/bookings/walk-in"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+order: 7000

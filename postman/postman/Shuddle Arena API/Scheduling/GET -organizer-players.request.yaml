@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /organizer/players
+url: "{{baseUrl}}/organizer/players?tournamentId="
+method: GET
+queryParams:
+  tournamentId: ""
+order: 17000

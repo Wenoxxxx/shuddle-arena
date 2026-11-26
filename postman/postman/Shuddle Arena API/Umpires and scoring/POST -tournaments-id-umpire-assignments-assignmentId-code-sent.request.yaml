@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /tournaments/:id/umpire-assignments/:assignmentId/code-sent
+url: "{{baseUrl}}/tournaments/:id/umpire-assignments/:assignmentId/code-sent"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+  assignmentId: ""
+body:
+  type: json
+  content: "{}"
+order: 7000

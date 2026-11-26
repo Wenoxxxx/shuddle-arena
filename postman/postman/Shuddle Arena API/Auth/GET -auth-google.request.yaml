@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /auth/google
+url: "{{baseUrl}}/auth/google"
+method: GET
+order: 15000

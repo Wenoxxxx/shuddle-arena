@@ -1,0 +1,12 @@
+$kind: http-request
+name: POST /umpire/matches/:matchId/start
+url: "{{baseUrl}}/umpire/matches/:matchId/start"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  matchId: ""
+body:
+  type: json
+  content: "{}"
+order: 14000

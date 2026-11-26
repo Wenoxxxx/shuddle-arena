@@ -1,0 +1,8 @@
+name: Shuddle Arena - Local
+values:
+  - key: baseUrl
+    value: 'http://localhost:4000/api'
+  - key: email
+    value: ''
+  - key: password
+    value: ''

@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /profile/address/barangays
+url: "{{baseUrl}}/profile/address/barangays"
+method: GET
+order: 7000

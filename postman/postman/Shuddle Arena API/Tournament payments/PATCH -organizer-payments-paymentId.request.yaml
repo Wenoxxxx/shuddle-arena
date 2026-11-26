@@ -1,0 +1,15 @@
+$kind: http-request
+name: PATCH /organizer/payments/:paymentId
+url: "{{baseUrl}}/organizer/payments/:paymentId"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  paymentId: ""
+body:
+  type: json
+  content: |-
+    {
+      "action": "confirm"
+    }
+order: 6000

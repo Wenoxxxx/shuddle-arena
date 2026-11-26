@@ -1,0 +1,15 @@
+$kind: http-request
+name: POST /reviews
+url: "{{baseUrl}}/reviews"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "bookingId": "",
+      "rating": 5,
+      "comment": ""
+    }
+order: 2000

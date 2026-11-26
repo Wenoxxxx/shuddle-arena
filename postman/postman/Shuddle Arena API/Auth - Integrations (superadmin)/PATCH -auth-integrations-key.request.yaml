@@ -1,0 +1,12 @@
+$kind: http-request
+name: PATCH /auth/integrations/:key
+url: "{{baseUrl}}/auth/integrations/:key"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  key: ""
+body:
+  type: json
+  content: "{}"
+order: 9000

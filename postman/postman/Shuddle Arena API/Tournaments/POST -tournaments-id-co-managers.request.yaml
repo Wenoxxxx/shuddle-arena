@@ -1,0 +1,15 @@
+$kind: http-request
+name: POST /tournaments/:id/co-managers
+url: "{{baseUrl}}/tournaments/:id/co-managers"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "userId": ""
+    }
+order: 17000

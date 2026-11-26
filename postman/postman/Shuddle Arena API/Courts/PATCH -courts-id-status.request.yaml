@@ -1,0 +1,16 @@
+$kind: http-request
+name: PATCH /courts/:id/status
+url: "{{baseUrl}}/courts/:id/status"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "status": "maintenance",
+      "statusNote": "Net repair"
+    }
+order: 8000

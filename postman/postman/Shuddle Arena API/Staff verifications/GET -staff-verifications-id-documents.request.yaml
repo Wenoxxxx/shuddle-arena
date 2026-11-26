@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /staff/verifications/:id/documents
+url: "{{baseUrl}}/staff/verifications/:id/documents"
+method: GET
+pathVariables:
+  id: ""
+order: 3000

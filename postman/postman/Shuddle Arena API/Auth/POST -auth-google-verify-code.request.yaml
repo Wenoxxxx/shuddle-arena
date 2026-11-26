@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /auth/google/verify-code
+url: "{{baseUrl}}/auth/google/verify-code"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "123456"
+    }
+order: 19000

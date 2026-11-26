@@ -1,0 +1,22 @@
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+
+cloudResources:
+  collections:
+    ../postman/Shuddle Arena API: 48044292-3ba9a4f1-bf40-4c7e-8d93-92156e45fe4e
+  environments:
+    ../postman/Shuddle Arena - Local.environment.yaml: 48044292-fd29f9ba-56c2-4874-bcdb-df244fc5e6e0
+    ../postman/Shuddle Arena - Render.environment.yaml: 48044292-bf8da17f-2470-4e14-93ac-5eee5faa81d4
+    ../postman/Shuddle Arena - Vercel.environment.yaml: 48044292-044c2054-83c9-4835-9018-df5e5cda8279
+  globals:
+    ../postman/globals/workspace.globals.yaml: f29b36e2-91e1-4d20-8997-56e445ecc1c1
+
+localResources:
+  collections:
+    - ../postman/Shuddle Arena API
+  environments:
+    - ../postman/Shuddle Arena - Local.environment.yaml
+    - ../postman/Shuddle Arena - Render.environment.yaml
+    - ../postman/Shuddle Arena - Vercel.environment.yaml
+workspace:
+  id: 388b0722-5cd6-4157-bdc8-c2f43bb13bff

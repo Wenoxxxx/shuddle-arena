@@ -1,0 +1,10 @@
+$kind: http-request
+name: GET /courts/:id/availability
+url: "{{baseUrl}}/courts/:id/availability?startAt=&endAt="
+method: GET
+queryParams:
+  startAt: ""
+  endAt: ""
+pathVariables:
+  id: ""
+order: 4000

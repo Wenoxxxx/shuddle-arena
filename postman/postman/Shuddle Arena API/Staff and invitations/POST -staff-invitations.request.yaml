@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /staff-invitations
+url: "{{baseUrl}}/staff-invitations"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "inviteeId": ""
+    }
+order: 5000

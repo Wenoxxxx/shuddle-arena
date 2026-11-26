@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /players/:id/record
+url: "{{baseUrl}}/players/:id/record"
+method: GET
+pathVariables:
+  id: ""
+order: 5000

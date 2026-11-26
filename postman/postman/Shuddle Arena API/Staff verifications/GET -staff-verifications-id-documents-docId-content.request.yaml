@@ -1,0 +1,10 @@
+$kind: http-request
+name: GET /staff/verifications/:id/documents/:docId/content
+url: "{{baseUrl}}/staff/verifications/:id/documents/:docId/content?token="
+method: GET
+queryParams:
+  token: ""
+pathVariables:
+  id: ""
+  docId: ""
+order: 5000

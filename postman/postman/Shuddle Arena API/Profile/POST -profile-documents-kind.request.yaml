@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /profile/documents/:kind
+url: "{{baseUrl}}/profile/documents/:kind"
+method: POST
+pathVariables:
+  kind: ""
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: []
+order: 9000

@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /auth/me
+url: "{{baseUrl}}/auth/me"
+method: GET
+order: 1000

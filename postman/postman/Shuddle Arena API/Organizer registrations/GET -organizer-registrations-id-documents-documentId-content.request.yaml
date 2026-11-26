@@ -1,0 +1,10 @@
+$kind: http-request
+name: GET /organizer/registrations/:id/documents/:documentId/content
+url: "{{baseUrl}}/organizer/registrations/:id/documents/:documentId/content?token="
+method: GET
+queryParams:
+  token: ""
+pathVariables:
+  id: ""
+  documentId: ""
+order: 7000

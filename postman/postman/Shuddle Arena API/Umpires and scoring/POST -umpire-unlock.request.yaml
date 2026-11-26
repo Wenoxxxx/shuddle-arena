@@ -1,0 +1,15 @@
+$kind: http-request
+name: POST /umpire/unlock
+url: "{{baseUrl}}/umpire/unlock"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "assignmentId": "",
+      "name": "",
+      "code": "123456"
+    }
+order: 12000

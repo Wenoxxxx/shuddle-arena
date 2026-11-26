@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /public/tournaments
+url: "{{baseUrl}}/public/tournaments?sport=badminton"
+method: GET
+queryParams:
+  sport: badminton
+order: 1000

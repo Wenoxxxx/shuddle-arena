@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /tournaments/:id/categories/:catId/draw/move
+url: "{{baseUrl}}/tournaments/:id/categories/:catId/draw/move"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+  catId: ""
+body:
+  type: json
+  content: "{}"
+order: 6000

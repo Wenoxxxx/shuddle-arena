@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /drive/reports
+url: "{{baseUrl}}/drive/reports?filename=report.pdf&type="
+method: POST
+headers:
+  Content-Type: application/pdf
+queryParams:
+  filename: report.pdf
+  type: ""
+body:
+  type: file
+  content: {}
+order: 5000

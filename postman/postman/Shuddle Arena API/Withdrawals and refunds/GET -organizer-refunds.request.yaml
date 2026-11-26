@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /organizer/refunds
+url: "{{baseUrl}}/organizer/refunds"
+method: GET
+order: 6000

@@ -1,0 +1,10 @@
+$kind: http-request
+name: POST /admin/courts
+url: "{{baseUrl}}/admin/courts"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+order: 10000

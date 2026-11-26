@@ -1,0 +1,12 @@
+$kind: http-request
+name: PATCH /tournaments/:id/scoring-settings
+url: "{{baseUrl}}/tournaments/:id/scoring-settings"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: "{}"
+order: 5000

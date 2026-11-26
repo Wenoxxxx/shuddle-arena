@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /notifications/unread-count
+url: "{{baseUrl}}/notifications/unread-count"
+method: GET
+order: 4000

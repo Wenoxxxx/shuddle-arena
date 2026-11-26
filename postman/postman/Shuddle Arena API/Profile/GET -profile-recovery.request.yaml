@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /profile/recovery
+url: "{{baseUrl}}/profile/recovery"
+method: GET
+order: 16000

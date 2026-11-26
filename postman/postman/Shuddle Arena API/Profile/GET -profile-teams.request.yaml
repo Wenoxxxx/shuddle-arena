@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /profile/teams
+url: "{{baseUrl}}/profile/teams"
+method: GET
+order: 3000

@@ -1,0 +1,8 @@
+name: Shuddle Arena - Render
+values:
+  - key: baseUrl
+    value: 'https://shuddle-arena.onrender.com/api'
+  - key: email
+    value: ''
+  - key: password
+    value: ''

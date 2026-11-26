@@ -1,0 +1,10 @@
+$kind: http-request
+name: DELETE /drive
+url: "{{baseUrl}}/drive"
+method: DELETE
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+order: 4000

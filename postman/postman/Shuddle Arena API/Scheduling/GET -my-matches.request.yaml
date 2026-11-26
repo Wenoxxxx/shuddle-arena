@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /my/matches
+url: "{{baseUrl}}/my/matches"
+method: GET
+order: 16000

@@ -1,0 +1,17 @@
+$kind: http-request
+name: PATCH /bookings/:id
+url: "{{baseUrl}}/bookings/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "courtId": "",
+      "startAt": "2027-01-10T12:00:00+08:00",
+      "endAt": "2027-01-10T13:00:00+08:00"
+    }
+order: 8000

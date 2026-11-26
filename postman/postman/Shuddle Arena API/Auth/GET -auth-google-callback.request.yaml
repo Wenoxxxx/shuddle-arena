@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /auth/google/callback
+url: "{{baseUrl}}/auth/google/callback"
+method: GET
+order: 16000

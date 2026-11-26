@@ -1,0 +1,15 @@
+$kind: http-request
+name: POST /tournaments/:id/complete
+url: "{{baseUrl}}/tournaments/:id/complete"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "confirm": true
+    }
+order: 7000

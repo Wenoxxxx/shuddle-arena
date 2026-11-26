@@ -1,0 +1,12 @@
+$kind: http-request
+name: DELETE /profile/pictures/:subjectId
+url: "{{baseUrl}}/profile/pictures/:subjectId"
+method: DELETE
+headers:
+  Content-Type: application/json
+pathVariables:
+  subjectId: ""
+body:
+  type: json
+  content: "{}"
+order: 2000

@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /auth/email-available
+url: "{{baseUrl}}/auth/email-available"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "someone@example.com"
+    }
+order: 4000

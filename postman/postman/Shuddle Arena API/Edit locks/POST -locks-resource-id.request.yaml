@@ -1,0 +1,13 @@
+$kind: http-request
+name: POST /locks/:resource/:id
+url: "{{baseUrl}}/locks/:resource/:id"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  resource: ""
+  id: ""
+body:
+  type: json
+  content: "{}"
+order: 1000

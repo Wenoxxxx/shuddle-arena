@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /admin/recovery-requests/:id/id/url
+url: "{{baseUrl}}/admin/recovery-requests/:id/id/url"
+method: GET
+pathVariables:
+  id: ""
+order: 19000

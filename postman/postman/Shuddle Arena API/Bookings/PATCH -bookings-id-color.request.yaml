@@ -1,0 +1,15 @@
+$kind: http-request
+name: PATCH /bookings/:id/color
+url: "{{baseUrl}}/bookings/:id/color"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "color": "blue"
+    }
+order: 9000

@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /admin/audit
+url: "{{baseUrl}}/admin/audit"
+method: GET
+order: 5000

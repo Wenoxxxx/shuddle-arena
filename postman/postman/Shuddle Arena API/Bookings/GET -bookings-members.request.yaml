@@ -1,0 +1,9 @@
+$kind: http-request
+name: GET /bookings/members
+url: "{{baseUrl}}/bookings/members?page=1&limit=20&q="
+method: GET
+queryParams:
+  page: "1"
+  limit: "20"
+  q: ""
+order: 4000

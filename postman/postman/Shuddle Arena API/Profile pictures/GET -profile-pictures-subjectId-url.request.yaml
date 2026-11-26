@@ -1,0 +1,9 @@
+$kind: http-request
+name: GET /profile/pictures/:subjectId/url
+url: "{{baseUrl}}/profile/pictures/:subjectId/url?size=thumb"
+method: GET
+queryParams:
+  size: thumb
+pathVariables:
+  subjectId: ""
+order: 3000

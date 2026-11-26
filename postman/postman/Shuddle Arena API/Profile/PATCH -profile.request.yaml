@@ -1,0 +1,13 @@
+$kind: http-request
+name: PATCH /profile
+url: "{{baseUrl}}/profile"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "phone": "09171234567"
+    }
+order: 2000

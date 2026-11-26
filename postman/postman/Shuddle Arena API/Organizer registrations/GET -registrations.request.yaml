@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /registrations
+url: "{{baseUrl}}/registrations"
+method: GET
+order: 10000

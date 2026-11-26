@@ -1,0 +1,23 @@
+$kind: http-request
+name: POST /profile/recovery
+url: "{{baseUrl}}/profile/recovery"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: firstName
+      value: ""
+    - type: text
+      key: lastName
+      value: ""
+    - type: text
+      key: birthdate
+      value: ""
+    - type: text
+      key: note
+      value: ""
+    - type: file
+      key: file
+      src: []
+order: 17000

@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /staff-invitations
+url: "{{baseUrl}}/staff-invitations"
+method: GET
+order: 4000

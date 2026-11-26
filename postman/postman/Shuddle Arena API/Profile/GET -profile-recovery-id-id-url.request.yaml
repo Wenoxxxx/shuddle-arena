@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /profile/recovery/:id/id/url
+url: "{{baseUrl}}/profile/recovery/:id/id/url"
+method: GET
+pathVariables:
+  id: ""
+order: 18000

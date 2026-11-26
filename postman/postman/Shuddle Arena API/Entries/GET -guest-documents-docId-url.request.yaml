@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /guest-documents/:docId/url
+url: "{{baseUrl}}/guest-documents/:docId/url"
+method: GET
+pathVariables:
+  docId: ""
+order: 11000

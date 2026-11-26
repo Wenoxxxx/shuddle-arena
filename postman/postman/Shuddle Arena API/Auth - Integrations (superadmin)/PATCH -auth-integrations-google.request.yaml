@@ -1,0 +1,10 @@
+$kind: http-request
+name: PATCH /auth/integrations/google
+url: "{{baseUrl}}/auth/integrations/google"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+order: 8000

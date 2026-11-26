@@ -1,0 +1,15 @@
+$kind: http-request
+name: POST /tournaments/:id/schedule/publish
+url: "{{baseUrl}}/tournaments/:id/schedule/publish"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "scheduleRevision": 0
+    }
+order: 13000

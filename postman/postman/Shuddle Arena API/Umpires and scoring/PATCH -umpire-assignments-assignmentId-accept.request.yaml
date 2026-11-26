@@ -1,0 +1,12 @@
+$kind: http-request
+name: PATCH /umpire/assignments/:assignmentId/accept
+url: "{{baseUrl}}/umpire/assignments/:assignmentId/accept"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  assignmentId: ""
+body:
+  type: json
+  content: "{}"
+order: 10000

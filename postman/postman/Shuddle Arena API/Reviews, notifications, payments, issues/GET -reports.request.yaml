@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /reports
+url: "{{baseUrl}}/reports"
+method: GET
+order: 11000

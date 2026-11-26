@@ -1,0 +1,12 @@
+$kind: http-request
+name: POST /admin/staff/:id/oversight
+url: "{{baseUrl}}/admin/staff/:id/oversight"
+method: POST
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: "{}"
+order: 8000

@@ -1,0 +1,7 @@
+$kind: http-request
+name: GET /organizer/registrations/:id
+url: "{{baseUrl}}/organizer/registrations/:id"
+method: GET
+pathVariables:
+  id: ""
+order: 2000

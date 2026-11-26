@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /organizer/dashboard
+url: "{{baseUrl}}/organizer/dashboard"
+method: GET
+order: 6000

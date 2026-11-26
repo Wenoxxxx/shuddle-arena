@@ -1,0 +1,9 @@
+$kind: http-request
+name: GET /auth/recovery/objection/:id
+url: "{{baseUrl}}/auth/recovery/objection/:id?token="
+method: GET
+queryParams:
+  token: ""
+pathVariables:
+  id: ""
+order: 11000

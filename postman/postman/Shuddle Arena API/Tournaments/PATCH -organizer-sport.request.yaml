@@ -1,0 +1,13 @@
+$kind: http-request
+name: PATCH /organizer/sport
+url: "{{baseUrl}}/organizer/sport"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "sport": "badminton"
+    }
+order: 11000

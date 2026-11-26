@@ -1,0 +1,25 @@
+$kind: http-request
+name: PATCH /organizer/refunds/:refundId
+url: "{{baseUrl}}/organizer/refunds/:refundId"
+method: PATCH
+pathVariables:
+  refundId: ""
+body:
+  type: formdata
+  content:
+    - type: text
+      key: decision
+      value: refunded
+    - type: text
+      key: amount
+      value: ""
+    - type: text
+      key: reference
+      value: ""
+    - type: text
+      key: note
+      value: ""
+    - type: file
+      key: proof
+      src: []
+order: 8000

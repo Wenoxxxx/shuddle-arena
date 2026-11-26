@@ -1,0 +1,5 @@
+$kind: http-request
+name: GET /drive/callback
+url: "{{baseUrl}}/drive/callback"
+method: GET
+order: 3000

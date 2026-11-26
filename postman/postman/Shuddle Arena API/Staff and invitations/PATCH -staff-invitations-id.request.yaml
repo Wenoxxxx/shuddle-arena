@@ -1,0 +1,15 @@
+$kind: http-request
+name: PATCH /staff-invitations/:id
+url: "{{baseUrl}}/staff-invitations/:id"
+method: PATCH
+headers:
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "status": "accepted"
+    }
+order: 6000

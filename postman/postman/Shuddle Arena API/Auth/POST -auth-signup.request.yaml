@@ -1,0 +1,18 @@
+$kind: http-request
+name: POST /auth/signup
+url: "{{baseUrl}}/auth/signup"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "firstName": "Test",
+      "lastName": "Player",
+      "email": "someone@example.com",
+      "password": "Change-me-1!",
+      "role": "player",
+      "code": "123456"
+    }
+order: 6000

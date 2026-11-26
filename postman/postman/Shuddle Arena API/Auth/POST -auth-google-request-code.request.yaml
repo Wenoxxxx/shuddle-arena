@@ -1,0 +1,10 @@
+$kind: http-request
+name: POST /auth/google/request-code
+url: "{{baseUrl}}/auth/google/request-code"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+order: 18000
