@@ -52,12 +52,12 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
     const showName = id && (!singles || serving || receiving);
     return (
       <div key={`${side}-${bottom}`} className={cn(
-        'grid min-h-36 place-content-center gap-2 p-3 text-center sm:min-h-44',
+        'grid min-h-36 place-content-center gap-2 p-2 text-center sm:min-h-44 sm:p-3',
         serving ? 'bg-[#9bbd9f] text-[#14211a]' : 'bg-white text-[#14211a]',
       )}>
-        {showName && <span className="break-words text-base font-semibold sm:text-lg">{names.get(String(id))}</span>}
-        {serving && <span className="text-xs font-bold uppercase tracking-widest text-[#0f6b1e]">Serving</span>}
-        {receiving && <span className="text-xs font-bold uppercase tracking-widest text-[#0f6b1e]">Receiving</span>}
+        {showName && <span className="break-words text-sm font-semibold sm:text-lg">{names.get(String(id))}</span>}
+        {serving && <span className="text-[10px] font-bold uppercase tracking-wide text-[#0f6b1e] sm:text-xs sm:tracking-widest">Serving</span>}
+        {receiving && <span className="text-[10px] font-bold uppercase tracking-wide text-[#0f6b1e] sm:text-xs sm:tracking-widest">Receiving</span>}
       </div>
     );
   };
@@ -66,13 +66,13 @@ export default function CourtScorer({ match, scoreState, busy, onPoint, onUndo, 
 
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-card p-3 select-none">
-      <div className="grid grid-cols-[minmax(56px,88px)_minmax(0,1fr)_minmax(56px,88px)] items-center gap-3">
+      <div className="grid grid-cols-[40px_minmax(0,1fr)_40px] items-center gap-2 sm:grid-cols-[minmax(56px,88px)_minmax(0,1fr)_minmax(56px,88px)] sm:gap-3">
         {rail(leftSide)}
         <div className="grid min-w-0 overflow-hidden rounded-lg">
           <div className="grid grid-cols-2 pb-2 text-center">
             {[leftSide, rightSide].map(side => <div key={side}>
-              <p className="font-display text-6xl font-bold tabular-nums text-[#0f6b1e] sm:text-7xl">{points(side)}</p>
-              <p className="text-xs font-semibold uppercase tracking-widest text-[#5e6e64]">{teamLabel(side)}</p>
+              <p className="font-display text-5xl font-bold tabular-nums text-[#0f6b1e] sm:text-7xl">{points(side)}</p>
+              <p className="truncate px-1 text-[10px] font-semibold uppercase tracking-wide text-[#5e6e64] sm:text-xs sm:tracking-widest">{teamLabel(side)}</p>
             </div>)}
           </div>
           <div className="grid grid-cols-2 gap-[3px] rounded-lg border border-[#d9e2db] bg-[#d9e2db] p-[3px]">
