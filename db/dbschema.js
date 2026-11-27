@@ -27,7 +27,8 @@ const stageFormat = {
   bsonType: 'object',
   properties: {
     pointsPerGame: { bsonType: 'int' }, winBy: { bsonType: 'int' }, cap: { bsonType: 'int' },
-    gamesPerMatch: { bsonType: 'int', enum: [1, 3] }, slotMinutes: { bsonType: 'int' }
+    gamesPerMatch: { bsonType: 'int', enum: [1, 3, 5], description: 'Best of 5 is pickleball only (checked in the API)' },
+    slotMinutes: { bsonType: 'int' }
   }
 };
 
@@ -446,12 +447,7 @@ const collections = {
     properties: {
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
       name: { bsonType: 'string' },
-      sport: { enum: ['badminton', 'pickleball'], description: 'Picks the scoring engine; missing means badminton (older documents)' },
-      pickleballRules: {
-        bsonType: 'object',
-        description: 'Pickleball only: side-out (default) or rally scoring, and timeouts per team per game (default 2)',
-        properties: { rallyScoring: { bsonType: 'bool' }, timeoutsPerGame: { bsonType: 'int' } }
-      },
+      sport: { enum: ['badminton', 'pickleball'], description: 'Badminton is scored live by the umpire; pickleball results are entered after the match. Missing means badminton (older documents)' },
       venue: { bsonType: 'string' },
       description: { bsonType: 'string' },
       rules: { bsonType: 'string' },
@@ -929,12 +925,9 @@ const collections = {
           matchWinnerSide: { enum: ['A', 'B', null] },
           lastGameWinnerSide: { enum: ['A', 'B', null] },
           intervalCalled: { bsonType: 'bool' },
-          changeEndsCalled: { bsonType: 'bool' },
-          serverNumber: { bsonType: ['int', 'null'], enum: [1, 2, null], description: 'Pickleball side-out doubles: server 1 or 2' },
-          firstServerSide: { enum: ['A', 'B', null], description: 'Pickleball: side that served first this game' },
-          rallyScoring: { bsonType: 'bool', description: 'Pickleball: every rally scores' },
-          timeoutsUsed: { bsonType: 'object', properties: { A: { bsonType: 'int' }, B: { bsonType: 'int' } }, description: 'Pickleball timeouts used this game' }
-        }
+          changeEndsCalled: { bsonType: 'bool' }
+        },
+        description: 'Live badminton score state. Pickleball matches only keep games and the decided winner here.'
       },
       activeUmpireAssignmentId: { bsonType: ['objectId', 'null'] },
       outcomeType: { enum: ['NORMAL', 'WALKOVER', 'WITHDRAWN', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT', null] },
@@ -976,6 +969,21 @@ const collections = {
       },
       winnerRegistrationId: { bsonType: ['objectId', 'null'], description: 'Bracket winner highlight (W badge)' },
       completedAt: { bsonType: ['date', 'null'], description: 'When the umpire completed the match; bounds the correction window' },
+      resultEntry: {
+        bsonType: 'object',
+        description: 'Pickleball: how the final result was entered after the match (per-game scores live in score.sets)',
+        properties: {
+          pointsPerGame: { bsonType: 'int', enum: [11, 15, 21], description: 'Format the scores were checked against' },
+          gamesPerMatch: { bsonType: 'int', enum: [1, 3, 5] },
+          courtLabel: { bsonType: 'string' },
+          refereeName: { bsonType: 'string' },
+          notes: { bsonType: 'string' },
+          enteredBy: { bsonType: 'objectId' },
+          enteredAt: { bsonType: 'date' },
+          editedBy: { bsonType: ['objectId', 'null'] },
+          editedAt: { bsonType: ['date', 'null'] }
+        }
+      },
       liveUpdatedAt: { bsonType: ['date', 'null'], description: 'LiveScores freshness' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: ['date', 'null'] }

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { readConfig } from '../src/config/env.js';
 import { connectDatabase, isLocalMongoUri } from '../src/config/db.js';
 import { createModels, setupDatabase } from '../src/models/index.js';
-import { PICKLEBALL_RULE_DEFAULTS, defaultStageFormats } from '../src/services/sports.js';
+import { defaultStageFormats } from '../src/services/sports.js';
 
 const config = readConfig();
 const seedInput = z.object({
@@ -57,7 +57,6 @@ async function seedPickleballTournament(models) {
     organizerId: organizer._id,
     name: PICKLEBALL_NAME,
     sport: 'pickleball',
-    pickleballRules: PICKLEBALL_RULE_DEFAULTS,
     venue: 'Local Court 1',
     status: 'open',
     startsAt: new Date(+now + 10 * DAY),

@@ -142,4 +142,69 @@ describe('tournament entry verification gating', () => {
       .send({ categoryId: String(doubles._id), partnerId: String(partner.user._id) }).expect(201);
     assert.equal(created.body.data.status, 'pending_partner');
   });
+
+  it('scopes partner search to the category and rejects a taken partner on submit', async () => {
+    const { tournament, doubles } = await openTournament();
+    // Verified profiles are written directly: the review flow's admin logins would trip the 5-per-app login limit.
+    const verifiedProfile = (firstName, lastName, sex) => ({
+      firstName, lastName, sex, birthdate: new Date('1994-01-01'), address: ADDRESS, verificationStatus: 'verified',
+    });
+    const verified = async (firstName, lastName) => {
+      const player = await account();
+      for (const kind of ['valid_id', 'birth_certificate']) {
+        const file = pdf(kind);
+        await player.agent.post(`/api/profile/documents/${kind}`).attach('file', file.buffer, { filename: file.filename, contentType: file.type }).expect(201);
+      }
+      await models.users.updateOne({ _id: player.user._id }, { $set: { profile: verifiedProfile(firstName, lastName, 'male') } });
+      return player;
+    };
+    const searchable = (firstName, lastName, sex) => models.users.create({
+      email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash, roles: ['player'], status: 'active',
+      profile: verifiedProfile(firstName, lastName, sex),
+    });
+    const first = await verified('Scope', 'Alpha');
+    const second = await verified('Scope', 'Bravo');
+    const taken = await verified('Scope', 'Charlie');
+    const woman = { user: await searchable('Scope', 'Delta', 'female') };
+    await first.agent.post(`/api/tournaments/${tournament._id}/entries`)
+      .send({ categoryId: String(doubles._id), partnerId: String(taken.user._id) }).expect(201);
+
+    const ids = res => res.body.data.map(player => player.id);
+    const unscoped = await second.agent.get('/api/players/partner-search').query({ q: 'scope' }).expect(200);
+    assert.ok(ids(unscoped).includes(String(taken.user._id)), 'without a category every verified player is listed');
+    assert.ok(!ids(unscoped).includes(String(second.user._id)), 'the searcher is never listed');
+
+    const scoped = await second.agent.get('/api/players/partner-search')
+      .query({ q: 'sco', categoryId: String(doubles._id) }).expect(200);
+    assert.deepEqual(ids(scoped), [], 'registered, invited and wrong-sex players are excluded');
+    assert.ok(!ids(scoped).includes(String(first.user._id)));
+    assert.ok(!ids(scoped).includes(String(taken.user._id)));
+    assert.ok(!ids(scoped).includes(String(woman.user._id)));
+    const reasons = Object.fromEntries(scoped.body.meta.unavailable.map(player => [player.id, player.reason]));
+    assert.equal(reasons[String(taken.user._id)], 'Scope Charlie is already entered or invited in this category');
+    assert.equal(reasons[String(first.user._id)], 'Scope Alpha is already entered or invited in this category');
+    assert.equal(reasons[String(woman.user._id)], 'Scope Delta is not eligible: this category needs a male player');
+    assert.ok(!(String(second.user._id) in reasons), 'the searcher is never listed, even as unavailable');
+
+    const incomplete = await models.users.create({
+      email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash, roles: ['player'], status: 'active',
+      profile: { ...verifiedProfile('Scope', 'Foxtrot', 'male'), address: { ...ADDRESS, barangayCode: undefined }, tournamentPlayerId: 'TP-ABCD2345' },
+    });
+    const byLowerId = await second.agent.get('/api/players/partner-search')
+      .query({ q: 'tp-abcd2345', categoryId: String(doubles._id) }).expect(200);
+    assert.deepEqual(ids(byLowerId), [], 'a lowercase ID still finds the player');
+    assert.deepEqual(byLowerId.body.meta.unavailable.map(player => player.id), [String(incomplete._id)]);
+    assert.match(byLowerId.body.meta.unavailable[0].reason, /^Scope Foxtrot needs a complete address/);
+    await models.users.deleteOne({ _id: incomplete._id });
+
+    const third = { user: await searchable('Scope', 'Echo', 'male') };
+    const found = await second.agent.get('/api/players/partner-search')
+      .query({ q: 'SCOPE ech', categoryId: String(doubles._id) }).expect(200);
+    assert.deepEqual(ids(found), [String(third.user._id)], 'case-insensitive partial match');
+
+    await second.agent.get('/api/players/partner-search').query({ q: 'scope', categoryId: 'not-an-id' }).expect(400);
+    const duplicate = await second.agent.post(`/api/tournaments/${tournament._id}/entries`)
+      .send({ categoryId: String(doubles._id), partnerId: String(taken.user._id) }).expect(409);
+    assert.equal(duplicate.body.error.code, 'DUPLICATE_ENTRY');
+  });
 });

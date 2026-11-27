@@ -1,4 +1,5 @@
 import StageFormats from './StageFormats';
+import { playerName } from '../../../../shared/player-name.mjs';
 import { initialFormats } from '../../lib/category-formats';
 import { formatOptionsFor, initialFormatsFor, isEliminationOnly, sportLabel, sportOf } from '../../lib/sports';
 import { useAuth } from '../../app/auth';
@@ -21,6 +22,9 @@ import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import CollectionViewToggle from '../../components/shared/CollectionViewToggle';
 import { useCollectionView } from '../../hooks/use-collection-view';
+import { useLocation } from 'react-router-dom';
+import { useUrlParams } from '../../hooks/use-url-params';
+import { useUrlStep } from '../../hooks/use-url-step';
 import StatusPill from '../../components/shared/StatusPill';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
@@ -53,6 +57,22 @@ const PUBLISH_REQUIRED = ['name', 'venue', 'startsAt', 'endsAt', 'registrationOp
 const ENTRIES_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 10;
 
+/** Closing registration takes effect at once, so it asks twice before calling the API. */
+async function confirmCloseRegistration(requestConfirm, name) {
+  const first = await requestConfirm({
+    title: 'Close registration?',
+    message: `${name} will stop taking new entries.`,
+    confirmLabel: 'Continue',
+  });
+  if (!first) return false;
+  return requestConfirm({
+    title: 'Are you sure?',
+    message: 'Players can no longer enter or send partner invites. You can reopen registration later, but only until a draw is locked or the schedule is published.',
+    confirmLabel: 'Yes, close registration',
+    tone: 'danger',
+  });
+}
+
 function fmt(iso) {
   if (!iso) return '—';
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
@@ -72,7 +92,7 @@ function toLocalInput(iso) {
 function emptyForm(sport = 'badminton') {
   return {
     name: '', venue: '', description: '', rules: '',
-    sport, rallyScoring: false, timeoutsPerGame: '2',
+    sport,
     startsAtDate: '', startsAtTime: '',
     endsAtDate: '', endsAtTime: '',
     registrationOpensAtDate: '', registrationOpensAtTime: '',
@@ -90,8 +110,6 @@ function tournamentToForm(t) {
   return {
     name: t.name ?? '',
     sport: sportOf(t),
-    rallyScoring: t.pickleballRules?.rallyScoring ?? false,
-    timeoutsPerGame: String(t.pickleballRules?.timeoutsPerGame ?? 2),
     venue: t.venue ?? '',
     description: t.description ?? '',
     rules: t.rules ?? '',
@@ -133,7 +151,6 @@ function formToBody(f) {
   };
   return {
     name: f.name || undefined,
-    ...(f.sport === 'pickleball' ? { pickleballRules: { rallyScoring: f.rallyScoring, timeoutsPerGame: Number(f.timeoutsPerGame) } } : {}),
     venue: f.venue || undefined,
     description: f.description || undefined,
     rules: f.rules || undefined,
@@ -706,15 +723,16 @@ function CoManagersPanel({ tournamentId }) {
         <p className="text-sm text-muted-foreground">No co-managers yet.</p>
       ) : (
         <div className="space-y-2">
+          {/* The API returns userId as a plain id and the account under `user`. */}
           {organizers.map(o => (
-            <div key={o.userId?._id ?? o._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
+            <div key={o.userId ?? o._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
               <div className="min-w-0">
-                <p className="break-words font-medium text-foreground">{o.userId?.name ?? '—'}</p>
+                <p className="break-words font-medium text-foreground">{playerName(o.user?.profile) || o.user?.email || '—'}</p>
                 <p className="text-xs capitalize text-muted-foreground">{o.role}</p>
               </div>
               {o.role !== 'main' && (
                 <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
-                  onClick={() => handleRevoke(o.userId?._id)}>Remove</Button>
+                  onClick={() => handleRevoke(o.userId)}>Remove</Button>
               )}
             </div>
           ))}
@@ -774,16 +792,6 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
           <CheckField label="Jersey option available" hint="Players can order a jersey when they register." className="self-start sm:mt-6"
             checked={f.jerseyOption} onChange={value => set('jerseyOption', value)} />
         </FormSection>
-
-        {f.sport === 'pickleball' && (
-          <FormSection title="Pickleball scoring" description="Side-out scoring is the default: only the serving side scores, and doubles start at 0-0-2. Point targets (11, 15 or 21) are set per category.">
-            <CheckField label="Rally scoring" hint="Every rally scores, whoever served." className="self-start sm:mt-6"
-              checked={f.rallyScoring} onChange={value => set('rallyScoring', value)} />
-            <Field label="Timeouts per team per game">
-              <Input type="number" min="0" max="5" value={f.timeoutsPerGame} onChange={e => set('timeoutsPerGame', e.target.value)} />
-            </Field>
-          </FormSection>
-        )}
   </>;
 
   const dates = <>
@@ -1024,15 +1032,17 @@ function DateTimeline({ tournament: t }) {
 
   return (
     <div className="space-y-4">
-      <div className="relative h-14" role="img" aria-label={ordered.map(item => `${item.label} ${fmt(item.from)} to ${fmt(item.to)}`).join(', ')}>
+      <div className="relative mt-5 h-8" role="img" aria-label={ordered.map(item => `${item.label} ${fmt(item.from)} to ${fmt(item.to)}`).join(', ')}>
         <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
-        {windows.map((item, index) => (
-          <div key={item.key} className={`absolute h-4 rounded-sm ${item.bar}`}
-            style={{ left: `${at(item.start)}%`, width: `${Math.max(at(item.end) - at(item.start), 1.5)}%`, top: index === 0 ? 'calc(50% - 22px)' : 'calc(50% + 6px)' }} />
+        {/* Both windows share one straight lane centred on the axis; play draws last so it stays on top where they meet. */}
+        {windows.map(item => (
+          <div key={item.key} className={`absolute top-1/2 h-4 -translate-y-1/2 rounded-sm ${item.bar}`}
+            style={{ left: `${at(item.start)}%`, width: `${Math.max(at(item.end) - at(item.start), 1.5)}%` }} />
         ))}
         {now > min && now < max && (
-          <div className="absolute inset-y-0 w-px bg-foreground/60" style={{ left: `${at(now)}%` }}>
-            <span className={`absolute -top-1 whitespace-nowrap text-[11px] font-medium text-foreground ${at(now) > 85 ? 'right-1' : 'left-1'}`}>Today</span>
+          // Overhangs the lane by the same 6px top and bottom; the label sits above, clear of the bars.
+          <div className="absolute w-px bg-foreground/60" style={{ left: `${at(now)}%`, top: 'calc(50% - 14px)', bottom: 'calc(50% - 14px)' }}>
+            <span className={`absolute bottom-full mb-1 whitespace-nowrap text-[11px] font-medium leading-none text-foreground ${at(now) > 92 ? 'right-0' : at(now) < 8 ? 'left-0' : 'left-0 -translate-x-1/2'}`}>Today</span>
           </div>
         )}
       </div>
@@ -1064,6 +1074,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const tournamentLock = useEditLock('tournament', editing ? tournament._id : null, tournament.updatedAt);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useTabParam('tab', 'details');
   const detailTabs = [
     { value: 'details', label: 'Details' },
@@ -1076,13 +1087,23 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     { value: 'audit', label: 'Audit' },
   ];
   const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
+  // Edit mode lives in the URL (?edit=details), so Back closes the form and Forward or refresh reopen it.
+  // `editing` follows the URL, synced during render so there is no flash; ?edit on a non-draft is ignored.
+  const [editStep, openEditStep, closeEditStep] = useUrlStep('edit');
+  const urlEditing = editStep === 'details' && isDraft;
+  const [syncedEditing, setSyncedEditing] = useState(false);
+  if (syncedEditing !== urlEditing) {
+    setSyncedEditing(urlEditing);
+    setEditing(urlEditing);
+  }
+  const openEdit = () => openEditStep('details');
 
   async function handleEdit(body) {
     setSaving(true);
     try {
       await tournamentApi.update(t._id, body, t.updatedAt);
       toast.success('Tournament updated');
-      setEditing(false);
+      closeEditStep();
       onMutate();
     } catch (e) {
       toast.error(e.message);
@@ -1101,6 +1122,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   }
 
   async function handleClose() {
+    if (!await confirmCloseRegistration(requestConfirm, t.name)) return;
     setActing(true);
     try {
       await tournamentApi.close(t._id);
@@ -1116,6 +1138,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={onBack}>
         <ArrowLeft size={14} aria-hidden="true" /> All tournaments
       </Button>
@@ -1138,7 +1161,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
         </div>
         <div className="flex flex-wrap gap-2 md:justify-end">
           {isDraft && (
-            <Button variant="outline" onClick={() => setEditing(e => !e)}>
+            <Button variant="outline" onClick={() => (editing ? closeEditStep() : openEdit())}>
               {editing ? 'Cancel edit' : <><Pencil size={15} aria-hidden="true" /> Edit details</>}
             </Button>
           )}
@@ -1153,13 +1176,13 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
       {isDraft && !editing && missingForPublish.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
-          To publish, add {missingForPublish.join(', ').replace(/, ([^,]*)$/, ' and $1')}. <button type="button" className="font-medium text-brand-accent underline-offset-2 hover:underline" onClick={() => setEditing(true)}>Edit details</button>
+          To publish, add {missingForPublish.join(', ').replace(/, ([^,]*)$/, ' and $1')}. <button type="button" className="font-medium text-brand-accent underline-offset-2 hover:underline" onClick={openEdit}>Edit details</button>
         </p>
       )}
 
       {editing ? (
         <Card><CardContent className="pt-6">
-          <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={() => setEditing(false)} saving={saving} lock={tournamentLock} />
+          <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={closeEditStep} saving={saving} lock={tournamentLock} />
         </CardContent></Card>
       ) : (
         <div className="space-y-5">
@@ -1175,7 +1198,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
             </p>
           )}
 
-          <SubTabs tabs={detailTabs} value={activeTab} onChange={setTab} label="Tournament sections" />
+          <SubTabs tabs={detailTabs} value={activeTab} onChange={value => setTab(value, { push: true })} label="Tournament sections" />
 
           {activeTab === 'details' && (
             <div className="space-y-4">
@@ -1245,17 +1268,42 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
 // ── main page ─────────────────────────────────────────────────────────────────
 
+const TOURNAMENT_PARAMS = { view: 'list', id: '' }; // view: 'list' | 'detail' | 'create'
+
 export default function TournamentsPage() {
   const [collectionView, setCollectionView] = useCollectionView('organizer-tournaments');
   const current = useCurrentTournament();
   const [tournaments, setTournaments] = useState(null);
-  const [view, setView] = useState('list'); // 'list' | 'detail' | 'create'
+  // The view lives in the URL so Back (the browser's and the page's own) returns from a tournament to the list.
+  // Opening one from the list adds a history entry; other view changes replace the current one.
+  const [{ view, id: urlId }, setParams] = useUrlParams(TOURNAMENT_PARAMS);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const setView = next => {
+    // Tabs, the edit form and dialogs each add history entries; skip all of them to land on the list as it was left.
+    if (next === 'list' && location.state?.fromList) navigate(-((location.state.inPageDepth ?? 0) + 1));
+    // Without a list entry to return to (direct link, refresh in a new tab), show the list in place,
+    // dropping the detail's tab, edit and action params.
+    else if (next === 'list') navigate('/organizer/tournaments', { replace: true });
+    else setParams({ view: next }, view === 'list' ? { push: true, state: { fromList: true } } : {});
+  };
   // The server sets the sport from the organizer account; this only picks the matching form.
   const { currentUser } = useAuth();
   const organizerSport = currentUser?.organizerSport ?? 'badminton';
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
+  // selectedId follows the URL, so Back, Forward and refresh show the right tournament (synced during render,
+  // no flash); picking one writes it to the URL. Clearing it is left to the navigation that leaves the detail.
+  const [seenUrlId, setSeenUrlId] = useState(null);
+  if (seenUrlId !== urlId) {
+    setSeenUrlId(urlId);
+    setSelectedId(urlId || null);
+  }
+  useEffect(() => {
+    if (selectedId && selectedId !== urlId) setParams({ id: selectedId });
+  }, [selectedId, urlId, setParams]);
   const [acting, setActing] = useState({});
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
@@ -1311,7 +1359,8 @@ export default function TournamentsPage() {
     } finally { setActing(a => ({ ...a, [id]: false })); }
   }
 
-  async function handleClose(id) {
+  async function handleClose(id, name) {
+    if (!await confirmCloseRegistration(requestConfirm, name)) return;
     setActing(a => ({ ...a, [id]: true }));
     try {
       await tournamentApi.close(id);
@@ -1357,6 +1406,7 @@ export default function TournamentsPage() {
   // ── list view ───────────────────────────────────────────────────────────────
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
         title="Tournaments"
         description="Create events and manage them from draft to finals."
@@ -1409,7 +1459,7 @@ export default function TournamentsPage() {
                     )}
                     {t.status === 'open' && (
                       <Button size="sm" variant="outline" disabled={acting[t._id]}
-                        onClick={() => handleClose(t._id)}>
+                        onClick={() => handleClose(t._id, t.name)}>
                         {acting[t._id] ? '…' : 'Close reg.'}
                       </Button>
                     )}

@@ -9,6 +9,12 @@ test('organizer reports fit phone and desktop viewports', async ({ page }) => {
         id: 'TEST-ORGANIZER', email: 'organizer@example.test', label: 'Test Organizer',
         roles: ['player', 'tournament_organizer'], profile: { firstName: 'Test', lastName: 'Organizer' },
       } };
+    } else if (path.endsWith('/organizer/current-tournament')) {
+      // Reports only load for the organizer's current tournament.
+      payload = { data: {
+        tournament: { id: 't1', name: 'TEST DATA - Responsive Cup', status: 'ongoing' },
+        tournaments: [{ _id: 't1', name: 'TEST DATA - Responsive Cup' }],
+      } };
     } else if (path.endsWith('/organizer/dashboard')) {
       payload = { data: { tournaments: [{ id: 't1', name: 'TEST DATA - Responsive Cup' }] } };
     } else if (path.endsWith('/tournaments/t1/report')) {
@@ -145,6 +151,11 @@ test('organizer can record an in-person cash payment', async ({ page }) => {
         id: 'TEST-ORGANIZER', email: 'organizer@example.test', label: 'Test Organizer',
         roles: ['player', 'tournament_organizer'], profile: { firstName: 'Test', lastName: 'Organizer' },
       } };
+    } else if (path.endsWith('/organizer/current-tournament')) {
+      payload = { data: {
+        tournament: { id: 't1', name: 'TEST DATA - Cash Cup', status: 'open' },
+        tournaments: [{ _id: 't1', name: 'TEST DATA - Cash Cup' }],
+      } };
     } else if (path.endsWith('/organizer/payments/manual')) {
       recordedBody = route.request().postDataJSON();
       payload = { data: { status: 'paid', method: 'cash', manual: true } };
@@ -166,6 +177,8 @@ test('organizer can record an in-person cash payment', async ({ page }) => {
   page.on('dialog', dialog => dialog.type() === 'prompt' ? dialog.accept('CASH-TEST-01') : dialog.accept());
   await page.goto('/organizer/payments?tab=unpaid');
   await page.getByRole('button', { name: 'Record cash' }).click();
+  // The reference is still a native prompt; the final confirmation is the in-app dialog.
+  await page.getByRole('dialog', { name: 'Record cash payment?' }).getByRole('button', { name: 'Record payment' }).click();
   await expect(page.getByRole('button', { name: 'Record cash' })).toHaveCount(0);
   expect(recordedBody).toEqual({ registrationId: 'entry-1', reference: 'CASH-TEST-01' });
 });
@@ -204,6 +217,7 @@ test('organizer can hide cancelled entries without deleting them', async ({ page
   await expect(page.getByRole('tab', { name: 'Entries' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Cancelled Player')).toBeVisible();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Hide this entry?' }).getByRole('button', { name: 'Hide' }).click();
   await expect(page.getByText('No registrations yet.', { exact: true })).toBeVisible();
   expect(archived).toBe(true);
 });
