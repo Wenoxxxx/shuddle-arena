@@ -158,7 +158,7 @@ async function reserveSlot(models, session, user, input, walkIn) {
     amount: Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100,
     paymentStatus: 'unpaid', ...who,
   }], { session });
-  if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
+  if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id }, actionUrl: '/player/bookings' }], { session });
   return created;
 }
 

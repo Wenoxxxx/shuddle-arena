@@ -56,6 +56,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
             onToggleCollapse={toggleSidebarCollapse}
             isSidebarCollapsed={isSidebarCollapsed}
             userId={currentUser.id}
+            user={currentUser}
           />
 
           <main ref={contentRef} className={`dashboard-shell flex-1 overflow-y-auto overflow-x-hidden bg-[#f7f8f4] dark:bg-background p-4 [scrollbar-gutter:stable] sm:p-6 ${role === 'superadmin' ? 'superadmin-shell' : ''}`}>

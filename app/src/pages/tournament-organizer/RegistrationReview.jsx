@@ -11,7 +11,7 @@ import { FormSelect } from '../../components/ui/FormSelect';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
-import { registrationApi, entryApi, organizerGuestApi } from '../../lib/api';
+import { pageErrorMessage, registrationApi, entryApi, organizerGuestApi } from '../../lib/api';
 import { prefetchPictures } from '../../hooks/use-picture-url';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
@@ -191,7 +191,7 @@ export default function RegistrationReviewPage() {
       setEntry(data);
       setError('');
     } catch (failure) {
-      setError(failure.message);
+      setError(pageErrorMessage(failure));
     }
   }, [id]);
 
@@ -204,7 +204,7 @@ export default function RegistrationReviewPage() {
         return result;
       })
       .then(({ data }) => { if (active) { setEntry(data); setError(''); } })
-      .catch(failure => { if (active) setError(failure.message); });
+      .catch(failure => { if (active) setError(pageErrorMessage(failure)); });
     return () => { active = false; };
   }, [id]);
 

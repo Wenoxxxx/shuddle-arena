@@ -67,12 +67,12 @@ async function addScoreEvent(models, session, { match, sequence, actorId, assign
   )], { session });
 }
 
-async function notifyUsers(models, userIds, message, related, session, title = 'Umpire update') {
+// Invited umpires are usually players without organizer access, so they default to their own Umpire page.
+async function notifyUsers(models, userIds, message, related, session, title = 'Umpire update', actionUrl = '/player/umpire') {
   const unique = [...new Set(userIds.map(String))];
   if (!unique.length) return;
   await models.notifications.create(unique.map(userId => ({
-    userId, type: 'match', channel: 'in_app', title, message,
-    related, actionUrl: '/organizer/matches?tab=umpires',
+    userId, type: 'match', channel: 'in_app', title, message, related, actionUrl,
   })), { session, ordered: true });
 }
 
@@ -1174,7 +1174,7 @@ async function recordWrongAttempt(models, connection, assignment, playerId, sett
       }).select('userId').session(session).lean();
       await notifyUsers(models, managers.map(manager => manager.userId), `Umpire code locked after ${settings.wrongAttemptLimit} wrong attempts.`, {
         tournamentId: before.tournamentId, umpireAssignmentId: before._id,
-      }, session, 'Umpire code locked');
+      }, session, 'Umpire code locked', `/organizer/matches?matchesTab=umpires&tournament=${before.tournamentId}`);
       await models.admin_audit.create([auditRow(playerId, before._id, 'umpire_assignment', 'umpire_code_locked', null, {
         lockedUntil, wrongAttempts: updated.wrongAttempts,
       })], { session });
