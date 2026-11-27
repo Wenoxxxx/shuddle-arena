@@ -13,6 +13,7 @@ import { decryptIntegrationSecret } from '../src/security/integration-secrets.js
 import { devOutbox } from '../src/services/tournament-mail.js';
 import { readConfig } from '../src/config/env.js';
 import { password } from '../src/validators/auth.js';
+import { settle } from './payment-fixture.js';
 
 let replica, connection, models, app;
 const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10, GOOGLE_CLIENT_ID: 'google-client-id', GOOGLE_CLIENT_SECRET: 'google-client-secret', GOOGLE_REDIRECT_URI: 'http://localhost:4000/api/auth/google/callback', CONFIG_ENCRYPTION_KEY_HEX: '0123456789abcdef'.repeat(4) };
@@ -589,6 +590,7 @@ describe('HTTP and authentication', () => {
       registeredBy: player.user._id, status: 'active', paymentStatus: 'paid',
       teamName: 'Smash Club', entryCode: 'ENT-TEST01',
     });
+    await settle(models, entry);
     await models.matches.create({
       tournamentId: tournament._id, categoryId: category._id, stage: 'group',
       groupKey: 'A', round: 'Group A · Round 1', matchNumber: 'A-1-1', entryA: entry._id, entryB: null,
@@ -1546,7 +1548,7 @@ describe('arena scope and bookings', () => {
       courtId: court._id, guestName: 'Guest', startAt: at(day, hour), endAt: new Date(at(day, hour).getTime() + 3600000), durationMinutes: 60,
       amount, status, paymentStatus, createdAt: new Date(), updatedAt: new Date(),
     });
-    await models.bookings.insertMany([
+    const bookings = await models.bookings.insertMany([
       row('01', 10, 500, 'completed', 'paid'),
       row('01', 12, 300, 'confirmed', 'paid'),
       row('02', 10, 450, 'confirmed', 'unpaid'),
@@ -1555,6 +1557,7 @@ describe('arena scope and bookings', () => {
       row('31', 23, 700, 'confirmed', 'paid'), // 2030-04-01 in UTC, still March in Manila
       { ...row('01', 10, 800, 'confirmed', 'paid'), startAt: new Date('2030-04-01T00:00:00+08:00'), endAt: new Date('2030-04-01T01:00:00+08:00') },
     ]);
+    await settle(models, bookings);
     const { body } = await owner.agent.get('/api/bookings/revenue?month=2030-03').expect(200);
     assert.equal(body.data.collected, 1500);
     assert.equal(body.data.outstanding, 450);
@@ -1915,8 +1918,9 @@ describe('tournament module — slice 1', () => {
     const { agent } = await organizer();
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     const player = await account(['player']);
+    const category = await models.tournament_categories.create({ tournamentId: created._id, type: 'singles', gender: 'mens', entryFee: 0, slotLimit: 4, format: 'single_elimination' });
     await models.tournament_registrations.create({
-      tournamentId: created._id,
+      tournamentId: created._id, categoryId: category._id,
       playerIds: [player.user._id],
       registeredBy: player.user._id,
       submittedBy: player.user._id,
@@ -3024,7 +3028,7 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
 
     const paid = await reviewFixture({ player: { firstName: 'Paid' } });
     await paid.organizer.agent.patch(`/api/organizer/registrations/${paid.entry._id}`).send({ action: 'approve' }).expect(200);
-    await models.tournament_registrations.updateOne({ _id: paid.entry._id }, { $set: { paymentStatus: 'paid' } });
+    await settle(models, Object.assign(paid.entry.toObject(), { paymentStatus: 'paid' }));
     const blocked = await paid.player.agent.patch(`/api/entries/${paid.entry._id}/cancel`)
       .send({ reason: 'cannot_attend' }).expect(409);
     assert.equal(blocked.body.error.code, 'CANCELLATION_NOT_ALLOWED');

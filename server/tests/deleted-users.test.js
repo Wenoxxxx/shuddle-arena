@@ -72,8 +72,10 @@ describe('deleted accounts in other roles\' views', () => {
     const kept = await account(['player'], 'Kept');
     const tournamentId = oid();
     const gone = oid();
+    // Entries belong to a category; their tournament is read through it.
+    const category = await models.tournament_categories.create({ tournamentId, type: 'singles', gender: 'mens', entryFee: 0, slotLimit: 8, format: 'single_elimination' });
     const entry = (playerIds, extra = {}) => ({
-      tournamentId, playerIds, registeredBy: kept.user._id, status: 'active', paymentStatus: 'paid', createdAt: new Date(), ...extra,
+      tournamentId, categoryId: category._id, playerIds, registeredBy: kept.user._id, status: 'active', paymentStatus: 'paid', createdAt: new Date(), ...extra,
     });
     await models.tournament_registrations.collection.insertMany([
       entry([gone], { entryCode: 'solo' }),
