@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/card';
-import { ArrowUpRight, Clock, MapPin, Minus, Phone, Plus } from 'lucide-react';
+import { ArrowUpRight, Clock, Mail, MapPin, Minus, Plus } from 'lucide-react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MapContainer, Marker, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { divIcon } from 'leaflet';
@@ -83,7 +83,7 @@ export default function CourtMap({ court = SAMPLE_COURT_HQ, zoom = MAPS_CONFIG.z
             <p className="arena-eyebrow">Home court</p>
             <h3 className="font-display text-xl sm:text-2xl font-bold text-brand-text">{court.name}</h3>
             <dl className="arena-location-details">
-              {[[MapPin, 'Address', court.address], [Clock, 'Hours', court.hours], [Phone, 'Contact', court.phone]].map(([Icon, label, value]) => (
+              {[[MapPin, 'Address', court.address], [Clock, 'Hours', court.hours], [Mail, 'Email', court.email]].map(([Icon, label, value]) => (
                 <div key={label}>
                   <span className="arena-location-icon"><Icon size={16} aria-hidden="true" /></span>
                   <div><dt>{label}</dt><dd>{value}</dd></div>
