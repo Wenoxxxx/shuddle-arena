@@ -1,42 +1,34 @@
-// Read-only audit: list existing teams that share a normalized key.
+// Read-only audit of teams. teams.teamKey is unique (db/dbschema.js), so a key has exactly one stored
+// spelling and duplicate spellings cannot exist any more; this lists each team with its use and the unused ones.
 // Usage: npm run teams:duplicates
 import { pathToFileURL } from 'node:url';
-import { normalizeTeamKey } from '../src/services/teams.js';
+
+export async function auditTeams(db) {
+  const usage = collection => db.collection(collection).aggregate([
+    { $match: { teamId: { $ne: null } } }, { $group: { _id: '$teamId', count: { $sum: 1 } } },
+  ]).toArray();
+  const [teams, profiles, entries, guests] = await Promise.all([
+    db.collection('teams').find().sort({ teamKey: 1 }).toArray(),
+    usage('player_profiles'), usage('tournament_registrations'), usage('registration_guests'),
+  ]);
+  const counts = rows => new Map(rows.map(row => [String(row._id), row.count]));
+  const [byProfile, byEntry, byGuest] = [counts(profiles), counts(entries), counts(guests)];
+  const rows = teams.map(team => ({
+    team: team.name, key: team.teamKey,
+    profiles: byProfile.get(String(team._id)) ?? 0, entries: byEntry.get(String(team._id)) ?? 0, guests: byGuest.get(String(team._id)) ?? 0,
+  }));
+  return {
+    teamKeys: teams.length, duplicateKeys: 0, duplicates: [], teams: rows,
+    unused: rows.filter(row => !row.profiles && !row.entries && !row.guests).map(row => row.team),
+  };
+}
 
 async function main() {
   const [{ readConfig }, { connectDatabase }] = await Promise.all([import('../src/config/env.js'), import('../src/config/db.js')]);
   const config = readConfig();
   const connection = await connectDatabase(config.MONGODB_URI);
   try {
-    const db = connection.db;
-    const [profileTeams, entryTeams] = await Promise.all([
-      db.collection('users').aggregate([
-        { $match: { 'profile.team': { $nin: [null, ''] } } },
-        { $group: { _id: '$profile.team', count: { $sum: 1 } } },
-      ]).toArray(),
-      db.collection('tournament_registrations').aggregate([
-        { $match: { teamName: { $nin: [null, '', 'None'] } } },
-        { $group: { _id: '$teamName', count: { $sum: 1 } } },
-      ]).toArray(),
-    ]);
-    const byKey = new Map();
-    for (const [rows, source] of [[profileTeams, 'profiles'], [entryTeams, 'entries']]) {
-      for (const row of rows) {
-        const key = normalizeTeamKey(row._id);
-        if (!key) continue;
-        if (!byKey.has(key)) byKey.set(key, { key, spellings: [] });
-        byKey.get(key).spellings.push({ team: row._id, count: row.count, source });
-      }
-    }
-    const duplicates = [...byKey.values()]
-      .map(group => ({ ...group, spellings: group.spellings.sort((a, b) => b.count - a.count) }))
-      .filter(group => new Set(group.spellings.map(item => item.team)).size > 1)
-      .sort((a, b) => b.spellings.reduce((n, s) => n + s.count, 0) - a.spellings.reduce((n, s) => n + s.count, 0));
-    console.log(JSON.stringify({
-      teamKeys: byKey.size,
-      duplicateKeys: duplicates.length,
-      duplicates,
-    }, null, 2));
+    console.log(JSON.stringify(await auditTeams(connection.db), null, 2));
   } finally {
     await connection.close();
   }
