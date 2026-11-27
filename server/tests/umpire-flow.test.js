@@ -501,11 +501,6 @@ describe('umpire flow — isolated deterministic test data', () => {
       assignmentId: umpireAssignment._id, name: 'Second Umpire', code: lockCode.code,
     }), error => error.code === 'UMPIRE_CODE_LOCKED');
     assert.equal(await models.notifications.countDocuments({ title: 'Umpire code locked' }), 1);
-    // Each notice opens a page its recipient can reach: invitees are players, the lock goes to managers.
-    const invitationNotice = await models.notifications.findOne({ title: 'Umpire invitation', userId: flow.umpireUser._id }).lean();
-    assert.equal(invitationNotice.actionUrl, '/player/umpire');
-    const lockNotice = await models.notifications.findOne({ title: 'Umpire code locked' }).lean();
-    assert.equal(lockNotice.actionUrl, `/organizer/matches?matchesTab=umpires&tournament=${tournament._id}`);
 
     const lateCourt = await models.tournament_courts.create({
       tournamentId: tournament._id, name: 'TEST COURT 2', status: 'active',

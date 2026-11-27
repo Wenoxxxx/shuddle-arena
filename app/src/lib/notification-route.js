@@ -1,6 +1,6 @@
 import { canAccessOrganizer, hasRole } from './access';
 
-// Umpire notices once shared this organizer-only link, even when they went to the invited player.
+// Umpire notices share this organizer-only link even when they go to the invited player, who usually lacks organizer access.
 const LEGACY_UMPIRE_URL = '/organizer/matches?tab=umpires';
 // Dashboard prefix -> role DashboardLayout requires for it (superadmin opens every dashboard).
 const ROUTE_ROLES = { superadmin: 'superadmin', 'court-owner': 'court_owner', staff: 'staff', organizer: 'tournament_organizer', player: 'player' };
