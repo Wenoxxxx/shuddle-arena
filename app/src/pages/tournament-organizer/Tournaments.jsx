@@ -1445,7 +1445,6 @@ export default function TournamentsPage() {
   const [requestConfirm, confirmDialog] = useConfirm();
   const [page, setPage] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
-  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {
