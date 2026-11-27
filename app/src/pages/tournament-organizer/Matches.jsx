@@ -19,7 +19,7 @@ import { Label } from '../../components/ui/label';
 import { Skeleton } from '../../components/ui/skeleton';
 import SearchInput from '../../components/shared/SearchInput';
 import StatusPill from '../../components/shared/StatusPill';
-import { pickleballResultApi, schedulingApi, umpireManagerApi } from '../../lib/api';
+import { pickleballResultApi, umpireManagerApi } from '../../lib/api';
 import PickleballResultForm from '../../components/tournament/PickleballResultForm';
 import { sportOf } from '../../lib/sports';
 import { useCurrentTournament } from '../../app/current-tournament';
