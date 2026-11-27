@@ -457,6 +457,20 @@ describe('player Matches page data', () => {
     );
   });
 
+  it('sorts confirmed matchups before TBD placeholders', async () => {
+    const f = await matchesFixture();
+    const tbd = await models.matches.create({
+      tournamentId: f.tournament._id, categoryId: f.category._id, stage: 'knockout', roundNo: 1, position: 98,
+      round: 'Semifinal 3', matchNumber: 'SF3', entryA: f.mine.entryA, entryB: null,
+      registrationIds: [f.mine.entryA], status: 'scheduled',
+    });
+    const manager = await f.service.getManager(f.manager, f.tournament._id, { page: 1, limit: 20 });
+    assert.deepEqual(
+      manager.matches.map(match => String(match._id)),
+      [String(f.mine._id), String(f.tba._id), String(tbd._id)],
+    );
+  });
+
   it('marks the signed-in side, slot length, and umpire state for cards', async () => {
     const f = await matchesFixture();
     const schedule = await f.service.getPlayerSchedule(f.player, f.tournament._id, query({ mine: true }));

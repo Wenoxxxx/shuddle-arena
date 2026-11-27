@@ -74,6 +74,22 @@ $hash = node -e "require('bcrypt').hash(process.argv[1], 12).then(console.log)" 
 mongosh "mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0" --eval "var SEED_PASSWORD_HASH='$hash'" ../db/seed.js
 ```
 
+### Migrating pickleball live-scoring data
+
+Pickleball is no longer scored live: results are entered once after the match.
+`db:migrate:pickleball` cleans data written by the old live scoring. It drops
+`tournaments.pickleballRules`, removes `matches.scoreState` from pickleball matches, and
+puts matches left `live` without a result back to `scheduled` (clearing their partial
+points) so a final result can be entered. Completed results are kept. Badminton data is
+not touched. Like `db:normalize`, it refuses production and non-localhost targets.
+
+```powershell
+npm.cmd run db:migrate:pickleball            # dry run: counts what would change
+npm.cmd run db:migrate:pickleball -- --apply
+```
+
+Until it runs, the API reads old live pickleball matches as `scheduled`.
+
 ### Normalizing an existing database
 
 `db:normalize` applies `context/DB_NORMALIZATION_PLAN.md` to a database created

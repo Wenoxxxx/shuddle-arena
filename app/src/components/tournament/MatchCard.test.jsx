@@ -26,21 +26,30 @@ const doubles = {
   ],
 };
 
-it('shows a one-game singles card with points, winner emphasis and a WON badge', () => {
+it('shows points and dims the losing player on a completed singles card', () => {
   const view = render(<MatchCard match={singles} category="Mid-level men's singles" />);
   expect(screen.getByText('Santos, Juan D.')).toBeTruthy();
   expect(screen.getByText('21')).toBeTruthy();
-  expect(screen.getByText('WON')).toBeTruthy();
+  expect(screen.getByText('Santos, Juan D.').classList.contains('text-muted-foreground')).toBe(false);
+  expect(screen.getByText('Reyes, Ana').classList.contains('text-muted-foreground')).toBe(true);
+  expect(screen.queryByText(/^(won|lost)$/i)).toBeNull();
   expect(screen.getByText(/MID-LEVEL MEN'S SINGLES \[QUARTERFINAL 1\]/i)).toBeTruthy();
   expect(screen.getByText('Court 1')).toBeTruthy();
   view.unmount();
 });
 
-it('shows games won with per-game scores and a LOST badge for best-of-3 doubles', () => {
+it('shows one column per game for best-of-3 and red-marks each game winner', () => {
   const view = render(<MatchCard match={{ ...doubles, mySide: 0 }} category="Men's doubles" />);
-  expect(screen.getAllByText('18-21 · 21-19 · 15-21')).toHaveLength(2);
-  expect(screen.getByText('LOST')).toBeTruthy();
-  expect(screen.getByText('WON')).toBeTruthy();
+  const columns = screen.getAllByLabelText('Points by game');
+  expect(columns).toHaveLength(2);
+  expect(columns[0].textContent).toBe('182115');
+  expect(columns[1].textContent).toBe('211921');
+  expect(view.container.querySelectorAll('.text-red-600')).toHaveLength(3);
+  for (const name of doubles.sides[0].rosterNames) {
+    expect(screen.getByText(name).classList.contains('text-muted-foreground')).toBe(true);
+  }
+  expect(screen.getByText('Reyes, Ana').classList.contains('text-muted-foreground')).toBe(false);
+  expect(screen.queryByText(/^(won|lost)$/i)).toBeNull();
   view.unmount();
 });
 
@@ -90,4 +99,15 @@ it('shows the next match teaser on the same court and hides it when none exists'
 it('formats placeholders with their label', () => {
   expect(formatNextSide('Winner of G3')).toBe('Winner of G3');
   expect(formatNextSide({ names: ['Bracket A - Top 1'], team: 'None' })).toBe('Bracket A - Top 1');
+});
+
+it('shows pickleball matches as upcoming or completed, never live', () => {
+  const upcoming = { ...singles, status: 'live', winnerSide: null, mySide: null, scores: [], outcomeType: null };
+  const view = render(<MatchCard match={upcoming} category="Pickleball doubles" sport="pickleball" />);
+  expect(view.getByText('UPCOMING')).toBeTruthy();
+  expect(view.queryByText('LIVE')).toBeNull();
+  expect(view.container.querySelector('.animate-pulse')).toBeNull();
+  view.unmount();
+  render(<MatchCard match={singles} category="Pickleball doubles" sport="pickleball" />);
+  expect(screen.getByText('COMPLETED')).toBeTruthy();
 });

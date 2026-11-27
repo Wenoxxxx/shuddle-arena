@@ -18,9 +18,21 @@ async function authorizePaymentFacility(models, user, payment) {
 
 /** Request handlers for resources; dependencies are injected for testing. */
 export function createResourcesController(models, connection) {
+  async function withCourtNames(rows) {
+    const courts = await models.courts.find({ _id: { $in: rows.map(row => row.courtId) } }).select('name').lean();
+    const names = new Map(courts.map(court => [String(court._id), court.name]));
+    return rows.map(row => ({ ...row, courtName: names.get(String(row.courtId)) ?? null }));
+  }
 
   return {
     getReviews: (req, res) => list(models.court_reviews, req.query.courtId ? { courtId: id.parse(req.query.courtId) } : {}, req, res),
+    getMyReviews: (req, res) => list(models.court_reviews, { playerId: req.user._id }, req, res, undefined, undefined, withCourtNames),
+    getReviewableBookings: async (req, res) => {
+      const playerId = req.user._id;
+      const reviewed = await models.court_reviews.distinct('bookingId', { playerId });
+      return list(models.bookings, { playerId, status: 'completed', _id: { $nin: reviewed } }, req, res,
+        'courtId startAt', { startAt: -1, _id: -1 }, withCourtNames);
+    },
     postReviews: async (req, res) => {
       const booking = await get(models.bookings, req.input.bookingId);
       if (!sameId(booking.playerId, req.user._id)) fail(403, 'FORBIDDEN', 'You can only review your own booking');
@@ -28,6 +40,16 @@ export function createResourcesController(models, connection) {
       const review = await models.court_reviews.create({ ...req.input, courtId: booking.courtId, playerId: req.user._id, helpfulVotes: 0 });
       recordActivity(models, { actorId: req.user._id, targetId: review._id, targetType: 'booking', action: 'review_created', reason: `Rated ${req.input.rating}/5` });
       res.status(201).json({ data: review });
+    },
+    updateReview: async (req, res) => {
+      const review = await models.court_reviews.findOneAndUpdate(
+        { _id: id.parse(req.params.id), playerId: req.user._id },
+        { $set: { rating: req.input.rating, comment: req.input.comment ?? '' } },
+        { new: true, runValidators: true },
+      );
+      if (!review) fail(404, 'NOT_FOUND', 'Review not found');
+      recordActivity(models, { actorId: req.user._id, targetId: review._id, targetType: 'booking', action: 'review_updated', reason: `Rated ${review.rating}/5` });
+      res.json({ data: review });
     },
     getNotifications: (req, res) => list(models.notifications, { userId: req.user._id }, req, res),
     getUnreadNotificationCount: async (req, res) => {
@@ -113,7 +135,7 @@ export function createResourcesController(models, connection) {
     getStaff: async (req, res) => {
       await facilityAccess(models, req.user);
       // shortcut: newest 100 staff only, add paging once an arena outgrows that
-      const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF } })
+      const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF }, status: { $ne: 'deleted' } })
         .select('email status profile.firstName profile.lastName profile.suffix staff createdAt').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
       res.json({ data: users.map(user => staffRow(user)) });
     },

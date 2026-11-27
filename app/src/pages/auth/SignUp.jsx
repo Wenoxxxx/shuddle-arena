@@ -357,7 +357,7 @@ export default function SignUp() {
               Create a password for <span className="font-medium text-brand-text">{pendingGoogle.email}</span> to finish your player account.
             </p>
           </div>
-          <form onSubmit={finishGoogle} className="auth-form">
+          <form onSubmit={finishGoogle} className="auth-form" noValidate>
             <SuffixField value={form.suffix} onChange={handleChange} />
             <PasswordField
               id="google-signup-password"

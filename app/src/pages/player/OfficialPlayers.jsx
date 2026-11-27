@@ -2,7 +2,8 @@ import InitialsAvatar from '../../components/profile/InitialsAvatar';
 import { comparePlayerNames, playerName } from '../../../../shared/player-name.mjs';
 import { ArrowLeft, ChevronDown, Shield, Users } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/card';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog';
@@ -90,7 +91,7 @@ function PlayerCard({ player, expanded, onToggle, onOpen }) {
 
 export default function OfficialPlayersPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useBack(`/player/tournaments/${id}`);
   const [rows, setRows] = useState(null);
   const [meta, setMeta] = useState(null);
   const [error, setError] = useState('');
@@ -137,16 +138,15 @@ export default function OfficialPlayersPage() {
 
   return (
     <Page>
-      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate(`/player/tournaments/${id}`)}>
+      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={goBack}>
         <ArrowLeft size={14} /> Back to tournament
       </Button>
       <PageHeader
         center
-        eyebrow={tournamentName || 'Tournament'}
         title="Tournament players"
         description={rows === null
           ? 'Loading players…'
-          : `Browse all ${players.length} participating players, view their events, or click a player to inspect their full profile.`}
+          : `${tournamentName ? `${tournamentName} · ` : ''}Browse all ${players.length} participating players, view their events, or click a player to inspect their full profile.`}
       />
 
       {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}

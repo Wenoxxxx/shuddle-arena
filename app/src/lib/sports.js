@@ -25,6 +25,7 @@ export const FORMAT_PRESETS = {
     { key: 'p15', label: 'One game to 15, win by 2 (25 min)', format: pickleball(15, 1, 25) },
     { key: 'p21', label: 'One game to 21, win by 2 (30 min)', format: pickleball(21, 1, 30) },
     { key: 'p11x3', label: 'Best of 3 to 11, win by 2 (45 min)', format: pickleball(11, 3, 45) },
+    { key: 'p11x5', label: 'Best of 5 to 11, win by 2 (75 min)', format: pickleball(11, 5, 75) },
   ],
 };
 
@@ -39,8 +40,7 @@ export function initialFormatsFor(sport) {
 
 const BASE_FORMATS = [
   { value: 'single_elimination', label: 'Single Elimination' },
-  { value: 'round_robin', label: 'Round Robin' },
-  { value: 'group_then_knockout', label: 'Round robin brackets → Knockout' },
+  { value: 'group_then_knockout', label: 'Round-robin brackets' },
 ];
 
 /** Category draw formats; double elimination is offered for pickleball only (the server enforces it too). */

@@ -58,7 +58,7 @@ export async function createApp({ connection, models, config }) {
   app.use('/api', tournamentRouter(models, connection, config, auth, limit(60 * 60000, 10)));
   app.use('/api', drawRouter(models, connection, auth));
   app.use('/api', schedulingRouter(models, connection, auth));
-  app.use('/api', umpireRouter(models, connection, auth));
+  app.use('/api', umpireRouter(models, connection, auth, config));
   app.use('/api', resultsRouter(models, connection, auth));
   app.use('/api', withdrawalRouter(models, connection, config, auth));
   app.use('/api', historyRouter(models, auth));

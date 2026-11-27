@@ -78,6 +78,16 @@ export async function setupDatabase(connection) {
   const blockCollection = connection.db.collection('court_blocks');
   const previousIndex = (await blockCollection.indexes()).find(i => i.name === 'matchId_1' && !i.sparse);
   if (previousIndex) await blockCollection.dropIndex(previousIndex.name);
+  // providerReference uniqueness used to cover failed proofs, blocking a repay with the
+  // same reference. The new partial index ignores failed proofs; drop the legacy one first.
+  const paymentIndexes = await connection.db.collection('payments').indexes().catch(() => []);
+  const legacyReference = paymentIndexes.find(i => i.name === 'providerReference_1' && !i.partialFilterExpression);
+  if (legacyReference) await connection.db.collection('payments').dropIndex('providerReference_1');
+  // Court-day uniqueness used to cover every assignment. Pool invites carry no court or
+  // day, so the unique index is now partial; drop the legacy full one first.
+  const umpireIndexes = await connection.db.collection('umpire_assignments').indexes().catch(() => []);
+  const legacyUmpire = umpireIndexes.find(i => i.name === 'tournamentCourtId_1_day_1' && (i.unique || !i.partialFilterExpression));
+  if (legacyUmpire) await connection.db.collection('umpire_assignments').dropIndex('tournamentCourtId_1_day_1');
   for (const { collection, keys, options } of indexes) {
     await connection.db.collection(collection).createIndex(keys, options);
   }

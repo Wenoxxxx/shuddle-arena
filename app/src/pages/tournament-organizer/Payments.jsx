@@ -13,10 +13,11 @@ import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import SearchInput from '../../components/shared/SearchInput';
 import StatusPill from '../../components/shared/StatusPill';
-import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
+import SubTabs from '../../components/shared/SubTabs';
+import { useUrlParams } from '../../hooks/use-url-params';
 import { paymentApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
-import { useConfirm } from '../../hooks/use-confirm';
+import PromptDialog from '../../components/shared/PromptDialog';
 import { PAYMENT_BUCKETS, paymentTone } from '../../lib/payments';
 import RefundsPanel from './RefundsPanel';
 
@@ -24,6 +25,7 @@ const PAGE_SIZE = 20;
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 const fmtDate = value => (value ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 const BUCKET_LABELS = { unpaid: 'Unpaid', to_verify: 'To verify', paid: 'Paid', expired: 'Expired' };
+const PAYMENT_PARAMS = { tab: 'all', category: '', q: '', page: 0 };
 
 export default function PaymentsPage() {
   const navigate = useNavigate();
@@ -32,20 +34,19 @@ export default function PaymentsPage() {
   const [rows, setRows] = useState(null);
   const [meta, setMeta] = useState(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useTabParam('tab', 'all');
+  const [{ tab, category: categoryId, q: search, page }, setParams] = useUrlParams(PAYMENT_PARAMS);
   const bucket = PAYMENT_BUCKETS.find(item => (item.value || 'all') === tab) ?? PAYMENT_BUCKETS[0];
-  const [categoryId, setCategoryId] = useState('');
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
+  const [query, setQuery] = useState(search);
   const [reloadKey, setReloadKey] = useState(0);
   const [manualBusyId, setManualBusyId] = useState('');
-  const [requestConfirm, confirmDialog] = useConfirm();
+  const [cashTarget, setCashTarget] = useState(null);
 
   useEffect(() => {
-    const timer = setTimeout(() => { setSearch(query.trim()); setPage(0); }, 300);
+    // Skip when the box already matches the URL, so a page restored by Back is not reset to the first page.
+    if (query.trim() === search) return undefined;
+    const timer = setTimeout(() => setParams({ q: query.trim(), page: 0 }), 300);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, search, setParams]);
 
   useEffect(() => {
     if (!tournamentId) return undefined;
@@ -74,16 +75,14 @@ export default function PaymentsPage() {
   const totals = meta?.totals;
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
   const categoryOptions = [{ value: '', label: 'All categories' }, ...(meta?.categories ?? []).map(category => ({ value: category.id, label: category.label }))];
-  async function recordCash(row) {
-    const reference = window.prompt(`Optional cash receipt/reference for ${row.entryCode || row.players.join(' & ')}. Leave blank if none.`);
-    if (reference === null) return;
-    if (!await requestConfirm({ title: 'Record cash payment?', message: `Confirm receiving ${money(row.amount)} cash in person? This marks the entry paid and cannot be undone.`, confirmLabel: 'Record payment' })) return;
+  async function recordCash(row, reference) {
     setManualBusyId(row.id);
     try {
       await paymentApi.recordManualCash({
         registrationId: row.id,
-        ...(reference.trim() ? { reference: reference.trim() } : {}),
+        ...(reference ? { reference } : {}),
       });
+      setCashTarget(null);
       toast.success('Cash payment recorded. Entry activated and players notified.');
       setRows(null);
       setReloadKey(key => key + 1);
@@ -113,7 +112,7 @@ export default function PaymentsPage() {
     return (
       <Page>
         <PageHeader title="Payments" description="Record manual refunds for withdrawn, left-out or cancelled entries. Decisions are final." />
-        <SubTabs tabs={statusTabs} value="refunds" onChange={value => { setTab(value); setPage(0); }} label="Payment sections" />
+        <SubTabs tabs={statusTabs} value="refunds" onChange={value => setParams({ tab: value, page: 0 })} label="Payment sections" />
         <RefundsPanel />
       </Page>
     );
@@ -130,7 +129,18 @@ export default function PaymentsPage() {
 
   return (
     <Page>
-      {confirmDialog}
+      {cashTarget && (
+        <PromptDialog
+          title="Record cash payment?"
+          message={`Confirm receiving ${money(cashTarget.amount)} cash in person for ${cashTarget.entryCode || cashTarget.players.join(' & ')}? This marks the entry paid and cannot be undone.`}
+          fieldLabel="Cash receipt / reference"
+          placeholder="Optional"
+          confirmLabel="Record payment"
+          busy={Boolean(manualBusyId)}
+          onClose={() => { if (!manualBusyId) setCashTarget(null); }}
+          onConfirm={reference => recordCash(cashTarget, reference)}
+        />
+      )}
       <PageHeader
         title="Payments"
         description="Verify entry payments for your current tournament. Only confirmed payments count toward collected totals."
@@ -174,14 +184,14 @@ export default function PaymentsPage() {
             <SubTabs
               tabs={statusTabs}
               value={bucket.value || 'all'}
-              onChange={value => { setTab(value); setPage(0); }}
+              onChange={value => setParams({ tab: value, page: 0 })}
               label="Payment status"
             />
             <div className="w-full sm:w-64">
               <FormSelect
                 label="Category"
                 value={categoryId}
-                onValueChange={value => { setCategoryId(value); setPage(0); }}
+                onValueChange={value => setParams({ category: value, page: 0 })}
                 options={categoryOptions}
               />
             </div>
@@ -224,7 +234,7 @@ export default function PaymentsPage() {
                     <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
                       {row.status === 'unpaid' && <Button
                         size="sm" variant="outline" disabled={Boolean(manualBusyId)}
-                        onClick={() => recordCash(row)}
+                        onClick={() => setCashTarget(row)}
                       >
                         {manualBusyId === row.id ? 'Recording…' : 'Record cash'}
                       </Button>}
@@ -249,8 +259,8 @@ export default function PaymentsPage() {
                 page={page}
                 pageCount={pageCount}
                 label={`Page ${page + 1} of ${pageCount}`}
-                onPrev={() => setPage(current => Math.max(0, current - 1))}
-                onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
+                onPrev={() => setParams(current => ({ page: Math.max(0, current.page - 1) }))}
+                onNext={() => setParams(current => ({ page: Math.min(pageCount - 1, current.page + 1) }))}
               />
             </div>
           )}

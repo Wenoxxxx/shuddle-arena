@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -7,7 +8,7 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import {
   BracketSection, Placements, ResultsState, StandingsTables, useCategoryResults,
 } from '../../components/tournament/CategoryResults';
-import { drawApi, resultsApi } from '../../lib/api';
+import { drawApi, pageErrorMessage, resultsApi } from '../../lib/api';
 
 function PlayerMatch({ match }) {
   return (
@@ -21,6 +22,7 @@ function PlayerMatch({ match }) {
 
 export default function TournamentDraw() {
   const { id } = useParams();
+  const goBack = useBack(`/player/tournaments/${id}`);
   const [search, setSearch] = useSearchParams();
   const categoryId = search.get('categoryId') ?? '';
   const [tab, setTab] = useTabParam('tab', 'standings');
@@ -39,7 +41,7 @@ export default function TournamentDraw() {
     let active = true;
     drawApi.player(id, categoryId)
       .then(result => { if (active) setDraw(result?.data ?? null); })
-      .catch(failure => { if (active) setDrawError(failure.message); });
+      .catch(failure => { if (active) setDrawError(pageErrorMessage(failure)); });
     return () => { active = false; };
   }, [id, categoryId]);
 
@@ -64,9 +66,9 @@ export default function TournamentDraw() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Tournament" title={data?.tournament.name ?? 'Standings and bracket'} description={data?.category.label ?? ''} />
+      <PageHeader title={data?.tournament.name ?? 'Standings and bracket'} description={data?.category.label ?? ''} />
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <Link to={`/player/tournaments/${id}`} className="text-sm font-medium text-brand-accent hover:underline">Back to tournament</Link>
+        <button type="button" onClick={goBack} className="text-sm font-medium text-brand-accent hover:underline">Back to tournament</button>
         {categories.length > 1 && (
           <label className="grid min-w-0 gap-1 text-sm font-medium">Category
             <select className="h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-3 text-sm" value={categoryId}

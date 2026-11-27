@@ -12,7 +12,7 @@ import { manilaDateTime, manilaDayKey } from '../src/services/manila-time.js';
 
 // ── Pure standings: BWF ranking chain ──────────────────────────────────────
 
-const ONE_GAME = { pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [], walkoverPointCredit: null };
+const ONE_GAME = { pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [] };
 const BEST_OF_THREE = { ...ONE_GAME, gamesPerMatch: 3 };
 let clockMs = Date.UTC(2026, 0, 1);
 const entry = (id, extra = {}) => ({ _id: id, name: id, team: 'None', playerIds: [`p-${id}`], createdAt: new Date(clockMs += 1000), ...extra });
@@ -111,7 +111,7 @@ describe('standings ranking (pure, deterministic)', () => {
     assert.deepEqual(order(seeded), ['A-LATER', 'LATE-ID-Z']);
   });
 
-  it('walkover uses the configurable credit per game needed; odd bracket completes with three matches', () => {
+  it('credits the round point target per game needed and completes an odd bracket with three matches', () => {
     const entries = ['A', 'B', 'C'].map(id => entry(id));
     const walkover = { ...played('A', 'B', []), outcomeType: 'WALKOVER', winnerRegistrationId: 'A', score: { sets: [], walkover: true } };
     const matches = [walkover, played('B', 'C', [[21, 10], [21, 10]]), played('C', 'A', [[21, 10], [21, 10]])];
@@ -121,10 +121,6 @@ describe('standings ranking (pure, deterministic)', () => {
     assert.equal(rowA.gamesWon, 2);
     assert.equal(standard.complete, true);
     assert.equal(standard.provisional, false);
-    const custom = buildStandings({
-      entries, matches, settings: { ...BEST_OF_THREE, walkoverPointCredit: { winnerPoints: 11, loserPoints: 3 } },
-    })[0];
-    assert.equal(custom.standings.find(row => row.entryId === 'B').pointsFor, 6 + 42);
     const partial = buildStandings({ entries, matches: matches.slice(0, 2).concat({ ...matches[2], status: 'scheduled', outcomeType: null, winnerRegistrationId: null }), settings: BEST_OF_THREE })[0];
     assert.equal(partial.provisional, true);
   });
@@ -184,7 +180,7 @@ const seeded = seed => {
   return max => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state % max; };
 };
 
-async function setup({ format = 'group_then_knockout', count = 7, numGroups = 3, qualifyPerGroup = 1 } = {}) {
+async function setup({ format = 'group_then_knockout', count = 12, qualifyPerGroup = 1 } = {}) {
   const day = manilaDayKey(new Date());
   const manager = await account({ firstName: 'Manager', role: 'manager' });
   const outsider = await account({ firstName: 'Outsider', role: 'manager' });
@@ -196,7 +192,7 @@ async function setup({ format = 'group_then_knockout', count = 7, numGroups = 3,
   await models.tournament_organizers.create({ tournamentId: tournament._id, userId: manager._id, role: 'main', status: 'active' });
   const category = await models.tournament_categories.create({
     tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 16, format,
-    ...(format === 'group_then_knockout' ? { numGroups, qualifyPerGroup } : {}),
+    ...(format === 'group_then_knockout' ? { qualifyPerGroup } : {}),
   });
   const players = [];
   const entries = [];
@@ -227,15 +223,14 @@ const reload = id => models.matches.findById(id).lean();
 const knockout = categoryId => models.matches.find({ categoryId, stage: 'knockout' }).sort({ roundNo: 1, position: 1 }).lean();
 
 describe('results flow (database)', () => {
-  it('keeps "Bracket X - Top 1" placeholders until a bracket is complete, then advances through byes', async () => {
+  it('resolves qualifier slots once all brackets finish, then advances the point-difference bye', async () => {
     const ctx = await setup();
     let view = await ctx.results.categoryView(ctx.manager, ctx.tournament._id, ctx.category._id);
     assert.equal(view.brackets.length, 3);
     assert.deepEqual(view.brackets.map(item => item.label), ['Bracket A', 'Bracket B', 'Bracket C']);
     const firstRound = view.knockout.rounds[0].matches;
     const labels = firstRound.flatMap(match => match.sides.map(side => side.label));
-    assert.ok(labels.every(label => /^Bracket [ABC] - Top 1$|^BYE$/.test(label)), labels.join(','));
-    assert.ok(!labels.some(label => /Top 2/.test(label)));
+    assert.ok(labels.every(label => /^Qualifier slot [123]$|^BYE$/.test(label)), labels.join(','));
     assert.equal(labels.filter(label => label === 'BYE').length, 1);
     assert.equal(view.knockout.rounds[1].matches[0].sides.some(side => /^Winner of G\d$/.test(side.label)), true);
     assert.equal(firstRound.filter(match => match.status !== 'bye').every(match => match.gameNumber), true);
@@ -245,7 +240,7 @@ describe('results flow (database)', () => {
     for (const match of bracketA.slice(0, -1)) await record(ctx, match);
     view = await ctx.results.categoryView(ctx.manager, ctx.tournament._id, ctx.category._id);
     assert.equal(view.brackets[0].provisional, true);
-    assert.ok(!(await knockout(ctx.category._id)).some(match => match.sourceGroupA === 'A' && match.entryA));
+    assert.ok((await knockout(ctx.category._id)).every(match => !match.entryA && !match.entryB));
 
     for (const match of groups.filter(item => !bracketA.slice(0, -1).some(done => String(done._id) === String(item._id)))) {
       await record(ctx, match);
@@ -259,6 +254,9 @@ describe('results flow (database)', () => {
     const bye = roundOne.find(match => match.status === 'bye');
     const final = ko.find(match => match.roundNo === 2);
     const byeEntry = String(bye.entryA ?? bye.entryB);
+    const expectedBye = view.brackets.flatMap(item => item.standings.slice(0, 1))
+      .sort((left, right) => right.pointDifference - left.pointDifference || right.pointsFor - left.pointsFor)[0];
+    assert.equal(byeEntry, expectedBye.entryId);
     assert.ok([final.entryA, final.entryB].map(String).includes(byeEntry), 'bye winner advanced into the final');
     assert.ok(await models.admin_audit.exists({ targetId: final._id, action: 'knockout_slot_updated' }));
 

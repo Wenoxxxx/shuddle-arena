@@ -71,6 +71,13 @@ export async function memberDirectory(models, { page, limit, q }, now = new Date
       lastVisitAt: { $max: { $cond: [visited, '$startAt', null] } },
       nextBookingAt: { $min: { $cond: [{ $and: [{ $in: ['$status', ['pending', 'confirmed']] }, { $gt: ['$startAt', now] }] }, '$startAt', null] } },
     } },
+    // Bookings outlive a deleted account; the directory lists only people who still have one.
+    { $lookup: {
+      from: 'users', localField: '_id', foreignField: '_id', as: 'account',
+      pipeline: [{ $match: { status: { $ne: 'deleted' } } }, { $project: { _id: 1 } }],
+    } },
+    { $match: { 'account.0': { $exists: true } } },
+    { $unset: 'account' },
     { $sort: { lastVisitAt: -1, bookings: -1, _id: 1 } },
     { $facet: {
       rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
@@ -82,7 +89,7 @@ export async function memberDirectory(models, { page, limit, q }, now = new Date
     .select('profile.firstName profile.lastName profile.suffix').lean();
   const names = new Map(players.map(player => [String(player._id), playerName(player.profile)]));
   return {
-    data: result.rows.map(({ _id, ...row }) => ({ playerId: _id, name: names.get(String(_id)) || 'Deleted player', ...row })),
+    data: result.rows.map(({ _id, ...row }) => ({ playerId: _id, name: names.get(String(_id)) || 'Player', ...row })),
     meta: { page, limit, total: result.total[0]?.count ?? 0, active: result.active[0]?.count ?? 0 },
   };
 }
@@ -157,7 +164,7 @@ async function reserveSlot(models, session, user, input, walkIn) {
     amount: slotPrice(court, durationMinutes),
     paymentStatus: 'unpaid', ...who,
   }], { session });
-  if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
+  if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id }, actionUrl: '/player/bookings' }], { session });
   return created;
 }
 

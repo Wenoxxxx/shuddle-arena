@@ -21,6 +21,7 @@ const SOURCE_LABELS = {
   late_entry: 'Late entry left out of the draw',
   tournament_cancelled: 'Tournament cancelled',
   organizer_cancelled: 'Cancelled by organizer',
+  category_cancelled: 'Category cancelled',
 };
 const displayName = user => playerName(user?.profile) || 'Player';
 

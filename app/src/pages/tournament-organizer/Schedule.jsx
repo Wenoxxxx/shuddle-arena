@@ -97,7 +97,7 @@ export default function SchedulePage() {
   const [affectedMatches, setAffectedMatches] = useState([]);
 
   const load = useCallback(async () => {
-    if (!tournamentId) return;
+    if (!tournamentId) { setLoading(false); return; }
     try {
       const result = await schedulingApi.manager(tournamentId, { page, limit: PAGE_SIZE });
       setSchedule(result?.data ?? null);
@@ -107,9 +107,9 @@ export default function SchedulePage() {
   }, [tournamentId, page]);
 
   useEffect(() => {
-    if (!tournamentId) return undefined;
     let active = true;
     async function loadCourts() {
+      if (!tournamentId) { if (active) setLoading(false); return; }
       setLoading(true);
       try {
         const result = await apiRequest('/courts');
@@ -137,6 +137,8 @@ export default function SchedulePage() {
   }, [tab, tournamentId, page]);
 
   const currentTournament = current?.tournament ?? null;
+  // Keep showing the loaded schedule while paging; the skeleton is for the first load only.
+  const showSkeleton = loading && !schedule;
   const courtMap = useMemo(() => new Map((schedule?.courts ?? []).map(court => [
     String(court.courtListingId ?? court._id), court,
   ])), [schedule]);
@@ -165,7 +167,20 @@ export default function SchedulePage() {
     finally { setBusy(false); }
   }
 
-  async function act(action, payload) {    if (!schedule || !tournamentId) return;
+  async function act(action, payload) {
+    if (!schedule || !tournamentId) return;
+    const confirmation = {
+      generate: ['Generate schedule?', 'Place the matches into the available court slots.', 'Generate schedule'],
+      remaining: ['Schedule remaining matches?', 'Place the unscheduled matches into the available court slots.', 'Schedule matches'],
+      publish: ['Publish the schedule?', 'Make the schedule visible to the players.', 'Publish schedule'],
+      addCourt: ['Add this court?', 'Add the court and its availability to the tournament.', 'Add court'],
+      edit: ['Save this match time?', 'Update the match’s scheduled court and time.', 'Save match'],
+      swap: ['Swap these matches?', 'Exchange the scheduled court and time of both selected matches.', 'Swap matches'],
+    }[action];
+    if (confirmation) {
+      const [title, message, confirmLabel] = confirmation;
+      if (!await requestConfirm({ title, message, confirmLabel })) return;
+    }
     setBusy(true);
     try {
       let response;
@@ -221,7 +236,7 @@ export default function SchedulePage() {
         {loadError && <p className="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
           {loadError}<Button size="sm" variant="outline" onClick={() => { setLoading(true); load(); }}>Retry</Button>
         </p>}
-        {loading ? <Skeleton role="status" aria-label="Loading schedule" className="h-64 w-full" /> : !schedule ? null : (
+        {showSkeleton ? <Skeleton role="status" aria-label="Loading schedule" className="h-64 w-full" /> : !schedule ? null : (
           <>
             {tab === 'generate' && <Card>
               <CardHeader><CardTitle>Generate schedule</CardTitle></CardHeader>
@@ -236,12 +251,12 @@ export default function SchedulePage() {
                   <Button variant="outline" disabled={busy || !schedule.meta.total || conflictsCount > 0 || (unscheduledCount ?? 0) > 0 || Boolean(schedule.tournament.schedulePublishedAt)}
                     onClick={() => act('publish')}>{schedule.tournament.schedulePublishedAt ? 'Published' : 'Publish schedule'}</Button>
                 </div>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm tabular-nums text-muted-foreground">
                   {schedule.tournament.schedulePublishedAt ? 'Players can now view this schedule.' : `${schedule.meta.total} matches · ${conflictsCount} conflict warnings.`}
                 </p>
                 {(unscheduledCount ?? 0) > 0 && !schedule.tournament.schedulePublishedAt && (
                   <div role="alert" className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
-                    <p className="font-semibold text-destructive">{unscheduledCount} match{unscheduledCount === 1 ? '' : 'es'} still need{unscheduledCount === 1 ? 's' : ''} a time — publishing is blocked until every match is placed.</p>
+                    <p className="text-balance font-semibold tabular-nums text-destructive">{unscheduledCount} match{unscheduledCount === 1 ? '' : 'es'} still need{unscheduledCount === 1 ? 's' : ''} a time — publishing is blocked until every match is placed.</p>
                     {unscheduled.length > 0 && <ul className="list-disc space-y-0.5 pl-5 text-destructive">
                       {unscheduled.map(item => <li key={String(item.id)} className="break-words">{item.round} · {item.number} — {item.reason}</li>)}
                     </ul>}
@@ -257,8 +272,7 @@ export default function SchedulePage() {
                 <p className="text-sm text-muted-foreground">Schedule shown in Asia/Manila time. Locked times stay fixed during regeneration.</p>
                 {selectedMatches.length === 2 && <Button variant="outline" disabled={busy} onClick={() => act('swap')}>Swap selected matches</Button>}
               </div>
-              {matches.length === 0 ? <p className="text-sm text-muted-foreground">No drawn matches on this page.</p> : (
-                <div className="space-y-2">
+              {matches.length === 0 ? <p className="text-sm text-muted-foreground">No drawn matches on this page.</p> : (                <div className="space-y-2">
                   {matches.map(match => {
                     const checked = selectedMatches.includes(String(match._id));
                     return <MatchCard key={match._id} match={{ ...match, mySide: null }} category={match.category} selected={checked}>
@@ -272,8 +286,9 @@ export default function SchedulePage() {
                         {match.status === 'scheduled' && <Button size="sm" variant="outline" onClick={() => startEdit(match)}>Move / lock</Button>}
                       </div>
                         {editing === String(match._id) && (
-                          <form className="grid min-w-0 gap-2 sm:max-w-sm sm:grid-cols-2" onSubmit={event => {
+                          <form className="grid min-w-0 gap-2 sm:max-w-sm sm:grid-cols-2" noValidate onSubmit={event => {
                             event.preventDefault();
+                            if (!form.courtId || !form.date || !form.startTime) { toast.error('Choose a court, date and start time'); return; }
                             act('edit', { matchId: String(match._id), ...form });
                           }}>
                             <div className="sm:col-span-2"><EditLockNotice lock={matchLock} /></div>
@@ -282,12 +297,12 @@ export default function SchedulePage() {
                               <option value="">Choose court</option>
                               {schedule.courts.filter(item => item.status === 'active').map(item => <option key={item._id} value={item._id}>{item.name}</option>)}
                             </select>
-                            <Input type="date" required value={form.date} onChange={event => setForm(value => ({ ...value, date: event.target.value }))} />
-                            <Input type="time" required value={form.startTime} onChange={event => setForm(value => ({ ...value, startTime: event.target.value }))} />
+                            <DatePicker label="Match date" required value={form.date} onChange={date => setForm(value => ({ ...value, date }))} />
+                            <Input aria-label="Match start time" type="time" required value={form.startTime} onChange={event => setForm(value => ({ ...value, startTime: event.target.value }))} />
                             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.locked}
                               onChange={event => setForm(value => ({ ...value, locked: event.target.checked }))} />Lock time</label>
                             <div className="flex gap-2 sm:col-span-2">
-                              <Button size="sm" disabled={busy || !matchLock.canEdit}>Save</Button>
+                              <Button type="submit" size="sm" disabled={busy || !form.date || !matchLock.canEdit}>Save</Button>
                               <Button size="sm" type="button" variant="outline" onClick={() => setEditing('')}>Cancel</Button>
                             </div>
                           </form>
@@ -296,7 +311,7 @@ export default function SchedulePage() {
                   })}
                 </div>
               )}
-              <PagerRow page={page} total={schedule.meta.total} onChange={value => { setLoading(true); setPage(value); }} />
+              <PagerRow page={page} total={schedule.meta.total} onChange={value => setPage(value)} />
             </>}
 
             {tab === 'conflicts' && <>
@@ -332,7 +347,7 @@ export default function SchedulePage() {
                   </CardContent></Card>
                 </div>
               )}
-              <PagerRow page={page} total={conflictsCount} onChange={value => { setLoading(true); setPage(value); }} />
+              <PagerRow page={page} total={conflictsCount} onChange={value => setPage(value)} />
             </>}
 
             {tab === 'courts' && <>

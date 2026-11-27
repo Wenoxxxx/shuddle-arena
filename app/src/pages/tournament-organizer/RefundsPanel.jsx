@@ -36,6 +36,14 @@ function DecisionForm({ refund, onDone }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (decision === 'refunded' && (!Number(amount) || Number(amount) <= 0 || !reference.trim())) {
+      toast.error('Enter the refunded amount and transfer reference');
+      return;
+    }
+    if (decision === 'denied' && !note.trim()) {
+      toast.error('Enter the reason for denying');
+      return;
+    }
     const label = decision === 'refunded' ? `Record a refund of ${money(amount)}?` : 'Deny this refund?';
     if (!await requestConfirm({ title: decision === 'refunded' ? 'Record refund?' : 'Deny refund?', message: `${label} This decision is final and cannot be edited.`, confirmLabel: decision === 'refunded' ? 'Record refund' : 'Deny refund', tone: 'danger' })) return;
     const form = new FormData();
@@ -60,7 +68,7 @@ function DecisionForm({ refund, onDone }) {
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-3">
+    <form onSubmit={submit} className="grid gap-3" noValidate>
       {confirmDialog}
       <EditLockNotice lock={lock} />
       <FormSelect label="Decision" value={decision} onValueChange={setDecision}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { bookingApi } from '../../lib/api';
 import BookingDialog from './BookingDialog';
 
@@ -35,6 +35,9 @@ describe('booking dialog slot conflicts', () => {
     const reason = screen.getByLabelText('Cancel booking');
     fireEvent.change(reason, { target: { value: 'Rain' } });
     fireEvent.keyDown(reason, { key: 'Enter' });
+    const confirmation = await screen.findByRole('dialog', { name: 'Cancel this booking?' });
+    expect(bookingApi.cancel).not.toHaveBeenCalled();
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel booking' }));
     await waitFor(() => expect(bookingApi.cancel).toHaveBeenCalledWith('b1', 'Rain'));
     expect(bookingApi.reschedule).not.toHaveBeenCalled();
   });

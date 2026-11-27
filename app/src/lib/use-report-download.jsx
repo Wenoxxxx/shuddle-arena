@@ -4,7 +4,7 @@ import { useAuth } from '../app/auth';
 import { preparedByLabel } from './pdf-report';
 import { saveReportToDrive } from './report-drive';
 
-/** Pages call requestDownload to ask whether to download too, or saveToDrive to skip the prompt. */
+/** Pages call requestDownload to ask whether to download too, or saveToDrive to skip the prompt; `onSaved` runs after the prompt saves. */
 export function useReportDownload() {
   // Every report PDF names the signed-in user who generated it, for accountability.
   const preparedBy = preparedByLabel(useAuth().currentUser);
@@ -12,11 +12,12 @@ export function useReportDownload() {
   const [notice, setNotice] = useState(null);
 
   const choose = async mode => {
-    const options = pending;
+    const { onSaved, ...options } = pending ?? {};
     setPending(null);
     if (mode === 'cancel') return;
     // `at` tells pages a new save finished even when the message repeats.
     setNotice({ ...await saveReportToDrive(options, { keepLocal: mode === 'both' }), at: Date.now() });
+    onSaved?.();
   };
 
   const dialog = pending && (

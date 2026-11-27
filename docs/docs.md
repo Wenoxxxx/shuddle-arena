@@ -95,7 +95,7 @@ Pickleball scoring, as implemented in the pickleball engine (`SPORTS`, `API`):
 - Doubles score called as serving score – receiving score – server number, starting at `0-0-2`; Server 1 → Server 2 → side-out.
 - The server stands on the right when the serving side’s score is even and on the left when odd.
 - Timeouts per team per game default to 2 (configurable 0–5) and do not carry over.
-- A walkover credits the winner one full game per game needed at the round’s point target (for example 11-0 in a game to 11, or 2 games of 15-0 in a best of three) instead of badminton’s 21-0, unless the organizer saves a fixed credit (`server/src/services/scoring.js` `walkoverCredit`, `API`).
+- A walkover credits the winner the round’s point target to zero for each game needed to win, such as 11-0 in a single game to 11 or two games of 15-0 in a best-of-three match (`server/src/services/scoring.js` `walkoverCredit`, `API`).
 - The umpire scoreboard offers Point, Fault, Timeout and Undo; the public live view shows the current call, serving side and server number.
 - A rules page for players covers scoring, serving, the two-bounce rule and the kitchen (non-volley zone) (`APP`, `/player/pickleball-rules`).
 
@@ -197,7 +197,7 @@ Definitions are taken from the project glossary and domain primer where availabl
 - **Two-bounce rule** — in pickleball, the serve and its return must each bounce once before players may volley (`APP`, pickleball rules page).
 - **TTL** — time-to-live; used for sessions, signed document links, edit locks and invitations (`API`, `SERVER`).
 - **Umpire** — the person who scores a match on the court (`BADMINTON`).
-- **Walkover / default** — win because the opponent did not show up (`BADMINTON`). The points credited per game come from the tournament’s `walkoverPointCredit`; when it is unset (`null`), badminton credits 21-0 and pickleball credits one full game at the round’s target (`SERVER`, `API`).
+- **Walkover / default** — win because the opponent did not show up. Each game needed to win is credited at the round’s point target to zero, such as 21-0 or 31-0 in badminton (`SERVER`, `API`).
 - **Zod** — schema-validation library used for bodies, params, query values and environment configuration (`SERVER`, `API`).
 
 ---
