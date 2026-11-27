@@ -643,7 +643,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!tournament || ['cancelled', 'postponed', 'completed'].includes(tournament.status)) {
         fail(409, 'CONFLICT', 'Tournament is no longer accepting umpire assignments');
       }
-      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).lean();
+      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player' }).lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       return getEligibility(models, tournament, court, playerId, day);
     },
@@ -652,7 +652,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       await tournamentAccess(models, user, tournamentId);
       const regex = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       const filter = {
-        status: 'active', roles: 'player', managed: { $ne: true },
+        status: 'active', roles: 'player',
         $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.suffix': regex }, { 'profile.team': regex }],
       };
       const users = await models.users.find({
@@ -707,7 +707,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (['cancelled', 'postponed', 'completed'].includes(tournament.status)) {
         fail(409, 'CONFLICT', 'Tournament is no longer accepting umpire assignments');
       }
-      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player', managed: { $ne: true } }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
+      const player = await models.users.findOne({ _id: playerId, status: 'active', roles: 'player' }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       if ((!tournamentCourtId && day) || (tournamentCourtId && !day)) {
         fail(422, 'VALIDATION_ERROR', 'Choose both a court and a day, or neither for a pool invite');
@@ -819,7 +819,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const court = await models.tournament_courts.findById(previous.tournamentCourtId).lean();
       if (!court) fail(404, 'NOT_FOUND', 'Tournament court not found');
       const nextPlayerId = playerId ?? previous.playerId;
-      const player = await models.users.findOne({ _id: nextPlayerId, status: 'active', roles: 'player', managed: { $ne: true } })
+      const player = await models.users.findOne({ _id: nextPlayerId, status: 'active', roles: 'player' })
         .select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.team').lean();
       if (!player) fail(404, 'NOT_FOUND', 'Registered player not found');
       const samePlayer = sameId(nextPlayerId, previous.playerId);
