@@ -57,6 +57,20 @@ describe('dashboard header notifications', () => {
     expect(screen.getByTestId('unread-dot')).toBeTruthy();
   });
 
+  it('marks an informational notice read, drops the dot at once and closes the menu', async () => {
+    vi.spyOn(notificationApi, 'unreadCount').mockResolvedValue({ data: { count: 1 } });
+    vi.spyOn(notificationApi, 'list').mockResolvedValue({ data: [{ _id: 'n1', title: 'Google sign-in is available', message: 'x', readAt: null, related: {} }] });
+    let settle;
+    const markRead = vi.spyOn(notificationApi, 'markRead').mockReturnValue(new Promise(resolve => { settle = resolve; }));
+    renderHeader();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Google sign-in is available/ }));
+    expect(markRead).toHaveBeenCalledWith('n1');
+    expect(screen.queryByRole('heading', { name: 'Notifications' })).toBeNull();
+    expect(screen.queryByTestId('unread-dot')).toBeNull();
+    settle({});
+  });
+
   it('hides the dot when nothing is unread', async () => {
     const count = vi.spyOn(notificationApi, 'unreadCount').mockResolvedValue({ data: { count: 0 } });
     renderHeader();

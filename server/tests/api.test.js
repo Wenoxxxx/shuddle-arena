@@ -801,6 +801,9 @@ describe('HTTP and authentication', () => {
     assert.equal(String(notice.related.bookingId), String(booking._id));
     assert.equal((await other.agent.get('/api/notifications/unread-count').expect(200)).body.data.count, 0);
     await player.agent.patch(`/api/notifications/${notice._id}`).send({ read: true }).expect(200);
+    // A second click on the same notice is harmless; another user cannot touch it.
+    await player.agent.patch(`/api/notifications/${notice._id}`).send({ read: true }).expect(200);
+    await other.agent.patch(`/api/notifications/${notice._id}`).send({ read: true }).expect(404);
     assert.equal((await player.agent.get('/api/notifications/unread-count').expect(200)).body.data.count, 0);
     // Superadmin account changes stay private: nobody else is notified.
     await admin.agent.patch(`/api/admin/users/${other.user._id}`).send({ status: 'suspended', reason: 'Policy review' }).expect(200);

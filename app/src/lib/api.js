@@ -36,6 +36,11 @@ export async function apiRequest(path, { method = 'GET', body, signal, contentTy
   return payload;
 }
 
+/** Message for a page whose record failed to load; a deleted record (often opened from a notification) reads as gone, not broken. */
+export function pageErrorMessage(error) {
+  return error?.status === 404 ? 'This page is no longer available.' : error?.message;
+}
+
 export const authApi = {
   googleUrl: role => `${API_URL}/auth/google${role ? `?role=${encodeURIComponent(role)}` : ''}`,
   googleStatus: () => apiRequest('/auth/google/status'),

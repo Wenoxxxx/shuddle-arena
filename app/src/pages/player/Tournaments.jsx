@@ -10,7 +10,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import EntryForm from '../../components/entry/EntryForm';
-import { tournamentApi, verificationApi } from '../../lib/api';
+import { pageErrorMessage, tournamentApi, verificationApi } from '../../lib/api';
 import VerificationStatus from '../../components/verification/VerificationStatus';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -54,7 +54,7 @@ export function PlayerTournamentDetail() {
     let active = true;
     tournamentApi.get(id)
       .then(res => { if (active) { setTournament(res?.data ?? null); setLoading(false); } })
-      .catch(e => { if (active) { setError(e.message); setLoading(false); } });
+      .catch(e => { if (active) { setError(pageErrorMessage(e)); setLoading(false); } });
     return () => { active = false; };
   }, [id]);
 
