@@ -1,15 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom';
 import ConfirmDialog from '../components/shared/ConfirmDialog';
 import { inPageStepState } from './use-url-step';
 
 let nextDialogId = 0;
+
+const DEFAULTS = { confirmLabel: 'Confirm', cancelLabel: 'Keep', tone: 'accent' };
+
+const dialogProps = pending => ({
+  open: Boolean(pending),
+  title: pending?.title ?? 'Are you sure?',
+  message: pending?.message ?? '',
+  confirmLabel: pending?.confirmLabel,
+  cancelLabel: pending?.cancelLabel,
+  tone: pending?.tone,
+});
 
 /**
  * `const [requestConfirm, confirmDialog] = useConfirm()` then render `{confirmDialog}`.
  * The open dialog has its own history entry, so the browser's Back closes it (as "Keep") instead of leaving the page.
  */
 export function useConfirm() {
+  // Outside a router (components rendered alone in unit tests) there is no history to use, so the dialog only
+  // lives in state. A mounted component never moves in or out of a router, so the choice keeps hook order stable.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- see above
+  return useInRouterContext() ? useHistoryConfirm() : useLocalConfirm();
+}
+
+function useLocalConfirm() {
+  const [pending, setPending] = useState(null);
+  const request = useCallback(options => new Promise(resolve => {
+    setPending({ ...DEFAULTS, ...options, resolve });
+  }), []);
+  const settle = value => {
+    setPending(current => {
+      current?.resolve(value);
+      return null;
+    });
+  };
+  return [request, <ConfirmDialog {...dialogProps(pending)} onClose={() => settle(false)} onConfirm={() => settle(true)} />];
+}
+
+function useHistoryConfirm() {
   const [pending, setPending] = useState(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -20,7 +52,7 @@ export function useConfirm() {
     nextDialogId += 1;
     const id = `confirm-${nextDialogId}`;
     open.current = { id, resolve, result: false, shown: false };
-    setPending({ confirmLabel: 'Confirm', cancelLabel: 'Keep', tone: 'accent', ...options });
+    setPending({ ...DEFAULTS, ...options });
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
       state: inPageStepState(location.state, { confirmDialog: id }),
     });
@@ -53,17 +85,5 @@ export function useConfirm() {
     else finish();
   };
 
-  const dialog = (
-    <ConfirmDialog
-      open={Boolean(pending)}
-      title={pending?.title ?? 'Are you sure?'}
-      message={pending?.message ?? ''}
-      confirmLabel={pending?.confirmLabel}
-      cancelLabel={pending?.cancelLabel}
-      tone={pending?.tone}
-      onClose={() => settle(false)}
-      onConfirm={() => settle(true)}
-    />
-  );
-  return [request, dialog];
+  return [request, <ConfirmDialog {...dialogProps(pending)} onClose={() => settle(false)} onConfirm={() => settle(true)} />];
 }
