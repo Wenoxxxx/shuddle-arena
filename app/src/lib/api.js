@@ -68,6 +68,8 @@ export const integrationApi = {
   resetDefaults: () => apiRequest('/auth/integrations/reset-defaults', { method: 'POST' }),
   verifyOtp: code => apiRequest('/auth/integrations/verify-otp', { method: 'POST', body: { code } }),
   verifyPin: pin => apiRequest('/auth/integrations/verify-pin', { method: 'POST', body: { pin } }),
+  pinStatus: () => apiRequest('/auth/admin-pin'),
+  setPin: body => apiRequest('/auth/admin-pin', { method: 'PUT', body }),
   setGoogle: body => apiRequest('/auth/integrations/google', { method: 'PATCH', body: typeof body === 'boolean' ? { enabled: body } : body }),
   setEnabled: (key, enabled) => apiRequest(`/auth/integrations/${key}`, { method: 'PATCH', body: { enabled } }),
   setResend: body => apiRequest('/auth/integrations/resend', { method: 'PATCH', body }),

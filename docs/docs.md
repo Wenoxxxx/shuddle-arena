@@ -500,7 +500,7 @@ There is no payment-gateway integration: “no gateway, sandbox, or webhook inte
 - Login uses bcrypt comparison with a dummy hash for timing equalization, rotates the session and records last login; generic errors avoid account enumeration (`SERVER`, `API`).
 - Every authenticated request reloads status and roles, so suspension or role revocation takes effect immediately; identity responses never include password hashes (`API`).
 - Staff, organizer and administrator accounts are not publicly signable: staff are provisioned/invited by an owner, organizers are upgraded from players, and the initial superadmin is created with `db:admin` (`API`, `SPEC`).
-- Role changes are restricted: an account cannot change itself; granting `superadmin` requires an emailed OTP plus the six-digit `SU_PIN`, granting `staff` requires the PIN, and resetting integration defaults requires a fresh OTP plus PIN (`SERVER`, `API`).
+- Role changes are restricted: an account cannot change itself; granting `superadmin` requires an OTP emailed to the acting superadmin plus their own six-digit admin PIN, granting `staff` requires the PIN, and resetting integration defaults requires a fresh OTP plus PIN (`SERVER`, `API`).
 - Password recovery issues a six-digit code hashed at rest, valid 15 minutes, at most one per minute per user; the endpoint returns 503 when mail is not configured rather than pretending to send (`SERVER`, `API`).
 - Staff invitations target existing active accounts and can be accepted/declined/revoked; accepting transactionally creates the assignment and grants the staff role (`API`, `ALIGNMENT`).
 - Google sign-in requires Google-verified email and rotates the session; it is optional and subject to integration configuration (`SERVER`, `API`).
