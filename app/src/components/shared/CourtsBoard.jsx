@@ -20,6 +20,7 @@ import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from './EditLockNotice';
 import CourtDetailsDialog from './CourtDetailsDialog';
 import { courtApi } from '../../lib/api';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const types = [{ value: 'standard', label: 'Standard' }, { value: 'tournament', label: 'Tournament' }, { value: 'vip', label: 'VIP' }];
 
@@ -70,6 +71,21 @@ export default function CourtsBoard({ title = 'Courts', description }) {
   };
   const save = async event => {
     event.preventDefault();
+    if (editing.kind === 'add' && (!name.trim() || !courtNumber.trim() || hourlyRate === '')) {
+      setError('Enter the court name, number and hourly rate.');
+      return;
+    }
+    if (editing.kind === 'rate' && hourlyRate === '') { setError('Enter the hourly rate.'); return; }
+    if (editing.kind === 'status' && editing.status !== 'available' && reason.trim().length < 5) {
+      setError('Describe the maintenance in at least 5 characters.');
+      return;
+    }
+    const confirmation = editing.kind === 'add'
+      ? { title: 'Add this court?', message: 'Add the court to the arena with the hourly rate you entered.', confirmLabel: 'Add court' }
+      : editing.kind === 'rate'
+        ? { title: 'Update the hourly rate?', message: editing.court ? `Apply the new rate to ${editing.court.name}.` : 'Apply the new hourly rate to every arena court.', confirmLabel: 'Update rate' }
+        : { title: 'Change court availability?', message: editing.status === 'available' ? 'Allow new bookings on this court.' : 'Take this court offline for new bookings.', confirmLabel: 'Update availability' };
+    if (!await requestConfirm(confirmation)) return;
     setBusy(true);
     try {
       if (editing.kind === 'add') {
@@ -93,7 +109,10 @@ export default function CourtsBoard({ title = 'Courts', description }) {
     finally { setBusy(false); }
   };
 
+  const [requestConfirm, confirmDialog] = useConfirm();
+
   return <Page>
+    {confirmDialog}
     <PageHeader title={title} description={description} actions={<Button onClick={openAdd}><Plus size={16} /> Add court</Button>} />
     {error && !editing && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="grid gap-4 sm:grid-cols-3">
@@ -139,7 +158,7 @@ export default function CourtsBoard({ title = 'Courts', description }) {
     </Card>
     <Dialog open={Boolean(editing)} onOpenChange={open => { if (!open && !busy) setEditing(null); }}>
       <DialogContent className="max-w-xl">
-        {editing && <form onSubmit={save}>
+        {editing && <form onSubmit={save} noValidate>
           <DialogHeader>
             <DialogTitle>{editing.kind === 'add' ? 'Add court' : editing.kind === 'rate' ? editing.court ? `Set rate for ${editing.court.name}` : 'Set rate for all courts' : `${editing.status === 'available' ? 'Restore' : editing.status === 'maintenance' ? 'Set maintenance for' : 'Disable'} ${editing.court.name}`}</DialogTitle>
             <DialogDescription>{editing.kind === 'add' ? 'Add a playable court to the arena.' : editing.kind === 'rate' ? editing.court ? 'Change the hourly rate for this court only.' : `Apply the same hourly rate to all ${courts.length} courts.` : 'Update court availability for bookings.'}</DialogDescription>

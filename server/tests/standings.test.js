@@ -8,7 +8,6 @@ import { buildMatchResult } from '../src/services/scoring.js';
 
 const settings = {
   pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 3, roundOverrides: [],
-  walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
 };
 
 const entry = (id, createdAt, extra = {}) => ({
@@ -129,16 +128,14 @@ describe('standings — deterministic ranking chain', () => {
     assert.deepEqual(doubleDefault.B, { games: 0, points: 0 });
   });
 
-  describe('pickleball walkover credit', () => {
+  describe('walkover credit by round format', () => {
     const walkoverMatch = { _id: 'w', entryA: 'A', entryB: 'B', outcomeType: 'WALKOVER', status: 'completed', round: 'Final', winnerRegistrationId: 'A', score: { sets: [] } };
-    const pickleball = (stage, credit) => ({
-      ...resultSettings({ sport: 'pickleball', scoringSettings: credit === undefined ? {} : { walkoverPointCredit: credit } }),
+    const pickleball = stage => ({
+      ...resultSettings({ sport: 'pickleball' }),
       roundOverrides: [{ round: 'Final', ...stage }],
     });
 
-    it('defaults to one full game at the round target instead of 21-0', () => {
-      assert.equal(resultSettings({ sport: 'pickleball' }).walkoverPointCredit, null);
-      assert.deepEqual(resultSettings({}).walkoverPointCredit, { winnerPoints: 21, loserPoints: 0 });
+    it('credits one full game per game needed at the pickleball round target', () => {
       const totals = matchTotals(walkoverMatch, pickleball({ pointsPerGame: 11, winBy: 2, cap: 99, gamesPerMatch: 1 }));
       assert.deepEqual(totals.A, { games: 1, points: 11 });
       assert.deepEqual(totals.B, { games: 0, points: 0 });
@@ -146,17 +143,27 @@ describe('standings — deterministic ranking chain', () => {
       assert.deepEqual(bestOfThree.A, { games: 2, points: 30 });
     });
 
-    it('stores the same full-game score on the match result', () => {
+    it('uses the 31-point badminton round for both the result and standings', () => {
+      const badminton = {
+        ...settings,
+        walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
+        roundOverrides: [{ round: 'Final', pointsPerGame: 31, cap: 31, gamesPerMatch: 1 }],
+      };
       const result = buildMatchResult({
         match: walkoverMatch, outcomeType: 'WALKOVER', winnerSide: 'B', round: 'Final',
-        settings: pickleball({ pointsPerGame: 21, winBy: 2, cap: 99, gamesPerMatch: 1 }),
+        settings: badminton,
       });
-      assert.deepEqual(result.resultStats.sideB, { gamesFor: 1, gamesAgainst: 0, pointsFor: 21, pointsAgainst: 0 });
+      assert.deepEqual(result.resultStats.sideB, { gamesFor: 1, gamesAgainst: 0, pointsFor: 31, pointsAgainst: 0 });
+      assert.deepEqual(matchTotals(walkoverMatch, badminton).A, { games: 1, points: 31 });
     });
 
-    it('keeps a credit the organizer saved', () => {
-      const totals = matchTotals(walkoverMatch, pickleball({ pointsPerGame: 11, winBy: 2, cap: 99, gamesPerMatch: 1 }, { winnerPoints: 7, loserPoints: 0 }));
+    it('uses the point credit already recorded on a completed walkover', () => {
+      const totals = matchTotals({
+        ...walkoverMatch,
+        resultStats: { sideA: { gamesFor: 1, pointsFor: 7 }, sideB: { gamesFor: 0, pointsFor: 1 } },
+      }, pickleball({ pointsPerGame: 11, winBy: 2, cap: 99, gamesPerMatch: 1 }));
       assert.deepEqual(totals.A, { games: 1, points: 7 });
+      assert.deepEqual(totals.B, { games: 0, points: 1 });
     });
   });
 });

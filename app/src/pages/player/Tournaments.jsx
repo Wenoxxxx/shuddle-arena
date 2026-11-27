@@ -1,7 +1,8 @@
-import { ArrowLeft, CalendarDays, X } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronDown, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { tournamentBadgeStatus } from '../../../../shared/tournament-status.mjs';
 import { useBack } from '../../hooks/use-back';
 import { useUrlParams } from '../../hooks/use-url-params';
 import { Button } from '../../components/ui/Button';
@@ -24,9 +25,12 @@ const STATUS_TONES = {
   ongoing: 'success', completed: 'brand', postponed: 'neutral', cancelled: 'danger',
 };
 
-function fmt(iso) {
+function fmt(iso, { includeTime = false } = {}) {
   if (!iso) return '—';
-  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric',
+    ...(includeTime && { hour: 'numeric', minute: '2-digit', hour12: true }),
+  }).format(new Date(iso));
 }
 
 function catLabel(c) {
@@ -49,6 +53,11 @@ export function PlayerTournamentDetail() {
   const [error, setError] = useState('');
   const [entryCategory, setEntryCategory] = useState(null);
   const [verification, setVerification] = useState(null);
+  const entryRef = useRef(null);
+
+  useEffect(() => {
+    if (entryCategory) entryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [entryCategory]);
 
   useEffect(() => {
     let active = true;
@@ -69,6 +78,7 @@ export function PlayerTournamentDetail() {
   if (!tournament) return <Page><p className="text-sm text-muted-foreground">Tournament not found.</p></Page>;
 
   const t = tournament;
+  const badgeStatus = tournamentBadgeStatus(t);
   const categories = t.categories ?? [];
 
   const startEntry = category => {
@@ -99,21 +109,27 @@ export function PlayerTournamentDetail() {
               <h2 className="break-words font-display text-xl font-bold sm:text-2xl text-foreground">{t.name}</h2>
               {t.venue && <p className="mt-1 break-words text-sm text-muted-foreground">{t.venue}</p>}
             </div>
-            <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
+            <StatusPill tone={STATUS_TONES[badgeStatus]} className="shrink-0 capitalize">{badgeStatus}</StatusPill>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-sm [&_p]:break-words">
             {t.startsAt && (
               <div>
                 <p className="text-xs font-medium uppercase text-muted-foreground">Event dates</p>
-                <p className="text-foreground">{fmt(t.startsAt)} – {fmt(t.endsAt)}</p>
+                <p className="text-foreground">
+                  <time dateTime={t.startsAt}>{fmt(t.startsAt, { includeTime: true })}</time>
+                  {t.endsAt && <> – <time dateTime={t.endsAt}>{fmt(t.endsAt, { includeTime: true })}</time></>}
+                </p>
               </div>
             )}
             {t.registrationClosesAt && (
               <div>
                 <p className="text-xs font-medium uppercase text-muted-foreground">Registration deadline</p>
-                <p className="text-foreground">{fmt(t.registrationClosesAt)}</p>
+                <p className="text-foreground"><time dateTime={t.registrationClosesAt}>{fmt(t.registrationClosesAt, { includeTime: true })}</time></p>
               </div>
+            )}
+            {(t.startsAt || t.registrationClosesAt) && (
+              <p className="col-span-2 text-xs text-muted-foreground">All times in Manila</p>
             )}
             {t.perPlayerCategoryLimit && (
               <div>
@@ -172,23 +188,30 @@ export function PlayerTournamentDetail() {
                 {categories.map(c => {
                   const remaining = c.slotsRemaining ?? c.slotLimit;
                   return (
-                    <li key={c._id} className="space-y-2.5 rounded-lg border border-border p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="font-medium text-foreground">{catLabel(c)}</p>
-                          <p className="break-words text-xs text-muted-foreground">{[c.ageGroup, c.levelLabel].filter(Boolean).join(' · ')}</p>
+                    <li key={c._id}>
+                      <details className="group rounded-lg border border-border">
+                        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg p-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words font-medium text-foreground">{catLabel(c)}</span>
+                            <span className="block break-words text-xs text-muted-foreground">{[c.ageGroup, c.levelLabel].filter(Boolean).join(' · ')}</span>
+                          </span>
+                          <span className="shrink-0 text-right">
+                            <span className="block font-semibold tabular-nums text-foreground">₱{c.entryFee?.toLocaleString()}</span>
+                            <span className="block text-xs tabular-nums text-muted-foreground">{remaining} of {c.slotLimit} slots left</span>
+                          </span>
+                          <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                        </summary>
+                        <div className="space-y-2.5 px-3 pb-3">
+                          {c.drawStatus === 'locked'
+                            ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="flex min-h-10 items-center text-sm font-medium text-brand-accent">Standings &amp; bracket</Link>
+                            : <p className="text-xs text-muted-foreground">Draw not published</p>}
+                          {c.status === 'cancelled'
+                            ? <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">Cancelled</p>
+                            : t.registrationOpen && remaining > 0
+                              ? <Button className="w-full" onClick={() => startEntry(c)}>Enter</Button>
+                              : <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">{remaining <= 0 ? 'Full' : 'Closed'}</p>}
                         </div>
-                        <div className="shrink-0 text-right">
-                          <p className="font-semibold tabular-nums text-foreground">₱{c.entryFee?.toLocaleString()}</p>
-                          <p className="text-xs tabular-nums text-muted-foreground">{remaining} of {c.slotLimit} slots left</p>
-                        </div>
-                      </div>
-                      {c.drawStatus === 'locked'
-                        ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="flex min-h-10 items-center text-sm font-medium text-brand-accent">Standings &amp; bracket</Link>
-                        : <p className="text-xs text-muted-foreground">Draw not published</p>}
-                      {t.registrationOpen && remaining > 0
-                        ? <Button className="w-full" onClick={() => startEntry(c)}>Enter</Button>
-                        : <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">{t.registrationOpen ? 'Full' : 'Closed'}</p>}
+                      </details>
                     </li>
                   );
                 })}
@@ -210,7 +233,7 @@ export function PlayerTournamentDetail() {
                   <tbody>
                     {categories.map(c => {
                       const remaining = availableSlots(c);
-                      const canEnter = t.registrationOpen && remaining > 0;
+                      const canEnter = c.status !== 'cancelled' && t.registrationOpen && remaining > 0;
                       return (
                         <tr key={c._id} className="border-b border-border last:border-0">
                           <td className="py-2 pr-4 capitalize text-foreground">{c.type}</td>
@@ -225,9 +248,11 @@ export function PlayerTournamentDetail() {
                               : <span className="text-xs text-muted-foreground">Not published</span>}
                           </td>
                           <td className="py-2 text-right">
-                            {canEnter
-                              ? <Button size="xs" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => startEntry(c)}>Enter</Button>
-                              : <span className="text-xs text-muted-foreground">{!t.registrationOpen ? 'Closed' : 'Full'}</span>}
+                            {c.status === 'cancelled'
+                              ? <span className="text-xs text-muted-foreground">Cancelled</span>
+                              : canEnter
+                                ? <Button size="xs" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => startEntry(c)}>Enter</Button>
+                                : <span className="text-xs text-muted-foreground">{remaining <= 0 ? 'Full' : 'Closed'}</span>}
                           </td>
                         </tr>
                       );
@@ -241,7 +266,8 @@ export function PlayerTournamentDetail() {
       </Card>
 
       {entryCategory && (
-        verification && verification.status !== 'verified' ? (
+        <div ref={entryRef} className="scroll-mt-20">
+        {verification && verification.status !== 'verified' ? (
           <Card className="border-brand-accent/30 bg-card shadow-sm">
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
@@ -274,6 +300,8 @@ export function PlayerTournamentDetail() {
             onSubmitted={() => { closeEntry(); navigate('/player/entries'); }}
           />
         )
+        }
+        </div>
       )}
     </Page>
   );
@@ -384,6 +412,7 @@ export default function TournamentsPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           {tournaments.map(t => {
             const cats = t.categories ?? [];
+            const badgeStatus = tournamentBadgeStatus(t);
             return (
               <Card key={t._id} className="border-0 bg-card shadow-sm">
                 {t.posterUrl && (
@@ -392,7 +421,7 @@ export default function TournamentsPage() {
                 <CardHeader>
                   <div className="flex items-start justify-between gap-3">
                     <CardTitle className="min-w-0 break-words font-display text-lg text-foreground">{t.name}</CardTitle>
-                    <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
+                    <StatusPill tone={STATUS_TONES[badgeStatus]} className="shrink-0 capitalize">{badgeStatus}</StatusPill>
                   </div>
                   {t.venue && <CardDescription className="break-words">{t.venue}</CardDescription>}
                 </CardHeader>
@@ -414,11 +443,10 @@ export default function TournamentsPage() {
                     </p>
                   )}
                   <div className="border-t border-border pt-3">
-                    <Link to={`/player/tournaments/${t._id}`}>
-                      <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent max-sm:min-h-10 max-sm:w-full max-sm:justify-between">
-                        View details →
-                      </Button>
-                    </Link>
+                    <Button variant="link" size="sm" nativeButton={false} render={<Link to={`/player/tournaments/${t._id}`} />}
+                      className="h-auto p-0 text-brand-accent max-sm:min-h-10 max-sm:w-full max-sm:justify-between">
+                      View details →
+                    </Button>
                   </div>
                 </CardContent>
               </Card>

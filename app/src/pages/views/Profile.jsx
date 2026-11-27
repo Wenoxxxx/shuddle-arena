@@ -1,6 +1,7 @@
 import SuffixField from '../../components/profile/SuffixField';
 import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useRef, useState } from 'react';
+import { useConfirm } from '../../hooks/use-confirm';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -165,6 +166,7 @@ export default function Profile({ role = 'User' }) {
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
   const fileInputs = useRef({});
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     let active = true;
@@ -224,6 +226,11 @@ export default function Profile({ role = 'User' }) {
   const save = async event => {
     event.preventDefault();
     // Save feedback goes to a toast: the page-level alert sits above the fold, out of sight of the Save button.
+    setError('');
+    if (!form.firstName.trim() || !form.lastName.trim()) {
+      setError('Enter your first and last name.');
+      return;
+    }
     const addressKeys = [form.regionCode, form.provinceCode, form.cityCode, form.barangayCode];
     if (addressKeys.some(Boolean) && !addressKeys.every(Boolean)) {
       toast.error('Select a region, province, city, and barangay before saving your address.');
@@ -234,6 +241,7 @@ export default function Profile({ role = 'User' }) {
       toast.info('No changes to save');
       return;
     }
+    if (!await requestConfirm({ title: 'Save your profile?', message: 'Update your profile and contact information.', confirmLabel: 'Save profile' })) return;
     setSaving(true);
     try {
       const { data } = await profileApi.update(body);
@@ -249,6 +257,7 @@ export default function Profile({ role = 'User' }) {
 
   const uploadDocument = async (kind, file) => {
     if (!file) return;
+    if (!await requestConfirm({ title: 'Upload this profile document?', message: `Send ${file.name} for verification.`, confirmLabel: 'Upload document' })) return;
     setUploading(kind);
     setError('');
     try {
@@ -307,7 +316,7 @@ export default function Profile({ role = 'User' }) {
       <CardTitle>Profile details</CardTitle>
       <CardDescription>Birthdate and sex are required before entering tournaments.</CardDescription>
     </CardHeader>
-    <form className="profile-form" onSubmit={save}>
+    <form className="profile-form" onSubmit={save} noValidate>
       <CardContent className="space-y-4 sm:space-y-6">
         <section className="space-y-3 sm:space-y-4" aria-labelledby="personal-heading">
           <SectionTitle id="personal-heading" icon={UserRound} title="Personal" description="How your name appears on brackets and receipts." />
@@ -359,6 +368,7 @@ export default function Profile({ role = 'User' }) {
 
   return (
     <Page className="mx-auto max-w-6xl">
+      {confirmDialog}
       <PageHeader title="My profile" description="Your personal details, address, and tournament requirements." />
 
       {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{error}</p>}
@@ -426,7 +436,7 @@ export default function Profile({ role = 'User' }) {
                     <span className={`grid size-10 shrink-0 place-items-center rounded-lg max-[359px]:hidden ${document ? 'bg-brand-accent/10 text-brand-accent' : 'bg-muted text-muted-foreground'}`}>{document ? <FileCheck2 size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}</span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-foreground">{kind.label}</p><Badge variant={document ? 'secondary' : 'outline'} className={document ? undefined : 'max-sm:sr-only'}>{document ? 'Uploaded' : 'Missing'}</Badge></div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : 'JPG, PNG, HEIC or PDF'}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{document ? '1 image or pdf attached' : 'JPG, PNG, HEIC or PDF'}</p>
                     </div>
                     <div className="flex gap-2">
                       {document && <Button type="button" variant="outline" size="sm" onClick={() => openDocument(kind.value)}><ExternalLink aria-hidden="true" /> <span className="max-sm:sr-only">View</span></Button>}

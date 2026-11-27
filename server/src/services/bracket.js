@@ -19,6 +19,14 @@ export function roundName(size) {
   return `Round of ${size}`;
 }
 
+export function bracketKey(index) {
+  let key = '';
+  for (let column = index + 1; column > 0; column = Math.floor((column - 1) / 26)) {
+    key = String.fromCharCode(65 + (column - 1) % 26) + key;
+  }
+  return key;
+}
+
 const valueKey = value => normalizeTeamKey(value) ?? '';
 const meaningful = value => Boolean(valueKey(value));
 
@@ -38,10 +46,16 @@ export function distributeGroups(entries, groupCount, { citySeparation = false }
   });
 
   const remaining = entries.filter(entry => !seeded.has(String(entry.id)));
+  const smallest = Math.floor(entries.length / groupCount);
+  const groupLimits = groups.map(() => smallest);
+  const largestGroups = groups.map((group, index) => ({ size: group.length, index }))
+    .sort((left, right) => right.size - left.size)
+    .slice(0, entries.length % groupCount);
+  for (const { index } of largestGroups) groupLimits[index] += 1;
   while (remaining.length) {
     const entry = remaining.shift();
     const available = groups.map((group, index) => ({ group, index }))
-      .filter(({ group }) => group.length < Math.ceil(entries.length / groupCount));
+      .filter(({ group, index }) => group.length < groupLimits[index]);
     available.sort((left, right) => {
       const penalty = ({ group }) =>
         group.reduce((score, other) => score
@@ -75,7 +89,7 @@ const qualifierOrder = (groups, qualifyPerGroup) => {
   const qualifiers = [];
   for (let rank = 0; rank < qualifyPerGroup; rank += 1) {
     groups.forEach((group, groupIndex) => {
-      if (group[rank]) qualifiers.push({ ...group[rank], groupKey: String.fromCharCode(65 + groupIndex), qualifierRank: rank + 1 });
+      if (group[rank]) qualifiers.push({ ...group[rank], groupKey: bracketKey(groupIndex), qualifierRank: rank + 1 });
     });
   }
   return qualifiers;
@@ -85,6 +99,9 @@ export function repairSameGroupPairs(slots) {
   const result = [...slots];
   const seedOrder = seedPositions(result.length);
   const protectedPositions = new Set([seedOrder.indexOf(1), seedOrder.indexOf(2)]);
+  result.forEach((entry, index) => {
+    if (entry && !result[index ^ 1]) protectedPositions.add(index);
+  });
   const pairConflicts = () => Array.from({ length: result.length / 2 }, (_, pair) => pair)
     .filter(pair => result[pair * 2]?.groupKey && result[pair * 2]?.groupKey === result[pair * 2 + 1]?.groupKey);
   for (let attempt = 0; attempt < result.length; attempt += 1) {
@@ -114,6 +131,21 @@ export function qualifierSlots(groups, qualifyPerGroup) {
   const positions = seedPositions(size);
   const slots = positions.map(seed => ordered[seed - 1] ?? null);
   return repairSameGroupPairs(slots);
+}
+
+export function assignQualifierSlots(brackets, size) {
+  const qualifiers = brackets.flatMap(bracket => bracket.standings
+    .filter(row => row.qualified).map(row => ({ ...row, groupKey: bracket.key })));
+  const byBracket = (left, right) => left.rank - right.rank || left.groupKey.localeCompare(right.groupKey);
+  const byeWinners = [...qualifiers].sort((left, right) =>
+    right.pointDifference - left.pointDifference || left.rank - right.rank
+    || right.pointsFor - left.pointsFor || left.groupKey.localeCompare(right.groupKey),
+  ).slice(0, Math.max(0, size - qualifiers.length));
+  const byeIds = new Set(byeWinners.map(row => row.entryId));
+  const ordered = [...byeWinners, ...qualifiers.filter(row => !byeIds.has(row.entryId)).sort(byBracket)];
+  const positions = seedPositions(size);
+  const slots = repairSameGroupPairs(positions.map(seed => ordered[seed - 1] ?? null));
+  return new Map(positions.map((seed, index) => [seed, slots[index]?.entryId]));
 }
 
 export function buildSeededSlots(entries, random = Math.random) {

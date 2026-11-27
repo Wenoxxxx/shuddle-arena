@@ -135,7 +135,9 @@ export default function PaymentPage() {
             {payment.gcashQrUrl && (
               <div className="space-y-1">
                 <p className="text-xs uppercase text-muted-foreground">GCash QR</p>
-                <a href={payment.gcashQrUrl} target="_blank" rel="noreferrer" className="text-brand-accent underline">Open GCash QR</a>
+                <a href={payment.gcashQrUrl} target="_blank" rel="noreferrer">
+                  <img src={payment.gcashQrUrl} alt="GCash QR code" className="max-h-64 rounded-lg border border-border" />
+                </a>
               </div>
             )}
             {payment.bankDetails && (

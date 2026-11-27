@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-/** One-time signed invite links (new-changes.md Part 2): emailed Accept/Decline buttons. */
+/** Nonce for invitation responses, including previously issued signed links. */
 export function newInviteNonce() {
   return randomBytes(16).toString('hex');
 }

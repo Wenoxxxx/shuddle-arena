@@ -18,8 +18,10 @@ import SearchInput from '../../components/shared/SearchInput';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
+import VerificationStatus from '../../components/verification/VerificationStatus';
 import InitialsAvatar from '../../components/profile/InitialsAvatar';
 import { useApiQuery } from '../../hooks/use-api-query';
+import { useConfirm } from '../../hooks/use-confirm';
 import { apiRequest } from '../../lib/api';
 import { sportLabel } from '../../lib/sports';
 
@@ -31,6 +33,7 @@ const shortDate = value => (value ? dateFormat.format(new Date(value)) : '—');
 
 /** Staff view of arena players (derived from bookings) and the organizer-access review queue. */
 export default function MembersPage() {
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -58,6 +61,7 @@ export default function MembersPage() {
   const last = Math.min(page * PAGE_SIZE, total);
 
   const review = async (request, approved, rejectReason = '') => {
+    if (approved && !await requestConfirm({ title: `Approve ${request.playerName}?`, message: 'Grant this player access to create and manage tournaments for the requested sport.', confirmLabel: 'Approve request' })) return;
     setActionId(request._id);
     try {
       await apiRequest(`/organizer-requests/${request._id}`, {
@@ -78,10 +82,11 @@ export default function MembersPage() {
 
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
         title="Members"
         description="Players who book at the arena, and requests for organizer access."
-        actions={<Button nativeButton={false} render={<Link to="/staff/schedule" />} className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><CalendarPlus size={16} aria-hidden="true" /> New walk-in</Button>}
+        actions={<Button nativeButton={false} render={<Link to="/staff/schedule" state={{ newWalkIn: true }} />} className="w-fit bg-brand-accent text-white hover:bg-[#094d12]"><CalendarPlus size={16} aria-hidden="true" /> New walk-in</Button>}
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -112,6 +117,7 @@ export default function MembersPage() {
                       <p className="break-words text-sm font-semibold text-foreground">{request.playerName}</p>
                       <StatusPill tone={requestTones[request.status] ?? 'neutral'}>{request.status}</StatusPill>
                       <StatusPill tone="neutral">{sportLabel(request.sport)}</StatusPill>
+                      <VerificationStatus compact status={request.verificationStatus} tournamentPlayerId={request.tournamentPlayerId} />
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Submitted {shortDate(request.createdAt)}{request.resolvedAt && ` · ${request.status} ${shortDate(request.resolvedAt)}`}

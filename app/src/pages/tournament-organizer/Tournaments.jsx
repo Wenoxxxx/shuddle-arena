@@ -30,8 +30,10 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { tournamentBadgeStatus } from '../../../../shared/tournament-status.mjs';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
+import PromptDialog from '../../components/shared/PromptDialog';
 import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
 import { useConfirm } from '../../hooks/use-confirm';
 import SchedulingSettings from './SchedulingSettings';
@@ -40,7 +42,7 @@ import TournamentStatusActions from './TournamentStatusActions';
 import TournamentAudit from './TournamentAudit';
 import TournamentEditionPicker from './TournamentEditionPicker';
 import { clock12 } from '../../lib/calendar-date';
-import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso, manilaDateToIso } from '../../lib/manila-time';
+import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso } from '../../lib/manila-time';
 import {
   CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
   categoryLabel, entryName, statusLabel,
@@ -53,7 +55,14 @@ const STATUS_TONES = {
   ongoing: 'success', completed: 'brand', postponed: 'neutral', cancelled: 'danger',
 };
 
-const PUBLISH_REQUIRED = ['name', 'venue', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt'];
+function TournamentStatus({ tournament }) {
+  const status = tournamentBadgeStatus(tournament);
+  return <StatusPill tone={STATUS_TONES[status]} className="capitalize">{status}</StatusPill>;
+}
+
+const PUBLISH_REQUIRED = ['name', 'venue', 'description', 'rules', 'posterUrl', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt'];
+const PUBLISH_REQUIRED_CONTACT = ['name', 'phone', 'email'];
+const PUBLISH_REQUIRED_PAYMENT = ['gcashQrUrl', 'bankDetails', 'paymentDeadline', 'refundPolicyText'];
 const ENTRIES_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 10;
 
@@ -78,8 +87,22 @@ function fmt(iso) {
   return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 }
 
+/** Mirrors the server publish gate: every tournament detail must be set before going live. */
+function missingPublishFields(t) {
+  const missing = PUBLISH_REQUIRED.filter(field => !t[field]);
+  const contact = t.contactPerson ?? {};
+  for (const field of PUBLISH_REQUIRED_CONTACT) {
+    if (!contact[field]) missing.push(`contactPerson.${field}`);
+  }
+  const payment = t.payment ?? {};
+  for (const field of PUBLISH_REQUIRED_PAYMENT) {
+    if (payment[field] == null || payment[field] === '') missing.push(`payment.${field}`);
+  }
+  return missing;
+}
+
 function canPublish(t) {
-  return t.status === 'draft' && PUBLISH_REQUIRED.every(f => t[f]);
+  return t.status === 'draft' && missingPublishFields(t).length === 0;
 }
 
 // ── empty form state ──────────────────────────────────────────────────────────
@@ -97,10 +120,10 @@ function emptyForm(sport = 'badminton') {
     endsAtDate: '', endsAtTime: '',
     registrationOpensAtDate: '', registrationOpensAtTime: '',
     registrationClosesAtDate: '', registrationClosesAtTime: '',
-    perPlayerCategoryLimit: '', jerseyOption: false, posterUrl: '',
+    perPlayerCategoryLimit: '', jerseyOption: false, posterUrl: '', posterFile: null,
     contactPersonName: '', contactPersonPhone: '', contactPersonEmail: '',
-    paymentGcashQrUrl: '', paymentBankDetails: '', paymentRefundPolicyText: '',
-    paymentPaymentDeadlineDate: '', paymentReminderLeadHours: '',
+    paymentGcashQrUrl: '', paymentGcashQrFile: null, paymentBankDetails: '', paymentRefundPolicyText: '',
+    paymentPaymentDeadlineDate: '', paymentPaymentDeadlineTime: '', paymentReminderLeadHours: '',
   };
 }
 
@@ -124,13 +147,16 @@ function tournamentToForm(t) {
     perPlayerCategoryLimit: t.perPlayerCategoryLimit ?? '',
     jerseyOption: t.jerseyOption ?? false,
     posterUrl: t.posterUrl ?? '',
+    posterFile: null,
     contactPersonName: t.contactPerson?.name ?? '',
     contactPersonPhone: t.contactPerson?.phone ?? '',
     contactPersonEmail: t.contactPerson?.email ?? '',
     paymentGcashQrUrl: t.payment?.gcashQrUrl ?? '',
+    paymentGcashQrFile: null,
     paymentBankDetails: t.payment?.bankDetails ?? '',
     paymentRefundPolicyText: t.payment?.refundPolicyText ?? '',
     paymentPaymentDeadlineDate: toDate(t.payment?.paymentDeadline),
+    paymentPaymentDeadlineTime: toTime(t.payment?.paymentDeadline),
     paymentReminderLeadHours: t.payment?.reminderLeadHours ? String(t.payment.reminderLeadHours) : '',
   };
 }
@@ -143,10 +169,9 @@ function formToBody(f) {
     email: f.contactPersonEmail || undefined,
   };
   const payment = {
-    gcashQrUrl: f.paymentGcashQrUrl || undefined,
     bankDetails: f.paymentBankDetails || undefined,
     refundPolicyText: f.paymentRefundPolicyText || undefined,
-    paymentDeadline: manilaDateToIso(f.paymentPaymentDeadlineDate),
+    paymentDeadline: toIso(f.paymentPaymentDeadlineDate, f.paymentPaymentDeadlineTime),
     reminderLeadHours: f.paymentReminderLeadHours ? Number(f.paymentReminderLeadHours) : undefined,
   };
   return {
@@ -160,7 +185,6 @@ function formToBody(f) {
     registrationClosesAt: toIso(f.registrationClosesAtDate, f.registrationClosesAtTime),
     perPlayerCategoryLimit: f.perPlayerCategoryLimit ? Number(f.perPlayerCategoryLimit) : undefined,
     jerseyOption: f.jerseyOption,
-    posterUrl: f.posterUrl || undefined,
     ...(Object.values(contactPerson).some(Boolean) ? { contactPerson } : {}),
     ...(Object.values(payment).some(Boolean) ? { payment } : {}),
   };
@@ -172,8 +196,7 @@ function emptyCatForm(sport) {
   return {
     stageFormats: initialFormatsFor(sport),
     type: 'singles', gender: 'mens', entryFee: '', slotLimit: '',
-    format: 'single_elimination', numGroups: '', groupSize: '',
-    qualifyPerGroup: '1', knockoutStartAt: 'quarterfinals',
+    format: 'single_elimination', qualifyPerGroup: '1',
     ageGroup: '', levelLabel: '', requiresBirthCert: false, citySeparation: false,
   };
 }
@@ -186,10 +209,7 @@ function catToForm(c) {
     entryFee: c.entryFee ?? '',
     slotLimit: c.slotLimit ?? '',
     format: c.format ?? 'single_elimination',
-    numGroups: c.numGroups ?? '',
-    groupSize: c.groupSize ?? '',
     qualifyPerGroup: String(c.qualifyPerGroup ?? '1'),
-    knockoutStartAt: c.knockoutStartAt ?? 'quarterfinals',
     ageGroup: c.ageGroup ?? '',
     levelLabel: c.levelLabel ?? '',
     requiresBirthCert: c.requiresBirthCert ?? false,
@@ -211,10 +231,7 @@ function catFormToBody(f) {
     citySeparation: f.citySeparation,
   };
   if (f.format === 'group_then_knockout') {
-    body.numGroups = f.numGroups ? Number(f.numGroups) : undefined;
-    body.groupSize = f.groupSize ? Number(f.groupSize) : undefined;
     body.qualifyPerGroup = Number(f.qualifyPerGroup);
-    body.knockoutStartAt = f.knockoutStartAt;
   }
   return body;
 }
@@ -230,7 +247,8 @@ function catLabel(c) {
 /** Labelled form control; ties the label to its single child so clicks and screen readers reach it. */
 function Field({ label, hint, required = false, className = '', children }) {
   const fallbackId = useId();
-  const id = children.props.id ?? fallbackId;
+  const firstChild = Array.isArray(children) ? children[0] : children;
+  const id = firstChild?.props?.id ?? fallbackId;
   return (
     <div className={`grid content-start gap-1.5 ${className}`}>
       <Label htmlFor={id}>{label}{required && <span aria-hidden="true" className="text-destructive">*</span>}</Label>
@@ -280,6 +298,23 @@ function DateTimeField({ label, form, dateKey, timeKey, set, min }) {
   );
 }
 
+/** File picker with preview for tournament images; the file uploads when the form saves. */
+function ImageField({ label, hint, currentUrl, file, onFile }) {
+  const id = useId();
+  const preview = useMemo(() => (file ? URL.createObjectURL(file) : currentUrl || ''), [file, currentUrl]);
+  useEffect(() => () => { if (file && preview.startsWith('blob:')) URL.revokeObjectURL(preview); }, [file, preview]);
+  return (
+    <div className="grid content-start gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {preview && <img src={preview} alt="" className="max-h-40 w-full rounded-lg border border-border object-cover" />}
+      <Input id={id} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => onFile(event.target.files?.[0] ?? null)} />
+      {file
+        ? <p className="text-xs text-muted-foreground">New: {file.name} — uploads when you save.</p>
+        : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
 function SectionTitle({ children }) {
   return <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{children}</p>;
 }
@@ -310,32 +345,19 @@ function CategoryForm({ tournamentId, categoryId, initial, onSave, onCancel, sav
         <Field label="Slot limit">
           <Input type="number" min="2" value={f.slotLimit} onChange={e => set('slotLimit', e.target.value)} placeholder="32" />
         </Field>
-        <Field label="Format">
-          <FormSelect value={f.format} onValueChange={v => set('format', v)}
+        <Field label="Format" hint={f.format === 'group_then_knockout'
+          ? 'The draw uses active entries to form brackets of 4 or 5. Knockout follows when there is more than one bracket.'
+          : f.format === 'round_robin' ? 'Current format is round robin. Select a format to change it.' : undefined}>
+          <FormSelect value={f.format === 'round_robin' ? null : f.format} onValueChange={v => set('format', v)}
             options={formatOptionsFor(sport)} />
         </Field>
         {!isEliminationOnly(f.format) && (<>
-          {f.format === 'group_then_knockout' && (<>
-            <Field label="No. of brackets">
-              <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
-            </Field>
-            <Field label="Bracket size">
-              <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
-            </Field>
-            <Field label="Qualify per bracket">
+          {f.format === 'group_then_knockout' && (
+            <Field label="Qualify per bracket" hint="Applies when the draw has multiple brackets.">
               <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
                 options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
             </Field>
-            <Field label="Knockout starts at">
-              <FormSelect value={f.knockoutStartAt} onValueChange={v => set('knockoutStartAt', v)}
-                options={[
-                  { value: 'round_of_16', label: 'Round of 16' },
-                  { value: 'quarterfinals', label: 'Quarterfinals' },
-                  { value: 'semis', label: 'Semifinals' },
-                  { value: 'final', label: 'Final' },
-                ]} />
-            </Field>
-          </>)}
+          )}
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input type="checkbox" checked={f.citySeparation} onChange={e => set('citySeparation', e.target.checked)} />
             Prefer different cities in brackets
@@ -368,14 +390,16 @@ function CategoryForm({ tournamentId, categoryId, initial, onSave, onCancel, sav
 // Mirrors the server: published tournaments can still edit categories until play starts.
 const CATEGORY_EDITABLE_STATUSES = ['draft', 'open', 'closed', 'postponed'];
 
-function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
+function CategoriesPanel({ tournamentId, isDraft, canEdit, sport, status }) {
   const [cats, setCats] = useState(null);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
   const editingVersion = cats?.find(cat => cat._id === editingId)?.updatedAt;
   const categoryLock = useEditLock('category', editingId, editingVersion);
   const [saving, setSaving] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
+  const liveCancellable = ['open', 'closed', 'ongoing'].includes(status);
 
   const load = useCallback(async () => {
     try {
@@ -395,6 +419,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   }, [tournamentId]);
 
   async function handleAdd(body) {
+    if (!await requestConfirm({ title: 'Add this category?', message: 'Save the category with its fee, slot limit and scoring format.', confirmLabel: 'Add category' })) return;
     setSaving(true);
     try {
       await tournamentApi.addCategory(tournamentId, body);
@@ -407,6 +432,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   }
 
   async function handleEdit(catId, body) {
+    if (!await requestConfirm({ title: 'Save category changes?', message: 'Apply the category settings to this tournament.', confirmLabel: 'Save category' })) return;
     setSaving(true);
     try {
       const res = await tournamentApi.updateCategory(tournamentId, catId, body, editingVersion);
@@ -430,9 +456,47 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
     }
   }
 
+  async function handleCancel(cat, reason, confirmed = false) {
+    try {
+      const res = await tournamentApi.cancelCategory(tournamentId, cat._id, { reason, ...(confirmed ? { confirm: true } : {}) });
+      setCancelling(null);
+      toast.success(`Category cancelled. ${res?.data?.cancelledEntries ?? 0} entries ended${res?.data?.refunds ? `, ${res.data.refunds} queued for refund` : ''}.`);
+      if (res?.data?.regenerateDraw) toast.warning('The draft draw still lists this category. Regenerate it afterwards.');
+      load();
+    } catch (e) {
+      if (e.code === 'CONFIRMATION_REQUIRED' && !confirmed) {
+        const details = e.details ?? {};
+        if (await requestConfirm({
+          title: `Cancel ${catLabel(cat)}?`,
+          message: `${e.message}\n\nPaid entries: ${details.paidEntries ?? 0}\nThis cannot be undone.`,
+          confirmLabel: 'Cancel category', tone: 'danger',
+        })) {
+          await handleCancel(cat, reason, true);
+        }
+        return;
+      }
+      toast.error(e.message);
+    }
+  };
+
   return (
     <div className="space-y-3">
       {confirmDialog}
+      {cancelling && (
+        <PromptDialog
+          key={cancelling._id}
+          title={`Cancel ${catLabel(cancelling)}?`}
+          message="Live entries in this category end. Paid entries move to the refund queue."
+          fieldLabel="Reason"
+          placeholder="e.g. Insufficient entries"
+          required
+          confirmLabel="Continue"
+          tone="danger"
+          busy={saving}
+          onClose={() => setCancelling(null)}
+          onConfirm={reason => handleCancel(cancelling, reason)}
+        />
+      )}
       <div className="flex items-center justify-between">
         <SectionTitle>Categories</SectionTitle>
         {isDraft && !adding && (
@@ -457,22 +521,31 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
             ) : (
               <div key={c._id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium text-foreground">{catLabel(c)}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                    {catLabel(c)}
+                    {c.status === 'cancelled' && <StatusPill tone="neutral">Cancelled</StatusPill>}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     ₱{c.entryFee?.toLocaleString()} · {c.slotLimit} slots · {c.format?.replace(/_/g, ' ')}
                     {c.ageGroup && ` · ${c.ageGroup}`}
                     {c.levelLabel && ` · ${c.levelLabel}`}
                   </p>
+                  {c.status === 'cancelled' && c.cancellationReason && (
+                    <p className="mt-1 break-words text-xs text-muted-foreground">Reason: {c.cancellationReason}</p>
+                  )}
                 </div>
-                {c.drawStatus === 'locked' ? (
+                {c.status === 'cancelled' ? null : c.drawStatus === 'locked' ? (
                   c.scoringLockReason ? <span className="text-xs">{c.scoringLockReason}</span> : <Button variant="link" onClick={() => setEditingId(c._id)}>Edit scoring</Button>
                 ) : canEdit && (
                   <div className="flex gap-2 shrink-0">
                     <Button size="sm" variant="link" className="h-auto p-0 text-brand-accent"
                       onClick={() => setEditingId(c._id)}>Edit</Button>
-                    {isDraft && (
+                    {isDraft ? (
                       <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
                         onClick={() => handleDelete(c._id)}>Remove</Button>
+                    ) : liveCancellable && (
+                      <Button size="sm" variant="link" className="h-auto p-0 text-destructive"
+                        onClick={() => setCancelling(c)}>Cancel</Button>
                     )}
                   </div>
                 )}
@@ -673,6 +746,7 @@ function CoManagersPanel({ tournamentId }) {
   }
 
   async function handleAdd(userId) {
+    if (!await requestConfirm({ title: 'Add a co-manager?', message: 'Grant this organizer access to manage this tournament.', confirmLabel: 'Add co-manager' })) return;
     setAdding(true);
     try {
       await tournamentApi.addCoManager(tournamentId, userId);
@@ -754,6 +828,7 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
   const [reached, setReached] = useState(0);
   const headingRef = useRef(null);
   const lastStep = CREATE_STEPS.length - 1;
+  const [nameError, setNameError] = useState('');
 
   // Move focus to the new step's heading so keyboard and screen-reader users land at its start.
   const goTo = next => {
@@ -766,20 +841,30 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
     e.preventDefault();
     // Enter or Continue on an earlier step advances; only the last step creates the tournament.
     if (stepped && step < lastStep) goTo(step + 1);
-    else onSave(formToBody(f));
+    else {
+      if (!f.name.trim()) {
+        setNameError('Enter a tournament name.');
+        return;
+      }
+      setNameError('');
+      onSave(formToBody(f), { posterFile: f.posterFile, qrFile: f.paymentGcashQrFile });
+    }
   }
 
   const basics = <>
         <FormSection title="Basic info" description="What players see first on the tournament page.">
-          <Field label="Tournament name" required className="sm:col-span-2">
-            <Input value={f.name} onChange={e => set('name', e.target.value)} placeholder="Metro Open 2026" required />
-          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Tournament name" required>
+              <Input id="tournament-name" value={f.name} onChange={e => { set('name', e.target.value); setNameError(''); }} placeholder="Metro Open 2026"
+                aria-invalid={Boolean(nameError) || undefined} aria-describedby={nameError ? 'tournament-name-error' : undefined} />
+            </Field>
+            {nameError ? <p id="tournament-name-error" role="alert" className="text-sm text-destructive">{nameError}</p> : null}
+          </div>
           <Field label="Venue">
             <Input value={f.venue} onChange={e => set('venue', e.target.value)} placeholder="Eastwood Sports Complex, Quezon City" />
           </Field>
-          <Field label="Poster image URL">
-            <Input inputMode="url" value={f.posterUrl} onChange={e => set('posterUrl', e.target.value)} placeholder="https://…" />
-          </Field>
+          <ImageField label="Poster image" hint="JPG, PNG or WebP. Shows on the tournament page."
+            currentUrl={f.posterUrl} file={f.posterFile} onFile={file => set('posterFile', file)} />
           <Field label="Description" className="sm:col-span-2">
             <Textarea rows={3} value={f.description} onChange={e => set('description', e.target.value)} placeholder="About this tournament…" />
           </Field>
@@ -808,12 +893,9 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
 
   const payment = <>
         <FormSection title="Payment details" description="Shown to approved players so they can pay their entry fee.">
-          <Field label="GCash QR image URL">
-            <Input inputMode="url" value={f.paymentGcashQrUrl} onChange={e => set('paymentGcashQrUrl', e.target.value)} placeholder="https://…" />
-          </Field>
-          <Field label="Payment deadline">
-            <DatePicker value={f.paymentPaymentDeadlineDate} placeholder="Pick a date" onChange={value => set('paymentPaymentDeadlineDate', value)} />
-          </Field>
+          <ImageField label="GCash QR code" hint="JPG, PNG or WebP. Players see this when they pay."
+            currentUrl={f.paymentGcashQrUrl} file={f.paymentGcashQrFile} onFile={file => set('paymentGcashQrFile', file)} />
+          <DateTimeField label="Payment deadline" form={f} dateKey="paymentPaymentDeadlineDate" timeKey="paymentPaymentDeadlineTime" set={set} />
           <Field label="Bank details" className="sm:col-span-2">
             <Textarea rows={2} value={f.paymentBankDetails} onChange={e => set('paymentBankDetails', e.target.value)} placeholder="Bank name, account number…" />
           </Field>
@@ -842,7 +924,7 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
 
   if (!stepped) {
     return (
-      <form onSubmit={submit}>
+      <form onSubmit={submit} noValidate>
         <EditLockNotice lock={lock} />
         <div className="divide-y divide-border">{basics}{dates}{payment}{contact}</div>
         <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-5">
@@ -857,7 +939,7 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
 
   const current = CREATE_STEPS[step];
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} noValidate>
       <StepProgress step={step} reached={reached} onPick={goTo} />
       <div className="mb-2 mt-8 space-y-1">
         <h2 ref={headingRef} tabIndex={-1} className="font-display text-lg font-semibold text-foreground outline-none">{current.title}</h2>
@@ -919,8 +1001,13 @@ function StepProgress({ step, reached, onPick }) {
 }
 
 const PUBLISH_FIELDS = [
-  ['venue', 'Venue'], ['startsAtDate', 'Start date'], ['endsAtDate', 'End date'],
+  ['venue', 'Venue'], ['description', 'Description'], ['rules', 'Rules'],
+  ['posterFile', 'Poster image'],
+  ['startsAtDate', 'Start date'], ['endsAtDate', 'End date'],
   ['registrationOpensAtDate', 'Registration opening'], ['registrationClosesAtDate', 'Registration closing'],
+  ['contactPersonName', 'Contact name'], ['contactPersonPhone', 'Contact phone'], ['contactPersonEmail', 'Contact email'],
+  ['paymentGcashQrFile', 'GCash QR code'],
+  ['paymentBankDetails', 'Bank details'], ['paymentPaymentDeadlineDate', 'Payment deadline'], ['paymentRefundPolicyText', 'Refund policy'],
 ];
 const reviewDate = (date, time) => date
   ? `${new Date(`${date}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}${time ? `, ${clock12(time)}` : ''}`
@@ -928,13 +1015,23 @@ const reviewDate = (date, time) => date
 
 /** Last-step summary: what will be saved, and what publishing still needs (drafts can be saved without it). */
 function CreateReview({ form, sport }) {
-  const missing = PUBLISH_FIELDS.filter(([key]) => !form[key]).map(([, label]) => label);
+  const missing = PUBLISH_FIELDS.filter(([key]) => {
+    // An uploaded file or an already-saved image both satisfy the image rows.
+    if (key === 'posterFile') return !form.posterUrl && !form.posterFile;
+    if (key === 'paymentGcashQrFile') return !form.paymentGcashQrUrl && !form.paymentGcashQrFile;
+    return !form[key];
+  }).map(([, label]) => label);
   const rows = [
     ['Tournament', form.name], ['Sport', sportLabel(sport)], ['Venue', form.venue],
+    ['Poster', form.posterFile?.name || form.posterUrl],
+    ['Description', form.description?.slice(0, 80)], ['Rules', form.rules?.slice(0, 80)],
     ['Starts', reviewDate(form.startsAtDate, form.startsAtTime)], ['Ends', reviewDate(form.endsAtDate, form.endsAtTime)],
     ['Registration opens', reviewDate(form.registrationOpensAtDate, form.registrationOpensAtTime)],
     ['Registration closes', reviewDate(form.registrationClosesAtDate, form.registrationClosesAtTime)],
-    ['Payment deadline', reviewDate(form.paymentPaymentDeadlineDate)],
+    ['Contact', [form.contactPersonName, form.contactPersonPhone].filter(Boolean).join(' · ')],
+    ['GCash QR', form.paymentGcashQrFile?.name || form.paymentGcashQrUrl],
+    ['Bank details', form.paymentBankDetails],
+    ['Payment deadline', reviewDate(form.paymentPaymentDeadlineDate, form.paymentPaymentDeadlineTime)],
   ];
   return (
     <section className="grid gap-4 py-6 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:gap-10">
@@ -1002,8 +1099,12 @@ function OfficialPlayersSetting({ tournament, onMutate }) {
 }
 
 const PUBLISH_LABELS = {
-  name: 'a name', venue: 'a venue', startsAt: 'a start date', endsAt: 'an end date',
+  name: 'a name', venue: 'a venue', description: 'a description', rules: 'tournament rules',
+  posterUrl: 'a poster image', startsAt: 'a start date', endsAt: 'an end date',
   registrationOpensAt: 'a registration opening', registrationClosesAt: 'a registration closing',
+  'contactPerson.name': 'a contact name', 'contactPerson.phone': 'a contact phone', 'contactPerson.email': 'a contact email',
+  'payment.gcashQrUrl': 'a GCash QR code', 'payment.bankDetails': 'bank details',
+  'payment.paymentDeadline': 'a payment deadline', 'payment.refundPolicyText': 'a refund policy',
 };
 const DAY_MS = 86400000;
 
@@ -1066,10 +1167,9 @@ function DateTimeline({ tournament: t }) {
   );
 }
 
-function TournamentDetail({ tournament, onBack, onMutate }) {
+function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
   const t = tournament;
   const isDraft = t.status === 'draft';
-  const isOpen = t.status === 'open';
   const [editing, setEditing] = useState(false);
   const tournamentLock = useEditLock('tournament', editing ? tournament._id : null, tournament.updatedAt);
   const [saving, setSaving] = useState(false);
@@ -1081,7 +1181,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     { value: 'categories', label: 'Categories' },
     { value: 'entries', label: 'Entries' },
     { value: 'co-managers', label: 'Co-managers' },
-    ...(isDraft ? [] : [{ value: 'payment', label: 'Payment settings' }]),
+    ...(isDraft ? [] : [{ value: 'payment', label: 'Publish Players' }]),
     { value: 'scheduling', label: 'Courts' },
     ...(isDraft ? [] : [{ value: 'results', label: 'Results' }]),
     { value: 'audit', label: 'Audit' },
@@ -1098,10 +1198,13 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   }
   const openEdit = () => openEditStep('details');
 
-  async function handleEdit(body) {
+  async function handleEdit(body, files) {
+    if (!await requestConfirm({ title: 'Save tournament changes?', message: 'Update the tournament details and any selected images.', confirmLabel: 'Save changes' })) return;
     setSaving(true);
     try {
       await tournamentApi.update(t._id, body, t.updatedAt);
+      if (files?.posterFile) await tournamentApi.uploadPoster(t._id, files.posterFile);
+      if (files?.qrFile) await tournamentApi.uploadPaymentQr(t._id, files.qrFile);
       toast.success('Tournament updated');
       closeEditStep();
       onMutate();
@@ -1111,11 +1214,25 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   }
 
   async function handlePublish() {
+    if (!await requestConfirm({ title: 'Publish this tournament?', message: 'Players will be able to see the tournament and enter during its registration window.', confirmLabel: 'Publish tournament' })) return;
     setActing(true);
     try {
       await tournamentApi.publish(t._id);
       toast.success('Tournament published — now open for registration');
       onMutate();
+    } catch (e) {
+      toast.error(e.message);
+    } finally { setActing(false); }
+  }
+
+  async function handleRemove() {
+    if (!await requestConfirm({ title: `Remove ${t.name}?`, message: 'The draft and its categories are removed. This cannot be undone.', confirmLabel: 'Remove', tone: 'danger' })) return;
+    setActing(true);
+    try {
+      await tournamentApi.remove(t._id);
+      toast.success('Tournament removed');
+      onMutate();
+      onBack();
     } catch (e) {
       toast.error(e.message);
     } finally { setActing(false); }
@@ -1133,7 +1250,21 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     } finally { setActing(false); }
   }
 
-  const missingForPublish = PUBLISH_REQUIRED.filter(field => !t[field]).map(field => PUBLISH_LABELS[field]);
+  async function handleArchive() {
+    if (!await requestConfirm(t.archivedAt
+      ? { title: 'Unarchive this tournament?', message: 'Return this tournament to your main list.', confirmLabel: 'Unarchive tournament' }
+      : { title: 'Archive this tournament?', message: 'Move this tournament to your archived list.', confirmLabel: 'Archive tournament' })) return;
+    setActing(true);
+    try {
+      const { data } = await tournamentApi.archive(t._id, !t.archivedAt);
+      toast.success(t.archivedAt ? 'Tournament unarchived' : 'Tournament archived');
+      onArchive(data);
+    } catch (e) {
+      toast.error(e.message);
+    } finally { setActing(false); }
+  }
+
+  const missingForPublish = missingPublishFields(t).map(field => PUBLISH_LABELS[field] ?? field);
   const contact = t.contactPerson ?? {};
 
   return (
@@ -1152,7 +1283,8 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
           <p className="text-xs font-semibold text-brand-accent sm:text-[13px]">Events</p>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="break-words font-display text-2xl font-bold tracking-tight text-brand-text">{t.name}</h1>
-            <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>
+            <TournamentStatus tournament={t} />
+            {t.archivedAt && <StatusPill tone="neutral">Archived</StatusPill>}
           </div>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><Trophy size={14} aria-hidden="true" className="text-brand-accent" />{sportLabel(sportOf(t))}</span>
@@ -1168,11 +1300,17 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
           {isDraft && canPublish(t) && !editing && (
             <Button disabled={acting} onClick={handlePublish}>{acting ? 'Publishing…' : 'Publish'}</Button>
           )}
-          {isOpen && (
-            <Button variant="outline" disabled={acting} onClick={handleClose}>{acting ? 'Closing…' : 'Close registration'}</Button>
+          {isDraft && !editing && (
+            <Button variant="destructive" disabled={acting} onClick={handleRemove}>{acting ? 'Removing…' : 'Remove'}</Button>
+          )}
+          {['cancelled', 'completed'].includes(t.status) && !editing && (
+            <Button variant="outline" disabled={acting} onClick={handleArchive}>
+              {acting ? 'Saving…' : t.archivedAt ? 'Unarchive' : 'Archive'}
+            </Button>
           )}
         </div>
       </header>
+      {confirmDialog}
 
       {isDraft && !editing && missingForPublish.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
@@ -1245,7 +1383,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
           {activeTab !== 'details' && <Card><CardContent className="pt-6">
             {activeTab === 'categories' && (
-              <CategoriesPanel tournamentId={t._id} isDraft={isDraft} sport={sportOf(t)} canEdit={CATEGORY_EDITABLE_STATUSES.includes(t.status)} />
+              <CategoriesPanel tournamentId={t._id} isDraft={isDraft} sport={sportOf(t)} canEdit={CATEGORY_EDITABLE_STATUSES.includes(t.status)} status={t.status} />
             )}
             {activeTab === 'entries' && <EntriesPanel tournamentId={t._id} />}
             {activeTab === 'co-managers' && <CoManagersPanel tournamentId={t._id} />}
@@ -1291,6 +1429,7 @@ export default function TournamentsPage() {
   const { currentUser } = useAuth();
   const organizerSport = currentUser?.organizerSport ?? 'badminton';
   const [selectedId, setSelectedId] = useState(null);
+  const [archiveUpdate, setArchiveUpdate] = useState(null);
   const [saving, setSaving] = useState(false);
   // selectedId follows the URL, so Back, Forward and refresh show the right tournament (synced during render,
   // no flash); picking one writes it to the URL. Clearing it is left to the navigation that leaves the detail.
@@ -1305,37 +1444,47 @@ export default function TournamentsPage() {
   const [acting, setActing] = useState({});
   const [requestConfirm, confirmDialog] = useConfirm();
   const [page, setPage] = useState(0);
+  const [showArchived, setShowArchived] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {
-      const res = await tournamentApi.mine();
+      const res = await tournamentApi.mine(showArchived ? { archived: 'true' } : {});
       setTournaments(res?.data ?? []);
     } catch (e) {
       toast.error(e.message);
     }
-  }, []);
+  }, [showArchived]);
 
   useEffect(() => {
     let active = true;
-    tournamentApi.mine()
+    tournamentApi.mine(showArchived ? { archived: 'true' } : {})
       .then(res => { if (active) setTournaments(res?.data ?? []); })
       .catch(e => { if (active) toast.error(e.message); });
     return () => { active = false; };
-  }, []);
+  }, [showArchived]);
 
-  const selected = tournaments?.find(tournament => tournament._id === selectedId) ?? null;
+  const selected = tournaments?.find(tournament => tournament._id === selectedId)
+    ?? (archiveUpdate?._id === selectedId ? archiveUpdate : null);
   const listPageCount = Math.max(1, Math.ceil((tournaments?.length ?? 0) / LIST_PAGE_SIZE));
   const listPage = Math.min(page, listPageCount - 1);
   const pageTournaments = (tournaments ?? []).slice(listPage * LIST_PAGE_SIZE, listPage * LIST_PAGE_SIZE + LIST_PAGE_SIZE);
 
-  async function handleCreate(body) {
+  async function handleCreate(body, files) {
+    if (!await requestConfirm({ title: 'Create the tournament draft?', message: 'Save the reviewed details and selected images as a draft.', confirmLabel: 'Create draft' })) return;
     setSaving(true);
     try {
       const res = await tournamentApi.create(body);
       const created = res?.data;
       toast.success('Tournament created as draft');
       if (created) {
-        setTournaments(prev => [created, ...(prev ?? [])]);
+        try {
+          if (files?.posterFile) await tournamentApi.uploadPoster(created._id, files.posterFile);
+          if (files?.qrFile) await tournamentApi.uploadPaymentQr(created._id, files.qrFile);
+        } catch (e) {
+          toast.error(`Tournament saved, but an image upload failed: ${e.message}`);
+        }
+        await load();
         setSelectedId(created._id);
         setView('detail');
         current?.setCurrent(created._id).catch(() => {});
@@ -1349,6 +1498,7 @@ export default function TournamentsPage() {
   }
 
   async function handlePublish(id) {
+    if (!await requestConfirm({ title: 'Publish this tournament?', message: 'Players will be able to see the tournament and enter during its registration window.', confirmLabel: 'Publish tournament' })) return;
     setActing(a => ({ ...a, [id]: true }));
     try {
       await tournamentApi.publish(id);
@@ -1374,6 +1524,7 @@ export default function TournamentsPage() {
   if (view === 'create') {
     return (
       <Page>
+        {confirmDialog}
         <PageHeader title={`Create ${sportLabel(organizerSport).toLowerCase()} tournament`}
           description={`Your organizer account is for ${sportLabel(organizerSport).toLowerCase()} tournaments. Fill in the details; you can publish later once everything is ready.`} />
         {/* Older accounts have no saved sport and default to badminton; offer the choice without blocking the badminton form. */}
@@ -1396,8 +1547,9 @@ export default function TournamentsPage() {
       <Page>
         <TournamentDetail
           tournament={selected}
-          onBack={() => { setView('list'); setSelectedId(null); }}
+          onBack={() => { setView('list'); setSelectedId(null); setArchiveUpdate(null); }}
           onMutate={() => load()}
+          onArchive={updated => { setArchiveUpdate(updated); load(); }}
         />
       </Page>
     );
@@ -1412,6 +1564,9 @@ export default function TournamentsPage() {
         description="Create events and manage them from draft to finals."
         actions={<>
           {tournaments?.length > 0 && <CollectionViewToggle view={collectionView} onChange={setCollectionView} label="Tournament layout" />}
+          <Button variant={showArchived ? 'default' : 'outline'} className="w-fit" onClick={() => { setShowArchived(v => !v); setPage(0); }}>
+            {showArchived ? 'Hide archived' : 'Show archived'}
+          </Button>
           <Button className="w-fit" onClick={() => setView('create')}>
             <Plus size={16} /> Create tournament
           </Button>
@@ -1429,11 +1584,17 @@ export default function TournamentsPage() {
       ) : (
         <div className="card-collection grid gap-4 lg:grid-cols-2" data-view={collectionView} data-list-rows>
           {pageTournaments.map(t => (
-            <Card key={t._id}>
+            <Card key={t._id} className="overflow-hidden">
+              {t.posterUrl && (
+                <img src={t.posterUrl} alt="" aria-hidden="true" className="h-36 w-full object-cover" />
+              )}
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle className="min-w-0 break-words">{t.name}</CardTitle>
-                  <StatusPill tone={STATUS_TONES[t.status]} className="shrink-0 capitalize">{t.status}</StatusPill>
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                    <TournamentStatus tournament={t} />
+                    {t.archivedAt && <StatusPill tone="neutral">Archived</StatusPill>}
+                  </span>
                 </div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-brand-accent">{sportLabel(sportOf(t))}</p>
                 {t.venue && <CardDescription className="break-words">{t.venue}</CardDescription>}

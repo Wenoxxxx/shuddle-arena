@@ -167,6 +167,20 @@ describe('withdrawals and refunds', () => {
     await assert.rejects(ctx.withdrawals.decideRequest(ctx.manager, entry._id, { action: 'approve' }), error => error.status === 409);
   });
 
+  it('blocks player withdrawals after the schedule is published', async () => {
+    const ctx = await setup();
+    const entry = ctx.entries[0];
+    const player = await ctx.playerOf(entry);
+    assert.equal((await ctx.withdrawals.info(player, entry._id)).mode, 'withdraw');
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: { schedulePublishedAt: new Date() } });
+    const info = await ctx.withdrawals.info(player, entry._id);
+    assert.equal(info.mode, 'none');
+    assert.equal(info.schedulePublished, true);
+    await assert.rejects(ctx.withdrawals.withdraw(player, entry._id, { reason: 'injury_illness' }),
+      error => error.status === 409 && /published/.test(error.message));
+    assert.equal((await models.tournament_registrations.findById(entry._id).lean()).status, 'active');
+  });
+
   it('after the lock: walkovers are automatic; standings and placements update', async () => {
     const ctx = await setup({ lock: true });
     const [target, ...others] = ctx.entries;

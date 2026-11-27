@@ -17,8 +17,7 @@ export const DEFAULT_SCORING_SETTINGS = Object.freeze({
   roundOverrides: [],
   restRequired: true,
   youreNextMinutes: 30,
-  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
-  walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
+  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, defaultTimerMinutes: 5 },
 });
 const ACTIVE_BOOKINGS = ['pending', 'confirmed', 'checked_in'];
 const revisionQuery = (tournamentId, revision) => ({
@@ -403,11 +402,16 @@ export function createSchedulingService(models, connection) {
       const conflicts = await detectScheduleConflicts(models, tournament._id, matches, courts, tournament);
       // Timed matches first (by time), then unscheduled playable matches, then BYE/cancelled.
       // MongoDB sorts null scheduledAt first, which buried real matches under TBD cards.
+      // Inside each band, confirmed matchups (both sides known) come before TBD placeholders.
       const rank = match => (match.scheduledAt && match.courtId ? 0
         : (match.status === 'bye' || match.status === 'cancelled' ? 2 : 1));
+      const knownSides = match => (match.entryA ? 1 : 0) + (match.entryB ? 1 : 0);
       const timeOf = match => (match.scheduledAt ? +new Date(match.scheduledAt) : 0);
+      const courtOrder = new Map(courts.map((court, index) => [String(court.courtListingId ?? court._id), index]));
+      const courtRank = match => courtOrder.get(String(match.courtId)) ?? Number.MAX_SAFE_INTEGER;
       const ordered = [...matches].sort((left, right) =>
-        rank(left) - rank(right) || timeOf(left) - timeOf(right) ||
+        rank(left) - rank(right) || knownSides(right) - knownSides(left) || timeOf(left) - timeOf(right) ||
+        courtRank(left) - courtRank(right) ||
         String(left.stage ?? '').localeCompare(String(right.stage ?? '')) ||
         (left.roundNo ?? 0) - (right.roundNo ?? 0) || (left.position ?? 0) - (right.position ?? 0) ||
         String(left._id).localeCompare(String(right._id)));
@@ -457,9 +461,9 @@ export function createSchedulingService(models, connection) {
             umpire: match.scheduledAt && court
               ? managerUmpireBySlot.get(`${court._id}:${manilaDayKey(match.scheduledAt)}`) ?? null
               : null,
-            sides: [match.entryA, match.entryB].map(entryId => {
+            sides: [match.entryA, match.entryB].map((entryId, index) => {
               const entry = managerEntries.get(String(entryId));
-              if (!entry) return 'TBD';
+              if (!entry) return { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
               return {
                 names: entry.playerIds.map(id => managerNameById.get(String(id))).filter(Boolean),
                 rosterNames: entry.playerIds.map(id => managerRosterById.get(String(id))).filter(Boolean),
@@ -478,8 +482,13 @@ export function createSchedulingService(models, connection) {
       if (tournament.schedulePublishedAt) fail(409, 'CONFLICT', 'Published schedule settings cannot be changed');
       const updated = await models.tournaments.findOneAndUpdate(
         { _id: tournament._id, schedulePublishedAt: null },
-        { $set: { scoringSettings } }, { new: true, runValidators: true },
-      );
+        { $set: {
+          'scoringSettings.restRequired': scoringSettings.restRequired,
+          'scoringSettings.youreNextMinutes': scoringSettings.youreNextMinutes,
+          'scoringSettings.umpireSettings': scoringSettings.umpireSettings,
+        }, $unset: { 'scoringSettings.walkoverPointCredit': '' } },
+        { new: true, runValidators: true },
+      ).lean();
       if (!updated) fail(409, 'CONFLICT', 'Schedule settings changed; reload and retry');
       recordActivity(models, { actorId: user._id, targetId: updated._id, targetType: 'tournament', action: 'scoring_settings_updated', after: JSON.stringify(scoringSettings) });
       return settingsFor(updated);
@@ -868,8 +877,8 @@ export function createSchedulingService(models, connection) {
             ? [match.entryA, match.entryB].findIndex(entry => String(entry) === String(match.winnerRegistrationId))
             : null,
           court: courtNameById.get(String(match.courtId)) ?? 'Court',
-          sides: sideEntries(match).map(entry => {
-            if (!entry) return 'TBD';
+          sides: sideEntries(match).map((entry, index) => {
+            if (!entry) return { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
             const names = entry.playerIds.map(id => nameById.get(String(id))).filter(Boolean);
             const rosterNames = entry.playerIds.map(id => rosterNameById.get(String(id))).filter(Boolean);
             return { names, rosterNames, team: entry.teamName || 'None' };

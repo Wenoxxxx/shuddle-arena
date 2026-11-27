@@ -2,9 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const mocks = vi.hoisted(() => ({ apiRequest: vi.fn(), refresh: vi.fn(), navigate: vi.fn(), user: null }));
+const mocks = vi.hoisted(() => ({
+  apiRequest: vi.fn(), refresh: vi.fn(), navigate: vi.fn(), user: null,
+  verificationStatus: () => Promise.resolve({ data: { status: 'verified', tournamentPlayerId: 'TP-TEST' } }),
+}));
 
-vi.mock('../../lib/api', () => ({ apiRequest: mocks.apiRequest }));
+vi.mock('../../lib/api', () => ({
+  apiRequest: mocks.apiRequest,
+  verificationApi: { status: () => mocks.verificationStatus() },
+}));
 vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: mocks.user, refresh: mocks.refresh }) }));
 vi.mock('react-router-dom', async importOriginal => ({ ...await importOriginal(), useNavigate: () => mocks.navigate }));
 
@@ -88,10 +94,12 @@ describe('player organizer page', () => {
 
     mocks.apiRequest.mockRejectedValueOnce(new Error('Invite expired'));
     fireEvent.click(submit);
+    fireEvent.click(await screen.findByRole('button', { name: 'Redeem code' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Invite expired');
     await waitFor(() => expect(submit.disabled).toBe(false));
 
     fireEvent.click(submit);
+    fireEvent.click(await screen.findByRole('button', { name: 'Redeem code' }));
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/organizer/dashboard', { replace: true }));
     expect(mocks.apiRequest).toHaveBeenLastCalledWith('/invites/redeem', { method: 'POST', body: { code: '482916' } });
   });

@@ -19,7 +19,7 @@ import { CANCEL_REASONS, partnerSearchQuery } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
 const CATEGORY_FIELDS = '_id type gender ageGroup levelLabel entryFee slotLimit requiresBirthCert';
-const TOURNAMENT_FIELDS = 'name sport status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson';
+const TOURNAMENT_FIELDS = 'name sport status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson schedulePublishedAt';
 
 const ARCHIVABLE_STATUSES = ['cancelled', 'withdrawn'];
 // A pending refund keeps the entry visible so the player can follow it to the end.
@@ -123,7 +123,8 @@ async function presentEntries(models, entries, viewerId) {
       canRespond: (sameId(entry.partnerId, viewerId) && entry.status === 'pending_partner')
         || (sameId(entry.registrantId, viewerId) && entry.status === 'pending_invitee'),
       canWithdraw: isSubmitter
-        && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending',
+        && ['active', 'payment_submitted'].includes(entry.status) && entry.withdrawalRequest?.status !== 'pending'
+        && !tournament?.schedulePublishedAt,
       canPay: isSubmitter && !paymentWindowBlock(entry),
       paymentHandledBy: !isSubmitter && entry.submittedBy
         ? userSummary(submitter)?.name || 'the entry submitter'
@@ -153,6 +154,7 @@ export function createEntriesController(models, connection, config) {
         _id: id.parse(req.input.categoryId), tournamentId: tournament._id,
       });
       if (!category) fail(404, 'NOT_FOUND', 'Category not found');
+      if (category.status === 'cancelled') fail(409, 'CONFLICT', 'This category was cancelled and is no longer accepting entries');
 
       const entrant = req.user;
       const entrantStatus = entrant.profile?.verificationStatus ?? 'none';
@@ -304,7 +306,17 @@ export function createEntriesController(models, connection, config) {
       }
 
       const saved = await connection.transaction(async session => {
-        if (await slotCount(models, category._id, session) >= category.slotLimit) {
+        const currentTournament = await models.tournaments.findOneAndUpdate(
+          { _id: tournament._id, status: 'open' },
+          { $inc: { registrationRevision: 1 } }, { new: true, session },
+        );
+        if (!currentTournament) fail(409, 'REGISTRATION_CLOSED', 'Registration has closed');
+        assertNoBlock(registrationWindow(currentTournament), 'REGISTRATION_CLOSED');
+        const currentCategory = await models.tournament_categories.findById(category._id).session(session);
+        if (!currentCategory || currentCategory.status === 'cancelled') {
+          fail(409, 'REGISTRATION_CLOSED', 'This category is no longer accepting entries');
+        }
+        if (await slotCount(models, category._id, session) >= currentCategory.slotLimit) {
           fail(409, 'CATEGORY_FULL', 'This category is already full');
         }
         const [created] = await models.tournament_registrations.create([entryFields], { session });

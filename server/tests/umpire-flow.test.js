@@ -73,7 +73,7 @@ async function seededTournamentFlow() {
     scoringSettings: {
       pointsPerGame: 3, winBy: 1, cap: 5, gamesPerMatch: 3, roundOverrides: [],
       youreNextMinutes: 30,
-      umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
+      umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15 },
       walkoverPointCredit: null,
     },
   });
@@ -82,22 +82,20 @@ async function seededTournamentFlow() {
   });
   const singles = await models.tournament_categories.create({
     tournamentId: tournament._id, type: 'singles', gender: 'mens', entryFee: 500,
-    slotLimit: 8, format: 'group_then_knockout', numGroups: 2, groupSize: 3,
-    qualifyPerGroup: 1, knockoutStartAt: 'final', drawStatus: 'draft',
+    slotLimit: 8, format: 'group_then_knockout', qualifyPerGroup: 1, drawStatus: 'draft',
   });
   const doubles = await models.tournament_categories.create({
     tournamentId: tournament._id, type: 'doubles', gender: 'mixed', entryFee: 900,
-    slotLimit: 8, format: 'group_then_knockout', numGroups: 2, groupSize: 3,
-    qualifyPerGroup: 1, knockoutStartAt: 'final', drawStatus: 'draft',
+    slotLimit: 8, format: 'group_then_knockout', qualifyPerGroup: 1, drawStatus: 'draft',
   });
-  const singlesPlayers = await Promise.all(Array.from({ length: 6 }, (_, index) =>
+  const singlesPlayers = await Promise.all(Array.from({ length: 8 }, (_, index) =>
     account({ firstName: `Singles${index + 1}`, lastName: 'TEST' })));
   const singlesEntries = [];
   for (let index = 0; index < singlesPlayers.length; index += 1) {
     singlesEntries.push(await entry(tournament, singles, [singlesPlayers[index]], `ENT-S${String(index + 1).padStart(5, '0')}`, `S-Team-${index + 1}`));
   }
   const doublesEntries = [];
-  for (let index = 0; index < 6; index += 1) {
+  for (let index = 0; index < 8; index += 1) {
     const pair = await Promise.all([
       account({ firstName: `Pair${index + 1}A`, lastName: 'TEST' }),
       account({ firstName: `Pair${index + 1}B`, lastName: 'TEST' }),
@@ -184,13 +182,14 @@ describe('umpire-only scoring lockdown and correction window', () => {
     const outsider = await account({ firstName: 'Out', lastName: 'Sider' });
     const players = await Promise.all([1, 2, 3, 4].map(number => account({ firstName: `LockP${number}`, lastName: 'TEST' })));
     const day = manilaDayKey(new Date());
+    let clock = manilaDateTime(day, '10:00');
     const tournament = await models.tournaments.create({
       organizerId: manager._id, name: 'TEST DATA - Scoring lockdown', status: 'ongoing',
-      startsAt: manilaDateTime(day, '00:00'), endsAt: new Date(Date.now() + 86400000),
+      startsAt: manilaDateTime(day, '00:00'), endsAt: nextManilaMidnight(clock),
       scoringSettings: {
         pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [],
         youreNextMinutes: 30,
-        umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5 },
+        umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 30 },
         walkoverPointCredit: null,
       },
     });
@@ -237,11 +236,14 @@ describe('umpire-only scoring lockdown and correction window', () => {
     });
     await models.matches.updateOne({ _id: semi1._id }, { $set: { nextMatchId: final._id, nextSlot: 'A' } });
     await models.matches.updateOne({ _id: semi2._id }, { $set: { nextMatchId: final._id, nextSlot: 'B' } });
-    const umpireService = createUmpiresService(models, connection);
+    const umpireService = createUmpiresService(models, connection, { now: () => clock });
     const invitation = await umpireService.invite(manager, tournament._id, {
       tournamentCourtId: court._id, playerId: umpireUser._id, day, confirmEliminated: false,
     });
     await umpireService.accept(umpireUser, invitation.assignment.id);
+    for (const match of [semi1, semi2]) {
+      await umpireService.assignMatchUmpire(manager, tournament._id, match._id, { assignmentId: invitation.assignment.id });
+    }
     await umpireService.unlock(umpireUser, {
       assignmentId: invitation.assignment.id, name: 'Court Umpire', code: invitation.code,
     });
@@ -249,7 +251,10 @@ describe('umpire-only scoring lockdown and correction window', () => {
       assignmentId: invitation.assignment.id,
       expectedSequence: 0, outcomeType: 'NORMAL', games: [{ a: 31, b: 5 }], ...body,
     });
-    return { manager, umpireUser, outsider, tournament, category, court, day, umpireService, invitation, record, semi1, semi2, final };
+    return {
+      manager, umpireUser, outsider, tournament, category, court, day, umpireService, invitation, record, semi1, semi2, final,
+      setClock: value => { clock = value; },
+    };
   }
 
   it('keeps result entry with the assigned umpire and rejects organizer score controls', async () => {
@@ -268,6 +273,18 @@ describe('umpire-only scoring lockdown and correction window', () => {
     const recorded = await fixture.record(umpireUser, semi1._id, {});
     assert.equal(recorded.match.status, 'completed');
     assert.ok(recorded.match.completedAt);
+  });
+
+  it('allows a match to start at the five-minute cutoff', async () => {
+    const { umpireUser, umpireService, invitation, semi1, tournament, setClock } = await scoringFixture();
+    const earliestStart = new Date(+semi1.scheduledAt - 5 * 60000);
+    await models.tournaments.updateOne({ _id: tournament._id }, { $set: { schedulePublishedAt: earliestStart } });
+    const start = () => umpireService.startMatch(umpireUser, invitation.assignment.id, semi1._id, 0);
+
+    setClock(new Date(+earliestStart - 1));
+    await assert.rejects(start, error => error.code === 'MATCH_START_TOO_EARLY');
+    setClock(earliestStart);
+    assert.equal((await start()).match.status, 'live');
   });
 
   it('requires reasons for retirements and disqualifications', async () => {
@@ -301,16 +318,14 @@ describe('umpire-only scoring lockdown and correction window', () => {
       assignmentId: invitation.assignment.id, expectedSequence: completed.scoreSequence,
       outcomeType: 'NORMAL', games: [{ a: 31, b: 6 }], ...body,
     }, { correction: true });
-    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date(Date.now() - 11 * 60000) } });
+    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date(+completed.completedAt - 11 * 60000) } });
     await assert.rejects(correct({}), error => error.code === 'CORRECTION_WINDOW_CLOSED');
-    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date() } });
+    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: completed.completedAt } });
     const reopened = await correct({});
     assert.equal(reopened.match.corrected, true);
-    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date() } });
     await models.matches.updateOne({ _id: fixture.semi2._id }, { $set: { status: 'live' } });
     await assert.rejects(correct({}), error => error.code === 'CORRECTION_WINDOW_CLOSED');
     await models.matches.updateOne({ _id: fixture.semi2._id }, { $set: { status: 'scheduled' } });
-    await models.matches.updateOne({ _id: completed._id }, { $set: { completedAt: new Date() } });
     await record(umpireUser, fixture.semi2._id, {});
     await models.matches.updateOne({ _id: final._id }, { $set: { status: 'live', entryA: completed.entryA, entryB: completed.entryB } });
     await assert.rejects(correct({}), error => error.code === 'CORRECTION_WINDOW_CLOSED');
@@ -332,6 +347,8 @@ describe('umpire flow — isolated deterministic test data', () => {
     await assert.rejects(withdraw(umpireUser),e=>e.status===403);
     await umpireService.unlock(umpireUser,{assignmentId,name:'Court Umpire',code:invitation.code});
     await assert.rejects(withdraw(replacementUmpire),e=>e.status===403);
+    await assert.rejects(withdraw(umpireUser),e=>e.status===403);
+    await umpireService.assignMatchUmpire(manager, tournament._id, match._id, { assignmentId });
     const result=await withdraw(umpireUser);
     assert.equal(result.outcomeType,'WITHDRAWN');
     assert.equal(String(result.winnerRegistrationId),String(match.entryA));
@@ -391,13 +408,10 @@ describe('umpire flow — isolated deterministic test data', () => {
     }), error => error.code === 'CONFLICT');
 
     await umpireService.accept(umpireUser, umpireAssignment._id);
-    let dashboard = await umpireService.unlock(umpireUser, {
+    const initialDashboard = await umpireService.unlock(umpireUser, {
       assignmentId: umpireAssignment._id, name: 'Court Umpire', code: invitation.code,
     });
-    assert.equal(dashboard.matches.length, flow.matches.length);
-    assert.ok(dashboard.matches.every(match => !('contact' in match) && !('code' in match)));
-    assert.ok(dashboard.matches.every(match => match.category && match.court && Array.isArray(match.scores)),
-      'dashboard carries the match card fields');
+    assert.equal(initialDashboard.matches.length, 0);
 
     const singlesGroups = await models.matches.find({
       categoryId: singles._id, stage: 'group',
@@ -405,6 +419,17 @@ describe('umpire flow — isolated deterministic test data', () => {
     const doublesGroups = await models.matches.find({
       categoryId: doubles._id, stage: 'group',
     }).sort({ scheduledAt: 1 }).lean();
+    const advanceToMatch = match => flow.setClock(new Date(Math.max(+flow.getClock(), +match.scheduledAt)));
+    const selections = [...singlesGroups.slice(0, 3), ...doublesGroups.slice(0, 2)];
+    for (const match of selections) {
+      await umpireService.assignMatchUmpire(manager, tournament._id, match._id, { assignmentId: umpireAssignment._id });
+    }
+    const dashboard = await umpireService.dashboard(umpireUser, umpireAssignment._id);
+    assert.equal(dashboard.matches.length, selections.length);
+    assert.ok(dashboard.matches.every(match => !('contact' in match) && !('code' in match)));
+    assert.ok(dashboard.matches.every(match => match.category && match.court && Array.isArray(match.scores)),
+      'dashboard carries the match card fields');
+    advanceToMatch(singlesGroups[0]);
     const normalMatch = await umpireService.startMatch(umpireUser, umpireAssignment._id, singlesGroups[0]._id, 0);
     assert.equal(normalMatch.match.status, 'live');
     let match = await coinToss(flow, umpireUser, normalMatch.match, umpireAssignment._id);
@@ -441,6 +466,7 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal(corrected.match.resultStats.sideB.pointsAgainst, 6);
     assert.equal(await models.score_events.countDocuments({ matchId: completed._id, action: 'correction' }), 1);
 
+    advanceToMatch(singlesGroups[1]);
     const retirementStart = await umpireService.startMatch(umpireUser, umpireAssignment._id, singlesGroups[1]._id, 0);
     match = await coinToss(flow, umpireUser, retirementStart.match, umpireAssignment._id);
     match = await point(flow, umpireUser, umpireAssignment._id, match, 'A');
@@ -455,6 +481,7 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal(retired.score.sets[1].a, 0);
     assert.equal(retired.score.sets[1].b, 1);
 
+    advanceToMatch(doublesGroups[0]);
     const walkoverStart = await umpireService.startDefaultTimer(umpireUser, doublesGroups[0]._id, umpireAssignment._id, 0, 'A');
     assert.ok(walkoverStart.defaultDueAt);
     flow.setClock(new Date(+flow.getClock() + 5 * 60000));
@@ -462,16 +489,20 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal(walkover.outcomeType, 'WALKOVER');
     assert.equal(walkover.score.sets.length, 0);
     assert.equal(walkover.resultStats.sideA.pointsFor, 0);
-    assert.equal(walkover.resultStats.sideB.pointsFor, 42); // default credit 21-0 per game needed (2 of 3)
+    assert.equal(walkover.resultStats.sideB.pointsFor, 6); // Two games at the fixture's 3-point target.
 
+    advanceToMatch(doublesGroups[1]);
     const doubleTimer = await umpireService.startDefaultTimer(umpireUser, doublesGroups[1]._id, umpireAssignment._id, 0, 'both');
     flow.setClock(new Date(+flow.getClock() + 5 * 60000));
     const doubleDefault = await umpireService.finalizeDefault(umpireUser, doublesGroups[1]._id, umpireAssignment._id, doubleTimer.scoreSequence);
-    assert.equal(doubleDefault.outcomeType, 'DOUBLE_DEFAULT');
-    assert.equal(doubleDefault.winnerRegistrationId, null);
-    assert.equal(doubleDefault.loserRegistrationId, null);
+    assert.equal(doubleDefault.status, 'scheduled');
+    assert.equal(doubleDefault.outcomeType ?? null, null);
+    assert.equal(doubleDefault.defaultDueAt ?? null, null);
+    assert.ok(await models.score_events.exists({ matchId: doublesGroups[1]._id, action: 'default_expired' }));
+    assert.ok(await models.notifications.exists({ userId: manager._id, title: 'Default expired with no result' }));
 
     const resumeMatch = singlesGroups[2];
+    advanceToMatch(resumeMatch);
     const resumeStarted = await umpireService.startMatch(umpireUser, umpireAssignment._id, resumeMatch._id, 0);
     match = await coinToss(flow, umpireUser, resumeStarted.match, umpireAssignment._id);
     await point(flow, umpireUser, umpireAssignment._id, match, 'A');
@@ -529,7 +560,7 @@ describe('umpire flow — isolated deterministic test data', () => {
     assert.equal(final.resultStats.sideA.pointsFor, 6);
     assert.equal((await models.matches.findById(retired._id)).outcomeType, 'RETIRED');
     assert.equal((await models.matches.findById(walkover._id)).outcomeType, 'WALKOVER');
-    assert.equal((await models.matches.findById(doubleDefault._id)).outcomeType, 'DOUBLE_DEFAULT');
+    assert.equal((await models.matches.findById(doubleDefault._id)).status, 'scheduled');
   });
 
   it('hides BYE and unscheduled matches from live monitoring and sorts by time', async () => {
