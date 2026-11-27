@@ -10,7 +10,7 @@ import { awardPoint, acknowledgePrompt, buildMatchResult, createInitialScoreStat
 import { gameWinner as pickleballGameWinner, pickleballRulesFor } from './pickleball/scoring.js';
 import { feeders } from './schedule-plan.js';
 import { categoryLabel, afterRecalculation, entriesOut, recalculateCategory } from './results.js';
-import { liveServe, pickleballEngine, pickleballRules, sportOf } from './sports.js';
+import { assertLiveScoring, hasLiveScoring, pickleballEngine, sportOf } from './sports.js';
 import { emitLiveScore } from './live-scores.js';
 import { buildUmpireCodeEmail, deliverTournamentEmail } from './tournament-mail.js';
 
@@ -23,7 +23,8 @@ const hashCode = (salt, code) => createHash('sha256').update(`${salt}:${code}`).
 const newCode = () => String(randomInt(0, 1000000)).padStart(6, '0');
 const dateRange = day => [manilaDateTime(day, '00:00'), nextManilaMidnight(manilaDateTime(day, '00:00'))];
 const snapshots = value => JSON.stringify(redactSecrets(value ?? null));
-const sequenceFilter = sequence => sequence === 0
+/** Matches only while the score sequence is unchanged, so a repeated or stale write fails instead of applying twice. */
+export const sequenceFilter = sequence => sequence === 0
   ? { $or: [{ scoreSequence: 0 }, { scoreSequence: { $exists: false } }] }
   : { scoreSequence: sequence };
 const intervalsOverlap = (a, b) => +a.startAt < +b.endAt && +a.endAt > +b.startAt;
@@ -44,11 +45,10 @@ const tournamentSettings = tournament => {
   };
 };
 
-// Badminton keeps the rules imported above; pickleball tournaments swap in their own engine.
+// Badminton keeps the live rules imported above; pickleball tournaments swap in result-only rules.
 const badmintonEngine = Object.freeze({
   undoableActions: ['point'], createInitialScoreState, awardPoint, acknowledgePrompt,
   undoPointState, validateNormalResult, buildMatchResult,
-  callTimeout: () => fail(409, 'CONFLICT', 'Timeouts are tracked for pickleball matches only'),
 });
 
 // Completed games only: an in-progress game is never counted as won.
@@ -69,6 +69,24 @@ function parseSnapshot(raw) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
+// Score mutations that only exist for live scoring; pickleball rejects them (withdrawals and defaults stay).
+const LIVE_ACTIONS = new Set(['coin_toss', 'point', 'undo', 'change_ends', 'retired', 'completed']);
+
+// A pickleball match left "live" by the retired live scoring reads as upcoming until its result is entered.
+const displayStatus = (tournament, status) => !hasLiveScoring(tournament) && status === 'live' ? 'scheduled' : status;
+
+/** Status filter for match lists, with the same pickleball fallback as displayStatus. */
+const statusFilter = (tournament, status) => {
+  if (hasLiveScoring(tournament)) return status;
+  if (status === 'live') return { $in: [] };
+  return status === 'scheduled' ? { $in: ['scheduled', 'live'] } : status;
+};
+
+/** The format a result is validated against, so result forms can check scores before saving. */
+const resultRules = rules => ({
+  pointsPerGame: rules.pointsPerGame, winBy: rules.winBy, cap: rules.cap, gamesPerMatch: rules.gamesPerMatch,
+});
+
 function auditRow(actorId, targetId, targetType, action, before, after, reason = '') {
   return {
     actorId, targetId, targetType, action, reason: reason || action,
@@ -82,7 +100,8 @@ function badmintonServe(scoreState, names) {
   return { side: scoreState.serverSide, server: serverId ? names.get(serverId)?.name ?? null : null };
 }
 
-async function addScoreEvent(models, session, { match, sequence, actorId, assignmentId, action, side, reversesSequence, before, after }) {
+/** Score event plus its audit row, inside the caller's transaction. */
+export async function addScoreEvent(models, session, { match, sequence, actorId, assignmentId, action, side, reversesSequence, before, after }) {
   await models.score_events.create([{
     matchId: match._id, sequence, actorId, umpireAssignmentId: assignmentId ?? null,
     action, ...(side ? { side } : {}), ...(reversesSequence != null ? { reversesSequence } : {}),
@@ -523,16 +542,16 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       assignment: serializeAssignment(assignment, court),
       tournament: tournament.name,
       sport,
-      ...(sport === 'pickleball' ? { pickleballRules: pickleballRules(tournament) } : {}),
       defaultTimerMinutes: tournamentSettings(tournament).umpireSettings.defaultTimerMinutes,
       matches: matches.map(match => {
         const scoringRules = stageRules(categoryById.get(String(match.categoryId)), tournament, match);
         return {
           id: match._id, round: match.round, matchNumber: match.matchNumber,
-          scheduledAt: match.scheduledAt, status: match.status, court: courts.find(item => matchesForCourt(match, item))?.name ?? court.name,
+          scheduledAt: match.scheduledAt, status: displayStatus(tournament, match.status), court: courts.find(item => matchesForCourt(match, item))?.name ?? court.name,
           category: categoryNames.get(String(match.categoryId)), group: match.groupKey,
           gamesPerMatch: scoringRules.gamesPerMatch,
           scoringRules,
+          rules: resultRules(scoringRules),
           scores: match.score?.sets ?? [], outcomeType: match.outcomeType ?? null,
           winnerSide: match.winnerRegistrationId
             ? [match.entryA, match.entryB].findIndex(entryId => sameId(entryId, match.winnerRegistrationId)) : null,
@@ -560,6 +579,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     let recalculation = null;
     const result = await connection.transaction(async session => {
       const { assignment, tournament, match } = await currentAssignmentForMatch(user, matchId, assignmentId, session);
+      if (LIVE_ACTIONS.has(action)) assertLiveScoring(tournament);
       if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
       if ((!options.allowScheduled && match.status !== 'live')
         || (match.status === 'live' && (!match.activeUmpireAssignmentId || !sameId(match.activeUmpireAssignmentId, assignment._id)))) {
@@ -998,6 +1018,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     startMatch: async (user, assignmentId, matchId, expectedSequence) => {
       const result = await connection.transaction(async session => {
         const { assignment, tournament, match } = await currentAssignmentForMatch(user, matchId, assignmentId, session);
+        assertLiveScoring(tournament);
         if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
         if (!match.entryA || !match.entryB) fail(409, 'CONFLICT', 'Both match entries must be resolved before starting');
         await models.tournament_categories.updateOne({_id:match.categoryId},{ $inc:{resultsRevision:1} },{session});
@@ -1060,15 +1081,6 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         if (!before) fail(409, 'CONFLICT', 'Record the coin toss before scoring');
         const scoreState = scoringEngine(tournament).awardPoint(before, side, tournamentSettings(tournament), match.round);
         return { scoreState, score: { ...(match.score ?? {}), sets: scoreState.games, walkover: false } };
-      }, { side },
-    ),
-
-    timeout: async (user, matchId, assignmentId, expectedSequence, side) => runScoreMutation(
-      user, matchId, assignmentId, expectedSequence, 'timeout',
-      ({ before, match, tournament }) => {
-        if (!before) fail(409, 'CONFLICT', 'Record the coin toss before calling a timeout');
-        const scoreState = scoringEngine(tournament).callTimeout(before, side, tournamentSettings(tournament), match.round);
-        return { scoreState, score: { ...(match.score ?? {}), sets: scoreState.games } };
       }, { side },
     ),
 
@@ -1260,7 +1272,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       }).lean();
       if (!tournament) fail(404, 'NOT_FOUND', 'Published tournament live scores not found');
       const filter = { tournamentId, scheduledAt: { $type: 'date' }, status: { $in: ['scheduled', 'live', 'completed'] } };
-      if (query.status) filter.status = query.status;
+      if (query.status) filter.status = statusFilter(tournament, query.status);
       const [matches, total] = await Promise.all([
         models.matches.find(filter).sort({ scheduledAt: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
         models.matches.countDocuments(filter),
@@ -1292,8 +1304,8 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       return {
         data: matches.map(match => ({
           id: match._id, round: match.round, matchNumber: match.matchNumber,
-          status: match.status, scheduledAt: match.scheduledAt,
-          score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
+          status: displayStatus(tournament, match.status), scheduledAt: match.scheduledAt,
+          score: match.score?.sets ?? [], currentGame: hasLiveScoring(tournament) ? match.scoreState?.currentGame ?? null : null,
           gamesWon: gamesWon(match, tournament), outcomeType: match.outcomeType ?? null,
           defaultDueAt: match.defaultDueAt ?? null, defaultAbsentSide: match.defaultAbsentSide ?? null,
           absent: absentees(match),
@@ -1307,7 +1319,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
               : { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
           }),
           sport: sportOf(tournament),
-          serve: liveServe(tournament, match.scoreState) ?? badmintonServe(match.scoreState, names),
+          serve: badmintonServe(match.scoreState, names),
           prompt: match.scoreState?.prompt ?? null,
         })),
         meta: { page: query.page, limit: query.limit, total },
@@ -1341,10 +1353,10 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const singleTournament = await models.tournaments.findById(match.tournamentId).select('scoringSettings').lean();
       const wins = gamesWon(match, { ...singleTournament, sport: sportOf(tournament) });
       return {
-        round: match.round, matchNumber: match.matchNumber, status: match.status,
+        round: match.round, matchNumber: match.matchNumber, status: displayStatus(tournament, match.status),
         scheduledAt: match.scheduledAt, court: court?.name ?? 'Court',
         gamesPerMatch: stageRules(singleCategory, singleTournament ?? {}, match).gamesPerMatch,
-        score: match.score?.sets ?? [], currentGame: match.scoreState?.currentGame ?? null,
+        score: match.score?.sets ?? [], currentGame: hasLiveScoring(tournament) ? match.scoreState?.currentGame ?? null : null,
         gamesWon: wins, outcomeType: match.outcomeType ?? null,
         defaultDueAt: match.defaultDueAt ?? null, defaultAbsentSide: match.defaultAbsentSide ?? null,
         absent: absentSpecific.length ? [absentSpecific] : absentEntryIds.map(entryId => {
@@ -1357,7 +1369,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             ? publicSide(buildSideSummaries([entry], names)[0])
             : { names: [index === 0 ? match.labelA ?? 'TBD' : match.labelB ?? 'TBD'], team: 'None' };
         }),
-        sport: sportOf(tournament), serve: liveServe(tournament, match.scoreState) ?? badmintonServe(match.scoreState, names),
+        sport: sportOf(tournament), serve: badmintonServe(match.scoreState, names),
         prompt: match.scoreState?.prompt ?? null,
       };
     },
@@ -1400,8 +1412,11 @@ export function createUmpiresService(models, connection, { now = () => new Date(
     },
 
     managerMatches: async (user, tournamentId, query) => {
-      await tournamentAccess(models, user, tournamentId);
-      const filter = { tournamentId, scheduledAt: { $type: 'date' }, status: query.status ?? { $in: ['scheduled', 'live', 'completed', 'walkover'] } };
+      const tournament = await tournamentAccess(models, user, tournamentId);
+      const filter = {
+        tournamentId, scheduledAt: { $type: 'date' },
+        status: query.status ? statusFilter(tournament, query.status) : { $in: ['scheduled', 'live', 'completed', 'walkover'] },
+      };
       if (query.q) {
         const regex = new RegExp(query.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
         const words = query.q.split(/[\s,]+/).filter(Boolean);
@@ -1424,10 +1439,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
         models.tournament_categories.find({tournamentId}).select('type gender ageGroup levelLabel stageFormats legacyRoundFormats').lean(),
       ]);
       const at = now();
-      const [tournament, codes] = await Promise.all([
-        models.tournaments.findById(tournamentId).select('scoringSettings').lean(),
-        currentCourtCodes(models, assignments, at),
-      ]);
+      const codes = await currentCourtCodes(models, assignments, at);
       const categoryById = new Map(categories.map(c => [String(c._id), c]));
       const categoryNames = new Map(categories.map(c => [String(c._id), categoryLabel(c)]));
       const userIds = [...new Set(assignments.map(item => String(item.playerId)))];
@@ -1447,11 +1459,19 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           const umpireAssignment = open && !OPEN_ASSIGNMENT_STATUSES.includes(assigned?.status) ? null : assigned;
           const umpire = umpireAssignment ? userNames.get(String(umpireAssignment.playerId)) ?? 'Umpire' : null;
           const umpireCode = open ? codes.get(String(umpireAssignment?._id)) ?? null : null;
+          const entered = match.resultEntry;
+          // A pickleball result may have been checked against a format the organizer picked for this match.
+          const rules = entered?.pointsPerGame
+            ? { pointsPerGame: entered.pointsPerGame, gamesPerMatch: entered.gamesPerMatch, winBy: 2, cap: 99 }
+            : stageRules(categoryById.get(String(match.categoryId)), tournament, match);
           return {
-            id: match._id, round: match.round, matchNumber: match.matchNumber, status: match.status,
+            id: match._id, round: match.round, matchNumber: match.matchNumber, status: displayStatus(tournament, match.status),
             scheduledAt: match.scheduledAt, court: courtsById.get(String(match.courtId)) ?? 'Court',
             category: categoryNames.get(String(match.categoryId)), group: match.groupKey, scores: match.score?.sets ?? [],
-            gamesPerMatch: stageRules(categoryById.get(String(match.categoryId)), tournament ?? {}, match).gamesPerMatch,
+            gamesPerMatch: rules.gamesPerMatch, rules: resultRules(rules),
+            resultEntry: entered
+              ? { courtLabel: entered.courtLabel ?? '', refereeName: entered.refereeName ?? '', notes: entered.notes ?? '' }
+              : null,
             winnerSide: match.winnerRegistrationId ? [match.entryA,match.entryB].findIndex(e=>sameId(e,match.winnerRegistrationId)) : null,
             score: match.score?.sets ?? [], scoreSequence: match.scoreSequence ?? 0,
             defaultDueAt: match.defaultDueAt ?? null, defaultAbsentSide: match.defaultAbsentSide ?? null,
@@ -1483,7 +1503,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             }),
           };
         }),
-        meta: { page: query.page, limit: query.limit, total },
+        meta: { page: query.page, limit: query.limit, total, sport: sportOf(tournament) },
       };
     },
 
@@ -1569,15 +1589,19 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       const category = await models.tournament_categories.findById(match.categoryId).lean();
       tournament.scoringSettings = { ...tournament.scoringSettings, ...stageRules(category, tournament, match), roundOverrides: [] };
       let winnerSide = input.winnerSide ?? null;
-      let scoreState = match.scoreState ?? null;
+      // Pickleball keeps its result in score.sets only, which also drops any state left by the retired live scoring.
+      const live = hasLiveScoring(tournament);
+      let scoreState = live ? match.scoreState ?? null : null;
       let scoreGames = input.games ?? match.score?.sets ?? [];
       if (input.outcomeType === 'NORMAL') {
         const result = scoringEngine(tournament).validateNormalResult(scoreGames, tournamentSettings(tournament), match.round);
         winnerSide = result.winnerSide;
-        scoreState = {
-          ...(scoreState ?? {}), games: scoreGames, gamesWonA: result.wins.A, gamesWonB: result.wins.B,
-          currentGame: scoreGames.length, matchWinnerSide: winnerSide, prompt: null,
-        };
+        if (live) {
+          scoreState = {
+            ...(scoreState ?? {}), games: scoreGames, gamesWonA: result.wins.A, gamesWonB: result.wins.B,
+            currentGame: scoreGames.length, matchWinnerSide: winnerSide, prompt: null,
+          };
+        }
       } else if (input.outcomeType === 'DOUBLE_DEFAULT') {
         winnerSide = null;
       } else if (!['A', 'B'].includes(winnerSide)) {
@@ -1627,7 +1651,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             ...after, ...(asManager ? {} : { activeUmpireAssignmentId: input.assignmentId }), status: 'completed', corrected: correction || Boolean(match.corrected),
             ...(scoreState ? { scoreState } : {}),
             liveUpdatedAt: now(), defaultDueAt: null, defaultAbsentSide: null,
-          }, $inc: { scoreSequence: 1 } },
+          }, ...(live ? {} : { $unset: { scoreState: '' } }), $inc: { scoreSequence: 1 } },
           { new: true, runValidators: true, session },
         );
         if (!changed) fail(409, 'OUT_OF_ORDER', 'Match changed. Reload before correcting the result.');

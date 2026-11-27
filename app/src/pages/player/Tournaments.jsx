@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { tournamentBadgeStatus } from '../../../../shared/tournament-status.mjs';
+import { useBack } from '../../hooks/use-back';
+import { useUrlParams } from '../../hooks/use-url-params';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -12,6 +14,7 @@ import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import EntryForm from '../../components/entry/EntryForm';
 import { tournamentApi, verificationApi } from '../../lib/api';
+import { availableSlots, availableSlotsLabel } from '../../lib/slots';
 import VerificationStatus from '../../components/verification/VerificationStatus';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -36,12 +39,14 @@ function catLabel(c) {
 }
 
 const PAGE_LIMIT = 20;
+const LIST_PARAMS = { status: '', type: '', venue: '', page: 1 };
 
 // ── Tournament detail page (named export) ─────────────────────────────────────
 
 export function PlayerTournamentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const goBack = useBack('/player/tournaments');
   const [tournament, setTournament] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -87,7 +92,7 @@ export function PlayerTournamentDetail() {
     <Page>
       <PageHeader title="Tournament details" />
 
-      <Button variant="link" size="sm" className="w-fit h-auto p-0 text-brand-accent" onClick={() => navigate(-1)}>
+      <Button variant="link" size="sm" className="w-fit h-auto p-0 text-brand-accent" onClick={goBack}>
         <ArrowLeft size={14} /> Back
       </Button>
 
@@ -226,7 +231,7 @@ export function PlayerTournamentDetail() {
                   </thead>
                   <tbody>
                     {categories.map(c => {
-                      const remaining = c.slotsRemaining ?? c.slotLimit;
+                      const remaining = availableSlots(c);
                       const canEnter = c.status !== 'cancelled' && t.registrationOpen && remaining > 0;
                       return (
                         <tr key={c._id} className="border-b border-border last:border-0">
@@ -235,7 +240,7 @@ export function PlayerTournamentDetail() {
                           <td className="py-2 pr-4 text-muted-foreground">{c.ageGroup || '—'}</td>
                           <td className="py-2 pr-4 text-muted-foreground">{c.levelLabel || '—'}</td>
                           <td className="py-2 pr-4 text-right text-foreground">₱{c.entryFee?.toLocaleString()}</td>
-                          <td className="py-2 pr-4 text-right text-muted-foreground">{remaining} / {c.slotLimit}</td>
+                          <td className="py-2 pr-4 text-right text-muted-foreground">{availableSlotsLabel(remaining)}</td>
                           <td className="py-2 pr-4 text-right">
                             {c.drawStatus === 'locked'
                               ? <Link to={`/player/tournaments/${t._id}/draw?categoryId=${encodeURIComponent(c._id)}`} className="text-sm font-medium text-brand-accent hover:underline">Standings &amp; bracket</Link>
@@ -308,11 +313,13 @@ export default function TournamentsPage() {
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const [statusFilter, setStatusFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
-  const [venueSearch, setVenueSearch] = useState('');
-  const [venueQuery, setVenueQuery] = useState('');
-  const [page, setPage] = useState(1);
+  // Filters live in the URL so Back from a tournament returns to the same list; the setters keep their names.
+  const [{ status: statusFilter, type: typeFilter, venue: venueQuery, page }, setParams] = useUrlParams(LIST_PARAMS);
+  const setStatusFilter = status => setParams({ status });
+  const setTypeFilter = type => setParams({ type });
+  const setVenueQuery = venue => setParams({ venue });
+  const setPage = next => setParams(current => ({ page: typeof next === 'function' ? next(current.page) : next }));
+  const [venueSearch, setVenueSearch] = useState(venueQuery);
 
   const debounceRef = useRef(null);
 

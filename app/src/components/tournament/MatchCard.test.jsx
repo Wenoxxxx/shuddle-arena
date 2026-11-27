@@ -100,3 +100,14 @@ it('formats placeholders with their label', () => {
   expect(formatNextSide('Winner of G3')).toBe('Winner of G3');
   expect(formatNextSide({ names: ['Bracket A - Top 1'], team: 'None' })).toBe('Bracket A - Top 1');
 });
+
+it('shows pickleball matches as upcoming or completed, never live', () => {
+  const upcoming = { ...singles, status: 'live', winnerSide: null, mySide: null, scores: [], outcomeType: null };
+  const view = render(<MatchCard match={upcoming} category="Pickleball doubles" sport="pickleball" />);
+  expect(view.getByText('UPCOMING')).toBeTruthy();
+  expect(view.queryByText('LIVE')).toBeNull();
+  expect(view.container.querySelector('.animate-pulse')).toBeNull();
+  view.unmount();
+  render(<MatchCard match={singles} category="Pickleball doubles" sport="pickleball" />);
+  expect(screen.getByText('COMPLETED')).toBeTruthy();
+});

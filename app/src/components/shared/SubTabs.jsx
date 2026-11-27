@@ -1,16 +1,21 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { inPageStepState } from '../../hooks/use-url-step';
 
 /** Read and write one sub-tab value in the URL (e.g. ?tab=paid). */
 export function useTabParam(param = 'tab', fallback) {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const value = params.get(param) ?? fallback;
-  const setValue = (next) => {
+  // setValue(next, { push: true }) makes the change a history entry, so Back returns to the previous tab
+  // instead of leaving the page. By default the current entry is replaced.
+  const setValue = (next, { push = false } = {}) => {
+    if (push && next === value) return;
     setParams((prev) => {
       const copy = new URLSearchParams(prev);
       copy.set(param, next);
       return copy;
-    }, { replace: true });
+    }, { replace: !push, state: push ? inPageStepState(location.state) : location.state });
   };
   return [value, setValue];
 }

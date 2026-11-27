@@ -1,7 +1,8 @@
 import PrivatePicture from '../../components/profile/PrivatePicture';
 import { ArrowLeft, Check, FileText, ShieldAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -172,7 +173,7 @@ function GuestCard({ guest, onViewGuest, viewing, onEdit, frozen }) {
 
 export default function RegistrationReviewPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useBack('/organizer/registrations');
   const [entry, setEntry] = useState(null);
   const [error, setError] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
@@ -319,7 +320,7 @@ export default function RegistrationReviewPage() {
       <Page>
         <PageHeader title="Registration review" />
         <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
-        <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={() => navigate('/organizer/registrations')}>
+        <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={goBack}>
           <ArrowLeft size={14} /> Back to registrations
         </Button>
       </Page>
@@ -345,7 +346,7 @@ export default function RegistrationReviewPage() {
   return (
     <Page>
       {confirmDialog}
-      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate('/organizer/registrations')}>
+      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={goBack}>
         <ArrowLeft size={14} /> Back to registrations
       </Button>
       <PageHeader

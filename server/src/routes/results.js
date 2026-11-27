@@ -3,11 +3,18 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { roles } from '../middleware/require-role.js';
 import { createResultsController } from '../controllers/results.js';
+import { createPickleballResultsController } from '../controllers/pickleball-results.js';
+import { pickleballResultInput } from '../validators/pickleball-results.js';
 
 export function resultsRouter(models, connection, auth) {
   const router = Router();
   const controller = createResultsController(models, connection);
+  const pickleball = createPickleballResultsController(models, connection);
   const manager = [auth, roles('tournament_organizer')];
+
+  // Pickleball final results, entered after the match; the service checks tournament scope and sport.
+  router.post('/tournaments/:id/matches/:matchId/result', ...manager, validate(pickleballResultInput), pickleball.record);
+  router.patch('/tournaments/:id/matches/:matchId/result', ...manager, validate(pickleballResultInput), pickleball.edit);
 
   // Signed-out, read-only tournament views for the landing page; the global read rate limit covers them.
   router.get('/public/tournaments', controller.guestTournaments);

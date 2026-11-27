@@ -27,6 +27,24 @@ function ActivitySkeleton() {
   return <ListRowsSkeleton label="Loading recent administration activity" rows={5} />;
 }
 
+/** Hidden final content holds the exact card height, so real data does not shift the page. */
+function ChartPlaceholder({ label, children }) {
+  return <div className="relative">
+    <div className="invisible" aria-hidden="true" inert>{children}</div>
+    <div className="absolute inset-0 overflow-hidden"><ChartSkeleton label={label} /></div>
+  </div>;
+}
+
+function AccountTotals({ total, segments }) {
+  return <div className="space-y-4">
+    <div role="status">
+      <p className="font-display text-3xl tabular-nums tracking-tight">{total.toLocaleString()}</p>
+      <p className="text-xs text-muted-foreground">Total accounts</p>
+    </div>
+    <DashboardDonut pie segments={segments} />
+  </div>;
+}
+
 export default function Dashboard() {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState('');
@@ -46,10 +64,7 @@ export default function Dashboard() {
   const [audience, setAudience] = useState(null);
   const [audienceLoading, setAudienceLoading] = useState(true);
   const [openProblems, setOpenProblems] = useState(null);
-  const overviewSkeleton = useSkeletonTiming(overviewLoading);
   const activitySkeleton = useSkeletonTiming(activityLoading);
-  const reportSkeleton = useSkeletonTiming(reportLoading);
-  const audienceSkeleton = useSkeletonTiming(audienceLoading);
   useEffect(() => {
     let active = true;
     problemApi.list().then(({ data }) => { if (active) setOpenProblems(data.filter(item => ['pending', 'open', 'in_progress'].includes(item.status)).length); })
@@ -92,12 +107,12 @@ export default function Dashboard() {
   }, [from, to]);
   const paidCount = overview ? overview.paymentTotals.reduce((sum, item) => sum + item.count, 0) : null;
   const paidRevenue = overview ? overview.paymentTotals.filter(item => item._id === 'PHP').reduce((sum, item) => sum + item.amount, 0) : null;
-  const audienceData = audience ? [
-    { label: 'Players', value: audience.players, tone: 'green' },
-    { label: 'Owners', value: audience.owners, tone: 'blue' },
-    { label: 'Organizers', value: audience.organizers, tone: 'purple' },
-    { label: 'Staff', value: audience.staff, tone: 'amber' },
-  ].sort((a, b) => b.value - a.value) : [];
+  const audienceData = [
+    { label: 'Players', value: audience?.players ?? 0, tone: 'green' },
+    { label: 'Owners', value: audience?.owners ?? 0, tone: 'blue' },
+    { label: 'Organizers', value: audience?.organizers ?? 0, tone: 'purple' },
+    { label: 'Staff', value: audience?.staff ?? 0, tone: 'amber' },
+  ].sort((a, b) => b.value - a.value);
   return <Page className="admin-dashboard dashboard-overview">
     <PageHeader overview title="Platform overview" description="A live snapshot of accounts, venues, bookings, and administrative activity."
       actions={<Button nativeButton={false} render={<Link to="/superadmin/reports" />} variant="outline" className="gap-2">View reports <ArrowUpRight size={16} aria-hidden="true" /></Button>} />
@@ -105,40 +120,35 @@ export default function Dashboard() {
     {overviewLoading && <span role="status" className="sr-only">Loading platform overview…</span>}
     <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(260px,1fr)]" aria-label="Platform statistics" aria-busy={overviewLoading} aria-live="polite">
       <div className="grid min-w-0 auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-2 xl:grid-cols-6 [&_[data-slot=card]]:h-full">
-        {overviewSkeleton ? [["Users", Users], ["Bookings", CalendarDays], ["Paid revenue", DollarSign], ["Tournaments", Trophy], ["Courts", Building2], ["Open problems", ShieldCheck]].map(([title, icon]) => <StatSkeleton key={title} title={title} icon={icon} />) : !overviewLoading ? <>
+        {overviewLoading ? [["Users", Users], ["Bookings", CalendarDays], ["Paid revenue (PHP)", DollarSign, true], ["Tournaments", Trophy], ["Courts", Building2], ["Open problems", ShieldCheck]].map(([title, icon, trend]) => <StatSkeleton key={title} title={title} icon={icon} trend={trend} />) : <>
         <StatCard title="Users" value={String(overview?.users ?? '—')} icon={Users} accent="green" revealIndex={0} />
         <StatCard title="Bookings" value={String(overview?.bookings ?? '—')} icon={CalendarDays} accent="blue" revealIndex={1} />
         <StatCard title="Paid revenue (PHP)" value={paidRevenue == null ? '—' : `₱${paidRevenue.toLocaleString()}`} icon={DollarSign} trend={paidCount == null ? undefined : `${paidCount} paid`} accent="amber" revealIndex={2} />
         <StatCard title="Tournaments" value={String(overview?.tournaments ?? '—')} icon={Trophy} accent="purple" revealIndex={3} />
         <StatCard title="Courts" value={String(overview?.courts ?? '—')} icon={Building2} accent="teal" revealIndex={4} />
         <Link to="/superadmin/problems" className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><StatCard title="Open problems" value={openProblems == null ? '—' : String(openProblems)} icon={ShieldCheck} accent="red" revealIndex={5} /></Link>
-        </> : null}
+        </>}
       </div>
       <SectionCard title="Revenue and bookings" subtitle="Daily activity by creation date (UTC)"
         viewAll={{ to: '/superadmin/reports', label: 'Full report' }} revealIndex={6}>
-          {reportSkeleton ? <ChartSkeleton label="Loading revenue overview" />
+          {reportLoading ? <ChartPlaceholder label="Loading revenue overview"><DashboardTrend rows={[{ date: to, revenue: 1 }]} from={from} to={to} metrics={trendMetrics} ranges={trendRanges} defaultRange={30} /></ChartPlaceholder>
             : report ? <DashboardTrend rows={report.daily ?? []} from={from} to={to} metrics={trendMetrics} ranges={trendRanges} defaultRange={30} />
               : <p className="py-10 text-center text-sm text-muted-foreground">Revenue overview unavailable.</p>}
       </SectionCard>
       <SectionCard title="Accounts by role" subtitle="Accounts can hold more than one role"
         viewAll={{ to: '/superadmin/users', label: 'Manage users' }} revealIndex={7}>
-          {audienceSkeleton ? <ChartSkeleton label="Loading account totals" /> : audience ? (
-            <div className="space-y-4">
-              <div role="status">
-                <p className="font-display text-3xl tabular-nums tracking-tight">{audience.total.toLocaleString()}</p>
-                <p className="text-xs text-muted-foreground">Total accounts</p>
-              </div>
-              <DashboardDonut pie segments={audienceData} />
-            </div>
-          ) : <p className="py-8 text-center text-sm text-muted-foreground">Account totals are unavailable.</p>}
-        {overview && !overviewLoading ? <p className="mt-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">{overview.courts} courts · <Link to="/superadmin/courts" className="font-medium text-brand-accent hover:underline">Courts</Link></p> : null}
+          {audienceLoading ? <ChartPlaceholder label="Loading account totals"><AccountTotals total={0} segments={audienceData} /></ChartPlaceholder>
+            : audience ? <AccountTotals total={audience.total} segments={audienceData} /> : <p className="py-8 text-center text-sm text-muted-foreground">Account totals are unavailable.</p>}
+        <p className="mt-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">{overview?.courts ?? '—'} courts · <Link to="/superadmin/courts" className="font-medium text-brand-accent hover:underline">Courts</Link></p>
       </SectionCard>
     </div>
     <div className="admin-dashboard-primary grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]">
       <SectionCard title="Recent administration activity" subtitle="Latest decisions recorded across the platform"
         viewAll={{ to: '/superadmin/audit', label: 'Audit history' }} revealIndex={8}>
-        {activitySkeleton ? <ActivitySkeleton /> : activity?.length ? <ActivityTimeline entries={activity} />
-          : !activityLoading && <EmptyState icon={ShieldCheck} title={activity ? 'No administration activity yet.' : 'Administration activity unavailable.'} />}
+        <div className="h-[380px] overflow-y-auto lg:h-[400px]">
+          {activitySkeleton ? <ActivitySkeleton /> : activity?.length ? <ActivityTimeline entries={activity} />
+            : !activityLoading && <EmptyState icon={ShieldCheck} title={activity ? 'No administration activity yet.' : 'Administration activity unavailable.'} />}
+        </div>
       </SectionCard>
       <SectionCard title="Integrations" viewAll={{ to: '/superadmin/settings', label: 'Manage' }} revealIndex={9}>
         {integrationsLoading || historyLoading ? <ListRowsSkeleton label="Loading integrations" rows={5} />
