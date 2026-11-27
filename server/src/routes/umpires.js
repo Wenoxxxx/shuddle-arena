@@ -13,9 +13,9 @@ import { createUmpiresController } from '../controllers/umpires.js';
 
 const query = schema => (req, _res, next) => { req.queryInput = schema.parse(req.query); next(); };
 
-export function umpireRouter(models, connection, auth) {
+export function umpireRouter(models, connection, auth, config) {
   const router = Router();
-  const controller = createUmpiresController(models, connection);
+  const controller = createUmpiresController(models, connection, config);
   const manager = [auth, roles('tournament_organizer')];
   const player = [auth, roles('player')];
   // Per-IP cap on court-code attempts, on top of the per-assignment lockout after wrong codes.

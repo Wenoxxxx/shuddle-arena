@@ -4,8 +4,8 @@ import { createUmpiresService, runDefaultTimerExpiryJob } from '../services/umpi
 import { emitLiveScore, liveScoreBus } from '../services/live-scores.js';
 import { liveStreamQuery } from '../validators/umpires.js';
 
-export function createUmpiresController(models, connection) {
-  const service = createUmpiresService(models, connection);
+export function createUmpiresController(models, connection, config) {
+  const service = createUmpiresService(models, connection, { config });
   // Every score-changing action pushes the match id so live subscribers refresh without polling.
   const scored = handler => async (req, res) => {
     const data = await handler(req);

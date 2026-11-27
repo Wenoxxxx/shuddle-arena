@@ -12,6 +12,7 @@ import { feeders } from './schedule-plan.js';
 import { categoryLabel, afterRecalculation, entriesOut, recalculateCategory } from './results.js';
 import { liveServe, pickleballEngine, pickleballRules, sportOf } from './sports.js';
 import { emitLiveScore } from './live-scores.js';
+import { buildUmpireCodeEmail, deliverTournamentEmail } from './tournament-mail.js';
 
 const ACTIVE_ENTRIES = ['active', 'approved', 'payment_submitted'];
 const EARLY_START_MINUTES = 5;
@@ -340,8 +341,19 @@ async function inviteToPool({ models, connection, user, tournament, playerId }) 
   };
 }
 
-async function provisionUmpireForMatch({ models, connection, now, user, tournament, row, assigned, court, day, eligibility }) {
-  return connection.transaction(async session => {
+async function emailUmpireCode(models, config, playerId, details) {
+  if (!config) return;
+  try {
+    const player = await models.users.findById(playerId).select('email').lean();
+    if (!player?.email) return;
+    await deliverTournamentEmail(models, config, { to: player.email, ...buildUmpireCodeEmail(details), privateContent: true });
+  } catch (error) {
+    console.warn('[mail] umpire code email could not be sent', error.message);
+  }
+}
+
+async function provisionUmpireForMatch({ models, connection, config, now, user, tournament, row, assigned, court, day, eligibility }) {
+  const result = await connection.transaction(async session => {
     const at = now();
     const codeExpiresAt = expiryForDay(day, tournament);
     if (codeExpiresAt <= at) fail(409, 'UMPIRE_CODE_EXPIRED', 'Court day is past tournament end');
@@ -414,9 +426,14 @@ async function provisionUmpireForMatch({ models, connection, now, user, tourname
     ], { session, ordered: true });
     return { assignment: serializeAssignment(updated, court), match, code };
   });
+  await emailUmpireCode(models, config, row.playerId, {
+    tournamentName: tournament.name, courtName: court.name, day, code: result.code,
+    expiresAt: result.assignment.codeExpiresAt, match: result.match, invitation: result.assignment.status === 'invited',
+  });
+  return result;
 }
 
-export function createUmpiresService(models, connection, { now = () => new Date() } = {}) {
+export function createUmpiresService(models, connection, { now = () => new Date(), config } = {}) {
   async function getAssignmentForUser(user, assignmentId, { requireUnlocked = false, session } = {}) {
     const query = models.umpire_assignments.findOne({
       _id: assignmentId, playerId: user._id, status: 'active',
@@ -733,6 +750,9 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           })] : []),
         ], { session, ordered: true });
       });
+      await emailUmpireCode(models, config, playerId, {
+        tournamentName: tournament.name, courtName: court.name, day, code, expiresAt: codeExpiresAt, invitation: true,
+      });
       return {
         assignment: serializeAssignment(assignment.toObject?.() ?? assignment, court),
         code,
@@ -763,7 +783,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (eligibility.requiresEliminationConfirmation && !confirmEliminated) {
         fail(409, 'ELIMINATION_CONFIRMATION_REQUIRED', 'Confirm the player is eliminated before assigning them', eligibility);
       }
-      const result = await provisionUmpireForMatch({ models, connection, now, user, tournament, row, assigned, court, day, eligibility });
+      const result = await provisionUmpireForMatch({ models, connection, config, now, user, tournament, row, assigned, court, day, eligibility });
       return { assignment: result.assignment, code: result.code, warnings: eligibility.warnings };
     },
 
@@ -824,6 +844,10 @@ export function createUmpiresService(models, connection, { now = () => new Date(
             playerId: nextPlayerId, codeGeneration: updated.codeGeneration, codeExpiresAt,
           }),
         ], { session });
+      });
+      await emailUmpireCode(models, config, nextPlayerId, {
+        tournamentName: tournament.name, courtName: court.name, day: previous.day, code,
+        expiresAt: codeExpiresAt, invitation: updated.status === 'invited',
       });
       return { assignment: serializeAssignment(updated.toObject(), court), code, warnings: eligibility.warnings };
     },
@@ -1498,7 +1522,7 @@ export function createUmpiresService(models, connection, { now = () => new Date(
           }
         }
         const result = await provisionUmpireForMatch({
-          models, connection, now, user, tournament, row: target, assigned: match, court, day, eligibility,
+          models, connection, config, now, user, tournament, row: target, assigned: match, court, day, eligibility,
         });
         return { id: result.match._id, status: result.match.status, designatedUmpireAssignmentId: target._id, code: result.code };
       }

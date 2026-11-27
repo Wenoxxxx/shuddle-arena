@@ -356,7 +356,7 @@ check-in/out merely by holding the owner role.
 | `GET /users/search` | Organizer/admin | Player name, team and email search for co-manager selection |
 | `GET /entries/mine` | Player | Paginated own entries. Optional `entryId` limits results to one visible entry. Also triggers invite expiry and 24-hour invite reminders |
 | `POST /tournaments/:id/entries` | Verified Tournament Player | Singles: `{categoryId,teamName?,registrantId?}` — register yourself or another verified player (who must accept within 48 hours, otherwise the entry is cancelled and the slot released), or `{categoryId,teamName?,guests:[guest]}` for a tournament-scoped guest (see below). Doubles: `{categoryId,teamName?,partnerId}`; the verified partner accepts within 48 hours. The submitter is always verified, pays the full fee, and is the only payer |
-| `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline",token?}`; `token` is the one-time email-link token (requires sign-in; single use, expires with the invite). Decided invites answer 409 |
+| `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline",token?}`. New emails direct the player to My entries. Previously emailed tokens remain single-use and expire with the invite. Decided invites answer 409 |
 | `PATCH /entries/:id/invite` | Invited registrant | Same shape as partner response, for register-another-player singles entries |
 | `POST /tournaments/:id/guests/check` | Verified Tournament Player | `{firstName,lastName,birthdate}`; 200 `{match:false}` when no verified/pending account and no same-tournament guest shares the name and birthdate, otherwise 409 with a non-revealing message. Rate-limited with partner search |
 | `GET /entries/:id/guests/documents` | Submitter, tournament manager, or Super Admin | Guest document metadata for the entry (no file IDs) |
@@ -436,6 +436,8 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `GET /organizer/refunds/:refundId/proof/content?token=` | Signed link holder who remains a linked organizer | Streams private proof; every view is audited |
 
 ### Umpire assignments and scoring
+
+When a court code is issued or resent, the umpire receives an in-app notification and an email with the court day, code, and expiry.
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |

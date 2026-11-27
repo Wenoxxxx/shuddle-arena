@@ -1,5 +1,6 @@
 import { deletedUserIds, withoutDeletedEntries } from '../services/deleted-users.js';
 import { playerName } from '../../../shared/player-name.mjs';
+import { SCHEDULED_TOURNAMENT_STATUSES } from '../../../shared/tournament-status.mjs';
 import { bestOfThree, scoringLockReason, stageRules } from '../services/category-formats.js';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
@@ -371,6 +372,16 @@ export function createTournamentsController(models, connection, config) {
       }).parse(req.query);
 
       const filter = { status: { $in: status ? [status] : publicStatuses }, archivedAt: null };
+      if (status === 'ongoing' || SCHEDULED_TOURNAMENT_STATUSES.includes(status)) {
+        const now = new Date();
+        const inEventWindow = { startsAt: { $lte: now }, $or: [{ endsAt: null }, { endsAt: { $gt: now } }] };
+        if (status === 'ongoing') {
+          delete filter.status;
+          filter.$or = [{ status }, { status: { $in: SCHEDULED_TOURNAMENT_STATUSES }, ...inEventWindow }];
+        } else {
+          filter.$nor = [inEventWindow];
+        }
+      }
       if (venue) filter.venue = { $regex: venue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
       // Tournaments created before the sport field are badminton.
       if (sport) filter.sport = sport === 'badminton' ? { $in: ['badminton', null] } : sport;
