@@ -20,6 +20,9 @@ import { seedPlaces } from './seed-places.js';
 import { SATELLITES } from '../src/data/satellites.js';
 import { derivePaymentStatus } from '../src/services/payments.js';
 import { bookingRefund, cashPayment, RETIRED_COLLECTIONS, tournamentRefund } from './normalize-db.js';
+import { shapes } from '../src/data/shapes.js';
+
+const INTEGRATION_KEYS = shapes.integration_settings.properties.key.enum;
 
 const BATCH = 500;
 const BUCKETS = ['player_documents', 'guest_documents', 'recovery_ids', 'profile_pictures', 'tournament_media', 'payment_proofs', 'refund_proofs'];
@@ -151,6 +154,13 @@ export function planMigration(data) {
     if (booking && key(review.playerId) !== key(booking.playerId)) note('review.playerId', 'court_reviews', review._id, review.playerId, booking.playerId);
   }
 
+  // Settings of integrations the API no longer has (for example calcom) have nowhere to go: listed, not copied.
+  docs.integration_settings = docs.integration_settings.filter(row => {
+    if (INTEGRATION_KEYS.includes(row.key)) return true;
+    skipped.push({ collection: 'integration_settings', id: idOf(row._id), reason: `retired integration "${row.key}"` });
+    return false;
+  });
+
   // Steps 6 and 8: entries and matches reach their tournament through the category.
   const categoryById = new Map(docs.tournament_categories.map(category => [key(category._id), category]));
   for (const collection of ['tournament_registrations', 'matches']) {
@@ -236,7 +246,7 @@ async function writeDocuments(connection, models, name, docs) {
       for (const doc of batch) {
         const exists = await ctx.table(spec.root).findOne({ _id: doc._id }, { session, projection: { _id: 1 } });
         const previous = exists ? (await virtual.compose({ _id: doc._id }, { session }))[0] ?? null : null;
-        if (!previous || !same(previous, doc)) await spec.write(ctx, doc, previous);
+        if (!previous || !same(previous, doc)) await virtual.store(ctx, doc, previous);
       }
     });
   }
