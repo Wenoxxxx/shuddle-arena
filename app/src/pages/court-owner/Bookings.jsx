@@ -65,7 +65,7 @@ export default function BookingsPage() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <SearchInput label="Search bookings on this page" placeholder="Search player or court" type="search" value={query} onChange={event => setQuery(event.target.value)} className="flex-1 basis-48 sm:max-w-xs" />
+          <SearchInput label="Search bookings on this page" placeholder="Search this page…" type="search" value={query} onChange={event => setQuery(event.target.value)} className="flex-1 basis-48 sm:max-w-xs" />
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             <div className="w-40"><DatePicker id="booking-date" value={date} onChange={pickDate} placeholder="Any date" /></div>
             {date && <Button variant="ghost" size="sm" onClick={() => pickDate('')}>Clear date</Button>}
@@ -85,7 +85,7 @@ export default function BookingsPage() {
             <TableCell className="px-3 text-sm text-muted-foreground">{booking.courtName}</TableCell>
             <TableCell className="px-3 text-sm tabular-nums"><time dateTime={booking.startAt}>{new Date(booking.startAt).toLocaleDateString()}</time><span className="block text-xs text-muted-foreground">{time(booking.startAt)}–{time(booking.endAt)}</span></TableCell>
             <TableCell className="px-3"><StatusPill tone={statusTone[booking.status] ?? 'neutral'} className="capitalize">{booking.status.replaceAll('_', ' ')}</StatusPill>{booking.cancellationReason && <p className="mt-1 max-w-56 text-xs whitespace-normal break-words text-muted-foreground">Reason: {booking.cancellationReason}</p>}</TableCell>
-            <TableCell className="px-3"><StatusPill tone={paymentTone[booking.paymentStatus] ?? 'neutral'} className="capitalize">{String(booking.paymentStatus).replaceAll('_', ' ')}</StatusPill></TableCell>
+            <TableCell className="px-3"><StatusPill tone={paymentTone[booking.paymentStatus] ?? 'neutral'} className="capitalize">{String(booking.paymentStatus).replaceAll('_', ' ')}</StatusPill>{booking.status === 'cancelled' && booking.paymentStatus === 'paid' && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Refund due</p>}</TableCell>
             <TableCell className="px-3 text-right text-sm tabular-nums">{booking.amount == null ? '—' : `₱${Number(booking.amount).toLocaleString()}`}</TableCell>
           </TableRow>)}
         </DataTable>
