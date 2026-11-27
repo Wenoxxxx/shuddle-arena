@@ -294,7 +294,7 @@ The old `/organizer/earnings` route redirects to Reports.
 
 ## Database Schema
 
-The MongoDB schema is defined in [db/dbschema.js](db/dbschema.js): 66 normalized (3NF) collections, one per table of the logical design in `context/NORMALIZATION_IMPLEMENTATION_BRIEF.md`. [db/dbschema.sql](db/dbschema.sql) is a MySQL reference mirror generated from it, with the foreign keys. The schema covers:
+The MongoDB schema is defined in [db/dbschema.js](db/dbschema.js): 97 normalized (3NF) collections, one per table of the logical design in `context/NORMALIZATION_IMPLEMENTATION_BRIEF.md` and its two split addenda (long tables such as tournaments, matches and payments keep a short core plus 1-to-1 collections grouped by concern). [db/dbschema.sql](db/dbschema.sql) is a MySQL reference mirror generated from it, with the foreign keys. The schema covers:
 
 - Accounts: users, roles, player profiles, admin PINs, staff memberships, terms acceptances, owner invites, documents, verification change requests, account recovery, audit
 - Places and teams: PSGC regions, provinces, cities, barangays; teams; stored file metadata (`stored_files`, one row per GridFS file)

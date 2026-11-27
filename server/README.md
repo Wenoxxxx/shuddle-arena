@@ -16,7 +16,7 @@ server/
     routes/                URLs, HTTP methods, guards, and validation wiring
     middleware/            Authentication, authorization, validation, security, errors
     models/                Mongoose models of the API document shapes, stored through src/data
-    data/                  Normalized storage: shapes.js (API document shapes), specs/ (how each shape is
+    data/                  Normalized storage: shapes.js (API document shapes), satellites.js (1-to-1 splits), specs/ (how each shape is
                            rebuilt from and written to the db/dbschema.js collections), virtual-collection.js
     services/              Session/identity and transactional booking operations;
                            edit-locks.js holds edit locks in the `locks` collection (respectLock middleware guards writes)
@@ -34,7 +34,8 @@ server/
 Request flow: **route → middleware/validation → controller → service/model → response**.
 Routes do not query MongoDB. Controllers translate HTTP requests and responses;
 services own reusable or transactional operations. The database is normalized
-(`db/dbschema.js`, 66 collections). Services still work with the earlier document
+(`db/dbschema.js`, 97 collections). Long tables keep a short core and 1-to-1 collections
+(`src/data/satellites.js` lists them; reads merge them back onto the core). Services still work with the earlier document
 shapes (`src/data/shapes.js`): each model reads through one aggregation that rebuilds
 its shape and writes through a transaction that splits it across the normalized
 collections (`src/data/specs`). Derived values (payment status, durations, labels of
@@ -193,7 +194,8 @@ These rules keep the normalized schema correct. A change that breaks one is not 
   payments and audit rows keep a valid reference.
 - **When you add, move or drop a stored field or collection**, wire the change through
   before calling it done:
-  1. Change `db/dbschema.js` (validator and indexes) and the spec in `src/data/specs`.
+  1. Change `db/dbschema.js` (validator and indexes) and the spec in `src/data/specs`. A column moved
+     into a 1-to-1 collection changes both `split()` in `db/dbschema.js` and `src/data/satellites.js`.
      Change `src/data/shapes.js` only if the API shape changes, and then update
      `api.md` and the frontend in the same change.
   2. Grep `server/src`, `server/scripts`, `server/tests`, `app/src` and `db/` for the

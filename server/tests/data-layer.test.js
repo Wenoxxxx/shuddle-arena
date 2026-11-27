@@ -232,3 +232,60 @@ describe('normalized constraints (brief section 7, items 1 and 2)', () => {
     assert.equal(await models.umpire_assignments.countDocuments({ tournamentId: tournament._id, tournamentCourtId: { $exists: false } }), 1);
   });
 });
+
+describe('1-to-1 splits of long tables (split addenda)', () => {
+  it('stores tournaments as a core plus 1-to-1 rows and reads them back flat', async () => {
+    const { tournament, organizer } = await tournamentFixture();
+    const core = await db.collection('tournaments').findOne({ _id: tournament._id });
+    assert.deepEqual(Object.keys(core).sort(), ['_id', 'createdAt', 'name', 'sport', 'status', 'updatedAt']);
+    for (const name of ['tournament_details', 'tournament_schedules', 'tournament_registration_settings', 'tournament_contacts']) {
+      assert.equal(await db.collection(name).countDocuments({ tournamentId: tournament._id }), 1, name);
+    }
+    assert.equal(await count('tournament_lifecycle'), 0, 'optional rows exist only with a value');
+    assert.equal(await count('tournament_editions'), 0);
+    await models.tournaments.updateOne({ _id: tournament._id }, { $set: { venue: 'Hall A', startsAt: new Date('2027-01-02'), archivedAt: new Date(), editionNumber: 2 } });
+    const read = await models.tournaments.findOne({ venue: 'Hall A', archivedAt: { $ne: null } }).lean();
+    assert.equal(read.editionNumber, 2);
+    assert.equal(read.contactPerson.name, 'Olga');
+    assert.equal(String(read.organizerId), String(organizer._id));
+    assert.equal(await models.tournaments.countDocuments({ startsAt: { $gte: new Date('2027-01-01') } }), 1);
+    await assert.rejects(db.collection('tournament_schedules').insertOne({ tournamentId: tournament._id }), error => error.code === 11000, 'one schedule per tournament');
+    await models.tournaments.deleteOne({ _id: tournament._id });
+    for (const name of ['tournament_details', 'tournament_schedules', 'tournament_lifecycle', 'tournament_editions']) assert.equal(await count(name), 0, name);
+  });
+
+  it('writes the core and its required 1-to-1 rows in one transaction', async () => {
+    const organizer = await player();
+    await assert.rejects(connection.transaction(async session => {
+      await models.tournaments.create([{ organizerId: organizer._id, name: 'Rolled back', status: 'draft' }], { session });
+      throw new Error('stop');
+    }), /stop/);
+    for (const name of ['tournaments', 'tournament_details', 'tournament_schedules', 'tournament_registration_settings', 'tournament_organizers']) assert.equal(await count(name), 0, name);
+  });
+
+  it('splits profiles, payments, bookings, categories, entries, matches and umpire codes', async () => {
+    const { tournament, category, entryA, entryB, a, organizer } = await tournamentFixture();
+    assert.equal(await db.collection('player_contacts').countDocuments({ barangayCode: '80300001' }), 3);
+    assert.equal((await db.collection('player_profiles').findOne({ userId: a._id })).barangayCode, undefined);
+    assert.equal(await count('category_draw_settings'), 1);
+    const court = await models.courts.create({ name: 'Split court', courtNumber: '9', status: 'available' });
+    const booking = await models.bookings.create({ courtId: court._id, playerId: a._id, startAt: new Date(), endAt: new Date(Date.now() + 3600000), status: 'checked_in', checkedInAt: new Date() });
+    assert.equal(await count('booking_check_ins'), 1);
+    assert.equal(await count('booking_cancellations'), 0);
+    assert.ok((await models.bookings.findOne({ checkedInAt: { $ne: null } }).lean()).checkedInAt);
+    const payment = await models.payments.create({ userId: a._id, type: 'booking', bookingId: booking._id, amount: 450, currency: 'PHP', method: 'gcash', provider: 'gcash', providerReference: 'REF-1', status: 'failed' });
+    await models.payments.create({ userId: a._id, type: 'booking', bookingId: booking._id, amount: 450, currency: 'PHP', method: 'gcash', provider: 'gcash', providerReference: 'REF-1', status: 'pending' });
+    await assert.rejects(models.payments.create({ userId: a._id, type: 'booking', bookingId: booking._id, amount: 450, currency: 'PHP', method: 'gcash', provider: 'gcash', providerReference: 'REF-1', status: 'pending' }),
+      error => error.code === 11000, 'a reference is used by one live payment at a time; a failed one may be reused');
+    assert.equal((await models.payments.findById(payment._id).lean()).providerReference, 'REF-1');
+    await models.tournament_registrations.updateOne({ _id: entryA._id }, { $set: { paymentDeadline: new Date(), decision: 'approved', decidedBy: organizer._id } });
+    assert.equal(await models.tournament_registrations.countDocuments({ decision: 'approved', paymentDeadline: { $ne: null } }), 1);
+    const match = await models.matches.create({ tournamentId: tournament._id, categoryId: category._id, stage: 'knockout', roundNo: 1, position: 1, round: 'Final', matchNumber: '1-1', entryA: entryA._id, entryB: entryB._id, status: 'scheduled', scheduledAt: new Date() });
+    assert.equal(await count('match_schedule_slots'), 1);
+    assert.equal(await count('match_results'), 0);
+    await models.matches.updateOne({ _id: match._id }, { $set: { status: 'completed', outcomeType: 'WALKOVER', winnerRegistrationId: entryA._id } });
+    assert.equal((await models.matches.findOne({ outcomeType: 'WALKOVER' }).lean()).winnerRegistrationId.toString(), String(entryA._id));
+    await models.umpire_assignments.create({ tournamentId: tournament._id, playerId: a._id, invitedBy: organizer._id, status: 'invited', wrongAttempts: 0 });
+    assert.equal((await db.collection('umpire_access_codes').findOne()).codeHash, undefined, 'a pool invite has no code yet');
+  });
+});
