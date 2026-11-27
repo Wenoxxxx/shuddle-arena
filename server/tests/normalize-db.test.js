@@ -38,8 +38,14 @@ describe('db:normalize', () => {
   it('merges staff, cleans profiles, moves integration audit and drops retired collections', async () => {
     const owner = await user('owner@example.com', ['court_owner']);
     const active = await user(' Active@Example.com ', ['staff', 'player', 'staff'], { firstName: '  Ana   Maria ', middleInitial: 'b.', phone: '+63 917 123 4567', team: '  ' });
-    const benched = await user('benched@example.com', ['player'], { birthdate: new Date('2000-01-02'), lastName: 'Twin' });
-    const twin = await user('twin@example.com', ['player'], { birthdate: new Date('2000-01-02'), lastName: ' twin', suffix: 'Jr.', duplicateFlag: false });
+    const benched = await user('benched@example.com', ['player'], { birthdate: new Date('2000-01-02'), lastName: 'Twin', middleInitial: 'B' });
+    const twin = await user('twin@example.com', ['player'], { birthdate: new Date('2000-01-02'), lastName: ' twin', middleInitial: 'b.', duplicateFlag: false });
+    const junior = await user('junior@example.com', ['player'], { birthdate: new Date('2000-01-02'), lastName: 'Twin', middleInitial: 'B', suffix: 'Jr.', duplicateFlag: true });
+    const survivor = await user('survivor@example.com', ['player'], { birthdate: new Date('2001-03-04'), firstName: 'Solo', duplicateFlag: true });
+    const removed = await user('removed@example.com', ['player'], { birthdate: new Date('2001-03-04'), firstName: 'Solo' });
+    await db.collection('users').updateOne({ _id: removed }, { $set: { status: 'deleted' } });
+    const adminTwin = await user('admintwin@example.com', ['superadmin'], { birthdate: new Date('2001-03-04'), firstName: 'Solo', duplicateFlag: true });
+    const staffTwin = await user('stafftwin@example.com', ['player', 'staff'], { birthdate: new Date('2001-03-04'), firstName: 'Solo', duplicateFlag: true });
     const pending = await user('pending@example.com', ['player']);
     const declined = await user('declined@example.com', ['player']);
     const roleOnly = await user('roleonly@example.com', ['staff']);
@@ -91,7 +97,11 @@ describe('db:normalize', () => {
 
     assert.equal((await byId(benched)).staff.status, 'inactive');
     assert.equal((await byId(benched)).profile.duplicateFlag, true);
-    assert.equal((await byId(twin)).profile.duplicateFlag, true);
+    assert.equal((await byId(twin)).profile.duplicateFlag, true, 'case, spacing and a legacy "b." initial still match');
+    assert.equal((await byId(junior)).profile.duplicateFlag, false, 'a different suffix is a different person');
+    assert.equal((await byId(survivor)).profile.duplicateFlag, false, 'deleted, admin and player+staff accounts are not duplicates');
+    assert.equal((await byId(adminTwin)).profile.duplicateFlag, false, 'non-player accounts are never flagged');
+    assert.equal((await byId(staffTwin)).profile.duplicateFlag, false, 'only player-only accounts are flagged');
     const sneakyUser = await byId(sneaky);
     assert.equal(sneakyUser.staff.status, 'inactive', 'migration never grants the staff role');
     assert.deepEqual(sneakyUser.roles, ['player']);
