@@ -14,8 +14,8 @@ import { recordActivity } from '../services/activity.js';
 import { resolveTeam, normalizeTeamKey } from '../services/teams.js';
 import { cleanProfileFields } from '../services/profile.js';
 import { identityKey } from '../services/verification.js';
-import { ageOn, isUnder18 } from '../services/age.js';
-import { CANCEL_REASONS } from '../validators/entries.js';
+import { ageEligibility, ageOn, isUnder18 } from '../services/age.js';
+import { CANCEL_REASONS, partnerSearchQuery } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
 const CATEGORY_FIELDS = '_id type gender ageGroup levelLabel entryFee slotLimit requiresBirthCert';
@@ -544,14 +544,39 @@ export function createEntriesController(models, connection, config) {
     },
 
     partnerSearch: async (req, res) => {
-      const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
+      const { q, categoryId } = partnerSearchQuery.parse(req.query);
       const trimmed = q.trim();
-      const exactTpId = /^TP-[A-Za-z2-9]{8}$/.test(trimmed) ? trimmed.toUpperCase() : null;
+      // IDs are issued in uppercase only (TP_ALPHABET), so "tp-abcd2345" is the same player.
+      const exactTpId = /^TP-[A-Z2-9]{8}$/i.test(trimmed) ? trimmed.toUpperCase() : null;
       const exactEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? trimmed.toLowerCase() : null;
       if (!exactTpId && !exactEmail && trimmed.length < 3) {
         fail(422, 'VALIDATION_ERROR', 'Type at least 3 characters to search by name');
       }
       const base = { _id: { $ne: req.user._id }, status: 'active', roles: 'player', 'profile.verificationStatus': 'verified' };
+      let category = null;
+      let taken = new Set();
+      let sex = null;
+      if (categoryId) {
+        category = await models.tournament_categories.findById(categoryId).select('type gender ageGroup').lean();
+        if (!category) fail(404, 'NOT_FOUND', 'Category not found');
+        // Pending invites count too: a partner someone else already picked is taken for this category.
+        const takenIds = await models.tournament_registrations.distinct('playerIds', { categoryId: category._id, status: { $in: LIVE_ENTRY_STATUSES } });
+        taken = new Set(takenIds.map(String));
+        const ownSex = req.user.profile?.sex;
+        sex = category.gender === 'mens' ? 'male'
+          : category.gender === 'womens' ? 'female'
+            : category.type === 'doubles' && ownSex ? (ownSex === 'male' ? 'female' : 'male') : null;
+      }
+      // Same checks createEntry runs. A matching player who fails one is reported with the reason
+      // instead of vanishing, so the searcher knows why someone they expected is missing.
+      const unavailableReason = (player, name) => {
+        if (taken.has(String(player._id))) return `${name} is already entered or invited in this category`;
+        if (sex && player.profile?.sex !== sex) return `${name} is not eligible: this category needs a ${sex} player`;
+        const profileBlock = requiredProfileBlock([player]);
+        if (profileBlock) return profileBlock;
+        if (category && ageEligibility(category.ageGroup, player.profile?.birthdate)) return `${name} is not in the ${category.ageGroup} age group`;
+        return null;
+      };
       let players;
       if (exactTpId) {
         players = await models.users.find({ ...base, 'profile.tournamentPlayerId': exactTpId }).select('profile email').limit(5).lean();
@@ -559,31 +584,40 @@ export function createEntriesController(models, connection, config) {
         players = await models.users.find({ ...base, email: exactEmail }).select('profile email').limit(5).lean();
       } else {
         const terms = trimmed.split(/\s+/).map(term => ({ $regex: term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }));
+        // Fetch more than the 20 shown, since some matches move to `unavailable` below.
         players = await models.users.find({
           ...base,
           $and: terms.map(regex => ({ $or: [{ 'profile.firstName': regex }, { 'profile.lastName': regex }, { 'profile.middleName': regex }, { 'profile.suffix': regex }] })),
-        }).select('profile email').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(20).lean();
+        }).select('profile email').sort({ 'profile.lastName': 1, 'profile.firstName': 1 }).limit(50).lean();
       }
-      const data = players.map(player => {
+      const data = [];
+      const unavailable = [];
+      for (const player of players) {
         const profile = player.profile ?? {};
         const middle = profile.middleName ? ` ${profile.middleName}` : '';
         const suffix = profile.suffix ? ` ${profile.suffix}` : '';
-        return {
-          id: String(player._id),
-          name: `${profile.firstName ?? ''}${middle} ${profile.lastName ?? ''}${suffix}`.trim().replace(/\s+/g, ' '),
-          age: ageOn(profile.birthdate),
-          city: profile.address?.cityName ?? '',
-          team: profile.team ?? '',
-          verificationStatus: profile.verificationStatus ?? 'none',
-          tournamentPlayerId: profile.tournamentPlayerId ?? '',
-        };
-      });
+        const name = `${profile.firstName ?? ''}${middle} ${profile.lastName ?? ''}${suffix}`.trim().replace(/\s+/g, ' ');
+        const reason = unavailableReason(player, name);
+        if (reason) {
+          if (unavailable.length < 10) unavailable.push({ id: String(player._id), name, reason });
+        } else if (data.length < 20) {
+          data.push({
+            id: String(player._id),
+            name,
+            age: ageOn(profile.birthdate),
+            city: profile.address?.cityName ?? '',
+            team: profile.team ?? '',
+            verificationStatus: profile.verificationStatus ?? 'none',
+            tournamentPlayerId: profile.tournamentPlayerId ?? '',
+          });
+        }
+      }
       const nameCounts = new Map();
       for (const player of data) nameCounts.set(player.name.toLowerCase(), (nameCounts.get(player.name.toLowerCase()) ?? 0) + 1);
       const notices = [...nameCounts.entries()]
         .filter(([, count]) => count > 1)
         .map(([name, count]) => `${count} players share the name "${name}". Check age, city and team.`);
-      res.json({ data, meta: { notices } });
+      res.json({ data, meta: { notices, unavailable } });
     },
 
     guestCheck: async (req, res) => {

@@ -29,6 +29,7 @@ import VerificationForm from '../../components/verification/VerificationForm';
 import ChangeRequestPanel from '../../components/verification/ChangeRequestPanel';
 import '../../components/profile/profile-form.css';
 import { dateKey } from '../../lib/calendar-date';
+import { profileChanges } from '../../lib/profile-changes';
 
 const DOCUMENT_KINDS = [
   { value: 'valid_id', label: 'Valid ID' },
@@ -222,32 +223,17 @@ export default function Profile({ role = 'User' }) {
 
   const save = async event => {
     event.preventDefault();
-    setError('');
+    // Save feedback goes to a toast: the page-level alert sits above the fold, out of sight of the Save button.
     const addressKeys = [form.regionCode, form.provinceCode, form.cityCode, form.barangayCode];
-    const hasAddress = addressKeys.some(Boolean);
-    if (hasAddress && !addressKeys.every(Boolean)) {
-      setError('Select a region, province, city, and barangay before saving your address.');
+    if (addressKeys.some(Boolean) && !addressKeys.every(Boolean)) {
+      toast.error('Select a region, province, city, and barangay before saving your address.');
       return;
     }
-
-    const body = {
-      firstName: form.firstName,
-      lastName: form.lastName,
-      suffix: form.suffix,
-      middleInitial: form.middleInitial,
-      phone: form.phone,
-      team: form.team,
-      ...(form.birthdate ? { birthdate: form.birthdate } : {}),
-      ...(form.sex ? { sex: form.sex } : {}),
-      ...(hasAddress ? {
-        address: {
-          regionCode: form.regionCode,
-          provinceCode: form.provinceCode,
-          cityCode: form.cityCode,
-          barangayCode: form.barangayCode,
-        },
-      } : {}),
-    };
+    const body = profileChanges(formFromProfile(profile?.profile), form);
+    if (!Object.keys(body).length) {
+      toast.info('No changes to save');
+      return;
+    }
     setSaving(true);
     try {
       const { data } = await profileApi.update(body);
@@ -255,7 +241,7 @@ export default function Profile({ role = 'User' }) {
       setForm(formFromProfile(data));
       toast.success('Profile updated');
     } catch (failure) {
-      setError(failure.message);
+      toast.error('Could not save your profile', { description: failure.message });
     } finally {
       setSaving(false);
     }
