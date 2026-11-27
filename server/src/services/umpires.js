@@ -14,6 +14,7 @@ import { liveServe, pickleballEngine, pickleballRules, sportOf } from './sports.
 import { emitLiveScore } from './live-scores.js';
 
 const ACTIVE_ENTRIES = ['active', 'approved', 'payment_submitted'];
+const EARLY_START_MINUTES = 5;
 const OPEN_ASSIGNMENT_STATUSES = ['invited', 'accepted', 'active'];
 const normalizedName = value => String(value ?? '').trim().normalize('NFKC').replace(/\s+/g, ' ').toLocaleLowerCase();
 const idString = value => value == null ? null : String(value);
@@ -37,10 +38,8 @@ const tournamentSettings = tournament => {
     umpireSettings: {
       wrongAttemptLimit: settings.umpireSettings?.wrongAttemptLimit ?? 5,
       cooldownMinutes: settings.umpireSettings?.cooldownMinutes ?? 15,
-      startEarlyMinutes: settings.umpireSettings?.startEarlyMinutes ?? 5,
       defaultTimerMinutes: settings.umpireSettings?.defaultTimerMinutes ?? 5,
     },
-    walkoverPointCredit: settings.walkoverPointCredit,
   };
 };
 
@@ -974,11 +973,11 @@ export function createUmpiresService(models, connection, { now = () => new Date(
 
     startMatch: async (user, assignmentId, matchId, expectedSequence) => {
       const result = await connection.transaction(async session => {
-        const { assignment, tournament, match, settings } = await currentAssignmentForMatch(user, matchId, assignmentId, session);
+        const { assignment, tournament, match } = await currentAssignmentForMatch(user, matchId, assignmentId, session);
         if (tournament.resultsLockedAt) fail(409, 'RESULTS_LOCKED', 'Tournament results are locked');
         if (!match.entryA || !match.entryB) fail(409, 'CONFLICT', 'Both match entries must be resolved before starting');
         await models.tournament_categories.updateOne({_id:match.categoryId},{ $inc:{resultsRevision:1} },{session});
-        const earliestStart = new Date(+match.scheduledAt - settings.umpireSettings.startEarlyMinutes * 60000);
+        const earliestStart = new Date(+match.scheduledAt - EARLY_START_MINUTES * 60000);
         if (now() < earliestStart) fail(409, 'MATCH_START_TOO_EARLY', `Match can start at ${earliestStart.toISOString()}`);
         if (match.defaultDueAt) fail(409, 'CONFLICT', 'Default timer is already running');
         if (!['scheduled', 'live'].includes(match.status)) fail(409, 'CONFLICT', 'Match cannot be started in its current status');
@@ -1658,7 +1657,7 @@ async function correctionWindowOk(models, match, at) {
     if (nextStarted) fail(409, 'CORRECTION_WINDOW_CLOSED', finalMessage);
   }
   const categoryMatches = await models.matches.find({ categoryId: match.categoryId })
-    .select('stage groupKey nextMatchId sourceGroupA sourceGroupB categoryId status').lean();
+    .select('stage groupKey nextMatchId sourceGroupA sourceGroupB sourceQualifierA sourceQualifierB categoryId status').lean();
   // feeders(other) lists the matches feeding into other: match feeds other when it appears there.
   const downstream = categoryMatches.filter(other =>
     String(other._id) !== String(match._id) &&
@@ -1784,6 +1783,8 @@ export async function runDefaultTimerExpiryJob({ models, connection, at = new Da
           emitLiveScore(cleared._id);
           return true;
         }
+        const category = await models.tournament_categories.findById(match.categoryId).session(session).lean();
+        tournament.scoringSettings = { ...tournament.scoringSettings, ...stageRules(category, tournament, match), roundOverrides: [] };
         const { outcomeType, result } = defaultExpiryResult(match, tournament);
         const sequence = (match.scoreSequence ?? 0) + 1;
         const updated = await models.matches.findOneAndUpdate(

@@ -57,6 +57,11 @@ export default function ResultsPanel({ tournament, onMutate }) {
   }, [load]);
 
   async function complete() {
+    if (summary.categories.every(category => category.completed) && !await requestConfirm({
+      title: 'Complete the tournament?',
+      message: 'Publish and lock the tournament’s final results.',
+      confirmLabel: 'Complete tournament',
+    })) return;
     setBusy(true);
     try {
       try {

@@ -2381,18 +2381,26 @@ describe('tournament module — slice 2', () => {
     assert.equal(detail.body.data.categories[0].slotsRemaining, 1);
 
     const filler = await readyPlayer({ firstName: 'Filler' });
-    await models.tournament_registrations.create({
+    const heldSlot = await models.tournament_registrations.create({
       tournamentId: tournament._id, categoryId: category._id,
       playerIds: [filler.user._id], registeredBy: filler.user._id,
       submittedBy: filler.user._id, status: 'approved', paymentStatus: 'unpaid',
     });
     const fullDetail = await player.agent.get(`/api/tournaments/${tournament._id}`).expect(200);
+    assert.equal(fullDetail.body.data.registrationOpen, false);
     assert.equal(fullDetail.body.data.categories[0].entryCount, 1);
     assert.equal(fullDetail.body.data.categories[0].slotsRemaining, 0);
 
     const late = await readyPlayer({ firstName: 'Late' });
     const full = await late.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
     assert.equal(full.body.error.code, 'CATEGORY_FULL');
+
+    await models.tournament_registrations.updateOne({ _id: heldSlot._id }, { $set: { paymentDeadline: new Date(Date.now() - 1000) } });
+    const available = await late.agent.get(`/api/tournaments/${tournament._id}`).expect(200);
+    assert.equal(available.body.data.registrationOpen, true);
+    assert.equal(available.body.data.categories[0].slotsRemaining, 1);
+    const next = await late.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
+    assert.equal(next.body.data.status, 'under_review');
   });
 
   it('blocks unverified accounts and duplicate entries', async () => {
@@ -3036,25 +3044,34 @@ describe('tournament draws', () => {
     assert.equal(stillSeeded.seed, 1);
   });
 
-  it('generates even group stages and group-position knockout slots with byes', async () => {
+  it('draws 12 active entries into three brackets of four and gives six qualifiers knockout slots', async () => {
     const { organizer, tournament, category } = await fixture({
-      entryCount: 6,
+      entryCount: 12,
       format: 'group_then_knockout',
-      categorySettings: { numGroups: 3, groupSize: 2, qualifyPerGroup: 2 },
+      categorySettings: { slotLimit: 20, numGroups: 4, groupSize: 5, qualifyPerGroup: 2 },
     });
     await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
       .send({ drawRevision: 0 }).expect(200);
     const view = await organizer.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(200);
     const groupMatches = view.body.data.matches.filter(match => match.stage === 'group');
     const knockout = view.body.data.matches.filter(match => match.stage === 'knockout');
-    assert.equal(groupMatches.length, 3);
+    assert.equal(groupMatches.length, 18);
     assert.equal(new Set(groupMatches.map(match => match.groupKey)).size, 3);
     assert.equal(knockout.length, 7);
     assert.equal(knockout.filter(match => match.roundNo === 1 && match.status === 'bye').length, 2);
-    for (const match of knockout.filter(item => item.roundNo === 1 && item.labelA.startsWith('Bracket') && item.labelB.startsWith('Bracket'))) {
-      assert.notEqual(match.labelA.split(' ')[1], match.labelB.split(' ')[1]);
-    }
-    assert.ok(knockout.some(match => match.roundNo === 2 && (match.labelA.startsWith('Bracket') || match.labelB.startsWith('Bracket'))));
+    const slots = knockout.filter(match => match.roundNo === 1)
+      .flatMap(match => [match.sourceQualifierA, match.sourceQualifierB]).filter(Boolean).sort();
+    assert.deepEqual(slots, [1, 2, 3, 4, 5, 6]);
+    assert.ok(knockout.some(match => match.roundNo === 2 && (match.sourceQualifierA || match.sourceQualifierB)));
+  });
+
+  it('leaves the draw untouched when the active entries cannot fill brackets of four or five', async () => {
+    const { organizer, tournament, category } = await fixture({ entryCount: 6, format: 'group_then_knockout' });
+    const response = await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(422);
+    assert.equal(response.body.error.code, 'VALIDATION_ERROR');
+    assert.match(response.body.error.message, /6 active entries cannot form brackets of 4 to 5/);
+    assert.equal(await models.matches.countDocuments({ categoryId: category._id }), 0);
   });
 });
 
@@ -3192,5 +3209,31 @@ describe('current tournament per organizer', () => {
     const forbidden = await outsider.agent.get(`/api/organizer/current-tournament?tournament=${first._id}`).expect(403);
     assert.equal(forbidden.body.error.code, 'FORBIDDEN');
     await outsider.agent.patch('/api/organizer/current-tournament').send({ tournamentId: String(first._id) }).expect(403);
+  });
+
+  it('keeps the selected tournament when it closes or is archived', async () => {
+    const { organizer, first, second } = await organizerWithTournaments();
+    const selectedId = String(first._id);
+    const currentUrl = '/api/organizer/current-tournament';
+    await organizer.agent.patch(currentUrl).send({ tournamentId: selectedId }).expect(200);
+
+    await models.tournaments.updateOne({ _id: first._id }, { $set: { status: 'closed' } });
+    const closed = await organizer.agent.get(currentUrl).expect(200);
+    assert.equal(closed.body.data.tournament.id, selectedId);
+    assert.equal(closed.body.data.tournament.status, 'closed');
+
+    await models.tournaments.updateOne({ _id: first._id }, { $set: { status: 'completed' } });
+    await organizer.agent.patch(`/api/tournaments/${selectedId}/archive`).send({ archived: true }).expect(200);
+    const archived = await organizer.agent.get(currentUrl).expect(200);
+    assert.equal(archived.body.data.tournament.id, selectedId);
+    assert.ok(archived.body.data.tournaments.some(tournament => tournament._id === selectedId));
+
+    await organizer.agent.patch(currentUrl).send({ tournamentId: String(second._id) }).expect(200);
+    const switched = await organizer.agent.get(currentUrl).expect(200);
+    assert.equal(switched.body.data.tournament.id, String(second._id));
+    assert.ok(!switched.body.data.tournaments.some(tournament => tournament._id === selectedId));
+
+    const linked = await organizer.agent.get(`${currentUrl}?tournament=${selectedId}`).expect(200);
+    assert.equal(linked.body.data.tournament.id, selectedId);
   });
 });

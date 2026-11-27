@@ -11,6 +11,7 @@ import SuffixField from '../profile/SuffixField';
 import InitialsAvatar from '../profile/InitialsAvatar';
 import { entryApi } from '../../lib/api';
 import { dateKey } from '../../lib/calendar-date';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const GUEST_DOCS = [
   { value: 'valid_id', label: 'Valid ID photo' },
@@ -33,6 +34,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
   const [guestDocs, setGuestDocs] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     if (step !== 'search' || query.trim().length < 2) return undefined;
@@ -78,6 +80,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
       setFormError('Enter the guest first name, last name and city.');
       return;
     }
+    if (!await requestConfirm({ title: 'Submit this guest entry?', message: 'Share the guest’s details with the organizer for entry review.', confirmLabel: 'Submit guest entry' })) return;
     setSubmitting(true);
     try {
       const { data } = await entryApi.create(tournament._id, {
@@ -97,6 +100,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
 
   const uploadGuestDoc = async (kind, file) => {
     if (!file || !createdEntry) return;
+    if (!await requestConfirm({ title: 'Upload this guest document?', message: `Share ${file.name} with the tournament organizer for review.`, confirmLabel: 'Upload document' })) return;
     try {
       await entryApi.uploadGuestDocument(createdEntry._id, 0, kind, file);
       setGuestDocs(current => ({ ...current, [kind]: true }));
@@ -108,11 +112,14 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
 
   const submitAccountEntry = async () => {
     setFormError('');
+    if (category.type === 'doubles' && !picked) { setFormError('Select a partner account for doubles.'); return; }
+    if (!await requestConfirm(picked
+      ? { title: 'Send this entry invitation?', message: `Invite ${picked.name} to confirm their participation before organizer review.`, confirmLabel: 'Send invitation' }
+      : { title: 'Submit your tournament entry?', message: 'Send your entry to the organizer for review.', confirmLabel: 'Submit entry' })) return;
     setSubmitting(true);
     try {
       const body = { categoryId: category._id, ...(teamName.trim() ? { teamName: teamName.trim() } : {}) };
       if (category.type === 'doubles') {
-        if (!picked) { setFormError('Select a partner account for doubles.'); setSubmitting(false); return; }
         body.partnerId = picked.id;
       } else if (picked) {
         body.registrantId = picked.id;
@@ -141,6 +148,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
 
   return (
     <Card className="border-brand-accent/30 bg-card shadow-sm">
+      {confirmDialog}
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>

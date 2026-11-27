@@ -94,10 +94,12 @@ describe('player organizer page', () => {
 
     mocks.apiRequest.mockRejectedValueOnce(new Error('Invite expired'));
     fireEvent.click(submit);
+    fireEvent.click(await screen.findByRole('button', { name: 'Redeem code' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Invite expired');
     await waitFor(() => expect(submit.disabled).toBe(false));
 
     fireEvent.click(submit);
+    fireEvent.click(await screen.findByRole('button', { name: 'Redeem code' }));
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/organizer/dashboard', { replace: true }));
     expect(mocks.apiRequest).toHaveBeenLastCalledWith('/invites/redeem', { method: 'POST', body: { code: '482916' } });
   });

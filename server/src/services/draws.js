@@ -5,17 +5,19 @@ import mongoose from 'mongoose';
 import { fail, isAdmin } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
-import { registrationWindow } from './entries.js';
+import { registrationWindow, slotCount } from './entries.js';
 import { releaseTournamentCourtBlocks } from './scheduling.js';
-import { qualifierLabel } from './results.js';
+import { qualifierLabel, qualifierSlotLabel } from './results.js';
 import { defendingChampionKey } from './editions.js';
 import { championKey } from './standings.js';
 import { doubleEliminationDocs } from './double-elimination.js';
 import {
-  buildSeededSlots, distributeGroups, nextPowerOfTwo, qualifierSlots, roundName, roundRobinMatches,
+  bracketKey, buildSeededSlots, distributeGroups, nextPowerOfTwo, qualifierSlots, roundName, roundRobinMatches, seedPositions,
 } from './bracket.js';
 
 const ACTIVE = 'active';
+const MIN_BRACKET_ENTRIES = 4;
+const MAX_BRACKET_ENTRIES = 5;
 const pendingPaymentStatuses = ['approved', 'payment_submitted'];
 const idString = value => value == null ? null : String(value);
 const actorIsManager = async (models, user, tournamentId) => {
@@ -51,6 +53,7 @@ function sideLabel(entry) {
 
 /** Group-stage qualifier placeholder fields, e.g. "Bracket A - Top 1" feeding a knockout side. */
 function sourceFields(entry, side) {
+  if (entry?.qualifierSlot) return { [`sourceQualifier${side}`]: entry.qualifierSlot };
   if (!entry || entry._id || !entry.groupKey || !entry.qualifierRank) return {};
   return { [`sourceGroup${side}`]: entry.groupKey, [`sourceRank${side}`]: entry.qualifierRank };
 }
@@ -99,11 +102,9 @@ function knockoutDocs({ tournamentId, categoryId, entries = [], slots: suppliedS
           const winner = match.entryA ?? match.entryB;
           const slot = priorPosition % 2 === 0 ? 'entryA' : 'entryB';
           const labelSlot = slot === 'entryA' ? 'labelA' : 'labelB';
-          const source = match.sourceGroupA ? 'A' : match.sourceGroupB ? 'B' : null;
-          if (source) {
-            const destinationSide = slot === 'entryA' ? 'A' : 'B';
-            destination[`sourceGroup${destinationSide}`] = match[`sourceGroup${source}`];
-            destination[`sourceRank${destinationSide}`] = match[`sourceRank${source}`];
+          for (const field of ['sourceGroup', 'sourceRank', 'sourceQualifier']) {
+            const source = match[`${field}A`] ?? match[`${field}B`];
+            if (source) destination[`${field}${match.nextSlot}`] = source;
           }
           if (winner) {
             destination[slot] = winner;
@@ -139,7 +140,7 @@ const eliminationDocs = (category, winners) => category.format !== 'double_elimi
 
 function groupMatchDocs({ tournamentId, categoryId, groups, drawRevision }) {
   return groups.flatMap((group, groupIndex) => {
-    const groupKey = String.fromCharCode(65 + groupIndex);
+    const groupKey = bracketKey(groupIndex);
     return roundRobinMatches(group).flatMap(round => round.map(pair => matchDoc({
       tournamentId, categoryId, stage: 'group', groupKey, roundNo: pair.roundNo, position: pair.position,
       round: `Bracket ${groupKey} · Round ${pair.roundNo}`,
@@ -149,22 +150,27 @@ function groupMatchDocs({ tournamentId, categoryId, groups, drawRevision }) {
   });
 }
 
-function groupCountFor(category, count) {
-  const groupCount = category.numGroups ?? (category.groupSize ? Math.ceil(count / category.groupSize) : null);
-  if (!groupCount) fail(422, 'VALIDATION_ERROR', 'Set number of brackets or bracket size before generating this draw');
-  if (!Number.isInteger(groupCount) || groupCount < 1 || groupCount > count) {
-    fail(422, 'VALIDATION_ERROR', 'Bracket count must be between 1 and active entry count');
+function groupCountFor(category, entryCount) {
+  if (category.format === 'round_robin') return 1;
+  const count = Math.ceil(entryCount / MAX_BRACKET_ENTRIES);
+  return entryCount >= count * MIN_BRACKET_ENTRIES ? count : 0;
+}
+
+function groupedDrawDocs(category, groups, args) {
+  const matches = groupMatchDocs({ ...args, groups });
+  if (category.format === 'group_then_knockout' && groups.length > 1) {
+    const qualifyPerGroup = category.qualifyPerGroup ?? 1;
+    const qualifierCount = groups.length * qualifyPerGroup;
+    const size = nextPowerOfTwo(qualifierCount);
+    const slots = qualifierCount < size
+      ? seedPositions(size).map(seed => seed <= qualifierCount
+        ? { qualifierSlot: seed, name: qualifierSlotLabel(seed), team: 'None' } : null)
+      : qualifierSlots(groups, qualifyPerGroup).map(entry => entry && ({
+        ...entry, _id: null, name: qualifierLabel(entry.groupKey, entry.qualifierRank), team: 'None',
+      }));
+    matches.push(...knockoutDocs({ ...args, slots }));
   }
-  const smallest = Math.floor(count / groupCount);
-  const largest = Math.ceil(count / groupCount);
-  if (smallest < 2) fail(422, 'VALIDATION_ERROR', 'Every bracket needs at least 2 active entries');
-  if (category.groupSize && largest > category.groupSize) {
-    fail(422, 'VALIDATION_ERROR', 'Bracket count and bracket size cannot fit all active entries');
-  }
-  if ((category.qualifyPerGroup ?? 1) > smallest) {
-    fail(422, 'VALIDATION_ERROR', 'Qualifiers per bracket cannot exceed the smallest bracket size');
-  }
-  return groupCount;
+  return matches;
 }
 
 /** Estimate the draw from current paid entries without saving or randomizing a draw. */
@@ -173,14 +179,8 @@ export function previewMatches(category, registrations) {
   if (entries.length < 2) return [];
   const args = { tournamentId:category.tournamentId,categoryId:category._id,drawRevision:0 };
   if (['single_elimination', 'double_elimination'].includes(category.format)) return eliminationDocs(category, knockoutDocs({...args,slots:buildSeededSlots(entries, () => 0.5)}));
-  const count = category.format === 'round_robin' ? 1 : Math.min(entries.length,category.numGroups ?? Math.ceil(entries.length/(category.groupSize || entries.length)));
-  const groups = distributeGroups(entries,count);
-  const matches = groupMatchDocs({...args,groups});
-  if (category.format === 'group_then_knockout') {
-    const slots = qualifierSlots(groups,category.qualifyPerGroup ?? 1).map(e => e && ({...e,_id:null}));
-    matches.push(...knockoutDocs({...args,slots}));
-  }
-  return matches;
+  const groupCount = groupCountFor(category, entries.length);
+  return groupCount ? groupedDrawDocs(category, distributeGroups(entries, groupCount), args) : [];
 }
 
 async function loadEntries(models, categoryId, session) {
@@ -226,6 +226,11 @@ async function getCategoryContext(models, user, tournamentId, categoryId) {
 }
 
 export function createDrawsService(models, connection, { randomInteger = randomInt } = {}) {
+  async function categoryRegistrationOpen(tournament, category) {
+    return category.status !== 'cancelled' && !registrationWindow(tournament)
+      && await slotCount(models, category._id) < category.slotLimit;
+  }
+
   return {
     getManagerDraw: async (user, tournamentId, categoryId) => {
       const { category, tournament } = await getCategoryContext(models, user, tournamentId, categoryId);
@@ -251,7 +256,7 @@ export function createDrawsService(models, connection, { randomInteger = randomI
         // Entries that withdrew while the draw was still a draft: regenerate to release their places.
         withdrawnInDraft: category.drawStatus === 'locked' ? 0 : [...inDraw].filter(entryId => !activeIds.has(entryId)).length,
         scoredMatches: matches.filter(match => (match.score?.sets ?? []).length || ['live', 'completed', 'walkover'].includes(match.status)).length,
-        paymentWarnings, registrationOpen: !registrationWindow(tournament),
+        paymentWarnings, registrationOpen: await categoryRegistrationOpen(tournament, category),
       };
     },
 
@@ -264,6 +269,11 @@ export function createDrawsService(models, connection, { randomInteger = randomI
       if (existing && (!regenerate || !confirm)) fail(409, 'CONFIRMATION_REQUIRED', 'Regenerating replaces the current draft draw');
       if (!existing && regenerate) fail(409, 'CONFLICT', 'No existing draw to regenerate');
       const entries = await loadEntries(models, categoryId);
+      const eliminationOnly = ['single_elimination', 'double_elimination'].includes(category.format);
+      const groupCount = eliminationOnly ? 0 : groupCountFor(category, entries.length);
+      if (category.format === 'group_then_knockout' && !groupCount) {
+        fail(422, 'VALIDATION_ERROR', `The ${entries.length} active entries cannot form brackets of 4 to 5. Change the entry count or choose an elimination format.`);
+      }
       if (entries.length < 2) fail(422, 'VALIDATION_ERROR', 'At least 2 active entries are required');
       // Defending champion of the linked previous edition takes seed 1 when that seed is free.
       const championEntryKey = await defendingChampionKey(models, tournament, category);
@@ -279,44 +289,24 @@ export function createDrawsService(models, connection, { randomInteger = randomI
       }
       let groups = null;
       if (category.format === 'double_elimination' && entries.length < 3) fail(422, 'VALIDATION_ERROR', 'Double elimination needs at least 3 active entries');
-      if (!['single_elimination', 'double_elimination'].includes(category.format)) {
-        const groupCount = category.format === 'round_robin' ? 1 : groupCountFor(category, entries.length);
+      if (groupCount) {
         const randomized = shuffled(entries.filter(entry => entry.seed == null), randomInteger);
         let randomIndex = 0;
         const ordered = entries.map(entry => entry.seed == null ? randomized[randomIndex++] : entry);
         groups = distributeGroups(ordered, groupCount, { citySeparation: Boolean(category.citySeparation) });
-        groups.forEach((group, index) => group.forEach(entry => { entry.groupKey = String.fromCharCode(65 + index); }));
       }
-      const openWarning = !registrationWindow(tournament);
+      const openWarning = await categoryRegistrationOpen(tournament, category);
       const warnings = [];
       if (openWarning) warnings.push('Registration window is still open');
       const paymentWarnings = await models.tournament_registrations.countDocuments({
         categoryId, status: { $in: pendingPaymentStatuses },
       });
       if (paymentWarnings) warnings.push(`${paymentWarnings} approved or payment-submitted entries remain`);
-      if (category.format === 'group_then_knockout' && category.knockoutStartAt) {
-        const qualifierCount = groups.reduce((sum, group) => sum + Math.min(category.qualifyPerGroup ?? 1, group.length), 0);
-        const expected = nextPowerOfTwo(Math.max(2, qualifierCount));
-        const desired = { round_of_16: 16, quarterfinals: 8, semis: 4, final: 2 }[category.knockoutStartAt];
-        const byes = expected - qualifierCount;
-        if (expected !== desired || byes > 0) {
-          warnings.push(`Knockout produces ${roundName(expected)} with ${byes} bye${byes === 1 ? '' : 's'}`);
-        }
-      }
       const nextRevision = revision + 1;
-      const groupQualifiers = category.format === 'group_then_knockout'
-        ? qualifierSlots(groups, category.qualifyPerGroup ?? 1).map(entry => entry && ({
-          ...entry, _id: null, id: null, name: qualifierLabel(entry.groupKey, entry.qualifierRank), team: 'None',
-        }))
-        : null;
-      const docs = ['single_elimination', 'double_elimination'].includes(category.format)
-        ? eliminationDocs(category, knockoutDocs({ tournamentId, categoryId, entries, drawRevision: nextRevision }))
-        : [
-          ...groupMatchDocs({ tournamentId, categoryId, groups, drawRevision: nextRevision }),
-          ...(category.format === 'group_then_knockout'
-            ? knockoutDocs({ tournamentId, categoryId, slots: groupQualifiers, drawRevision: nextRevision })
-            : []),
-        ];
+      const args = { tournamentId, categoryId, drawRevision: nextRevision };
+      const docs = groups
+        ? groupedDrawDocs(category, groups, args)
+        : eliminationDocs(category, knockoutDocs({ ...args, entries }));
       const before = { drawRevision: revision, matchCount: existing, drawStatus: category.drawStatus ?? null };
       await connection.transaction(async session => {
         const updated = await models.tournament_categories.updateOne(
@@ -351,7 +341,7 @@ export function createDrawsService(models, connection, { randomInteger = randomI
       const [paymentWarnings] = await Promise.all([
         models.tournament_registrations.countDocuments({ categoryId, status: { $in: pendingPaymentStatuses } }),
       ]);
-      const registrationOpen = !registrationWindow(tournament);
+      const registrationOpen = await categoryRegistrationOpen(tournament, category);
       if ((registrationOpen || paymentWarnings) && !confirm) {
         fail(409, 'CONFIRMATION_REQUIRED', `Confirm lock: registrationOpen=${registrationOpen}, pendingPayments=${paymentWarnings}`);
       }

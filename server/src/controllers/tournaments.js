@@ -12,7 +12,7 @@ import { assertCategoryForSport, defaultStageFormats, organizerSportOf, sportOf 
 import { ageOn, isUnder18 } from '../services/age.js';
 import { publicStatuses, sports, transitions, publishRequiredFields } from '../validators/tournaments.js';
 import {
-  SLOT_STATUSES, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
+  slotHoldingFilter, LIVE_ENTRY_STATUSES, DOCUMENT_REJECTION_REASONS, GUEST_DOCUMENT_REJECTION_REASONS, REJECTION_REASONS,
   registrationWindow, expirePartnerInvites, notifyPlayer, notificationRecipients, contactEmail, generateEntryCode, slotCount, entryDisplayParts,
 } from '../services/entries.js';
 import { buildDecisionEmail, deliverTournamentEmail } from '../services/tournament-mail.js';
@@ -106,7 +106,7 @@ const LIVE_TOURNAMENT_FIELDS = ['officialPlayersFrom'];
 // Category edits after publishing: statuses that still allow them, and the fields with extra rules.
 const CATEGORY_EDITABLE_STATUSES = ['draft', 'open', 'closed', 'postponed'];
 const CATEGORY_ELIGIBILITY_FIELDS = ['type', 'gender', 'ageGroup', 'requiresBirthCert'];
-const CATEGORY_DRAW_FIELDS = ['format', 'numGroups', 'groupSize', 'qualifyPerGroup', 'knockoutStartAt', 'citySeparation'];
+const CATEGORY_DRAW_FIELDS = ['format', 'qualifyPerGroup', 'citySeparation'];
 
 const DOCUMENT_LABELS = {
   valid_id: 'Valid ID',
@@ -341,6 +341,21 @@ async function presentRegistrationDetail(models, entry, tournament, category, us
 
 /** Request handlers for tournaments; dependencies are injected for testing. */
 export function createTournamentsController(models, connection, config) {
+  async function categoriesWithSlots(tournamentId) {
+    const categories = await models.tournament_categories.find({ tournamentId }).lean();
+    if (!categories.length) return [];
+    const counts = await models.tournament_registrations.aggregate([
+      { $match: { categoryId: { $in: categories.map(category => category._id) }, ...slotHoldingFilter() } },
+      { $group: { _id: '$categoryId', count: { $sum: 1 } } },
+    ]);
+    const countByCategory = new Map(counts.map(row => [String(row._id), row.count]));
+    return categories.map(category => {
+      const entryCount = countByCategory.get(String(category._id)) ?? 0;
+      return { ...category, entryCount, slotsRemaining: Math.max(0, category.slotLimit - entryCount) };
+    });
+  }
+
+  const hasAvailableCategory = categories => categories.some(category => category.status !== 'cancelled' && category.slotsRemaining > 0);
   return {
 
     // ── Public / player ───────────────────────────────────────────────────────
@@ -388,20 +403,24 @@ export function createTournamentsController(models, connection, config) {
         : await models.tournament_organizers
           .find({ userId: req.user._id, status: { $ne: 'revoked' } })
           .distinct('tournamentId');
-      const tournaments = await models.tournaments.find({ _id: { $in: ids }, archivedAt: null })
-        .select('name status startsAt endsAt updatedAt').sort({ updatedAt: -1, _id: -1 }).lean();
-
       const requested = req.query.tournament ? id.parse(req.query.tournament) : null;
       if (requested && !ids.some(value => sameId(value, requested))) {
         fail(403, 'FORBIDDEN', 'You do not manage that tournament');
       }
+      // Keep the selected tournament available in the header after archiving.
+      const selectedId = requested ?? req.user.currentTournamentId;
+      const tournaments = await models.tournaments.find({
+        _id: { $in: ids },
+        $or: [{ archivedAt: null }, { _id: selectedId ?? null }],
+      }).select('name status startsAt endsAt updatedAt').sort({ updatedAt: -1, _id: -1 }).lean();
+
       let current;
       if (requested) {
         current = tournaments.find(tournament => sameId(tournament._id, requested)) ?? null;
         if (!current) fail(404, 'NOT_FOUND', 'Tournament not found');
       } else {
         current = tournaments.find(tournament => sameId(tournament._id, req.user.currentTournamentId))
-          ?? (tournaments.length === 1 ? tournaments[0] : tournaments[0] ?? null);
+          ?? tournaments[0] ?? null;
       }
       if (current && !sameId(req.user.currentTournamentId, current._id)) {
         await models.users.updateOne({ _id: req.user._id }, { $set: { currentTournamentId: current._id } });
@@ -469,23 +488,11 @@ export function createTournamentsController(models, connection, config) {
 
       if (!tournament) fail(404, 'NOT_FOUND', 'Tournament not found');
 
-      const categories = await models.tournament_categories.find({ tournamentId }).lean();
-      const categoryIds = categories.map(category => category._id);
-      const counts = categoryIds.length
-        ? await models.tournament_registrations.aggregate([
-          { $match: { categoryId: { $in: categoryIds }, status: { $in: SLOT_STATUSES } } },
-          { $group: { _id: '$categoryId', count: { $sum: 1 } } },
-        ])
-        : [];
-      const countByCategory = new Map(counts.map(row => [String(row._id), row.count]));
-      const withSlots = categories.map(category => {
-        const entryCount = countByCategory.get(String(category._id)) ?? 0;
-        return { ...category, entryCount, slotsRemaining: Math.max(0, category.slotLimit - entryCount) };
-      });
+      const categories = await categoriesWithSlots(tournamentId);
       res.json({ data: {
         ...tournament,
-        categories: withSlots,
-        registrationOpen: !registrationWindow(tournament),
+        categories,
+        registrationOpen: !registrationWindow(tournament) && hasAvailableCategory(categories),
       } });
     },
 
@@ -533,7 +540,10 @@ export function createTournamentsController(models, connection, config) {
 
       // Status transition validation
       if (nextStatus) {
-        if (!transitions[tournament.status].includes(nextStatus)) {
+        const startingAfterRegistration = tournament.status === 'open' && nextStatus === 'ongoing'
+          && ((tournament.registrationClosesAt && new Date() > tournament.registrationClosesAt)
+            || !hasAvailableCategory(await categoriesWithSlots(tournament._id)));
+        if (!startingAfterRegistration && !transitions[tournament.status].includes(nextStatus)) {
           fail(409, 'CONFLICT', `Cannot transition from '${tournament.status}' to '${nextStatus}'`);
         }
         if (nextStatus === 'open') {
@@ -1067,11 +1077,7 @@ export function createTournamentsController(models, connection, config) {
         updated = await connection.transaction(async (session) => {
           if (approving) {
             if (!category) fail(422, 'VALIDATION_ERROR', 'This registration has no category to approve');
-            const occupied = await models.tournament_registrations.countDocuments({
-              categoryId: entry.categoryId,
-              _id: { $ne: entry._id },
-              status: { $in: SLOT_STATUSES },
-            }).session(session);
+            const occupied = await slotCount(models, entry.categoryId, session);
             if (occupied >= category.slotLimit) {
               fail(409, 'CATEGORY_FULL', 'This category is already full');
             }

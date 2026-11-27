@@ -695,6 +695,8 @@ CREATE TABLE IF NOT EXISTS `matches` (
   `source_rank_a` INT NULL,
   `source_group_b` TEXT NULL,
   `source_rank_b` INT NULL,
+  `source_qualifier_a` INT NULL COMMENT 'Knockout slot determined after all group results',
+  `source_qualifier_b` INT NULL COMMENT 'Knockout slot determined after all group results',
   `bracket` ENUM('winners','losers','grand_final') NULL COMMENT 'Double elimination: which bracket this match belongs to',
   `source_match_a` CHAR(24) NULL COMMENT 'Double elimination: match feeding side A',
   `source_take_a` ENUM('winner','loser') NULL,

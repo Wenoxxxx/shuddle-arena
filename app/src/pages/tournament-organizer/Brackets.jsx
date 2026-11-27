@@ -143,6 +143,7 @@ export default function BracketsPage() {
 
   async function act(action, confirm = false) {
     if (!draw || !selectedCategory) return;
+    if (action === 'generate' && !await requestConfirm({ title: 'Generate the draw?', message: 'Create a draft using the active entries in this category.', confirmLabel: 'Generate draw' })) return;
     setBusy(true);
     try {
       const body = { drawRevision: draw.drawRevision, ...(confirm ? { confirm: true } : {}) };
@@ -189,6 +190,7 @@ export default function BracketsPage() {
 
   async function moveEntries() {
     if (!entryA || !entryB || entryA === entryB) return toast.error('Choose two different entries');
+    if (!await requestConfirm({ title: 'Swap these entries?', message: 'Exchange the selected entries’ positions in the draft draw.', confirmLabel: 'Swap entries' })) return;
     setBusy(true);
     try {
       await drawApi.move(tournamentId, categoryId, { drawRevision: draw.drawRevision, entryA, entryB });
@@ -205,6 +207,7 @@ export default function BracketsPage() {
   }
 
   async function saveSeed(entry) {
+    if (!await requestConfirm({ title: 'Save the seed?', message: `Save the selected seed for ${entry.name}.`, confirmLabel: 'Save seed' })) return;
     setBusy(true);
     try {
       const value = seedValues[entry.id] === '' ? null : Number(seedValues[entry.id]);
@@ -315,7 +318,7 @@ export default function BracketsPage() {
                   How ranking works: most match wins first. Head-to-head decides when exactly two entries are tied. For three or more, game difference, then point difference, then total points. The defending champion, then earlier registration, are the final fallbacks, shown as “ranked by registration order”.
                 </p>
                 <ResultsState loading={results.loading && !results.data} error={!results.data ? results.error : ''} onRetry={results.reload}>
-                  <StandingsTables brackets={results.data?.brackets} qualifyPerGroup={results.data?.category.qualifyPerGroup} showQualify={selectedCategory.format === 'group_then_knockout'} />
+                  <StandingsTables brackets={results.data?.brackets} qualifyPerGroup={results.data?.category.qualifyPerGroup} showQualify={results.data?.category.format === 'group_then_knockout'} />
                 </ResultsState>
               </>
               : tab === 'knockout'

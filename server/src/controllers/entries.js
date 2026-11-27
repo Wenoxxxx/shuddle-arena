@@ -306,7 +306,17 @@ export function createEntriesController(models, connection, config) {
       }
 
       const saved = await connection.transaction(async session => {
-        if (await slotCount(models, category._id, session) >= category.slotLimit) {
+        const currentTournament = await models.tournaments.findOneAndUpdate(
+          { _id: tournament._id, status: 'open' },
+          { $inc: { registrationRevision: 1 } }, { new: true, session },
+        );
+        if (!currentTournament) fail(409, 'REGISTRATION_CLOSED', 'Registration has closed');
+        assertNoBlock(registrationWindow(currentTournament), 'REGISTRATION_CLOSED');
+        const currentCategory = await models.tournament_categories.findById(category._id).session(session);
+        if (!currentCategory || currentCategory.status === 'cancelled') {
+          fail(409, 'REGISTRATION_CLOSED', 'This category is no longer accepting entries');
+        }
+        if (await slotCount(models, category._id, session) >= currentCategory.slotLimit) {
           fail(409, 'CATEGORY_FULL', 'This category is already full');
         }
         const [created] = await models.tournament_registrations.create([entryFields], { session });

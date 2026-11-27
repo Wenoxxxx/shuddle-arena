@@ -341,7 +341,7 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/current-tournament` | Organizer/admin | The one tournament the organizer works in, plus every managed tournament. Optional `?tournament=<id>` accepts a managed deep link (403 otherwise) and makes it current. With no stored choice, auto-selects the only tournament or the most recently updated one, and persists the choice |
 | `PATCH /organizer/current-tournament` | Organizer/admin | `{tournamentId}`; switches the current tournament and records `current_tournament_changed`. 403 when the account does not manage it |
 | `PATCH /organizer/sport` | Organizer | `{sport}` (`badminton` or `pickleball`); one-time choice for organizers with no saved `organizerSport` (approved before sports existed). Already set → 409 `CONFLICT` (staff/admin change it); other sport values → 400; audited as `organizer_sport_chosen` |
-| `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts |
+| `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts. Registration is open when the registration window is open and at least one category has a free slot |
 | `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link. The sport comes from the organizer's `organizerSport`: a different `sport` → 403 `FORBIDDEN`, `pickleballRules` from a badminton organizer → 422 |
 | `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable. Publishing a pickleball tournament (`status: "open"`) with no categories → 422 `VALIDATION_ERROR`; badminton publishing is unchanged |
 | `POST /tournaments/:id/postpone` | Linked organizer/admin | `{startsAt,endsAt,reason?}`; dedicated action releases schedule blocks and notifies players |
@@ -399,7 +399,7 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `POST /invites/redeem` | Player/admin | `{code}`; atomic single-use redemption, co-organizer link, role grant, session rotation |
 | `GET /matches` | Signed-in player/organizer/admin | Optional `tournamentId,page,limit`; organizers see only managed tournaments; players see published schedule rows only |
 | `GET /tournaments/:id/schedule` | Linked tournament organizer | Paginated manager schedule, courts, categories and conflicts |
-| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament rest, reminders, umpire code, early start and walkover credit. `walkoverPointCredit: null` means 21-0 per game for badminton and one full game at the round's target (e.g. 11-0) for pickleball |
+| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Updates player rest, reminders, umpire code limits and the no-show timer. Matches can start five minutes early. Walkovers credit the round's point target to zero for each game needed to win |
 | `POST /tournaments/:id/schedule/courts` | Linked tournament organizer | Court name, Manila availability windows, optional booking-court link and schedule revision |
 | `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
 | `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |
@@ -558,7 +558,7 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /tournaments/:id/categories/:catId/draw` | Linked organizer/admin | Draft or locked draw with entries, matches, payment warnings and revision |
-| `POST /tournaments/:id/categories/:catId/draw/generate` | Linked organizer/admin | `{drawRevision}`; 201 draw revision, warnings |
+| `POST /tournaments/:id/categories/:catId/draw/generate` | Linked organizer/admin | `{drawRevision}`; draw revision and warnings. The round-robin bracket format uses active entries to form balanced brackets of 4 or 5. A single bracket finishes by standings. Multiple brackets feed knockout. Draw generation returns 422 when the active entry count cannot fit |
 | `POST /tournaments/:id/categories/:catId/draw/regenerate` | Linked organizer/admin | `{drawRevision,confirm}`; replaces a draft draw |
 | `POST /tournaments/:id/categories/:catId/draw/lock` | Linked organizer/admin | `{drawRevision,confirm}`; freezes the draw |
 | `POST /tournaments/:id/categories/:catId/draw/reset` | Linked organizer/admin | `{drawRevision,confirm}`; removes matches and unlocks |
@@ -576,14 +576,17 @@ after revocation and alone grants no tournament access. Invite codes are never l
 
 Standings are recomputed from stored matches on every read; there is no standings collection. Ranking is fixed: match wins, then head-to-head when exactly two entries are tied, then game difference, point difference and total points for three or more, then defending champion and earlier registration. There is no organizer setting and no random source.
 
-Standings are recomputed from stored matches on every read; there is no standings collection. Bracket qualifier slots show `Bracket A - Top 1` until the bracket is complete. Knockout matches carry `gameNumber` (G1, G2, …); byes keep their slot and receive no number. Winner advancement follows `nextMatchId`/`nextSlot`. Score corrections recalculate automatically; a correction that changes a started downstream match returns 409 `DOWNSTREAM_STARTED` with the affected matches unless `resetDownstream` is confirmed, which clears and audits them. All result changes bump the category `resultsRevision` inside the match transaction.
+Standings are recomputed from stored matches on every read. In a new knockout draw with byes, qualifier slots resolve after all group results are final. The qualifiers with the greatest point difference receive the byes. Equal differences are broken by bracket finish, total points scored, then bracket letter. Knockout matches carry `gameNumber` (G1, G2, …). Byes keep their slots and receive no number. Winner advancement follows `nextMatchId`/`nextSlot`. Score corrections recalculate automatically. A correction that changes a started downstream match returns 409 `DOWNSTREAM_STARTED` with the affected matches unless `resetDownstream` is confirmed, which clears and audits them. All result changes bump the category `resultsRevision` inside the match transaction.
 
 ### Reviews, notifications, records, and administration
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /reviews` | Public | Optional `courtId` |
+| `GET /reviews/mine` | Signed-in player or organizer | The caller’s paginated reviews with court names |
+| `GET /reviews/bookings` | Signed-in player or organizer | The caller’s completed bookings that are available to review |
 | `POST /reviews` | Player/organizer/admin | `{bookingId,rating,comment?}`; own completed booking, integer rating 1–5; one per booking; 201 |
+| `PATCH /reviews/:id` | Review author | `{rating,comment?}`; updates the rating and comment |
 | `GET /notifications` | Signed in | Own notifications |
 | `GET /notifications/unread-count` | Signed in | `{count}` of own unread notifications. For players it first creates a one-time "Court time ending soon" notice for bookings ending within 10 minutes. The header polls this every 60 s |
 | `PATCH /notifications/:id` | Notification owner | `{read:true}` |

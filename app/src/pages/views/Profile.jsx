@@ -1,6 +1,7 @@
 import SuffixField from '../../components/profile/SuffixField';
 import { playerName } from '../../../../shared/player-name.mjs';
 import { useEffect, useRef, useState } from 'react';
+import { useConfirm } from '../../hooks/use-confirm';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -164,6 +165,7 @@ export default function Profile({ role = 'User' }) {
   const [uploading, setUploading] = useState('');
   const [error, setError] = useState('');
   const fileInputs = useRef({});
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     let active = true;
@@ -252,6 +254,7 @@ export default function Profile({ role = 'User' }) {
         },
       } : {}),
     };
+    if (!await requestConfirm({ title: 'Save your profile?', message: 'Update your profile and contact information.', confirmLabel: 'Save profile' })) return;
     setSaving(true);
     try {
       const { data } = await profileApi.update(body);
@@ -267,6 +270,7 @@ export default function Profile({ role = 'User' }) {
 
   const uploadDocument = async (kind, file) => {
     if (!file) return;
+    if (!await requestConfirm({ title: 'Upload this profile document?', message: `Send ${file.name} for verification.`, confirmLabel: 'Upload document' })) return;
     setUploading(kind);
     setError('');
     try {
@@ -377,6 +381,7 @@ export default function Profile({ role = 'User' }) {
 
   return (
     <Page className="mx-auto max-w-6xl">
+      {confirmDialog}
       <PageHeader title="My profile" description="Your personal details, address, and tournament requirements." />
 
       {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{error}</p>}

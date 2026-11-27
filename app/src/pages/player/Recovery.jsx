@@ -10,6 +10,7 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { recoveryApi } from '../../lib/api';
 import { dateKey } from '../../lib/calendar-date';
+import { useConfirm } from '../../hooks/use-confirm';
 
 export default function RecoveryPage({ embedded = false }) {
   const [form, setForm] = useState({ firstName: '', lastName: '', middleName: '', suffix: '', birthdate: '', note: '' });
@@ -17,6 +18,7 @@ export default function RecoveryPage({ embedded = false }) {
   const [requests, setRequests] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
@@ -33,6 +35,7 @@ export default function RecoveryPage({ embedded = false }) {
       return;
     }
     if (!file) { setError('Attach a photo of your valid ID.'); return; }
+    if (!await requestConfirm({ title: 'Submit the recovery request?', message: 'Send your request and ID to the account recovery team for review.', confirmLabel: 'Submit request' })) return;
     setSubmitting(true);
     try {
       await recoveryApi.submit({ ...form, file });
@@ -49,6 +52,7 @@ export default function RecoveryPage({ embedded = false }) {
 
   const content = (
     <>
+      {confirmDialog}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card>

@@ -170,8 +170,7 @@
   // Match format lives per category (stageFormats below); scoringSettings keeps tournament-wide options only.
   const scoring = {
     youreNextMinutes: int(15), restRequired: true,
-    umpireSettings: { wrongAttemptLimit: int(5), cooldownMinutes: int(10), startEarlyMinutes: int(15) },
-    walkoverPointCredit: { winnerPoints: int(21), loserPoints: int(0) },
+    umpireSettings: { wrongAttemptLimit: int(5), cooldownMinutes: int(10) },
   };
   const tournament = (key, name, startDay, status, extra = {}) => ({
     _id: T[key], organizerId: U.organizer, name, venue: 'Shuddle Arena, Manila', status,

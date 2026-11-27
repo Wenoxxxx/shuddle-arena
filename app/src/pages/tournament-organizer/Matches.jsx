@@ -47,6 +47,7 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
   const [saving, setSaving] = useState(false);
   const [confirmEliminated, setConfirmEliminated] = useState(false);
   const [confirmNeeded, setConfirmNeeded] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   useEffect(() => {
     if (!open || roster !== null) return undefined;
     let live = true;
@@ -56,6 +57,12 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
     return () => { live = false; };
   }, [open, tournamentId, roster]);
   const save = async (assignmentId, confirmed = false, resendCode = false) => {
+    const options = resendCode
+      ? { title: 'Resend the umpire code?', message: 'Send the court code to the assigned umpire’s notifications.', confirmLabel: 'Send code' }
+      : assignmentId
+        ? { title: 'Assign this umpire?', message: 'Assign the selected umpire to this match and send their court code.', confirmLabel: 'Assign umpire' }
+        : { title: 'Clear the umpire assignment?', message: 'Remove the current umpire from this match.', confirmLabel: 'Clear assignment' };
+    if (!confirmNeeded && !await requestConfirm(options)) return;
     setSaving(true);
     setError('');
     try {
@@ -79,6 +86,7 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
+        {confirmDialog}
         <span className="text-muted-foreground">Umpire: <span className="font-medium text-foreground">{current ?? 'No umpire assigned'}</span></span>
         {match.umpireCode && <UmpireCode code={match.umpireCode} />}
         {match.umpireCodeAssignmentId && <Button size="sm" variant="outline" disabled={busy || saving}
@@ -92,6 +100,7 @@ function MatchUmpire({ match, tournamentId, busy, onAssigned }) {
     && (!item.day || !match.scheduledAt || item.day === manilaDateInput(match.scheduledAt)));
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
+      {confirmDialog}
       <p className="text-sm font-semibold">Assign umpire · {match.round} {match.matchNumber}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {confirmNeeded && <label className="flex items-start gap-2 text-sm">
@@ -212,6 +221,7 @@ export default function MatchesPage() {
 
   async function inviteUmpire() {
     if (!selectedPlayer) return;
+    if (!await requestConfirm({ title: 'Invite this umpire?', message: 'Send the selected player an invitation to officiate in this tournament.', confirmLabel: 'Send invitation' })) return;
     setBusy(true);
     setAssignError('');
     try {
@@ -226,6 +236,7 @@ export default function MatchesPage() {
   }
 
   async function sendCode(assignmentId) {
+    if (!await requestConfirm({ title: 'Send a new umpire code?', message: 'The new code replaces the current code and appears in the umpire’s notifications.', confirmLabel: 'Send new code' })) return;
     setBusy(true);
     try {
       await umpireManagerApi.regenerate(tournamentId, assignmentId, {});
@@ -236,6 +247,7 @@ export default function MatchesPage() {
   }
 
   async function revoke(assignmentId) {
+    if (!await requestConfirm({ title: 'Revoke umpire access?', message: 'The umpire will lose access to this assignment.', confirmLabel: 'Revoke access', tone: 'danger' })) return;
     setBusy(true);
     try {
       await umpireManagerApi.revoke(tournamentId, assignmentId);

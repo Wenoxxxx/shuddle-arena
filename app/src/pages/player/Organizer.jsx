@@ -10,6 +10,7 @@ import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import VerificationStatus from '../../components/verification/VerificationStatus';
 import OrganizerSportPicker from '../../components/shared/OrganizerSportPicker';
+import { useConfirm } from '../../hooks/use-confirm';
 import OtpInput from '../../components/auth/OtpInput';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
@@ -61,9 +62,12 @@ export default function OrganizerPage() {
     navigate('/organizer/dashboard');
   };
 
+  const [requestConfirm, confirmDialog] = useConfirm();
+
   const submitRequest = async event => {
     event.preventDefault();
     if (!requestMessage.trim() || busy) return;
+    if (!await requestConfirm({ title: 'Request organizer access?', message: `Send your ${sportLabel(requestSport).toLowerCase()} organizer request to staff for review.`, confirmLabel: 'Send request' })) return;
     setBusy('request');
     setRequestError('');
     try {
@@ -77,6 +81,7 @@ export default function OrganizerPage() {
   const redeemCode = async event => {
     event.preventDefault();
     if (!isInviteCodeFormat(code) || busy) return;
+    if (!await requestConfirm({ title: 'Join as a co-organizer?', message: 'Redeem the invitation code with your account.', confirmLabel: 'Redeem code' })) return;
     setBusy('redeem');
     setRedeemError('');
     try {
@@ -90,6 +95,7 @@ export default function OrganizerPage() {
 
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
         eyebrow="Community"
         title="Organizer"

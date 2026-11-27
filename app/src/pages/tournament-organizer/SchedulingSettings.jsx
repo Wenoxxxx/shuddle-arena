@@ -7,7 +7,6 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { Label } from '../../components/ui/label';
 import { Input } from '../../components/ui/input';
 import { schedulingApi } from '../../lib/api';
-import { sportOf } from '../../lib/sports';
 import CourtPlanner from './CourtPlanner';
 
 const SECTION = 'grid content-start gap-3 rounded-lg border border-border p-4';
@@ -15,12 +14,13 @@ const HEADING = 'text-sm font-semibold text-foreground';
 
 export default function SchedulingSettings({ tournament }) {
   const saved = tournament.scoringSettings ?? {};
-  // Pickleball leaves the credit unset so the server credits one full game at each round's target (11, 15 or 21).
-  const pickleball = sportOf(tournament) === 'pickleball';
   const [settings,setSettings] = useState({
     restRequired:saved.restRequired ?? true,youreNextMinutes:saved.youreNextMinutes ?? 30,
-    umpireSettings:{ wrongAttemptLimit:5,cooldownMinutes:15,startEarlyMinutes:5,defaultTimerMinutes:5,...saved.umpireSettings },
-    walkoverPointCredit:saved.walkoverPointCredit ?? (pickleball ? null : {winnerPoints:21,loserPoints:0}),
+    umpireSettings: {
+      wrongAttemptLimit: saved.umpireSettings?.wrongAttemptLimit ?? 5,
+      cooldownMinutes: saved.umpireSettings?.cooldownMinutes ?? 15,
+      defaultTimerMinutes: saved.umpireSettings?.defaultTimerMinutes ?? 5,
+    },
   });
   const [saving,setSaving] = useState(false), [version,setVersion] = useState(0);
   const locked = Boolean(tournament.schedulePublishedAt);
@@ -43,12 +43,6 @@ export default function SchedulingSettings({ tournament }) {
     <section className={SECTION}><h3 className={HEADING}>Umpire code</h3>{field('Wrong-code attempt limit','wrongAttemptLimit','umpireSettings')}{field('Code cooldown (minutes)','cooldownMinutes','umpireSettings')}</section>
     <section className={SECTION}><h3 className={HEADING}>Reminders</h3>{field('You’re next lead (minutes)','youreNextMinutes')}</section>
     <section className={SECTION}><h3 className={HEADING}>Default timer</h3>{field('No-show window (minutes)','defaultTimerMinutes','umpireSettings')}</section>
-    <section className={SECTION}><h3 className={HEADING}>Early start</h3>{field('Early-start window (minutes)','startEarlyMinutes','umpireSettings')}</section>
-    <section className={`${SECTION} md:col-span-2`}><h3 className={HEADING}>Walkover point credit per game</h3>{settings.walkoverPointCredit
-      ? <>{field('Winner points','winnerPoints','walkoverPointCredit')}{field('Loser points','loserPoints','walkoverPointCredit')}
-        {pickleball && <Button variant="outline" size="sm" disabled={locked} onClick={()=>setSettings(s=>({...s,walkoverPointCredit:null}))}>Use one full game</Button>}</>
-      : <><p className="text-sm text-muted-foreground">One full game per game needed, at the round's target (for example 11-0 in a game to 11).</p>
-        <Button variant="outline" size="sm" disabled={locked} onClick={()=>setSettings(s=>({...s,walkoverPointCredit:{winnerPoints:11,loserPoints:0}}))}>Set a fixed credit</Button></>}</section>
     </div>
     <Button disabled={saving || locked} onClick={save}>Save settings</Button>
   </div>;
