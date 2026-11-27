@@ -120,8 +120,8 @@ export default function StaffPage() {
       <DialogContent className="max-w-xl">
         {selected && <form onSubmit={save} noValidate>
           <DialogHeader>
-            <DialogTitle className="break-all">Manage {emailOf(selected) || nameOf(selected) || 'staff member'}</DialogTitle>
-            <DialogDescription>Set this member's account status. Changes apply right away and are recorded.</DialogDescription>
+            <DialogTitle className="break-all">Manage {nameOf(selected) || emailOf(selected) || 'staff member'}</DialogTitle>
+            <DialogDescription>{nameOf(selected) && emailOf(selected) && <span className="block break-all">{emailOf(selected)}</span>}Set this member's account status. Changes apply right away and are recorded.</DialogDescription>
           </DialogHeader>
           <DialogBody>
             <EditLockNotice lock={lock} />
