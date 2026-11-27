@@ -17,7 +17,10 @@ import DataTable from '../../components/shared/DataTable';
 import DatePicker from '../../components/shared/DatePicker';
 import SearchInput from '../../components/shared/SearchInput';
 import StatusPill from '../../components/shared/StatusPill';
-import { schedulingApi, umpireManagerApi } from '../../lib/api';
+import { pickleballResultApi, schedulingApi, umpireManagerApi } from '../../lib/api';
+import PickleballResultForm from '../../components/tournament/PickleballResultForm';
+import { useConfirm } from '../../hooks/use-confirm';
+import { sportOf } from '../../lib/sports';
 import { useCurrentTournament } from '../../app/current-tournament';
 
 const PAGE_SIZE = 20;
@@ -41,6 +44,11 @@ function Paged({ page, total, onChange }) {
 export default function MatchesPage() {
   const current = useCurrentTournament();
   const tournamentId = current?.tournament?.id ?? '';
+  // Pickleball has no live scoring: organizers enter each final result here instead of watching live scores.
+  const pickleball = sportOf(current?.tournament) === 'pickleball';
+  const [resultMatchId, setResultMatchId] = useState('');
+  const [resultError, setResultError] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useTabParam('matchesTab', 'live');
   const [matches, setMatches] = useState([]);
   const [matchMeta, setMatchMeta] = useState(null);
@@ -74,10 +82,10 @@ export default function MatchesPage() {
   }, [tournamentId, page, status, query]);
 
   useEffect(() => {
-    if (tab !== 'live' || !tournamentId) return;
+    if (tab !== 'live' || !tournamentId || pickleball) return;
     const timer = window.setInterval(() => { if (!document.hidden) loadMatches().catch(() => {}); }, 4000);
     return () => window.clearInterval(timer);
-  }, [tab, tournamentId, loadMatches]);
+  }, [tab, tournamentId, loadMatches, pickleball]);
 
   const loadAssignments = useCallback(async () => {
     if (!tournamentId) return;
@@ -170,6 +178,33 @@ export default function MatchesPage() {
     finally { setBusy(false); }
   }
 
+  async function saveResult(match, values) {
+    const editing = match.status === 'completed';
+    setBusy(true);
+    setResultError('');
+    try {
+      let body = { ...values, expectedSequence: match.scoreSequence ?? 0 };
+      for (;;) {
+        try {
+          await (editing ? pickleballResultApi.edit : pickleballResultApi.record)(tournamentId, match.id, body);
+          break;
+        } catch (error) {
+          const later = (error.details?.matches ?? []).map(item => `• ${item.round}: ${item.labelA} vs ${item.labelB}`).join('\n');
+          if (error.code === 'DOWNSTREAM_STARTED' && !body.resetDownstream
+            && await requestConfirm({ title: 'Reset later matches?', message: `${error.message}\n\n${later}`, confirmLabel: 'Reset and save', tone: 'danger' })) {
+            body = { ...body, resetDownstream: true };
+          } else throw error;
+        }
+      }
+      toast.success(editing ? 'Result updated. Standings and bracket recalculated.' : 'Result saved. Standings and bracket updated.');
+      setResultMatchId('');
+      await loadMatches();
+    } catch (error) {
+      setResultError(error.message);
+      if (['OUT_OF_ORDER', 'RESULT_EXISTS'].includes(error.code)) await loadMatches();
+    } finally { setBusy(false); }
+  }
+
   async function revoke(assignmentId) {
     setBusy(true);
     try {
@@ -181,8 +216,9 @@ export default function MatchesPage() {
   }
 
   return <Page>
-    <PageHeader title="Matches" description="Monitor live play and manage court umpires." />
-    <SubTabs tabs={[{ value: 'live', label: 'Live monitoring' }, { value: 'umpires', label: 'Umpires' }]}
+    {confirmDialog}
+    <PageHeader title="Matches" description={pickleball ? 'Enter final results and manage court referees.' : 'Monitor live play and manage court umpires.'} />
+    <SubTabs tabs={[{ value: 'live', label: pickleball ? 'Results' : 'Live monitoring' }, { value: 'umpires', label: 'Umpires' }]}
       value={tab} onChange={value => { setTab(value); setPage(1); setPlayers([]); }} label="Match sections" />
     {!current?.tournament && !current?.loading ? <p className="text-sm text-muted-foreground">Choose a current tournament on the Dashboard to monitor its matches.</p> : (
       <div className="space-y-4">
@@ -190,16 +226,31 @@ export default function MatchesPage() {
           <MatchSearch value={query} onSearch={term => { setPage(1); setQuery(term); }} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div role="group" aria-label="Match status" className="flex flex-wrap gap-1.5">
-              {[['', 'All'], ['live', 'Live'], ['scheduled', 'Pending'], ['completed', 'Finished']].map(([value, label]) =>
+              {(pickleball ? [['', 'All'], ['scheduled', 'Upcoming'], ['completed', 'Completed']]
+                : [['', 'All'], ['live', 'Live'], ['scheduled', 'Pending'], ['completed', 'Finished']]).map(([value, label]) =>
                 <Button key={value} size="sm" variant={status === value ? 'default' : 'outline'} aria-pressed={status === value}
                   onClick={() => { setStatus(value); setPage(1); }}>{label}</Button>)}
             </div>
-            <p className="text-xs text-muted-foreground">Scores and results are recorded by each court's assigned umpire. Updates every few seconds.</p>
+            <p className="text-xs text-muted-foreground">{pickleball
+              ? 'Enter each result once the match ends, or let the court referee record it.'
+              : "Scores and results are recorded by each court's assigned umpire. Updates every few seconds."}</p>
           </div>
           {loading ? <div role="status" aria-label="Loading matches" className="grid min-w-0 gap-4 lg:grid-cols-2"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>
             : matches.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">No matches in this view.</p>
               : <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-                {matches.map(match => <MatchCard key={match.id} match={match} category={match.category} next={getNextMatch(matches, match)} />)}
+                {matches.map(match => {
+                  const open = String(resultMatchId) === String(match.id);
+                  const canEnter = pickleball && match.sides?.every(side => side.entryId) && ['scheduled', 'completed'].includes(match.status);
+                  return <MatchCard key={match.id} match={match} category={match.category} sport={pickleball ? 'pickleball' : 'badminton'} next={getNextMatch(matches, match)}>
+                    {!canEnter ? null : open
+                      ? <PickleballResultForm match={match} editing={match.status === 'completed'} busy={busy} error={resultError}
+                        onSubmit={values => saveResult(match, values)} onCancel={() => { setResultMatchId(''); setResultError(''); }} />
+                      : <Button size="sm" className="min-h-10 w-full" variant={match.status === 'completed' ? 'outline' : 'default'} disabled={busy}
+                        onClick={() => { setResultMatchId(String(match.id)); setResultError(''); }}>
+                        {match.status === 'completed' ? 'Edit result' : 'Enter result'}
+                      </Button>}
+                  </MatchCard>;
+                })}
               </div>}
           {matchMeta && <Paged page={page} total={matchMeta.total} onChange={value => setPage(value)} />}
         </> : <>

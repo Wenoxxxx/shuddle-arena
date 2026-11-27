@@ -1719,10 +1719,8 @@ describe('tournament module — slice 1', () => {
     const badminton = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     assert.equal(badminton.sport, 'badminton');
     await agent.post('/api/tournaments').send({ ...minTournament, sport: 'pickleball' }).expect(403);
-    await agent.post('/api/tournaments').send({ ...minTournament, pickleballRules: { rallyScoring: true } }).expect(422);
     await agent.post('/api/tournaments').send({ ...minTournament, sport: 'tennis' }).expect(400);
     await agent.patch(`/api/tournaments/${badminton._id}`).send({ sport: 'pickleball' }).expect(400);
-    await agent.patch(`/api/tournaments/${badminton._id}`).send({ pickleballRules: { rallyScoring: true } }).expect(422);
 
     const pickleballAgent = (await pickleballOrganizer()).agent;
     assert.equal((await pickleballAgent.get('/api/auth/me').expect(200)).body.data.organizerSport, 'pickleball');
@@ -1743,10 +1741,9 @@ describe('tournament module — slice 1', () => {
 
   it('gives pickleball categories 11-point defaults and only accepts 11, 15 or 21 point games', async () => {
     const { agent } = await pickleballOrganizer();
-    const tournament = (await agent.post('/api/tournaments')
-      .send({ ...minTournament, sport: 'pickleball', pickleballRules: { rallyScoring: true, timeoutsPerGame: 2 } }).expect(201)).body.data;
-    assert.equal(tournament.pickleballRules.rallyScoring, true);
-    await agent.post('/api/tournaments').send({ ...minTournament, pickleballRules: { timeoutsPerGame: 9 } }).expect(400);
+    const tournament = (await agent.post('/api/tournaments').send({ ...minTournament, sport: 'pickleball' }).expect(201)).body.data;
+    // Pickleball is no longer scored live, so the old live rules (rally scoring, timeouts) are unknown fields.
+    await agent.post('/api/tournaments').send({ ...minTournament, pickleballRules: { rallyScoring: true } }).expect(400);
 
     const base = { type: 'doubles', gender: 'mixed', entryFee: 500, slotLimit: 8, format: 'single_elimination' };
     const category = (await agent.post(`/api/tournaments/${tournament._id}/categories`).send(base).expect(201)).body.data;
@@ -1760,11 +1757,17 @@ describe('tournament module — slice 1', () => {
       .send({ ...base, stageFormats: { bracket: format(31), knockout: format(31) } }).expect(422);
     await agent.patch(`/api/tournaments/${tournament._id}/categories/${category._id}`)
       .send({ stageFormats: { bracket: format(15), knockout: format(12) } }).expect(422);
+    const bestOfFive = { ...format(11), gamesPerMatch: 5, slotMinutes: 75 };
+    await agent.post(`/api/tournaments/${tournament._id}/categories`)
+      .send({ ...base, stageFormats: { bracket: bestOfFive, knockout: bestOfFive } }).expect(201);
 
     await agent.post(`/api/tournaments/${tournament._id}/categories`).send({ ...base, format: 'double_elimination' }).expect(201);
     const badmintonAgent = (await organizer()).agent;
     const badminton = (await badmintonAgent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     await badmintonAgent.post(`/api/tournaments/${badminton._id}/categories`).send({ ...base, format: 'double_elimination' }).expect(422);
+    const badmintonFive = { pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 5, slotMinutes: 60 };
+    await badmintonAgent.post(`/api/tournaments/${badminton._id}/categories`)
+      .send({ ...base, stageFormats: { bracket: badmintonFive, knockout: badmintonFive } }).expect(422);
   });
 
   it('gives organizers the sport from their approved request or the superadmin grant', async () => {

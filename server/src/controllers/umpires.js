@@ -51,9 +51,6 @@ export function createUmpiresController(models, connection) {
     point: async (req, res) => {
       res.json({ data: await service.point(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.side) });
     },
-    timeout: async (req, res) => {
-      res.json({ data: await service.timeout(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence, req.input.side) });
-    },
     undo: async (req, res) => {
       res.json({ data: await service.undo(req.user, id.parse(req.params.matchId), req.input.assignmentId, req.input.expectedSequence) });
     },

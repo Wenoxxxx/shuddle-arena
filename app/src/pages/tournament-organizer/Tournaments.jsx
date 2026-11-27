@@ -91,7 +91,7 @@ function toLocalInput(iso) {
 function emptyForm(sport = 'badminton') {
   return {
     name: '', venue: '', description: '', rules: '',
-    sport, rallyScoring: false, timeoutsPerGame: '2',
+    sport,
     startsAtDate: '', startsAtTime: '',
     endsAtDate: '', endsAtTime: '',
     registrationOpensAtDate: '', registrationOpensAtTime: '',
@@ -109,8 +109,6 @@ function tournamentToForm(t) {
   return {
     name: t.name ?? '',
     sport: sportOf(t),
-    rallyScoring: t.pickleballRules?.rallyScoring ?? false,
-    timeoutsPerGame: String(t.pickleballRules?.timeoutsPerGame ?? 2),
     venue: t.venue ?? '',
     description: t.description ?? '',
     rules: t.rules ?? '',
@@ -152,7 +150,6 @@ function formToBody(f) {
   };
   return {
     name: f.name || undefined,
-    ...(f.sport === 'pickleball' ? { pickleballRules: { rallyScoring: f.rallyScoring, timeoutsPerGame: Number(f.timeoutsPerGame) } } : {}),
     venue: f.venue || undefined,
     description: f.description || undefined,
     rules: f.rules || undefined,
@@ -793,16 +790,6 @@ function TournamentForm({ initial, sport = 'badminton', onSave, onCancel, saving
           <CheckField label="Jersey option available" hint="Players can order a jersey when they register." className="self-start sm:mt-6"
             checked={f.jerseyOption} onChange={value => set('jerseyOption', value)} />
         </FormSection>
-
-        {f.sport === 'pickleball' && (
-          <FormSection title="Pickleball scoring" description="Side-out scoring is the default: only the serving side scores, and doubles start at 0-0-2. Point targets (11, 15 or 21) are set per category.">
-            <CheckField label="Rally scoring" hint="Every rally scores, whoever served." className="self-start sm:mt-6"
-              checked={f.rallyScoring} onChange={value => set('rallyScoring', value)} />
-            <Field label="Timeouts per team per game">
-              <Input type="number" min="0" max="5" value={f.timeoutsPerGame} onChange={e => set('timeoutsPerGame', e.target.value)} />
-            </Field>
-          </FormSection>
-        )}
   </>;
 
   const dates = <>
