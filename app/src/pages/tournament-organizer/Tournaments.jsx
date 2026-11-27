@@ -1303,6 +1303,9 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
           {isDraft && !editing && (
             <Button variant="destructive" disabled={acting} onClick={handleRemove}>{acting ? 'Removing…' : 'Remove'}</Button>
           )}
+          {t.status === 'open' && !editing && (
+            <Button variant="outline" disabled={acting} onClick={handleClose}>{acting ? 'Closing…' : 'Close registration'}</Button>
+          )}
           {['cancelled', 'completed'].includes(t.status) && !editing && (
             <Button variant="outline" disabled={acting} onClick={handleArchive}>
               {acting ? 'Saving…' : t.archivedAt ? 'Unarchive' : 'Archive'}
@@ -1310,7 +1313,6 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
           )}
         </div>
       </header>
-      {confirmDialog}
 
       {isDraft && !editing && missingForPublish.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
@@ -1445,7 +1447,6 @@ export default function TournamentsPage() {
   const [requestConfirm, confirmDialog] = useConfirm();
   const [page, setPage] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
-  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {

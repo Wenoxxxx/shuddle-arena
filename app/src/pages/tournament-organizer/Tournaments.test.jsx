@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn(), archive: vi.fn(), organizers: vi.fn(), revokeOrganizer: vi.fn() }));
@@ -9,8 +9,6 @@ vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: { organizerSpo
 vi.mock('../../app/current-tournament', () => ({ useCurrentTournament: () => ({ setCurrent: vi.fn().mockResolvedValue() }) }));
 vi.mock('./TournamentEditionPicker', () => ({ default: () => null }));
 vi.mock('./TournamentStatusActions', () => ({ default: () => null }));
-// Auto-accept confirm dialogs so tests reach the action behind them.
-vi.mock('../../hooks/use-confirm', () => ({ useConfirm: () => [() => Promise.resolve(true), null] }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import TournamentsPage from './Tournaments';
@@ -117,7 +115,9 @@ describe('co-managers', () => {
 
     expect(await screen.findByText('Co Manager')).toBeTruthy();
     expect(screen.getByText('Main Organizer')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' }).at(-1));
+    const confirm = await screen.findByRole('dialog', { name: 'Remove this co-manager?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remove' }));
     await vi.waitFor(() => expect(api.revokeOrganizer).toHaveBeenCalledWith('t1', 'u-co'));
   });
 });

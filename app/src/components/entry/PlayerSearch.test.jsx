@@ -154,6 +154,8 @@ describe('doubles partner search', () => {
     type('jua');
     fireEvent.click(await screen.findByRole('option'));
     fireEvent.click(screen.getByRole('button', { name: 'Send invite' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Send this entry invitation?' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Send invitation' }));
     await waitFor(() => expect(api.create).toHaveBeenCalledWith('t1', { categoryId: 'c1', partnerId: 'u2' }));
   });
 });
