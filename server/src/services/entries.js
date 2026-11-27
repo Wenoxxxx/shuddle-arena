@@ -2,7 +2,6 @@ import { playerName } from '../../../shared/player-name.mjs';
 import { randomInt } from 'node:crypto';
 import { fail } from '../utils/http.js';
 import { ageEligibility, isUnder18 } from './age.js';
-import { signInviteToken } from './invites.js';
 import { buildInviteEmail, buildInviteNoticeEmail, deliverTournamentEmail } from './tournament-mail.js';
 
 /** README 6.1: an entry holds a slot only after approval. */
@@ -250,21 +249,12 @@ export async function expirePartnerInvites(models, config, filter = {}) {
   return partnerExpired.length + inviteeExpired.length;
 }
 
-function inviteLinks(config, entry, userId, nonce, expiresAt, kind) {
-  const base = `${config.CORS_ORIGIN ?? ''}/invite/${entry._id}`;
-  const link = action => `${base}?action=${action}&token=${encodeURIComponent(signInviteToken(config, {
-    entryId: String(entry._id), userId: String(userId), action, nonce, expiresAt,
-  }))}`;
-  return { acceptUrl: link('accept'), declineUrl: link('decline'), kind };
-}
-
-/** Email an invite with one-time Accept/Decline links; also used for the 24-hour reminder. */
+/** Email the invitation details; also used for the 24-hour reminder. */
 export async function sendInviteEmail(models, config, entry, { kind, invitee, submitter, tournament, category }) {
   const isPartner = kind === 'partner';
   const nonce = isPartner ? entry.partnerInviteNonce : entry.inviteNonce;
   const expiresAt = isPartner ? entry.partnerExpiresAt : entry.inviteExpiresAt;
   if (!nonce || !expiresAt) return null;
-  const { acceptUrl, declineUrl } = inviteLinks(config, entry, invitee._id, nonce, expiresAt, kind);
   const email = buildInviteEmail({
     kind,
     inviterName: playerName(submitter.profile) || submitter.email,
@@ -276,8 +266,6 @@ export async function sendInviteEmail(models, config, entry, { kind, invitee, su
     amount: entry.amount,
     currency: entry.currency,
     expiryText: new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(expiresAt)),
-    acceptUrl,
-    declineUrl,
   });
   await notifyPlayer(models, {
     userId: invitee._id,

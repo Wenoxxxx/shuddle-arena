@@ -26,6 +26,7 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import FilterChips from '../../components/shared/FilterChips';
 import { registrationApi, tournamentApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { tournamentBadgeStatus } from '../../../../shared/tournament-status.mjs';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
 import PromptDialog from '../../components/shared/PromptDialog';
@@ -49,6 +50,11 @@ const STATUS_TONES = {
   draft: 'neutral', open: 'warning', closed: 'info',
   ongoing: 'success', completed: 'brand', postponed: 'neutral', cancelled: 'danger',
 };
+
+function TournamentStatus({ tournament }) {
+  const status = tournamentBadgeStatus(tournament);
+  return <StatusPill tone={STATUS_TONES[status]} className="capitalize">{status}</StatusPill>;
+}
 
 const PUBLISH_REQUIRED = ['name', 'venue', 'description', 'rules', 'posterUrl', 'startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt'];
 const PUBLISH_REQUIRED_CONTACT = ['name', 'phone', 'email'];
@@ -1244,7 +1250,7 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
           <p className="text-xs font-semibold text-brand-accent sm:text-[13px]">Events</p>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="break-words font-display text-2xl font-bold tracking-tight text-brand-text">{t.name}</h1>
-            <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>
+            <TournamentStatus tournament={t} />
             {t.archivedAt && <StatusPill tone="neutral">Archived</StatusPill>}
           </div>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -1516,7 +1522,7 @@ export default function TournamentsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle className="min-w-0 break-words">{t.name}</CardTitle>
                   <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                    <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>
+                    <TournamentStatus tournament={t} />
                     {t.archivedAt && <StatusPill tone="neutral">Archived</StatusPill>}
                   </span>
                 </div>

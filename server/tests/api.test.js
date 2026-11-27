@@ -2174,6 +2174,26 @@ describe('tournament module — slice 1', () => {
     assert.ok(res.body.error.message.includes('Cannot transition'));
   });
 
+  it('filters scheduled tournaments by their ongoing badge while the event is running', async () => {
+    const { agent, user } = await account(['player']);
+    const now = Date.now();
+    const startsAt = new Date(now - 3600_000);
+    const endsAt = new Date(now + 3600_000);
+    await models.tournaments.create([
+      { organizerId: user._id, name: 'Running Cup', status: 'open', startsAt, endsAt },
+      { organizerId: user._id, name: 'Running Closed Cup', status: 'closed', startsAt, endsAt },
+      { organizerId: user._id, name: 'Upcoming Cup', status: 'open', startsAt: endsAt },
+      { organizerId: user._id, name: 'Completed Cup', status: 'completed', startsAt, endsAt },
+    ]);
+
+    const ongoing = await agent.get('/api/tournaments?status=ongoing').expect(200);
+    assert.deepEqual(new Set(ongoing.body.data.map(item => item.name)), new Set(['Running Cup', 'Running Closed Cup']));
+    const open = await agent.get('/api/tournaments?status=open').expect(200);
+    assert.deepEqual(open.body.data.map(item => item.name), ['Upcoming Cup']);
+    const closed = await agent.get('/api/tournaments?status=closed').expect(200);
+    assert.equal(closed.body.meta.total, 0);
+  });
+
   it('getTournamentsById includes categories in the response', async () => {
     const { agent } = await organizer();
     const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
@@ -2747,7 +2767,9 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     assert.match(letter.textContent, /Review Player IV/);
     assert.doesNotMatch(JSON.stringify(letter), /profile.pictures|avatarUrl|data:image/i);
     assert.match(letter.textContent, new RegExp(approved.body.data.entryCode));
-    assert.match(letter.textContent, /GCash QR: https:\/\/example\.com\/gcash\.png/);
+    assert.match(letter.textContent, /GCash QR: available in My entries/);
+    assert.match(letter.textContent, /Sign in to ShuddleArena to proceed/);
+    assert.doesNotMatch(letter.textContent, /https?:\/\/|\/player\//);
     assert.match(letter.textContent, /Refund policy: Refunds only before the withdrawal cutoff/);
     assert.match(letter.textContent, /Contact person: Coach Dela Cruz/);
     assert.doesNotMatch(letter.textContent, /\/documents\//);
