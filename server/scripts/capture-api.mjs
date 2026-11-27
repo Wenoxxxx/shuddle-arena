@@ -41,18 +41,21 @@ const known = new Set(Object.values(ids).filter(Boolean).map(String));
 await client.close();
 
 /** Fill path parameters with seeded ids, chosen by the resource the path names. */
+const ID_FOR_PATH = [
+  [/^\/api\/(courts|locks)/, () => ids.court],
+  [/^\/api\/bookings/, () => ids.booking],
+  [/^\/api\/(entries|organizer\/registrations|organizer\/withdrawals)/, path => (path.includes('withdraw') ? ids.entryWithdrawn : ids.entry)],
+  [/^\/api\/(admin\/(users|staff|owners)|players|facility-staff|staff\/verifications)/, () => ids.player],
+  [/^\/api\/notifications/, () => ids.notification],
+  [/^\/api\/reviews/, () => ids.review],
+  [/^\/api\/payments/, () => ids.payment],
+  [/^\/api\/refunds/, () => ids.refund],
+  [/^\/api\/organizer-requests/, () => ids.request],
+];
+
 function fill(path) {
-  const id = path.startsWith('/api/courts') ? ids.court
-    : path.startsWith('/api/bookings') ? ids.booking
-    : /^\/api\/(entries|organizer\/registrations|organizer\/withdrawals)/.test(path) ? (path.includes('withdraw') ? ids.entryWithdrawn : ids.entry)
-    : /^\/api\/(admin\/(users|staff|owners)|players|facility-staff|staff\/verifications)/.test(path) ? ids.player
-    : path.startsWith('/api/notifications') ? ids.notification
-    : path.startsWith('/api/reviews') ? ids.review
-    : path.startsWith('/api/payments') ? ids.payment
-    : path.startsWith('/api/refunds') ? ids.refund
-    : path.startsWith('/api/organizer-requests') ? ids.request
-    : path.startsWith('/api/locks') ? ids.court
-    : ids.tournamentDone;
+  const pick = ID_FOR_PATH.find(([pattern]) => pattern.test(path));
+  const id = pick ? pick[1](path) : ids.tournamentDone;
   return path
     .replace(':resource', 'courts').replace(':catId', ids.category).replace(':matchId', ids.match).replace(':entryId', ids.entry)
     .replace(':userId', ids.organizer).replace(':inviteId', ids.invite).replace(':paymentId', ids.payment).replace(':refundId', ids.refund)
@@ -74,7 +77,7 @@ async function call(method, url, role, body) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(base + url, { method, headers, redirect: 'manual', body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await response.text();
-  let parsed = text;
+  let parsed;
   try { parsed = JSON.parse(text); } catch { parsed = text.length > 300 ? `${text.slice(0, 300)}…` : text; }
   const cookie = response.headers.get('set-cookie');
   return { status: response.status, body: parsed, cookie, location: response.headers.get('location') };
