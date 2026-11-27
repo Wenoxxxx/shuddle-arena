@@ -1238,18 +1238,6 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
     } finally { setActing(false); }
   }
 
-  async function handleClose() {
-    if (!await confirmCloseRegistration(requestConfirm, t.name)) return;
-    setActing(true);
-    try {
-      await tournamentApi.close(t._id);
-      toast.success('Registration closed');
-      onMutate();
-    } catch (e) {
-      toast.error(e.message);
-    } finally { setActing(false); }
-  }
-
   async function handleArchive() {
     if (!await requestConfirm(t.archivedAt
       ? { title: 'Unarchive this tournament?', message: 'Return this tournament to your main list.', confirmLabel: 'Unarchive tournament' }
