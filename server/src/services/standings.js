@@ -2,10 +2,9 @@
 // matches, never incremented. Ranking is fully automatic: there is no organizer
 // decision, coin flip, random draw or any other random source in this module.
 
-import { DEFAULT_WALKOVER_CREDIT, gameWinner, rulesFor, walkoverCredit } from './scoring.js';
+import { gameWinner, rulesFor, walkoverCredit } from './scoring.js';
 
 export const TIE_BREAK_STEPS = Object.freeze(['game_difference', 'point_difference', 'points_scored']);
-export { DEFAULT_WALKOVER_CREDIT };
 export const RANKED_BY_REGISTRATION_NOTE = 'ranked by registration order';
 export const RESULT_STATUSES = Object.freeze(['completed', 'walkover']);
 
@@ -24,7 +23,7 @@ export function hasResult(match) {
  * Per-side games and points for one finished match, derived from the stored per-game
  * scores and the current tournament configuration.
  *  - NORMAL, RETIRED, DISQUALIFIED: the real scores stand.
- *  - WALKOVER: the configured point credit for each game needed to win.
+ *  - WALKOVER: the recorded credit or the round's point target for each game needed to win.
  *  - DOUBLE_DEFAULT: both sides lose, no games or points for either.
  */
 export function matchTotals(match, settings) {
@@ -35,12 +34,14 @@ export function matchTotals(match, settings) {
   const totals = { A: { games: 0, points: 0 }, B: { games: 0, points: 0 }, winnerSide, outcome };
   if (outcome === 'DOUBLE_DEFAULT') return totals;
   if (outcome === 'WALKOVER') {
-    const credit = walkoverCredit(settings, rules);
-    const needed = Math.ceil(rules.gamesPerMatch / 2);
     if (!winnerSide) return totals;
-    const loserSide = winnerSide === 'A' ? 'B' : 'A';
-    totals[winnerSide] = { games: needed, points: credit.winnerPoints * needed };
-    totals[loserSide] = { games: 0, points: credit.loserPoints * needed };
+    const { sideA, sideB } = match.resultStats ?? {};
+    if (sideA?.gamesFor != null && sideA.pointsFor != null && sideB?.gamesFor != null && sideB.pointsFor != null) {
+      totals.A = { games: sideA.gamesFor, points: sideA.pointsFor };
+      totals.B = { games: sideB.gamesFor, points: sideB.pointsFor };
+      return totals;
+    }
+    totals[winnerSide] = { games: Math.ceil(rules.gamesPerMatch / 2), points: walkoverCredit(rules) };
     return totals;
   }
   for (const game of match.score?.sets ?? []) {

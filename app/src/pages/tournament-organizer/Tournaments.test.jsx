@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn() }));
+const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn(), archive: vi.fn() }));
 
 vi.mock('../../lib/api', () => ({ tournamentApi: api, registrationApi: {} }));
 vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: { organizerSport: 'badminton', organizerSportChosen: true } }) }));
@@ -42,6 +42,8 @@ describe('tournament creation steps', () => {
     // The review lists what publishing still needs, without blocking the draft.
     expect(screen.getByText(/Before you can publish, add: Venue/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create tournament' }));
+    expect(api.create).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create draft' }));
     await vi.waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
     expect(api.create.mock.calls[0][0]).toMatchObject({ name: 'TEST DATA - Metro Open' });
   });
@@ -61,6 +63,23 @@ describe('tournament creation steps', () => {
 });
 
 describe('tournament details', () => {
+  it('keeps the tournament header open after archiving from the main list', async () => {
+    const tournament = { _id: 't1', name: 'TEST DATA - Finals Cup', status: 'completed' };
+    api.mine.mockResolvedValueOnce({ data: [tournament] });
+    api.archive.mockResolvedValue({ data: { ...tournament, archivedAt: '2026-12-18T01:00:00.000Z' } });
+
+    render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive tournament' }));
+
+    expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: tournament.name })).toBeTruthy();
+    expect(screen.getByText('Archived')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'All tournaments' }));
+    expect(screen.queryByText(tournament.name)).toBeNull();
+  });
+
   it('draws the timeline, flags registration that closes after play starts, and lists what publishing needs', async () => {
     api.mine.mockResolvedValue({ data: [{
       _id: 't1', name: 'TEST DATA - Late Reg Cup', status: 'draft', sport: 'pickleball',

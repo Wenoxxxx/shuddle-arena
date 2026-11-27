@@ -39,8 +39,7 @@ export function initialFormatsFor(sport) {
 
 const BASE_FORMATS = [
   { value: 'single_elimination', label: 'Single Elimination' },
-  { value: 'round_robin', label: 'Round Robin' },
-  { value: 'group_then_knockout', label: 'Round robin brackets → Knockout' },
+  { value: 'group_then_knockout', label: 'Round-robin brackets' },
 ];
 
 /** Category draw formats; double elimination is offered for pickleball only (the server enforces it too). */

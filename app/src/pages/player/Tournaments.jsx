@@ -189,7 +189,7 @@ export function PlayerTournamentDetail() {
                         ? <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">Cancelled</p>
                         : t.registrationOpen && remaining > 0
                           ? <Button className="w-full" onClick={() => startEntry(c)}>Enter</Button>
-                          : <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">{t.registrationOpen ? 'Full' : 'Closed'}</p>}
+                          : <p className="rounded-lg bg-muted px-3 py-2 text-center text-xs font-medium text-muted-foreground">{remaining <= 0 ? 'Full' : 'Closed'}</p>}
                     </li>
                   );
                 })}
@@ -230,7 +230,7 @@ export function PlayerTournamentDetail() {
                               ? <span className="text-xs text-muted-foreground">Cancelled</span>
                               : canEnter
                                 ? <Button size="xs" className="bg-brand-accent text-white hover:bg-[#094d12]" onClick={() => startEntry(c)}>Enter</Button>
-                                : <span className="text-xs text-muted-foreground">{!t.registrationOpen ? 'Closed' : 'Full'}</span>}
+                                : <span className="text-xs text-muted-foreground">{remaining <= 0 ? 'Full' : 'Closed'}</span>}
                           </td>
                         </tr>
                       );
@@ -418,11 +418,10 @@ export default function TournamentsPage() {
                     </p>
                   )}
                   <div className="border-t border-border pt-3">
-                    <Link to={`/player/tournaments/${t._id}`}>
-                      <Button variant="link" size="sm" className="h-auto p-0 text-brand-accent max-sm:min-h-10 max-sm:w-full max-sm:justify-between">
-                        View details →
-                      </Button>
-                    </Link>
+                    <Button variant="link" size="sm" nativeButton={false} render={<Link to={`/player/tournaments/${t._id}`} />}
+                      className="h-auto p-0 text-brand-accent max-sm:min-h-10 max-sm:w-full max-sm:justify-between">
+                      View details →
+                    </Button>
                   </div>
                 </CardContent>
               </Card>

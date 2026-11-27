@@ -7,6 +7,10 @@ import { buildInviteEmail, buildInviteNoticeEmail, deliverTournamentEmail } from
 
 /** README 6.1: an entry holds a slot only after approval. */
 export const SLOT_STATUSES = ['active', 'approved', 'payment_submitted', 'confirmed'];
+export const slotHoldingFilter = (now = new Date()) => ({
+  status: { $in: SLOT_STATUSES },
+  $nor: [{ status: 'approved', paymentDeadline: { $lte: now } }],
+});
 export const LIVE_ENTRY_STATUSES = [
   'pending', 'confirmed', 'waitlisted', 'submitted', 'pending_partner', 'pending_invitee',
   'under_review', 'approved', 'payment_submitted', 'active',
@@ -52,7 +56,7 @@ export function registrationWindow(tournament, now = new Date()) {
 }
 
 export function slotCount(models, categoryId, session) {
-  const query = models.tournament_registrations.countDocuments({ categoryId, status: { $in: SLOT_STATUSES } });
+  const query = models.tournament_registrations.countDocuments({ categoryId, ...slotHoldingFilter() });
   return session ? query.session(session) : query;
 }
 

@@ -17,8 +17,7 @@ export const DEFAULT_SCORING_SETTINGS = Object.freeze({
   roundOverrides: [],
   restRequired: true,
   youreNextMinutes: 30,
-  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, startEarlyMinutes: 5, defaultTimerMinutes: 5 },
-  walkoverPointCredit: { winnerPoints: 21, loserPoints: 0 },
+  umpireSettings: { wrongAttemptLimit: 5, cooldownMinutes: 15, defaultTimerMinutes: 5 },
 });
 const ACTIVE_BOOKINGS = ['pending', 'confirmed', 'checked_in'];
 const revisionQuery = (tournamentId, revision) => ({
@@ -483,8 +482,13 @@ export function createSchedulingService(models, connection) {
       if (tournament.schedulePublishedAt) fail(409, 'CONFLICT', 'Published schedule settings cannot be changed');
       const updated = await models.tournaments.findOneAndUpdate(
         { _id: tournament._id, schedulePublishedAt: null },
-        { $set: { scoringSettings } }, { new: true, runValidators: true },
-      );
+        { $set: {
+          'scoringSettings.restRequired': scoringSettings.restRequired,
+          'scoringSettings.youreNextMinutes': scoringSettings.youreNextMinutes,
+          'scoringSettings.umpireSettings': scoringSettings.umpireSettings,
+        }, $unset: { 'scoringSettings.walkoverPointCredit': '' } },
+        { new: true, runValidators: true },
+      ).lean();
       if (!updated) fail(409, 'CONFLICT', 'Schedule settings changed; reload and retry');
       recordActivity(models, { actorId: user._id, targetId: updated._id, targetType: 'tournament', action: 'scoring_settings_updated', after: JSON.stringify(scoringSettings) });
       return settingsFor(updated);

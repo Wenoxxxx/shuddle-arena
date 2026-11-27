@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useConfirm } from '../../hooks/use-confirm';
 import { toast } from 'sonner';
 import { Button } from '../ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
@@ -34,6 +35,7 @@ export default function ChangeRequestPanel({ profile }) {
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
@@ -45,6 +47,7 @@ export default function ChangeRequestPanel({ profile }) {
 
   const upload = async (kind, file) => {
     if (!file) return;
+    if (!await requestConfirm({ title: 'Upload this supporting document?', message: `Send ${file.name} as proof for your change request.`, confirmLabel: 'Upload document' })) return;
     try {
       await profileApi.uploadDocument(kind, file);
       const { data } = await profileApi.documents();
@@ -62,6 +65,7 @@ export default function ChangeRequestPanel({ profile }) {
       setError('Enter the new first and last name.');
       return;
     }
+    if (!await requestConfirm({ title: 'Send this change request?', message: 'Send the requested profile changes for review. New tournament entries pause while the request is pending.', confirmLabel: 'Submit request' })) return;
     setSubmitting(true);
     try {
       await verificationApi.submitChangeRequest(form);
@@ -81,6 +85,7 @@ export default function ChangeRequestPanel({ profile }) {
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <Card>
         <CardHeader className="border-b">
           <CardTitle>Request a change</CardTitle>

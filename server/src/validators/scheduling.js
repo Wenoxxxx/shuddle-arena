@@ -4,20 +4,25 @@ import { id } from './common.js';
 const revision = z.number().int().nonnegative();
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const time = z.string().regex(/^\d{2}:\d{2}$/);
+// Accept retired fields from older clients and save only the active settings.
 const scoring = z.object({
   restRequired: z.boolean().default(true),
   youreNextMinutes: z.number().int().min(0).max(1440),
   umpireSettings: z.object({
     wrongAttemptLimit: z.number().int().min(1).max(20),
     cooldownMinutes: z.number().int().min(1).max(1440),
-    startEarlyMinutes: z.number().int().min(0).max(60),
+    startEarlyMinutes: z.number().int().min(0).max(60).optional(),
     defaultTimerMinutes: z.number().int().min(1).max(120).default(5),
-  }).strict(),
+  }).strict().transform(({ wrongAttemptLimit, cooldownMinutes, defaultTimerMinutes }) => ({
+    wrongAttemptLimit, cooldownMinutes, defaultTimerMinutes,
+  })),
   walkoverPointCredit: z.object({
     winnerPoints: z.number().int().min(0).max(200),
     loserPoints: z.number().int().min(0).max(200),
-  }).strict().nullable(),
-}).strict();
+  }).strict().nullable().optional(),
+}).strict().transform(({ restRequired, youreNextMinutes, umpireSettings }) => ({
+  restRequired, youreNextMinutes, umpireSettings,
+}));
 
 export const scoringSettingsInput = scoring;
 

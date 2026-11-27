@@ -7,6 +7,7 @@ import { courtApi } from '../../lib/api';
 import { clock12 } from '../../lib/calendar-date';
 import { clockMinutes } from '../../lib/court-status';
 import { useEditLock } from '../../hooks/use-edit-lock';
+import { useConfirm } from '../../hooks/use-confirm';
 import EditLockNotice from './EditLockNotice';
 
 const pad = value => String(value).padStart(2, '0');
@@ -23,6 +24,7 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const lock = useEditLock('court', court._id, court.updatedAt);
   const locked = !lock.canEdit;
 
@@ -41,7 +43,9 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
 
   const submit = async event => {
     event.preventDefault();
+    if (locked) return;
     if (clockMinutes(closeTime) <= clockMinutes(openTime)) { setError('Closing time must be after opening time.'); return; }
+    if (!await requestConfirm({ title: 'Save court hours?', message: `New bookings for ${court.name} must fit between ${openTime} and ${closeTime}.`, confirmLabel: 'Save hours' })) return;
     setBusy(true);
     setError('');
     try {
@@ -54,6 +58,7 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
   };
 
   return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    {confirmDialog}
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/60" />
       <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-2xl">

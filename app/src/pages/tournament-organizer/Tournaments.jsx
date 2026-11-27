@@ -173,8 +173,7 @@ function emptyCatForm(sport) {
   return {
     stageFormats: initialFormatsFor(sport),
     type: 'singles', gender: 'mens', entryFee: '', slotLimit: '',
-    format: 'single_elimination', numGroups: '', groupSize: '',
-    qualifyPerGroup: '1', knockoutStartAt: 'quarterfinals',
+    format: 'single_elimination', qualifyPerGroup: '1',
     ageGroup: '', levelLabel: '', requiresBirthCert: false, citySeparation: false,
   };
 }
@@ -187,10 +186,7 @@ function catToForm(c) {
     entryFee: c.entryFee ?? '',
     slotLimit: c.slotLimit ?? '',
     format: c.format ?? 'single_elimination',
-    numGroups: c.numGroups ?? '',
-    groupSize: c.groupSize ?? '',
     qualifyPerGroup: String(c.qualifyPerGroup ?? '1'),
-    knockoutStartAt: c.knockoutStartAt ?? 'quarterfinals',
     ageGroup: c.ageGroup ?? '',
     levelLabel: c.levelLabel ?? '',
     requiresBirthCert: c.requiresBirthCert ?? false,
@@ -212,10 +208,7 @@ function catFormToBody(f) {
     citySeparation: f.citySeparation,
   };
   if (f.format === 'group_then_knockout') {
-    body.numGroups = f.numGroups ? Number(f.numGroups) : undefined;
-    body.groupSize = f.groupSize ? Number(f.groupSize) : undefined;
     body.qualifyPerGroup = Number(f.qualifyPerGroup);
-    body.knockoutStartAt = f.knockoutStartAt;
   }
   return body;
 }
@@ -329,32 +322,19 @@ function CategoryForm({ tournamentId, categoryId, initial, onSave, onCancel, sav
         <Field label="Slot limit">
           <Input type="number" min="2" value={f.slotLimit} onChange={e => set('slotLimit', e.target.value)} placeholder="32" />
         </Field>
-        <Field label="Format">
-          <FormSelect value={f.format} onValueChange={v => set('format', v)}
+        <Field label="Format" hint={f.format === 'group_then_knockout'
+          ? 'The draw uses active entries to form brackets of 4 or 5. Knockout follows when there is more than one bracket.'
+          : f.format === 'round_robin' ? 'Current format is round robin. Select a format to change it.' : undefined}>
+          <FormSelect value={f.format === 'round_robin' ? null : f.format} onValueChange={v => set('format', v)}
             options={formatOptionsFor(sport)} />
         </Field>
         {!isEliminationOnly(f.format) && (<>
-          {f.format === 'group_then_knockout' && (<>
-            <Field label="No. of brackets">
-              <Input type="number" min="2" value={f.numGroups} onChange={e => set('numGroups', e.target.value)} placeholder="4" />
-            </Field>
-            <Field label="Bracket size">
-              <Input type="number" min="2" value={f.groupSize} onChange={e => set('groupSize', e.target.value)} placeholder="4" />
-            </Field>
-            <Field label="Qualify per bracket">
+          {f.format === 'group_then_knockout' && (
+            <Field label="Qualify per bracket" hint="Applies when the draw has multiple brackets.">
               <FormSelect value={f.qualifyPerGroup} onValueChange={v => set('qualifyPerGroup', v)}
                 options={[{ value: '1', label: 'Top 1' }, { value: '2', label: 'Top 2' }]} />
             </Field>
-            <Field label="Knockout starts at">
-              <FormSelect value={f.knockoutStartAt} onValueChange={v => set('knockoutStartAt', v)}
-                options={[
-                  { value: 'round_of_16', label: 'Round of 16' },
-                  { value: 'quarterfinals', label: 'Quarterfinals' },
-                  { value: 'semis', label: 'Semifinals' },
-                  { value: 'final', label: 'Final' },
-                ]} />
-            </Field>
-          </>)}
+          )}
           <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input type="checkbox" checked={f.citySeparation} onChange={e => set('citySeparation', e.target.checked)} />
             Prefer different cities in brackets
@@ -416,6 +396,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport, status }) {
   }, [tournamentId]);
 
   async function handleAdd(body) {
+    if (!await requestConfirm({ title: 'Add this category?', message: 'Save the category with its fee, slot limit and scoring format.', confirmLabel: 'Add category' })) return;
     setSaving(true);
     try {
       await tournamentApi.addCategory(tournamentId, body);
@@ -428,6 +409,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport, status }) {
   }
 
   async function handleEdit(catId, body) {
+    if (!await requestConfirm({ title: 'Save category changes?', message: 'Apply the category settings to this tournament.', confirmLabel: 'Save category' })) return;
     setSaving(true);
     try {
       const res = await tournamentApi.updateCategory(tournamentId, catId, body, editingVersion);
@@ -741,6 +723,7 @@ function CoManagersPanel({ tournamentId }) {
   }
 
   async function handleAdd(userId) {
+    if (!await requestConfirm({ title: 'Add a co-manager?', message: 'Grant this organizer access to manage this tournament.', confirmLabel: 'Add co-manager' })) return;
     setAdding(true);
     try {
       await tournamentApi.addCoManager(tournamentId, userId);
@@ -1168,10 +1151,9 @@ function DateTimeline({ tournament: t }) {
   );
 }
 
-function TournamentDetail({ tournament, onBack, onMutate }) {
+function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
   const t = tournament;
   const isDraft = t.status === 'draft';
-  const isOpen = t.status === 'open';
   const [editing, setEditing] = useState(false);
   const tournamentLock = useEditLock('tournament', editing ? tournament._id : null, tournament.updatedAt);
   const [saving, setSaving] = useState(false);
@@ -1191,6 +1173,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
 
   async function handleEdit(body, files) {
+    if (!await requestConfirm({ title: 'Save tournament changes?', message: 'Update the tournament details and any selected images.', confirmLabel: 'Save changes' })) return;
     setSaving(true);
     try {
       await tournamentApi.update(t._id, body, t.updatedAt);
@@ -1205,21 +1188,11 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   }
 
   async function handlePublish() {
+    if (!await requestConfirm({ title: 'Publish this tournament?', message: 'Players will be able to see the tournament and enter during its registration window.', confirmLabel: 'Publish tournament' })) return;
     setActing(true);
     try {
       await tournamentApi.publish(t._id);
       toast.success('Tournament published — now open for registration');
-      onMutate();
-    } catch (e) {
-      toast.error(e.message);
-    } finally { setActing(false); }
-  }
-
-  async function handleClose() {
-    setActing(true);
-    try {
-      await tournamentApi.close(t._id);
-      toast.success('Registration closed');
       onMutate();
     } catch (e) {
       toast.error(e.message);
@@ -1240,11 +1213,14 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   }
 
   async function handleArchive() {
+    if (!await requestConfirm(t.archivedAt
+      ? { title: 'Unarchive this tournament?', message: 'Return this tournament to your main list.', confirmLabel: 'Unarchive tournament' }
+      : { title: 'Archive this tournament?', message: 'Move this tournament to your archived list.', confirmLabel: 'Archive tournament' })) return;
     setActing(true);
     try {
-      await tournamentApi.archive(t._id, !t.archivedAt);
+      const { data } = await tournamentApi.archive(t._id, !t.archivedAt);
       toast.success(t.archivedAt ? 'Tournament unarchived' : 'Tournament archived');
-      onMutate();
+      onArchive(data);
     } catch (e) {
       toast.error(e.message);
     } finally { setActing(false); }
@@ -1284,9 +1260,6 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
           )}
           {isDraft && canPublish(t) && !editing && (
             <Button disabled={acting} onClick={handlePublish}>{acting ? 'Publishing…' : 'Publish'}</Button>
-          )}
-          {isOpen && (
-            <Button variant="outline" disabled={acting} onClick={handleClose}>{acting ? 'Closing…' : 'Close registration'}</Button>
           )}
           {isDraft && !editing && (
             <Button variant="destructive" disabled={acting} onClick={handleRemove}>{acting ? 'Removing…' : 'Remove'}</Button>
@@ -1403,10 +1376,12 @@ export default function TournamentsPage() {
   const { currentUser } = useAuth();
   const organizerSport = currentUser?.organizerSport ?? 'badminton';
   const [selectedId, setSelectedId] = useState(null);
+  const [archiveUpdate, setArchiveUpdate] = useState(null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState({});
   const [page, setPage] = useState(0);
   const [showArchived, setShowArchived] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -1425,12 +1400,14 @@ export default function TournamentsPage() {
     return () => { active = false; };
   }, [showArchived]);
 
-  const selected = tournaments?.find(tournament => tournament._id === selectedId) ?? null;
+  const selected = tournaments?.find(tournament => tournament._id === selectedId)
+    ?? (archiveUpdate?._id === selectedId ? archiveUpdate : null);
   const listPageCount = Math.max(1, Math.ceil((tournaments?.length ?? 0) / LIST_PAGE_SIZE));
   const listPage = Math.min(page, listPageCount - 1);
   const pageTournaments = (tournaments ?? []).slice(listPage * LIST_PAGE_SIZE, listPage * LIST_PAGE_SIZE + LIST_PAGE_SIZE);
 
   async function handleCreate(body, files) {
+    if (!await requestConfirm({ title: 'Create the tournament draft?', message: 'Save the reviewed details and selected images as a draft.', confirmLabel: 'Create draft' })) return;
     setSaving(true);
     try {
       const res = await tournamentApi.create(body);
@@ -1457,6 +1434,7 @@ export default function TournamentsPage() {
   }
 
   async function handlePublish(id) {
+    if (!await requestConfirm({ title: 'Publish this tournament?', message: 'Players will be able to see the tournament and enter during its registration window.', confirmLabel: 'Publish tournament' })) return;
     setActing(a => ({ ...a, [id]: true }));
     try {
       await tournamentApi.publish(id);
@@ -1467,20 +1445,10 @@ export default function TournamentsPage() {
     } finally { setActing(a => ({ ...a, [id]: false })); }
   }
 
-  async function handleClose(id) {
-    setActing(a => ({ ...a, [id]: true }));
-    try {
-      await tournamentApi.close(id);
-      toast.success('Registration closed');
-      load();
-    } catch (e) {
-      toast.error(e.message);
-    } finally { setActing(a => ({ ...a, [id]: false })); }
-  }
-
   if (view === 'create') {
     return (
       <Page>
+        {confirmDialog}
         <PageHeader title={`Create ${sportLabel(organizerSport).toLowerCase()} tournament`}
           description={`Your organizer account is for ${sportLabel(organizerSport).toLowerCase()} tournaments. Fill in the details; you can publish later once everything is ready.`} />
         {/* Older accounts have no saved sport and default to badminton; offer the choice without blocking the badminton form. */}
@@ -1503,8 +1471,9 @@ export default function TournamentsPage() {
       <Page>
         <TournamentDetail
           tournament={selected}
-          onBack={() => { setView('list'); setSelectedId(null); }}
+          onBack={() => { setView('list'); setSelectedId(null); setArchiveUpdate(null); }}
           onMutate={() => load()}
+          onArchive={updated => { setArchiveUpdate(updated); load(); }}
         />
       </Page>
     );
@@ -1513,6 +1482,7 @@ export default function TournamentsPage() {
   // ── list view ───────────────────────────────────────────────────────────────
   return (
     <Page>
+      {confirmDialog}
       <PageHeader
         title="Tournaments"
         description="Create events and manage them from draft to finals."
@@ -1570,12 +1540,6 @@ export default function TournamentsPage() {
                       <Button size="sm"
                         disabled={acting[t._id]} onClick={() => handlePublish(t._id)}>
                         {acting[t._id] ? '…' : 'Publish'}
-                      </Button>
-                    )}
-                    {t.status === 'open' && (
-                      <Button size="sm" variant="outline" disabled={acting[t._id]}
-                        onClick={() => handleClose(t._id)}>
-                        {acting[t._id] ? '…' : 'Close reg.'}
                       </Button>
                     )}
                   </div>

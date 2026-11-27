@@ -11,6 +11,7 @@ import { BOOKING_SWATCHES } from '../../lib/booking-colors';
 import { clockMinutes, isBookableCourt } from '../../lib/court-status';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import { useApiQuery } from '../../hooks/use-api-query';
+import { useConfirm } from '../../hooks/use-confirm';
 import { clock12, dateKey } from '../../lib/calendar-date';
 import { findBookingConflict } from '../../lib/booking-conflict';
 import EditLockNotice from './EditLockNotice';
@@ -23,10 +24,10 @@ const durationLabel = minutes => `${Math.floor(minutes / 60)}:${pad(minutes % 60
 // 1:00 to 6:00 in 30-minute steps.
 const DURATION_MINUTES = Array.from({ length: 11 }, (_, index) => 60 + index * 30);
 const statusActions = {
-  pending: ['confirm', 'Confirm booking'],
-  confirmed: ['check-in', 'Check in'],
-  checked_in: ['check-out', 'Check out'],
-  completed: ['reopen', 'Reopen booking'],
+  pending: ['confirm', 'Confirm booking', 'Confirm the reservation for this player.'],
+  confirmed: ['check-in', 'Check in', 'Record that the player has arrived.'],
+  checked_in: ['check-out', 'Check out', 'Complete this booking and record the player’s checkout.'],
+  completed: ['reopen', 'Reopen booking', 'Return this booking to checked-in status.'],
 };
 const statusTones = { pending: 'warning', confirmed: 'info', checked_in: 'success', completed: 'neutral', no_show: 'danger', cancelled: 'neutral' };
 
@@ -35,6 +36,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   const editing = Boolean(booking);
   const onlineBooked = editing && booking.source === 'online';
   const paymentStatus = booking?.paymentStatus ?? 'unpaid';
+  const bookingId = booking?._id;
   const [form, setForm] = useState(() => ({
     courtId: booking?.courtId ?? initial?.courtId ?? courts.find(isBookableCourt)?._id ?? '',
     startTime: booking ? timeOf(new Date(booking.startAt)) : `${pad(initial?.hour ?? 8)}:00`,
@@ -48,6 +50,7 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [paymentConfirming, setPaymentConfirming] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const [color, setColor] = useState(booking?.color ?? '');
   // New walk-ins have no record yet, so only edits take a lock.
   const lock = useEditLock(editing ? 'booking' : null, booking?._id, booking?.updatedAt);
@@ -92,28 +95,35 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
     }
   };
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault();
-    if (conflict) return undefined;
-    if (editing) return run(() => bookingApi.reschedule(booking._id, { courtId: form.courtId, ...schedule() }, booking.updatedAt));
-    if (form.kind === 'member') {
-      if (!form.playerEmail.trim()) { setError('Enter the member email.'); return undefined; }
-      return run(() => bookingApi.walkIn({
-        courtId: form.courtId, ...schedule(), playerEmail: form.playerEmail.trim(), notes: form.notes.trim() || undefined,
-      }));
+    if (conflict || busy || !lock.canEdit || onlineBooked || !selectedCourt) return;
+    if (!editing) {
+      if (form.kind === 'member' && !form.playerEmail.trim()) { setError('Enter the member email.'); return; }
+      if (form.kind === 'guest' && !form.guestName.trim()) { setError('Enter the guest name.'); return; }
     }
-    if (!form.guestName.trim()) { setError('Enter the guest name.'); return undefined; }
+    const time = `${clock12(form.startTime)}–${clock12(endTime)}`;
+    if (!await requestConfirm({
+      title: editing ? 'Save the new booking time?' : 'Create this walk-in booking?',
+      message: `Reserve ${selectedCourt.name} for ${time}.`,
+      confirmLabel: editing ? 'Save booking' : 'Create booking',
+    })) return;
+    if (editing) return run(() => bookingApi.reschedule(bookingId, { courtId: form.courtId, ...schedule() }, booking?.updatedAt));
     return run(() => bookingApi.walkIn({
-      courtId: form.courtId, ...schedule(), guestName: form.guestName.trim(), notes: form.notes.trim() || undefined,
+      courtId: form.courtId, ...schedule(), notes: form.notes.trim() || undefined,
+      ...(form.kind === 'member' ? { playerEmail: form.playerEmail.trim() } : { guestName: form.guestName.trim() }),
     }));
   };
 
-  const cancel = () => {
+  const cancel = async () => {
+    if (busy || !lock.canEdit) return;
     if (!form.reason.trim()) { setError('Enter a cancellation reason.'); return; }
-    run(() => bookingApi.cancel(booking._id, form.reason.trim()));
+    if (!await requestConfirm({ title: 'Cancel this booking?', message: 'Release the court slot and record the cancellation reason.', confirmLabel: 'Cancel booking', cancelLabel: 'Keep booking', tone: 'danger' })) return;
+    run(() => bookingApi.cancel(bookingId, form.reason.trim()));
   };
 
   return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    {confirmDialog}
     <Dialog.Portal>
       <Dialog.Backdrop className="fixed inset-0 z-50 bg-background/60" />
       <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card shadow-2xl">
@@ -133,9 +143,10 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
                 <div className="divide-y divide-border rounded-lg border border-border">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-3">
                     <span className="flex items-center gap-2 text-sm font-medium text-foreground">Status <StatusPill tone={statusTones[booking.status] ?? 'neutral'}>{String(booking.status).replaceAll('_', ' ')}</StatusPill></span>
-                    {statusActions[booking.status] && <Button type="button" variant="outline" size="sm" disabled={busy || !lock.canEdit} onClick={() => {
-                      const [action] = statusActions[booking.status];
-                      run(() => apiRequest(`/bookings/${booking._id}/${action}`, { method: 'PATCH', body: {} }));
+                    {statusActions[booking.status] && <Button type="button" variant="outline" size="sm" disabled={busy || !lock.canEdit} onClick={async () => {
+                      const [action, label, message] = statusActions[booking.status];
+                      if (!await requestConfirm({ title: `${label}?`, message, confirmLabel: label })) return;
+                      run(() => apiRequest(`/bookings/${bookingId}/${action}`, { method: 'PATCH', body: {} }));
                     }}>{statusActions[booking.status][1]}</Button>}
                   </div>
                   <div className="space-y-2 px-3 py-3">
@@ -153,7 +164,11 @@ export default function BookingDialog({ day, courts, booking, initial, onClose, 
                   <div className="space-y-2.5 px-3 py-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium text-foreground">Color tag</span>
-                      <Button type="button" variant="outline" size="sm" disabled={busy || !lock.canEdit || color === (booking.color ?? '')} onClick={() => run(() => bookingApi.setColor(booking._id, color))}>Save color</Button>
+                      <Button type="button" variant="outline" size="sm" disabled={busy || !lock.canEdit || color === (booking.color ?? '')} onClick={async () => {
+                        if (await requestConfirm({ title: 'Save the booking color?', message: 'Update the color tag shown on the booking calendar.', confirmLabel: 'Save color' })) {
+                          run(() => bookingApi.setColor(bookingId, color));
+                        }
+                      }}>Save color</Button>
                     </div>
                     <div className="flex flex-wrap gap-2.5" role="group" aria-label="Booking color">
                       {BOOKING_SWATCHES.map(swatch => <button key={swatch.value} type="button" aria-label={`Set booking color ${swatch.value}`} aria-pressed={color === swatch.value} title={swatch.value} disabled={busy || !lock.canEdit} onClick={() => setColor(swatch.value)} className={`size-7 rounded-full ${swatch.dot} outline-2 outline-offset-2 transition-transform hover:scale-110 ${color === swatch.value ? 'outline-brand-accent' : 'outline-transparent'}`} />)}

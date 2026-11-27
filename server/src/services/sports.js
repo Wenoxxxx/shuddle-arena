@@ -63,14 +63,9 @@ function createPickleballEngine(tournament) {
     acknowledgePrompt: pickleball.acknowledgePrompt,
     undoPointState: (_state, event) => pickleball.undoState(event),
     validateNormalResult: pickleball.validateNormalResult,
-    // Walkovers credit a full pickleball game (e.g. 11-0) instead of badminton's 21-0.
-    buildMatchResult: ({ settings, round, ...input }) => badminton.buildMatchResult({
-      ...input, round,
-      settings: {
-        ...settings,
-        walkoverPointCredit: settings.walkoverPointCredit
-          ?? { winnerPoints: pickleball.pickleballRulesFor(settings, round).pointsPerGame, loserPoints: 0 },
-      },
+    buildMatchResult: ({ settings, ...input }) => badminton.buildMatchResult({
+      ...input,
+      settings: { ...pickleball.PICKLEBALL_DEFAULT_SETTINGS, ...settings },
     }),
     callTimeout: (state, side, settings, round) => pickleball.callTimeout(state, side, withRules(settings), round),
   });

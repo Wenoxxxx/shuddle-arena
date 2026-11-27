@@ -105,15 +105,40 @@ export default function UmpirePage() {
   }
 
   async function accept(action, id) {
+    const accepting = action === 'accept';
+    if (busyRef.current || !await requestConfirm({
+      title: accepting ? 'Accept umpire invitation?' : 'Decline umpire invitation?',
+      message: accepting ? 'Tell the organizer you are available to officiate.' : 'Tell the organizer you are declining this assignment.',
+      confirmLabel: accepting ? 'Accept invitation' : 'Decline invitation',
+    })) return;
+    busyRef.current = true;
+    setBusy(true);
     try {
       await umpirePlayerApi[action](id);
       toast.success(action === 'accept' ? 'Umpire invitation accepted' : 'Invitation declined');
       await loadAssignments();
     } catch (failure) { toast.error(failure.message); }
+    finally { busyRef.current = false; setBusy(false); }
   }
 
   async function request(action, body, sequence = selectedMatch?.scoreSequence ?? 0) {
     if (!selectedMatch || busyRef.current) return;
+    const confirmation = {
+      start: selectedMatch.status === 'live'
+        ? ['Resume the match?', 'Open the saved score for this match.', 'Resume match']
+        : ['Start the match?', 'Mark this match live and continue to the coin toss.', 'Start match'],
+      startDefault: ['Start the no-show timer?', 'Begin the countdown for the selected absent players.', 'Start timer'],
+      arriveDefault: ['Update match attendance?', 'Record the selected attendance for this match.', 'Update attendance'],
+      coinToss: ['Save the coin toss?', 'Use the selected server, receiver and court ends to start scoring.', 'Save coin toss'],
+      point: ['Record this rally?', `Award the rally to ${sideLabel(selectedMatch, body.side === 'A' ? 0 : 1)}.`, 'Record rally'],
+      timeout: ['Record a timeout?', `Use a timeout for ${sideLabel(selectedMatch, body.side === 'A' ? 0 : 1)}.`, 'Record timeout'],
+      undo: ['Undo the last scoring action?', 'Restore the score and service state from before the last action.', 'Undo action'],
+      complete: ['Complete this match?', 'Save the final result and update tournament standings and advancement.', 'Complete match'],
+    }[action];
+    if (confirmation) {
+      const [title, message, confirmLabel] = confirmation;
+      if (!await requestConfirm({ title, message, confirmLabel })) return;
+    }
     busyRef.current = true;
     setBusy(true);
     setError('');
@@ -171,7 +196,7 @@ export default function UmpirePage() {
         {assignmentError}<Button size="sm" variant="outline" onClick={loadAssignments}>Retry</Button>
       </p>}
       {error && <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-        {error}<Button size="sm" variant="outline" onClick={() => setError('')}>Try again</Button>
+        {error}<Button size="sm" variant="outline" onClick={() => setError('')}>Dismiss</Button>
       </p>}
       {loadingAssignments && assignments.length === 0 ? <p role="status" className="text-sm text-muted-foreground">Loading umpire assignments…</p>
         : !loadingAssignments && assignments.length === 0 ? <p className="text-sm text-muted-foreground">No umpire invitations for today or later.</p>
@@ -179,8 +204,8 @@ export default function UmpirePage() {
           <CardContent className="flex min-w-0 flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="break-words font-semibold">{assignment.tournamentName}</p>
             <div className="flex gap-2 max-sm:*:flex-1">
-              <Button size="sm" onClick={() => accept('accept', assignment.id)}>Accept</Button>
-              <Button size="sm" variant="outline" onClick={() => accept('decline', assignment.id)}>Decline</Button>
+              <Button size="sm" disabled={busy} onClick={() => accept('accept', assignment.id)}>Accept</Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => accept('decline', assignment.id)}>Decline</Button>
             </div>
           </CardContent>
         </Card>)}

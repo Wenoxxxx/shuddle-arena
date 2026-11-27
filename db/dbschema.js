@@ -897,6 +897,8 @@ const collections = {
       sourceGroupA: { bsonType: 'string', description: 'Qualifier placeholder: bracket key feeding side A' },
       sourceRankA: { bsonType: 'int' },
       sourceGroupB: { bsonType: 'string' },
+      sourceQualifierA: { bsonType: 'int', description: 'Knockout slot determined after all group results' },
+      sourceQualifierB: { bsonType: 'int', description: 'Knockout slot determined after all group results' },
       sourceRankB: { bsonType: 'int' },
       bracket: { enum: ['winners', 'losers', 'grand_final'], description: 'Double elimination: which bracket this match belongs to' },
       sourceMatchA: { bsonType: 'objectId', description: 'Double elimination: match feeding side A' },

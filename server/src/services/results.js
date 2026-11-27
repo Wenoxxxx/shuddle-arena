@@ -12,6 +12,7 @@ import { fail, isAdmin, sameId } from '../utils/http.js';
 import { tournamentAccess } from '../middleware/authorization.js';
 import { recordActivity } from './activity.js';
 import { buildMatchResult } from './scoring.js';
+import { assignQualifierSlots } from './bracket.js';
 import { sportOf } from './sports.js';
 import { buildStandings, hasResult } from './standings.js';
 import { DEFAULT_SCORING_SETTINGS, detectScheduleConflicts } from './scheduling.js';
@@ -22,6 +23,9 @@ const SIDES = ['A', 'B'];
 const VIEWABLE_TOURNAMENTS = ['open', 'closed', 'ongoing', 'completed'];
 
 export const qualifierLabel = (groupKey, rank) => `Bracket ${groupKey} - Top ${rank}`;
+export const qualifierSlotLabel = slot => `Qualifier slot ${slot}`;
+const sourceLabel = source => source.qualifierSlot
+  ? qualifierSlotLabel(source.qualifierSlot) : qualifierLabel(source.group, source.rank);
 
 export function resultSettings(tournament) {
   const settings = tournament?.scoringSettings ?? {};
@@ -31,9 +35,6 @@ export function resultSettings(tournament) {
     ...settings,
     sport,
     roundOverrides: settings.roundOverrides ?? [],
-    // Pickleball games run to 11, 15 or 21, so an unset credit means one full game at that round's target.
-    walkoverPointCredit: settings.walkoverPointCredit
-      ?? (sport === 'pickleball' ? null : DEFAULT_SCORING_SETTINGS.walkoverPointCredit),
   };
 }
 
@@ -54,6 +55,8 @@ export function matchHasProgress(match) {
 }
 
 function parseSource(match, side) {
+  const qualifierSlot = match[`sourceQualifier${side}`];
+  if (qualifierSlot) return { qualifierSlot };
   const group = match[`sourceGroup${side}`];
   const rank = match[`sourceRank${side}`];
   if (group && rank) return { group, rank };
@@ -137,10 +140,13 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
 
   // 1. Group stage: disqualification walkovers, then standings from stored results.
   for (const match of virtual.filter(item => item.stage === 'group')) disqualificationResult(match);
-  const brackets = ['single_elimination', 'double_elimination'].includes(category.format) ? [] : buildStandings({
+  const knockout = virtual.filter(match => match.stage === 'knockout').sort(knockoutOrder);
+  const format = category.format === 'group_then_knockout' && !knockout.length && virtual.some(match => match.stage === 'group')
+    ? 'round_robin' : category.format;
+  const brackets = ['single_elimination', 'double_elimination'].includes(format) ? [] : buildStandings({
     entries, matches: virtual, settings,
   });
-  const qualifyPer = category.format === 'group_then_knockout' ? (category.qualifyPerGroup ?? 1) : 0;
+  const qualifyPer = format === 'group_then_knockout' ? (category.qualifyPerGroup ?? 1) : 0;
   const qualifiers = new Map();
   for (const bracket of brackets) {
     for (const row of bracket.standings) {
@@ -148,9 +154,12 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
       if (row.qualified) qualifiers.set(`${bracket.key}:${row.rank}`, row.entryId);
     }
   }
+  const firstRound = knockout.filter(match => match.roundNo === 1);
+  const usesRankedSlots = firstRound.some(match => match.sourceQualifierA || match.sourceQualifierB);
+  const rankedSlots = usesRankedSlots && brackets.length && brackets.every(bracket => bracket.complete)
+    ? assignQualifierSlots(brackets, firstRound.length * 2) : new Map();
 
   // 2. Knockout: resolve every slot in round order, from qualifiers or from the feeder match.
-  const knockout = virtual.filter(item => item.stage === 'knockout').sort(knockoutOrder);
   const at = new Map(knockout.map(match => [`${match.roundNo}:${match.position}`, match]));
   const outcome = new Map(); // matchId -> { entry, void }
   const loserOutcome = new Map(); // same, for double-elimination losers-bracket feeds
@@ -174,7 +183,8 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
       }
       const source = parseSource(match, side);
       if (source) {
-        desired[side] = { entry: qualifiers.get(`${source.group}:${source.rank}`) ?? null, void: false, source };
+        const entry = source.qualifierSlot ? rankedSlots.get(source.qualifierSlot) : qualifiers.get(`${source.group}:${source.rank}`);
+        desired[side] = { entry: entry ?? null, void: false, source };
       } else {
         const stored = idString(match[`entry${side}`]);
         desired[side] = { entry: stored, void: !stored, source: null };
@@ -196,8 +206,8 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
         const entryId = desired[side].entry;
         set[`entry${side}`] = entryId;
         set[`label${side}`] = entryId ? sideLabel(entryById.get(entryId))
-          : desired[side].source ? qualifierLabel(desired[side].source.group, desired[side].source.rank) : 'TBD';
-        if (desired[side].source) {
+          : desired[side].source ? sourceLabel(desired[side].source) : 'TBD';
+        if (desired[side].source?.group) {
           set[`sourceGroup${side}`] = desired[side].source.group;
           set[`sourceRank${side}`] = desired[side].source.rank;
         }
@@ -256,7 +266,7 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
         ],
       };
     }
-  } else if (category.format === 'round_robin' && brackets.length === 1 && brackets[0].complete) {
+  } else if (format === 'round_robin' && brackets.length === 1 && brackets[0].complete) {
     const rows = brackets[0].standings;
     placements = {
       source: 'standings', championId: rows[0]?.entryId ?? null, runnerUpId: rows[1]?.entryId ?? null,
@@ -282,12 +292,12 @@ export function planCategory({ category, matches, entries, settings, frozen = ne
   for (const bracket of brackets) {
     if (!bracket.complete) continue;
     for (const row of bracket.standings) {
-      if (category.format === 'round_robin' || !row.qualified) out.add(row.entryId);
+      if (!row.qualified) out.add(row.entryId);
     }
   }
   if (placements) for (const entry of entries) out.add(String(entry._id));
 
-  return { brackets, knockout, placements, out, affected, resolved, changes, qualifiers };
+  return { format, brackets, knockout, placements, out, affected, resolved, changes, qualifiers };
 }
 
 async function loadEntries(models, entryIds, session) {
@@ -597,11 +607,11 @@ export function createResultsService(models, connection, { now = () => new Date(
         } else if (feeder?.status === 'bye') {
           const feederSide = SIDES.find(item => feeder[`entry${item}`] || parseSource(feeder, item));
           const feederSource = feederSide ? parseSource(feeder, feederSide) : null;
-          placeholder = feederSource ? qualifierLabel(feederSource.group, feederSource.rank) : feederSide ? feeder[`label${feederSide}`] : 'BYE';
+          placeholder = feederSource ? sourceLabel(feederSource) : feederSide ? feeder[`label${feederSide}`] : 'BYE';
         } else if (feeder) {
           placeholder = feeder.outcomeType === 'DOUBLE_DEFAULT' ? 'No entry (double default)' : `${take} of G${numbers.get(String(feeder._id)) ?? '?'}`;
         } else if (source) {
-          placeholder = qualifierLabel(source.group, source.rank);
+          placeholder = sourceLabel(source);
         } else {
           bye = true;
         }
@@ -643,7 +653,7 @@ export function createResultsService(models, connection, { now = () => new Date(
         schedulePublishedAt: tournament.schedulePublishedAt ?? null, resultsLockedAt: tournament.resultsLockedAt ?? null,
       },
       category: {
-        id: String(category._id), label: categoryLabel(category), format: category.format,
+        id: String(category._id), label: categoryLabel(category), format: plan.format,
         qualifyPerGroup: category.qualifyPerGroup ?? 1, drawStatus: category.drawStatus ?? null,
         completedAt: results?.completedAt ?? null,
       },

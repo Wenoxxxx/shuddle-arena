@@ -20,6 +20,7 @@ import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from './EditLockNotice';
 import CourtDetailsDialog from './CourtDetailsDialog';
 import { courtApi } from '../../lib/api';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const types = [{ value: 'standard', label: 'Standard' }, { value: 'tournament', label: 'Tournament' }, { value: 'vip', label: 'VIP' }];
 
@@ -79,6 +80,12 @@ export default function CourtsBoard({ title = 'Courts', description }) {
       setError('Describe the maintenance in at least 5 characters.');
       return;
     }
+    const confirmation = editing.kind === 'add'
+      ? { title: 'Add this court?', message: 'Add the court to the arena with the hourly rate you entered.', confirmLabel: 'Add court' }
+      : editing.kind === 'rate'
+        ? { title: 'Update the hourly rate?', message: editing.court ? `Apply the new rate to ${editing.court.name}.` : 'Apply the new hourly rate to every arena court.', confirmLabel: 'Update rate' }
+        : { title: 'Change court availability?', message: editing.status === 'available' ? 'Allow new bookings on this court.' : 'Take this court offline for new bookings.', confirmLabel: 'Update availability' };
+    if (!await requestConfirm(confirmation)) return;
     setBusy(true);
     try {
       if (editing.kind === 'add') {
@@ -102,7 +109,10 @@ export default function CourtsBoard({ title = 'Courts', description }) {
     finally { setBusy(false); }
   };
 
+  const [requestConfirm, confirmDialog] = useConfirm();
+
   return <Page>
+    {confirmDialog}
     <PageHeader title={title} description={description} actions={<Button onClick={openAdd}><Plus size={16} /> Add court</Button>} />
     {error && !editing && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="grid gap-4 sm:grid-cols-3">

@@ -167,7 +167,20 @@ export default function SchedulePage() {
     finally { setBusy(false); }
   }
 
-  async function act(action, payload) {    if (!schedule || !tournamentId) return;
+  async function act(action, payload) {
+    if (!schedule || !tournamentId) return;
+    const confirmation = {
+      generate: ['Generate schedule?', 'Place the matches into the available court slots.', 'Generate schedule'],
+      remaining: ['Schedule remaining matches?', 'Place the unscheduled matches into the available court slots.', 'Schedule matches'],
+      publish: ['Publish the schedule?', 'Make the schedule visible to the players.', 'Publish schedule'],
+      addCourt: ['Add this court?', 'Add the court and its availability to the tournament.', 'Add court'],
+      edit: ['Save this match time?', 'Update the match’s scheduled court and time.', 'Save match'],
+      swap: ['Swap these matches?', 'Exchange the scheduled court and time of both selected matches.', 'Swap matches'],
+    }[action];
+    if (confirmation) {
+      const [title, message, confirmLabel] = confirmation;
+      if (!await requestConfirm({ title, message, confirmLabel })) return;
+    }
     setBusy(true);
     try {
       let response;

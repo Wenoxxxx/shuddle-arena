@@ -102,7 +102,7 @@ const stageFormat = z.object({
 
 export const stageFormats = z.object({ bracket: stageFormat, knockout: stageFormat }).strict();
 
-export const categoryInput = z.object({
+const categoryFields = z.object({
   stageFormats: stageFormats.optional(),
   type:             z.enum(['singles', 'doubles']),
   gender:           z.enum(['mens', 'womens', 'mixed']),
@@ -111,6 +111,7 @@ export const categoryInput = z.object({
   entryFee:         z.number().min(0).max(1000000),
   slotLimit:        z.number().int().min(2).max(10000),
   format:           z.enum(['group_then_knockout', 'round_robin', 'single_elimination', 'double_elimination']),
+  // Older clients can still send these fields. The draw calculates them from active entries.
   numGroups:        z.number().int().min(2).max(64).optional(),
   groupSize:        z.number().int().min(2).max(64).optional(),
   qualifyPerGroup:  z.number().int().min(1).max(2).optional(),
@@ -119,7 +120,15 @@ export const categoryInput = z.object({
   requiresBirthCert: z.boolean().optional(),
 }).strict();
 
-export const categoryPatch = categoryInput.partial();
+function omitRetiredDrawFields(input) {
+  delete input.numGroups;
+  delete input.groupSize;
+  delete input.knockoutStartAt;
+  return input;
+}
+
+export const categoryInput = categoryFields.transform(omitRetiredDrawFields);
+export const categoryPatch = categoryFields.partial().transform(omitRetiredDrawFields);
 
 /** Manager approval/rejection of an entry that is currently UNDER_REVIEW. */
 export const registrationDecision = z.object({

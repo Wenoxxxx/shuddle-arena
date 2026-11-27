@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Calendar from 'react-calendar';
 import { Activity, CalendarDays, CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Clock3, UserCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -51,10 +52,11 @@ const statusStyles = {
 };
 
 export default function SchedulePage() {
-  const [tab, setTab] = useState('check-ins');
+  const { state } = useLocation();
+  const [tab, setTab] = useState(() => state?.newWalkIn ? 'schedule' : 'check-ins');
   const [day, setDay] = useState(() => new Date());
   const [month, setMonth] = useState(() => monthKey(new Date()));
-  const [dialog, setDialog] = useState(null);
+  const [dialog, setDialog] = useState(() => state?.newWalkIn ? {} : null);
   const [hoursCourt, setHoursCourt] = useState(null);
   const courts = useApiQuery('/courts/all');
 
@@ -214,7 +216,7 @@ export default function SchedulePage() {
         onSaved={() => { setHoursCourt(null); courts.reload(); }}
       />}
 
-      {dialog && <BookingDialog
+      {dialog && !courts.loading && <BookingDialog
         day={day}
         courts={courts.data}
         booking={dialog.booking}

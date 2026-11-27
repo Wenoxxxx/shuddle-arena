@@ -165,32 +165,27 @@ function countWins(games, settings, round) {
   }, { A: 0, B: 0 });
 }
 
-export const DEFAULT_WALKOVER_CREDIT = Object.freeze({ winnerPoints: 21, loserPoints: 0 });
-
-/** Walkover points per game: the saved credit, else a full game at the round's target for pickleball, else 21-0. */
-export const walkoverCredit = (settings, rules) => settings.walkoverPointCredit
-  ?? (settings.sport === 'pickleball' ? { winnerPoints: rules.pointsPerGame, loserPoints: 0 } : DEFAULT_WALKOVER_CREDIT);
+export const walkoverCredit = rules => rules.pointsPerGame * gamesToWin(rules.gamesPerMatch);
 
 /**
- * Result snapshot stored on the match. WALKOVER credits the configured points for
- * each game needed to win (default 21-0 per game). DOUBLE_DEFAULT has no winner and no points.
+ * WALKOVER credits the round's point target for each game needed to win.
+ * DOUBLE_DEFAULT has no winner and no points.
  */
 export function buildMatchResult({ match, outcomeType, winnerSide = null, scoreState = null, settings, round, reason = '' }) {
   const creditOutcome = outcomeType === 'WALKOVER'; // DISQUALIFIED keeps the real scores played
-  const credit = walkoverCredit(settings, rulesFor(settings, round));
-  const needed = gamesToWin(rulesFor(settings, round).gamesPerMatch);
+  const rules = rulesFor(settings, round);
   let scoreGames = outcomeType === 'WALKOVER' || outcomeType === 'DOUBLE_DEFAULT'
     ? []
     : scoreState?.games ?? match.score?.sets ?? [];
   let pointsA = scoreGames.reduce((total, game) => total + game.a, 0);
   let pointsB = scoreGames.reduce((total, game) => total + game.b, 0);
   let wins = countWins(scoreGames, settings, round);
-  if (creditOutcome) {
-    if (winnerSide) {
-      pointsA = (winnerSide === 'A' ? credit.winnerPoints : credit.loserPoints) * needed;
-      pointsB = (winnerSide === 'B' ? credit.winnerPoints : credit.loserPoints) * needed;
-      wins = { A: winnerSide === 'A' ? needed : 0, B: winnerSide === 'B' ? needed : 0 };
-    }
+  if (creditOutcome && winnerSide) {
+    const credit = walkoverCredit(rules);
+    const needed = gamesToWin(rules.gamesPerMatch);
+    pointsA = winnerSide === 'A' ? credit : 0;
+    pointsB = winnerSide === 'B' ? credit : 0;
+    wins = { A: winnerSide === 'A' ? needed : 0, B: winnerSide === 'B' ? needed : 0 };
   }
   const sideAId = id(match.entryA);
   const sideBId = id(match.entryB);

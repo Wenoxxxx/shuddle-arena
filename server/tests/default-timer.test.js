@@ -149,6 +149,9 @@ describe('default timer duration and arrival', () => {
 describe('automatic default walkovers', () => {
   it('completes expired timers as walkovers without an umpire click', async () => {
     const f = await doublesSetup();
+    await models.tournament_categories.updateOne({ _id: f.category._id }, {
+      $set: { 'stageFormats.knockout': { pointsPerGame: 31, winBy: 2, cap: 31, gamesPerMatch: 1, slotMinutes: 20 } },
+    });
     await startTimer(f.umpire.agent, f.match, f.assignment, { absentSide: 'A' }).expect(200);
     await models.matches.updateOne({ _id: f.match._id }, { $set: { defaultDueAt: new Date(Date.now() - 1000) } });
     const { expired } = await runDefaultTimerExpiryJob({ models, connection });
@@ -156,6 +159,8 @@ describe('automatic default walkovers', () => {
     const done = await models.matches.findById(f.match._id).lean();
     assert.equal(done.status, 'completed');
     assert.equal(done.outcomeType, 'WALKOVER');
+    assert.equal(done.resultStats.sideB.pointsFor, 31);
+    assert.equal(done.resultStats.sideA.pointsFor, 0);
     assert.equal(done.defaultDueAt, null);
     assert.ok(await models.score_events.exists({ matchId: f.match._id, action: 'walkover' }));
   });
