@@ -294,14 +294,16 @@ The old `/organizer/earnings` route redirects to Reports.
 
 ## Database Schema
 
-The MongoDB schema is defined in [db/dbschema.js](db/dbschema.js). [db/dbschema.sql](db/dbschema.sql) is a MySQL reference mirror generated from it. The schema creates or updates collections for:
+The MongoDB schema is defined in [db/dbschema.js](db/dbschema.js): 66 normalized (3NF) collections, one per table of the logical design in `context/NORMALIZATION_IMPLEMENTATION_BRIEF.md`. [db/dbschema.sql](db/dbschema.sql) is a MySQL reference mirror generated from it, with the foreign keys. The schema covers:
 
-- Users (with staff records on `users.staff`), password resets, and notifications
-- Courts, court blocks, and bookings
-- Payments and refunds (booking and tournament refunds in one `refunds` collection)
-- Tournaments, categories, registrations, courts, umpires, matches, and score events
-- Organizer requests, invites, and links
-- Court reviews, issue reports, reports, and Drive connections
+- Accounts: users, roles, player profiles, admin PINs, staff memberships, terms acceptances, owner invites, documents, verification change requests, account recovery, audit
+- Places and teams: PSGC regions, provinces, cities, barangays; teams; stored file metadata (`stored_files`, one row per GridFS file)
+- Courts, court blocks, bookings, reviews, issue reports, payments and refunds
+- Tournaments with their payment, scoring, round-override and postponement settings; organizers and invites; categories with stage formats, round formats and placements; tournament courts and their windows
+- Registrations with their players, invites, withdrawals, withdrawal requests, guests and guest documents
+- Matches with their entries, games, live state, court positions, absent players, schedule changes and result entries; umpire assignments and score events
+
+Derived values (payment status, durations, labels of known entries, tournament ids reached through a category) are computed when read, and the API keeps returning the earlier document shapes (`server/src/data`). The deliberate deviations from pure 3NF are listed at the top of `db/dbschema.js`.
 
 Apply the schema with the backend setup script (preferred):
 
@@ -316,7 +318,7 @@ Or run it directly against the local replica set:
 mongosh "mongodb://127.0.0.1:27018/?directConnection=true" db/dbschema.js
 ```
 
-The script uses the `shuddle_arena` database, applies MongoDB document validators, and creates indexes for authentication, ownership, scheduling, reporting, and tournament lookups.
+The script uses the `shuddle_arena_normalized` database (set `DB_NAME` with `--eval` for another), applies MongoDB document validators, and creates indexes for authentication, ownership, scheduling, reporting, and tournament lookups.
 
 ## Current Development Status
 
@@ -329,7 +331,7 @@ The script uses the `shuddle_arena` database, applies MongoDB document validator
 - Tournament registration, proof and manual cash payments, draws, scheduling, umpire scoring, standings, corrections, withdrawals, refunds, history, reports, exports and audit views are API-backed.
 - Organizers keep one current tournament, switch it in Settings, and see its name in the header. Deep links are accepted only for managed tournaments.
 - Only the entry submitter submits payment proof; partners and other players see a read-only notice. Reminders and refunds go to the submitter. The submitter pays the full fee for every entry they submit, including entries for another player.
-- Team names are not case-sensitive: one normalized key per team, shared spelling, and bracket separation by key. `npm run teams:duplicates` audits spellings that share a key; `npm run teams:merge -- --keep X -- --remove Y [--confirm]` repoints entries and profiles.
+- Team names are not case-sensitive: one normalized key per team, shared spelling, and bracket separation by key. A key is one `teams` row, so spellings cannot drift apart; `npm run teams:duplicates` lists teams and their use, and `npm run teams:merge -- --keep X --remove Y [--confirm]` sets the stored spelling.
 - Tournament Player verification (Super Admin queue, unique TP IDs, locked identity, name/sex change requests) replaces managed player profiles; no co-representatives, claim codes, or representative fields exist.
 - Guest players are tournament-scoped (no accounts, history, notifications, or seeding); the organizer validates their documents at review, edits freeze on approval, and guest documents are deleted 30 days after the tournament completes (`GUEST_DOCUMENT_RETENTION_DAYS`).
 - Standings use a fixed ranking chain: match wins, head-to-head when exactly two are tied, game difference, point difference, total points, then defending champion and earlier registration. Ranking is not configurable.
