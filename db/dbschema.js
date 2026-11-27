@@ -27,7 +27,8 @@ const stageFormat = {
   bsonType: 'object',
   properties: {
     pointsPerGame: { bsonType: 'int' }, winBy: { bsonType: 'int' }, cap: { bsonType: 'int' },
-    gamesPerMatch: { bsonType: 'int', enum: [1, 3] }, slotMinutes: { bsonType: 'int' }
+    gamesPerMatch: { bsonType: 'int', enum: [1, 3, 5], description: 'Best of 5 is pickleball only (checked in the API)' },
+    slotMinutes: { bsonType: 'int' }
   }
 };
 
@@ -130,6 +131,14 @@ const collections = {
           inviteExpiresAt: { bsonType: ['date', 'null'] },
           respondedAt: { bsonType: ['date', 'null'] },
           joinedAt: { bsonType: ['date', 'null'], description: 'UI Joined column' }
+        }
+      },
+      ownerInvite: {
+        bsonType: 'object',
+        description: 'Present only for court owners a superadmin invited by email (services/staff.js)',
+        properties: {
+          invitedBy: { bsonType: 'objectId' },
+          invitedAt: { bsonType: 'date' }
         }
       },
       createdAt: { bsonType: 'date' },
@@ -414,7 +423,7 @@ const collections = {
       amount: { bsonType: ['double', 'int', 'decimal'], description: 'Eligible amount snapshot (PHP) when requested' },
       refundedAmount: { bsonType: ['double', 'int', 'decimal', 'null'] },
       currency: { bsonType: 'string' },
-      source: { enum: ['booking_cancelled', 'withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled', 'organizer_cancelled'] },
+      source: { enum: ['booking_cancelled', 'withdrawal', 'withdrawal_request', 'late_entry', 'tournament_cancelled', 'organizer_cancelled', 'category_cancelled'] },
       reason: { bsonType: 'string' },
       status: {
         enum: ['pending', 'approved', 'rejected', 'processed', 'refunded', 'denied'],
@@ -438,16 +447,22 @@ const collections = {
     properties: {
       organizerId: { bsonType: 'objectId', description: 'users._id with tournament_organizer role' },
       name: { bsonType: 'string' },
-      sport: { enum: ['badminton', 'pickleball'], description: 'Picks the scoring engine; missing means badminton (older documents)' },
-      pickleballRules: {
-        bsonType: 'object',
-        description: 'Pickleball only: side-out (default) or rally scoring, and timeouts per team per game (default 2)',
-        properties: { rallyScoring: { bsonType: 'bool' }, timeoutsPerGame: { bsonType: 'int' } }
-      },
+      sport: { enum: ['badminton', 'pickleball'], description: 'Badminton is scored live by the umpire; pickleball results are entered after the match. Missing means badminton (older documents)' },
       venue: { bsonType: 'string' },
       description: { bsonType: 'string' },
       rules: { bsonType: 'string' },
       posterUrl: { bsonType: 'string', description: 'URL to poster image' },
+      posterImage: {
+        bsonType: 'object',
+        description: 'Uploaded poster file; posterUrl serves it when present',
+        properties: {
+          fileId: { bsonType: 'objectId' },
+          contentType: { bsonType: 'string' },
+          size: { bsonType: 'int' },
+          originalName: { bsonType: 'string' },
+          uploadedAt: { bsonType: 'date' }
+        }
+      },
       startsAt: { bsonType: ['date', 'null'] },
       endsAt: { bsonType: ['date', 'null'] },
       startTime: { bsonType: 'string', description: 'HH:mm in Asia/Manila' },
@@ -461,6 +476,17 @@ const collections = {
         bsonType: 'object',
         properties: {
           gcashQrUrl: { bsonType: 'string' },
+          qrImage: {
+            bsonType: 'object',
+            description: 'Uploaded GCash QR file; gcashQrUrl serves it when present',
+            properties: {
+              fileId: { bsonType: 'objectId' },
+              contentType: { bsonType: 'string' },
+              size: { bsonType: 'int' },
+              originalName: { bsonType: 'string' },
+              uploadedAt: { bsonType: 'date' }
+            }
+          },
           bankDetails: { bsonType: 'string' },
           paymentDeadline: { bsonType: ['date', 'null'] },
           reminderLeadHours: { bsonType: ['int', 'null'], description: 'Send one payment reminder this many hours before the deadline (default 24)' },
@@ -494,7 +520,8 @@ const collections = {
             properties: {
               wrongAttemptLimit: { bsonType: 'int' },
               cooldownMinutes: { bsonType: 'int' },
-              startEarlyMinutes: { bsonType: 'int' }
+              startEarlyMinutes: { bsonType: 'int' },
+              defaultTimerMinutes: { bsonType: 'int', description: 'No-show default timer length; defaults to 5' }
             }
           },
           walkoverPointCredit: {
@@ -529,6 +556,7 @@ const collections = {
       resultsLockedAt: { bsonType: ['date', 'null'], description: 'Set when the organizer completes the tournament; results are read-only afterwards' },
       scheduleRevision: { bsonType: 'int' },
       schedulePublishedAt: { bsonType: ['date', 'null'] },
+      archivedAt: { bsonType: ['date', 'null'], description: 'Hidden from default lists once a finished tournament is archived' },
       contactPerson: {
         bsonType: 'object',
         properties: {
@@ -566,6 +594,9 @@ const collections = {
       drawGeneratedAt: { bsonType: ['date', 'null'] },
       drawLockedAt: { bsonType: ['date', 'null'] },
       drawLockedBy: { bsonType: ['objectId', 'null'] },
+      status: { enum: ['active', 'cancelled'], description: 'Cancelled categories stop entries and end live ones with refunds' },
+      cancellationReason: { bsonType: 'string', description: 'Organizer-stated reason, e.g. insufficient entries' },
+      cancelledAt: { bsonType: ['date', 'null'] },
       citySeparation: { bsonType: 'bool' },
       requiresBirthCert: { bsonType: 'bool', description: 'Age categories require birth certificate' },
       thirdPlaceMatch: { bsonType: 'bool', description: 'Optional third-place match; default off. When off, beaten semifinalists share third place' },
@@ -763,7 +794,7 @@ const collections = {
   },
 
   umpire_assignments: {
-    required: ['tournamentId', 'tournamentCourtId', 'day', 'playerId', 'invitedBy', 'status', 'codeHash', 'codeSalt', 'codeExpiresAt', 'wrongAttempts', 'createdAt', 'updatedAt'],
+    required: ['tournamentId', 'playerId', 'invitedBy', 'status', 'wrongAttempts', 'createdAt', 'updatedAt'],
     properties: {
       tournamentId: { bsonType: 'objectId' },
       tournamentCourtId: { bsonType: 'objectId' },
@@ -796,7 +827,7 @@ const collections = {
       sequence: { bsonType: 'int' },
       actorId: { bsonType: 'objectId' },
       umpireAssignmentId: { bsonType: ['objectId', 'null'] },
-      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'timeout', 'default_timer', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
+      action: { enum: ['start', 'resume', 'coin_toss', 'point', 'undo', 'interval', 'change_ends', 'next_game', 'timeout', 'default_timer', 'default_expired', 'player_arrived', 'withdrawn', 'retired', 'walkover', 'double_default', 'disqualified', 'completed', 'correction'] },
       side: { enum: ['A', 'B', null] },
       reversesSequence: { bsonType: ['int', 'null'] },
       before: { bsonType: 'string' },
@@ -862,6 +893,8 @@ const collections = {
       sourceGroupA: { bsonType: 'string', description: 'Qualifier placeholder: bracket key feeding side A' },
       sourceRankA: { bsonType: 'int' },
       sourceGroupB: { bsonType: 'string' },
+      sourceQualifierA: { bsonType: 'int', description: 'Knockout slot determined after all group results' },
+      sourceQualifierB: { bsonType: 'int', description: 'Knockout slot determined after all group results' },
       sourceRankB: { bsonType: 'int' },
       bracket: { enum: ['winners', 'losers', 'grand_final'], description: 'Double elimination: which bracket this match belongs to' },
       sourceMatchA: { bsonType: 'objectId', description: 'Double elimination: match feeding side A' },
@@ -921,14 +954,12 @@ const collections = {
           matchWinnerSide: { enum: ['A', 'B', null] },
           lastGameWinnerSide: { enum: ['A', 'B', null] },
           intervalCalled: { bsonType: 'bool' },
-          changeEndsCalled: { bsonType: 'bool' },
-          serverNumber: { bsonType: ['int', 'null'], enum: [1, 2, null], description: 'Pickleball side-out doubles: server 1 or 2' },
-          firstServerSide: { enum: ['A', 'B', null], description: 'Pickleball: side that served first this game' },
-          rallyScoring: { bsonType: 'bool', description: 'Pickleball: every rally scores' },
-          timeoutsUsed: { bsonType: 'object', properties: { A: { bsonType: 'int' }, B: { bsonType: 'int' } }, description: 'Pickleball timeouts used this game' }
-        }
+          changeEndsCalled: { bsonType: 'bool' }
+        },
+        description: 'Live badminton score state. Pickleball matches only keep games and the decided winner here.'
       },
       activeUmpireAssignmentId: { bsonType: ['objectId', 'null'] },
+      designatedUmpireAssignmentId: { bsonType: ['objectId', 'null'], description: 'Organizer-picked umpire for this match; only they may start and score it' },
       outcomeType: { enum: ['NORMAL', 'WALKOVER', 'WITHDRAWN', 'RETIRED', 'DISQUALIFIED', 'DOUBLE_DEFAULT', null] },
       loserRegistrationId: { bsonType: ['objectId', 'null'] },
       resultStats: {
@@ -947,6 +978,9 @@ const collections = {
       corrected: { bsonType: 'bool' },
       defaultDueAt: { bsonType: ['date', 'null'] },
       defaultAbsentSide: { enum: ['A', 'B', 'both', null] },
+      defaultAbsentPlayerIds: { bsonType: 'array', items: { bsonType: 'objectId' }, description: 'Missing players when only part of a doubles side shows up' },
+      defaultOverrideBy: { bsonType: ['objectId', 'null'], description: 'Organizer who let a partially absent pair play on' },
+      defaultOverrideAt: { bsonType: ['date', 'null'] },
       registrationIds: { bsonType: 'array', items: { bsonType: 'objectId' }, description: 'Usually 2 entries; TBD = empty until draw' },
       scheduledAt: { bsonType: ['date', 'null'], description: 'Matches page Time column' },
       status: { enum: ['scheduled', 'live', 'completed', 'walkover', 'cancelled', 'bye'] },
@@ -968,6 +1002,21 @@ const collections = {
       },
       winnerRegistrationId: { bsonType: ['objectId', 'null'], description: 'Bracket winner highlight (W badge)' },
       completedAt: { bsonType: ['date', 'null'], description: 'When the umpire completed the match; bounds the correction window' },
+      resultEntry: {
+        bsonType: 'object',
+        description: 'Pickleball: how the final result was entered after the match (per-game scores live in score.sets)',
+        properties: {
+          pointsPerGame: { bsonType: 'int', enum: [11, 15, 21], description: 'Format the scores were checked against' },
+          gamesPerMatch: { bsonType: 'int', enum: [1, 3, 5] },
+          courtLabel: { bsonType: 'string' },
+          refereeName: { bsonType: 'string' },
+          notes: { bsonType: 'string' },
+          enteredBy: { bsonType: 'objectId' },
+          enteredAt: { bsonType: 'date' },
+          editedBy: { bsonType: ['objectId', 'null'] },
+          editedAt: { bsonType: ['date', 'null'] }
+        }
+      },
       liveUpdatedAt: { bsonType: ['date', 'null'], description: 'LiveScores freshness' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: ['date', 'null'] }
@@ -1095,7 +1144,7 @@ const indexes = [
   { collection: 'payments', keys: { userId: 1, createdAt: -1 }, options: {} },
   { collection: 'payments', keys: { bookingId: 1 }, options: {} },
   { collection: 'payments', keys: { registrationId: 1 }, options: {} },
-  { collection: 'payments', keys: { providerReference: 1 }, options: { unique: true, sparse: true } },
+  { collection: 'payments', keys: { providerReference: 1 }, options: { unique: true, partialFilterExpression: { providerReference: { $exists: true }, status: { $in: ['pending', 'paid', 'refunded', 'partially_refunded'] } } } },
   { collection: 'refunds', keys: { type: 1, status: 1, createdAt: -1 }, options: {} },
   { collection: 'refunds', keys: { bookingId: 1, status: 1 }, options: { partialFilterExpression: { type: 'booking' } } },
   { collection: 'refunds', keys: { registrationId: 1 }, options: { unique: true, partialFilterExpression: { type: 'tournament' } } },
@@ -1112,7 +1161,7 @@ const indexes = [
   },
   { collection: 'court_blocks', keys: { matchId: 1 }, options: { unique: true, sparse: true } },
   { collection: 'court_blocks', keys: { courtId: 1, status: 1, startAt: 1, endAt: 1 }, options: {} },
-  { collection: 'umpire_assignments', keys: { tournamentCourtId: 1, day: 1 }, options: { unique: true } },
+  { collection: 'umpire_assignments', keys: { tournamentCourtId: 1, day: 1 }, options: { partialFilterExpression: { tournamentCourtId: { $exists: true }, day: { $exists: true } } } },
   { collection: 'umpire_assignments', keys: { playerId: 1, day: 1, status: 1 }, options: {} },
   { collection: 'umpire_assignments', keys: { status: 1, codeExpiresAt: 1 }, options: {} },
   { collection: 'score_events', keys: { matchId: 1, sequence: 1 }, options: { unique: true } },

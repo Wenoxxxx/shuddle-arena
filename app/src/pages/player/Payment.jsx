@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Receipt, Upload } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -28,7 +29,7 @@ function emptyForm(players) {
 
 export default function PaymentPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useBack('/player/entries');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [form, setForm] = useState(null);
@@ -56,7 +57,7 @@ export default function PaymentPage() {
   if (error) {
     return (
       <Page>
-        <PageHeader eyebrow="Compete" title="Payment" />
+        <PageHeader title="Payment" />
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>
       </Page>
     );
@@ -111,13 +112,12 @@ export default function PaymentPage() {
 
   return (
     <Page>
-      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate('/player/entries')}>
+      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={goBack}>
         <ArrowLeft size={14} /> Back to my entries
       </Button>
       <PageHeader
-        eyebrow={entry.tournamentName}
         title={`Pay for ${entry.entryCode || 'your entry'}`}
-        description={`${entry.category}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
+        description={`${entry.tournamentName ? `${entry.tournamentName} · ` : ''}${entry.category}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -135,7 +135,9 @@ export default function PaymentPage() {
             {payment.gcashQrUrl && (
               <div className="space-y-1">
                 <p className="text-xs uppercase text-muted-foreground">GCash QR</p>
-                <a href={payment.gcashQrUrl} target="_blank" rel="noreferrer" className="text-brand-accent underline">Open GCash QR</a>
+                <a href={payment.gcashQrUrl} target="_blank" rel="noreferrer">
+                  <img src={payment.gcashQrUrl} alt="GCash QR code" className="max-h-64 rounded-lg border border-border" />
+                </a>
               </div>
             )}
             {payment.bankDetails && (

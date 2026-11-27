@@ -8,6 +8,7 @@ import { createModels, setupDatabase } from '../src/models/index.js';
 import { createApp } from '../src/app.js';
 import { identityKey, generateTournamentPlayerId } from '../src/services/verification.js';
 import { devOutbox } from '../src/services/tournament-mail.js';
+import { signInviteToken } from '../src/services/invites.js';
 
 let replica, connection, models, app;
 const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '', GOOGLE_REDIRECT_URI: 'http://localhost:4000/api/auth/google/callback', SU_PIN: '246810', SU_EMAIL: 'security@example.com', CONFIG_ENCRYPTION_KEY_HEX: '0123456789abcdef'.repeat(4) };
@@ -82,12 +83,6 @@ async function openTournament() {
   return { organizer, tournament, singles, doubles };
 }
 
-function inviteLinks(mail) {
-  const accept = mail.textContent.match(/Accept: (\S+)/)[1];
-  const decline = mail.textContent.match(/Decline: (\S+)/)[1];
-  return { accept, decline };
-}
-
 describe('register another player and partner invites', () => {
   it('registers another player for singles; the invitee must accept within 48 hours', async () => {
     const { tournament, singles } = await openTournament();
@@ -112,8 +107,8 @@ describe('register another player and partner invites', () => {
     assert.match(mail.textContent, /Sub Mitter/);
     assert.match(mail.textContent, /pays (the )?full fee/i);
     assert.doesNotMatch(mail.textContent, /birthdate|barangay|valid_id|birth_certificate/i);
-    const { accept } = inviteLinks(mail);
-    assert.ok(accept.includes('action=accept') && accept.includes('token='));
+    assert.match(mail.textContent, /Sign in to ShuddleArena to proceed\. Open My entries/);
+    assert.doesNotMatch(mail.textContent, /https?:\/\/|\/player\/|token=/);
     const accepted = await other.agent.patch(`/api/entries/${created.body.data._id}/invite`).send({ action: 'accept' }).expect(200);
     assert.equal(accepted.body.data.status, 'under_review');
     const submitterNotice = devOutbox.find(item => item.to === submitter.user.email && /accepted/.test(item.subject));
@@ -138,9 +133,14 @@ describe('register another player and partner invites', () => {
       .send({ categoryId: String(doubles._id), partnerId: String(partner.user._id) }).expect(201);
     const mail = devOutbox.find(item => item.to === partner.user.email);
     assert.ok(mail);
-    const { accept } = inviteLinks(mail);
-    const token = new URL(accept).searchParams.get('token');
+    assert.match(mail.textContent, /Sign in to ShuddleArena to proceed\. Open My entries/);
+    assert.doesNotMatch(mail.textContent, /https?:\/\/|\/player\/|token=/);
     const entryId = created.body.data._id;
+    const entry = await models.tournament_registrations.findById(entryId).lean();
+    const token = signInviteToken(config, {
+      entryId, userId: String(partner.user._id), action: 'accept',
+      nonce: entry.partnerInviteNonce, expiresAt: entry.partnerExpiresAt,
+    });
     await request(app).patch(`/api/entries/${entryId}/partner`).send({ action: 'accept', token }).expect(401);
     const first = await partner.agent.patch(`/api/entries/${entryId}/partner`).send({ action: 'accept', token }).expect(200);
     assert.equal(first.body.data.status, 'under_review');

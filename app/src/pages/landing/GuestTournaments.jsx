@@ -1,5 +1,6 @@
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { tournamentBadgeStatus } from '../../../../shared/tournament-status.mjs';
 import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import {
   BracketSection, Placements, ResultsState, StandingsTables, useCategoryResults,
@@ -24,7 +25,7 @@ function TournamentList({ sport, label }) {
               {tournaments.map(item => (
                 <li key={item.id}>
                   <Link to={`/tournaments/${sport}/${item.id}`} className="arena-guest-item">
-                    <span className="arena-guest-status">{statusLabel(item.status)}</span>
+                    <span className="arena-guest-status">{statusLabel(tournamentBadgeStatus(item))}</span>
                     <strong>{item.name}</strong>
                     <span className="arena-guest-meta">{[item.venue, [day(item.startsAt), day(item.endsAt)].filter(Boolean).join(' – ')].filter(Boolean).join(' · ')}</span>
                     <ArrowRight size={18} aria-hidden="true" className="arena-guest-arrow" />

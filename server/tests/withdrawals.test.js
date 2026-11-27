@@ -8,7 +8,7 @@ import { assignedResultFixture } from './assigned-result-fixture.js';
 import { createResultsService } from '../src/services/results.js';
 import { createWithdrawalsService } from '../src/services/withdrawals.js';
 import { createRefundsService } from '../src/services/refunds.js';
-import { slotCount } from '../src/services/entries.js';
+import { registrationWindow, slotCount } from '../src/services/entries.js';
 import { devOutbox } from '../src/services/tournament-mail.js';
 
 const config = { NODE_ENV: 'test', SESSION_SECRET: 'test-secret-for-refund-proofs-123456', DOCUMENT_URL_TTL_SECONDS: 300 };
@@ -167,6 +167,20 @@ describe('withdrawals and refunds', () => {
     await assert.rejects(ctx.withdrawals.decideRequest(ctx.manager, entry._id, { action: 'approve' }), error => error.status === 409);
   });
 
+  it('blocks player withdrawals after the schedule is published', async () => {
+    const ctx = await setup();
+    const entry = ctx.entries[0];
+    const player = await ctx.playerOf(entry);
+    assert.equal((await ctx.withdrawals.info(player, entry._id)).mode, 'withdraw');
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: { schedulePublishedAt: new Date() } });
+    const info = await ctx.withdrawals.info(player, entry._id);
+    assert.equal(info.mode, 'none');
+    assert.equal(info.schedulePublished, true);
+    await assert.rejects(ctx.withdrawals.withdraw(player, entry._id, { reason: 'injury_illness' }),
+      error => error.status === 409 && /published/.test(error.message));
+    assert.equal((await models.tournament_registrations.findById(entry._id).lean()).status, 'active');
+  });
+
   it('after the lock: walkovers are automatic; standings and placements update', async () => {
     const ctx = await setup({ lock: true });
     const [target, ...others] = ctx.entries;
@@ -321,5 +335,42 @@ describe('withdrawals and refunds', () => {
     const list = await ctx.refunds.list(ctx.manager, { page: 1, limit: 20, tournamentId: String(ctx.tournament._id) });
     assert.equal(list.meta.totals.toRefund, 1600);
     await assert.rejects(ctx.withdrawals.cancel(ctx.manager, ctx.tournament._id, { reason: 'again', confirm: true }), error => error.status === 409);
+  });
+
+  it('reopens registration with a new closing time until a draw is locked or the schedule is published', async () => {
+    const ctx = await setup({ count: 1, status: 'closed' });
+    const closedAt = new Date(Date.now() - DAY);
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: {
+      registrationOpensAt: new Date(Date.now() - 10 * DAY), registrationClosesAt: closedAt,
+    } });
+    const reopen = (user, at) => ctx.withdrawals.reopenRegistration(user, ctx.tournament._id, { registrationClosesAt: at });
+    const inTwoDays = new Date(Date.now() + 2 * DAY);
+
+    await assert.rejects(reopen(ctx.outsider, inTwoDays), error => error.status === 403);
+    await assert.rejects(reopen(ctx.manager, new Date(Date.now() - 60000)), error => error.status === 422 && /future/.test(error.message));
+    await assert.rejects(reopen(ctx.manager, new Date(Date.now() + 7 * DAY)), error => error.status === 422 && /before play starts/.test(error.message));
+
+    const result = await reopen(ctx.otherManager, inTwoDays);
+    assert.equal(result.status, 'open');
+    const tournament = await models.tournaments.findById(ctx.tournament._id).lean();
+    assert.equal(tournament.status, 'open');
+    assert.equal(+tournament.registrationClosesAt, +inTwoDays);
+    assert.equal(registrationWindow(tournament), null, 'players can enter again');
+    const audit = await models.admin_audit.findOne({ targetId: ctx.tournament._id, action: 'tournament_registration_reopened' }).lean();
+    assert.match(audit.before, new RegExp(closedAt.toISOString()));
+    assert.ok(await models.notifications.exists({ title: 'Registration reopened' }));
+    await assert.rejects(reopen(ctx.manager, inTwoDays), error => error.status === 409 && /already open/.test(error.message));
+
+    // An open tournament whose deadline passed can reopen without being closed first.
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: { registrationClosesAt: closedAt } });
+    assert.equal((await reopen(ctx.manager, inTwoDays)).status, 'open');
+
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: { status: 'closed', schedulePublishedAt: new Date() } });
+    await assert.rejects(reopen(ctx.manager, inTwoDays), error => error.code === 'SCHEDULE_PUBLISHED');
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: { schedulePublishedAt: null } });
+    await models.tournament_categories.updateOne({ _id: ctx.category._id }, { $set: { drawStatus: 'locked' } });
+    await assert.rejects(reopen(ctx.manager, inTwoDays), error => error.code === 'DRAW_LOCKED');
+    await models.tournaments.updateOne({ _id: ctx.tournament._id }, { $set: { status: 'ongoing' } });
+    await assert.rejects(reopen(ctx.manager, inTwoDays), error => error.status === 409 && /ongoing/.test(error.message));
   });
 });

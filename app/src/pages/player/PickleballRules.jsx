@@ -7,9 +7,9 @@ const SECTIONS = [
     title: 'Scoring',
     points: [
       'Games are played to 11 points, win by 2. Some categories play to 15 or 21; the category shows which.',
-      'Matches are one game or best of three, set per category.',
+      'Matches are one game, best of three or best of five, set per category.',
       'Side-out scoring: only the serving side scores. When the receiving side wins a rally, no point is scored and the serve changes.',
-      'Some tournaments use rally scoring instead, where every rally scores a point. The umpire scoreboard shows which one applies.',
+      'The referee keeps score on court. When the match ends, the final score of each game is entered once and the standings and bracket update from it.',
     ],
   },
   {
@@ -46,14 +46,14 @@ const SECTIONS = [
   },
   {
     title: 'Timeouts',
-    points: ['Each team has 2 timeouts per game unless the tournament sets a different number. Timeouts do not carry over to the next game.'],
+    points: ['Each team has 2 timeouts per game. Timeouts do not carry over to the next game.'],
   },
 ];
 
 /** Plain-language pickleball rules for players, linked from pickleball tournaments. */
 export default function PickleballRulesPage() {
   return <Page>
-    <PageHeader eyebrow="Compete" title="Pickleball rules" description="How pickleball matches are played and scored in Shuddle Arena tournaments." />
+    <PageHeader title="Pickleball rules" description="How pickleball matches are played and scored in Shuddle Arena tournaments." />
     <div className="grid gap-4 md:grid-cols-2">
       {SECTIONS.map(section => <Card key={section.title}>
         <CardHeader><CardTitle className="text-base">{section.title}</CardTitle></CardHeader>

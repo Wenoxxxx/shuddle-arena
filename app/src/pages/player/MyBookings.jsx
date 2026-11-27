@@ -93,7 +93,7 @@ export default function MyBookingsPage() {
   const target = bookings.find(booking => booking._id === selected);
   return (
     <Page>
-      <PageHeader eyebrow="Play" title="My Bookings" description="Your reservations and payment status." actions={<>
+      <PageHeader title="My Bookings" description="Your reservations and payment status." actions={<>
         {bookings.length > 0 && <CollectionViewToggle view={collectionView} onChange={setCollectionView} label="Booking layout" />}
         <Link className="inline-flex h-9 items-center justify-center rounded-full bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/80" to="/player/book">Book a court</Link>
       </>} />
@@ -130,7 +130,7 @@ export default function MyBookingsPage() {
             {target && <DialogDescription>{formatDay(target.startAt)}, {formatTime(target.startAt)} · {target.courtName || 'Court'} · PHP {target.amount?.toFixed(2)}</DialogDescription>}
           </DialogHeader>
           <DialogBody>
-            <form onSubmit={cancel} className="grid gap-3">
+            <form onSubmit={cancel} className="grid gap-3" noValidate>
               <div className="grid gap-1.5">
                 <Label htmlFor="cancel-reason">Cancellation reason</Label>
                 <Input id="cancel-reason" required value={reason} onChange={event => setReason(event.target.value)} />

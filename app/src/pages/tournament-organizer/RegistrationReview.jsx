@@ -1,7 +1,8 @@
 import PrivatePicture from '../../components/profile/PrivatePicture';
 import { ArrowLeft, Check, FileText, ShieldAlert, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -11,7 +12,7 @@ import { FormSelect } from '../../components/ui/FormSelect';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
-import { registrationApi, entryApi, organizerGuestApi } from '../../lib/api';
+import { pageErrorMessage, registrationApi, entryApi, organizerGuestApi } from '../../lib/api';
 import { prefetchPictures } from '../../hooks/use-picture-url';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from '../../components/shared/EditLockNotice';
@@ -172,7 +173,7 @@ function GuestCard({ guest, onViewGuest, viewing, onEdit, frozen }) {
 
 export default function RegistrationReviewPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useBack('/organizer/registrations');
   const [entry, setEntry] = useState(null);
   const [error, setError] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
@@ -191,7 +192,7 @@ export default function RegistrationReviewPage() {
       setEntry(data);
       setError('');
     } catch (failure) {
-      setError(failure.message);
+      setError(pageErrorMessage(failure));
     }
   }, [id]);
 
@@ -204,7 +205,7 @@ export default function RegistrationReviewPage() {
         return result;
       })
       .then(({ data }) => { if (active) { setEntry(data); setError(''); } })
-      .catch(failure => { if (active) setError(failure.message); });
+      .catch(failure => { if (active) setError(pageErrorMessage(failure)); });
     return () => { active = false; };
   }, [id]);
 
@@ -239,6 +240,7 @@ export default function RegistrationReviewPage() {
   }
 
   async function editGuest(index, body) {
+    if (!await requestConfirm({ title: 'Save guest details?', message: 'Update the guest’s details for this tournament entry.', confirmLabel: 'Save guest details' })) return;
     try {
       const { data } = await organizerGuestApi.update(entry._id, index, body);
       setEntry(data);
@@ -263,6 +265,7 @@ export default function RegistrationReviewPage() {
         toast.error('Add a note for the rejection');
         return;
       }
+      if (!await requestConfirm({ title: 'Reject this entry?', message: 'Send the player the selected reason for rejecting their entry.', confirmLabel: 'Reject entry', tone: 'danger' })) return;
     } else if (!await requestConfirm({ title: `Approve ${entryName(entry)}?`, message: '', confirmLabel: 'Approve' })) return;
 
     setBusy(action);
@@ -317,7 +320,7 @@ export default function RegistrationReviewPage() {
       <Page>
         <PageHeader title="Registration review" />
         <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
-        <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={() => navigate('/organizer/registrations')}>
+        <Button size="sm" variant="outline" className="mt-4 w-fit" onClick={goBack}>
           <ArrowLeft size={14} /> Back to registrations
         </Button>
       </Page>
@@ -343,13 +346,12 @@ export default function RegistrationReviewPage() {
   return (
     <Page>
       {confirmDialog}
-      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate('/organizer/registrations')}>
+      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={goBack}>
         <ArrowLeft size={14} /> Back to registrations
       </Button>
       <PageHeader
-        eyebrow={entry.tournament?.name ?? 'Registration'}
         title={entryName(entry)}
-        description={`${categoryLabel(entry.category)}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
+        description={`${entry.tournament?.name ? `${entry.tournament.name} · ` : ''}${categoryLabel(entry.category)}${entry.teamName ? ` · ${entry.teamName}` : ''}`}
       />
 
       <Card>

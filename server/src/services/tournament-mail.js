@@ -5,6 +5,13 @@ const GENDERS = { mens: "Men's", womens: "Women's", mixed: 'Mixed' };
 
 export const devOutbox = [];
 
+const signIn = 'Sign in to ShuddleArena to proceed.';
+
+function detailsEmail(subject, lines) {
+  const withoutLinks = value => value.replace(/\b(?:https?:\/\/|www\.|mailto:)[^\s<>"']+/gi, '').trimEnd();
+  return { subject: withoutLinks(subject), textContent: lines.map(withoutLinks).join('\n') };
+}
+
 function money(amount, currency = 'PHP') {
   if (amount == null || amount === '') return '';
   return `${currency} ${Number(amount).toLocaleString('en-PH')}`;
@@ -50,20 +57,16 @@ export function buildDecisionEmail({
     if (paymentDeadline) lines.push(`Payment deadline: ${date(paymentDeadline)}`);
     lines.push('');
     lines.push('Payment details:');
-    if (payment.gcashQrUrl) lines.push(`GCash QR: ${payment.gcashQrUrl}`);
+    if (payment.gcashQrUrl) lines.push('GCash QR: available in My entries.');
     if (payment.bankDetails) lines.push(`Bank details: ${payment.bankDetails}`);
     if (!payment.gcashQrUrl && !payment.bankDetails) {
       lines.push('The organizer has not published payment details yet; please contact them.');
     }
     if (payment.refundPolicyText) lines.push(`Refund policy: ${payment.refundPolicyText}`);
-    lines.push('');
-    lines.push('Next step: open My entries to review this entry and submit your payment proof before the deadline. Your slot is released if payment is not made in time.');
   } else {
     lines.push(`Status: Rejected`);
     if (rejectionReason) lines.push(`Reason: ${rejectionReason}`);
     if (rejectionNote) lines.push(`Note from the organizer: ${rejectionNote}`);
-    lines.push('');
-    lines.push('Next steps: correct the issue described above, then submit a new entry if registration is still open. If the problem is with your ID or other required document, re-upload it on your profile before entering again.');
   }
 
   const contact = [contactPerson.name, contactPerson.phone, contactPerson.email].filter(Boolean).join(' · ');
@@ -71,22 +74,22 @@ export function buildDecisionEmail({
     lines.push('');
     lines.push(`Contact person: ${contact}`);
   }
-  lines.push('');
-  lines.push('View My entries: /player/entries');
-
-  return { subject, textContent: lines.join('\n') };
+  lines.push('', approved
+    ? `${signIn} Open My entries to review the payment details and submit your proof before the deadline. Your slot is released if payment is not made in time.`
+    : `${signIn} Open My entries to review the decision. Correct the issue and submit a new entry if registration is still open. If a required document needs correction, update it in your profile first.`);
+  return detailsEmail(subject, lines);
 }
 
 /**
  * Deliver one letter. Outside production nothing is sent: the message is logged and
  * kept in `devOutbox` so the decision can be tested without real email.
  */
-export async function deliverTournamentEmail(models, config, { to, subject, textContent }) {
+export async function deliverTournamentEmail(models, config, { to, subject, textContent, privateContent = false }) {
   if (!to) return { delivered: false, reason: 'missing_recipient' };
   if (config.NODE_ENV !== 'production') {
     devOutbox.push({ to, subject, textContent, sentAt: new Date() });
     if (devOutbox.length > 50) devOutbox.shift();
-    console.info(`[mail:dev] to=${to} subject="${subject}"\n${textContent}\n`);
+    console.info(`[mail:dev] to=${to} subject="${subject}"${privateContent ? '' : `\n${textContent}\n`}`);
     return { delivered: false, dev: true };
   }
 
@@ -143,6 +146,10 @@ export function buildPaymentEmail({
     lines.push(`Contact person: ${contact}`);
   }
   lines.push('');
+  if (kind === 'reminder') {
+    lines.push(`${signIn} Open My entries to view the payment details and submit your proof before the deadline.`);
+    return detailsEmail(subjects[kind], lines);
+  }
   lines.push('View My entries: /player/entries');
   return { subject: subjects[kind], textContent: lines.join('\n') };
 }
@@ -172,31 +179,46 @@ export function buildNoticeEmail({
 export const formatMoney = money;
 export const formatManilaDate = date;
 
-/** Doubles partner or register-another-player invite email with one-time Accept/Decline links. Never includes documents or birthdates. */
+/** Doubles partner or register-another-player invitation. */
 export function buildInviteEmail({
   kind, inviterName, inviterTeam, inviterCity, inviteeName, tournamentName, category,
-  amount, currency, expiryText, acceptUrl, declineUrl,
+  amount, currency, expiryText,
 }) {
-  const pair = kind === 'partner' ? 'doubles partner' : 'tournament entry';
   const subject = kind === 'partner'
     ? `Doubles partner invite · ${tournamentName}`
     : `Tournament entry invite · ${tournamentName}`;
   const lines = [
-    `Hi ${inviteeName || 'player'}, ${inviterName} invited you as their ${pair} for ${tournamentName}.`,
+    kind === 'partner'
+      ? `Hi ${inviteeName || 'player'}, ${inviterName} invited you to be their doubles partner.`
+      : `Hi ${inviteeName || 'player'}, ${inviterName} invited you to confirm a tournament entry they submitted for you.`,
     '',
+    `Tournament: ${tournamentName}`,
     `Invited by: ${inviterName}${inviterTeam && inviterTeam !== 'None' ? ` (${inviterTeam})` : ''}${inviterCity ? ` · ${inviterCity}` : ''}`,
     `Category: ${categoryName(category)}`,
-    amount != null ? `Entry fee: ${money(amount, currency)}` : '',
+    ...(amount != null ? [`Entry fee: ${money(amount, currency)}`] : []),
     `${inviterName} pays the full fee.`,
-    `This invite expires: ${expiryText}. If there is no answer in time, the entry is cancelled and the slot released.`,
+    `Respond by: ${expiryText} (Manila time)`,
     '',
-    'One reminder is sent 24 hours before expiry. Use the buttons below (each link works once and requires sign-in):',
-    `Accept: ${acceptUrl}`,
-    `Decline: ${declineUrl}`,
+    `${signIn} Open My entries to accept or decline the invitation before it expires.`,
+  ];
+  return detailsEmail(subject, lines);
+}
+
+export function buildUmpireCodeEmail({ tournamentName, courtName, day, code, expiresAt, match, invitation = false }) {
+  return detailsEmail(`Umpire code · ${tournamentName}`, [
+    invitation ? 'You have an invitation to umpire this tournament.' : 'Your one-time umpire code is ready.',
     '',
-    'Or answer from My entries: /player/entries',
-  ].filter(Boolean);
-  return { subject, textContent: lines.join('\n') };
+    `Tournament: ${tournamentName}`,
+    `Court: ${courtName}`,
+    `Court day: ${day} (Manila time)`,
+    ...(match ? [`Match: ${match.round} ${match.matchNumber}`] : []),
+    `Umpire code: ${code}`,
+    `Expires: ${date(expiresAt)} (Manila time)`,
+    '',
+    invitation
+      ? `${signIn} Open Umpire to accept the invitation and enter the code on your court day.`
+      : `${signIn} Open Umpire to enter the code on your court day.`,
+  ]);
 }
 
 /** Accept / decline / expiry / cancellation notices to both sides of an invite. */
@@ -230,33 +252,23 @@ export function buildInviteNoticeEmail({ kind, event, tournamentName, playerName
 /** Tournament Player verification letters: approval with TP ID, rejection, overdue reminder. Never includes documents. */
 export function buildVerificationEmail({ kind, name, tournamentPlayerId, reasonLabel, note, count, oldestSubmittedAt, hours }) {
   if (kind === 'approved') {
-    return {
-      subject: `Tournament Player verified (${tournamentPlayerId})`,
-      textContent: [
-        `Hi ${name || 'player'}, your Tournament Player verification was approved.`,
-        '',
-        `Tournament Player ID: ${tournamentPlayerId}`,
-        '',
-        'Next step: continue your entry. Open Tournaments and pick a category to enter.',
-        '',
-        'View: /player/tournaments',
-      ].join('\n'),
-    };
+    return detailsEmail(`Tournament Player verified (${tournamentPlayerId})`, [
+      `Hi ${name || 'player'}, your Tournament Player verification was approved.`,
+      '',
+      `Tournament Player ID: ${tournamentPlayerId}`,
+      '',
+      `${signIn} Open Tournaments to choose a category and enter.`,
+    ]);
   }
   if (kind === 'rejected') {
-    return {
-      subject: 'Tournament Player verification needs correction',
-      textContent: [
-        `Hi ${name || 'player'}, your Tournament Player verification was rejected.`,
-        '',
-        reasonLabel ? `Reason: ${reasonLabel}` : '',
-        note ? `Note from the reviewer: ${note}` : '',
-        '',
-        'You can correct the issue and resubmit. Until verification is approved, tournament entry stays blocked.',
-        '',
-        'View: /player/profile',
-      ].filter(Boolean).join('\n'),
-    };
+    return detailsEmail('Tournament Player verification needs correction', [
+      `Hi ${name || 'player'}, your Tournament Player verification was rejected.`,
+      '',
+      ...(reasonLabel ? [`Reason: ${reasonLabel}`] : []),
+      ...(note ? [`Note from the reviewer: ${note}`] : []),
+      '',
+      `${signIn} Open your profile to make the corrections and resubmit your verification. You can enter tournaments once you’re approved.`,
+    ]);
   }
   if (kind === 'change_approved') {
     return {

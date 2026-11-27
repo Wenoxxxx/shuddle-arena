@@ -31,4 +31,12 @@ describe('sport helpers', () => {
     expect(isEliminationOnly('double_elimination')).toBe(true);
     expect(isEliminationOnly('round_robin')).toBe(false);
   });
+
+  it('offers one round-robin bracket format in both sports', () => {
+    for (const sport of ['badminton', 'pickleball']) {
+      const values = formatOptionsFor(sport).map(option => option.value);
+      expect(values).toContain('group_then_knockout');
+      expect(values).not.toContain('round_robin');
+    }
+  });
 });

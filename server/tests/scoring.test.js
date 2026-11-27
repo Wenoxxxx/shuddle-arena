@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   acknowledgePrompt, awardPoint, createInitialScoreState, gameWinner,
-  serviceCourt, undoPointState,
+  normalizeDoublesCourts, serviceCourt, undoPointState,
 } from '../src/services/scoring.js';
 
 const rules = { pointsPerGame: 21, winBy: 2, cap: 30, gamesPerMatch: 1, roundOverrides: [] };
@@ -98,9 +98,50 @@ describe('pure badminton scoring rules', () => {
     assert.equal(state.receiverPlayerId, 'B2');
     state = awardPoint(state, 'B', rules, 'Final');
     assert.equal(state.serverSide, 'B');
-    assert.equal(state.serverPlayerId, 'B1');
+    assert.equal(state.serverPlayerId, 'B2');
     assert.equal(serviceCourt(state), 'left');
+    assert.equal(state.receiverPlayerId, 'A1');
+
+    state = awardPoint(state, 'B', rules, 'Final');
+    assert.equal(state.serverPlayerId, 'B2');
+    assert.equal(serviceCourt(state), 'right');
     assert.equal(state.receiverPlayerId, 'A2');
+
+    state = awardPoint(state, 'A', rules, 'Final');
+    assert.equal(state.serverPlayerId, 'A2');
+    assert.equal(state.receiverPlayerId, 'B2');
+  });
+
+  it('resets service and records the winner across a three-game doubles match', () => {
+    const settings = { ...rules, gamesPerMatch: 3 };
+    let state = createInitialScoreState({
+      playersA: ['A1', 'A2'], playersB: ['B1', 'B2'], serverSide: 'B',
+      serverPlayerId: 'B2', receiverPlayerId: 'A2',
+    });
+    state = points(state, 'A', 21, settings);
+    assert.equal(state.prompt, 'next_game');
+    state = acknowledgePrompt(state);
+    assert.equal(state.currentGame, 2);
+    assert.deepEqual(state.games.at(-1), { a: 0, b: 0 });
+    assert.equal(state.serverSide, 'A');
+    assert.equal(state.serverPlayerId, state.courtSides.A.right);
+    assert.equal(state.receiverPlayerId, state.courtSides.B.right);
+    state = acknowledgePrompt(points(state, 'B', 21, settings));
+    state = points(state, 'A', 21, settings);
+    assert.equal(state.currentGame, 3);
+    assert.equal(state.matchWinnerSide, 'A');
+    assert.deepEqual(state.games, [{ a: 21, b: 0 }, { a: 0, b: 21 }, { a: 21, b: 0 }]);
+  });
+
+  it('loads and continues a saved doubles match with the old receiver positions', () => {
+    const state = createInitialScoreState({
+      playersA: ['A1', 'A2'], playersB: ['B1', 'B2'], serverSide: 'A',
+      serverPlayerId: 'A1', receiverPlayerId: 'B1',
+    });
+    const legacy = { ...state, courtSides: { ...state.courtSides, B: { left: 'B1', right: 'B2' } } };
+    assert.deepEqual(normalizeDoublesCourts(legacy), state);
+    assert.deepEqual(awardPoint(legacy, 'A', rules, 'Final'), awardPoint(state, 'A', rules, 'Final'));
+    assert.deepEqual(undoPointState(state, { action: 'point', before: JSON.stringify(legacy) }), state);
   });
 
   it('restores the prior state for undo without mutating event history', () => {

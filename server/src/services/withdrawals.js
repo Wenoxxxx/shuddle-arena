@@ -17,6 +17,7 @@ import { manilaDayKey } from './manila-time.js';
 import { afterRecalculation, categoryLabel, matchHasProgress, recalculateCategory } from './results.js';
 import { createDrawsService } from './draws.js';
 import { buildNoticeEmail, deliverTournamentEmail, formatManilaDate, formatMoney } from './tournament-mail.js';
+import { notifyUsers } from './notifications.js';
 
 export const WITHDRAWABLE_STATUSES = ['active', 'payment_submitted'];
 const WITHDRAWAL_TOURNAMENT_STATUSES = ['open', 'closed', 'ongoing', 'postponed'];
@@ -232,11 +233,13 @@ export function createWithdrawalsService(models, connection, config, { now = () 
       const { tournament, category } = await entryFacts(entry);
       const deadline = withdrawalDeadline(tournament);
       const beforeCutoff = !deadline || now() < deadline;
-      const withdrawable = WITHDRAWABLE_STATUSES.includes(entry.status) && WITHDRAWAL_TOURNAMENT_STATUSES.includes(tournament.status);
+      const schedulePublished = Boolean(tournament.schedulePublishedAt);
+      const withdrawable = WITHDRAWABLE_STATUSES.includes(entry.status) && WITHDRAWAL_TOURNAMENT_STATUSES.includes(tournament.status) && !schedulePublished;
       const pendingRequest = entry.withdrawalRequest?.status === 'pending';
       return {
         status: entry.status, refundStatus: entry.refundStatus ?? null,
         cutoff: deadline, cutoffSource: tournament.payment?.withdrawalCutoff ? 'withdrawal_cutoff' : 'tournament_start',
+        schedulePublished,
         beforeCutoff, paid: isPaid(entry), amount: entry.amount ?? 0, currency: entry.currency ?? 'PHP',
         refundPolicyText: tournament.payment?.refundPolicyText ?? '',
         drawLocked: category?.drawStatus === 'locked',
@@ -254,6 +257,7 @@ export function createWithdrawalsService(models, connection, config, { now = () 
         if (!WITHDRAWABLE_STATUSES.includes(entry.status)) fail(409, 'CONFLICT', 'Only active or payment-submitted entries can be withdrawn here');
         const facts = await entryFacts(entry, session);
         if (!WITHDRAWAL_TOURNAMENT_STATUSES.includes(facts.tournament.status)) fail(409, 'CONFLICT', 'This tournament no longer accepts withdrawals');
+        if (facts.tournament.schedulePublishedAt) fail(409, 'CONFLICT', 'The schedule is published; entries can no longer be withdrawn');
         const deadline = withdrawalDeadline(facts.tournament);
         if (deadline && now() >= deadline) {
           if (entry.withdrawalRequest?.status === 'pending') fail(409, 'CONFLICT', 'A withdrawal request is already waiting for the organizer');
@@ -519,12 +523,150 @@ export function createWithdrawalsService(models, connection, config, { now = () 
       };
     },
 
+    reopenRegistration: async (user, tournamentId, input) => reopenRegistration(user, tournamentId, input),
     postpone: async (user, tournamentId, input) => changeTournamentStatus(user, tournamentId, 'postponed', input),
     cancel: async (user, tournamentId, input) => changeTournamentStatus(user, tournamentId, 'cancelled', input),
+
+    /**
+     * Organizer cancels one category of a live tournament (e.g. insufficient entries).
+     * Live entries in the category end; paid ones join the refund queue. The draw must
+     * still be unlocked and no matches may be scheduled yet.
+     */
+    cancelCategory: async (user, tournamentId, categoryId, { reason = '', confirm = false } = {}) => {
+      const tournament = await tournamentAccess(models, user, tournamentId);
+      if (!['open', 'closed', 'ongoing'].includes(tournament.status)) {
+        fail(409, 'CONFLICT', 'Categories can only be cancelled while the tournament is live');
+      }
+      const category = await models.tournament_categories.findOne({ _id: categoryId, tournamentId: tournament._id }).lean();
+      if (!category) fail(404, 'NOT_FOUND', 'Category not found');
+      if (category.status === 'cancelled') fail(409, 'CONFLICT', 'This category is already cancelled');
+      if (category.drawStatus === 'locked') fail(409, 'CONFLICT', 'Locked draw categories cannot be cancelled');
+      const trimmed = String(reason ?? '').trim();
+      if (!trimmed) fail(422, 'VALIDATION_ERROR', 'State the reason for cancelling this category');
+      if (tournament.schedulePublishedAt && await models.matches.exists({ categoryId: category._id })) {
+        fail(409, 'CONFLICT', 'This category already has scheduled matches');
+      }
+      const paidEntries = await models.tournament_registrations.find({
+        tournamentId: tournament._id, categoryId: category._id, status: { $in: PAID_STATUSES },
+      }).lean();
+      if (!confirm) {
+        fail(409, 'CONFIRMATION_REQUIRED', `Cancelling ends every entry in this category. ${paidEntries.length} paid entr${paidEntries.length === 1 ? 'y moves' : 'ies move'} to the refund queue.`, {
+          paidEntries: paidEntries.length,
+          toRefund: paidEntries.reduce((sum, entry) => sum + Number(entry.amount ?? 0), 0),
+        });
+      }
+      const mail = mailQueue();
+      const at = now();
+      const result = await connection.transaction(async session => {
+        const updated = await models.tournament_categories.findOneAndUpdate(
+          { _id: category._id, status: { $ne: 'cancelled' }, drawStatus: { $ne: 'locked' } },
+          { $set: { status: 'cancelled', cancellationReason: trimmed, cancelledAt: at } },
+          { new: true, runValidators: true, session },
+        ).lean();
+        if (!updated) fail(409, 'CONFLICT', 'The category changed; reload and try again');
+        let refunds = 0;
+        for (const entry of paidEntries) {
+          const changed = await models.tournament_registrations.updateOne(
+            { _id: entry._id, status: entry.status },
+            { $set: {
+              status: 'cancelled', cancelledAt: at,
+              cancelReason: `Category cancelled: ${trimmed}`, refundStatus: 'refund_pending',
+            } },
+            { session },
+          );
+          if (!changed.modifiedCount) fail(409, 'CONFLICT', 'An entry changed during cancellation; retry');
+          if (await queueRefund(session, entry, { source: 'category_cancelled', reasonText: trimmed, requestedBy: user._id })) refunds += 1;
+        }
+        const unpaid = await models.tournament_registrations.updateMany(
+          { tournamentId: tournament._id, categoryId: category._id, status: { $in: UNPAID_LIVE_STATUSES } },
+          { $set: { status: 'cancelled', cancelledAt: at, cancelReason: `Category cancelled: ${trimmed}` } },
+          { session },
+        );
+        const cancelledEntries = paidEntries.length + unpaid.modifiedCount;
+        const affected = await models.tournament_registrations.find({
+          tournamentId: tournament._id, categoryId: category._id, cancelledAt: at,
+        }).select('playerIds entryCode').session(session).lean();
+        const playerIds = [...new Set(affected.flatMap(entry => entry.playerIds).map(String))];
+        await notifyAll(models, session, playerIds, {
+          tournamentId: tournament._id,
+          title: 'Category cancelled',
+          message: `${tournament.name} · ${categoryLabel(category)} was cancelled by the organizer: ${trimmed}.${refunds ? ` ${refunds} paid entr${refunds === 1 ? 'y is' : 'ies are'} queued for refund under the refund policy.` : ''}`,
+        });
+        await audit(models, session, [{
+          actorId: user._id, targetId: category._id, targetType: 'tournament_category', action: 'category_cancelled', reason: trimmed,
+          before: { status: category.status ?? 'active' },
+          after: { status: 'cancelled', cancelledEntries, refunds },
+        }]);
+        mail.add({
+          userIds: playerIds,
+          ...buildNoticeEmail({
+            subject: 'Category cancelled',
+            intro: `The organizer cancelled a category. Paid entries are queued for a refund under the refund policy; the organizer will record each refund.`,
+            tournamentName: tournament.name,
+            details: [`Category: ${categoryLabel(category)}`, `Reason: ${trimmed}`, tournament.payment?.refundPolicyText ? `Refund policy: ${tournament.payment.refundPolicyText}` : null],
+            contactPerson: tournament.contactPerson ?? {}, link: `/player/tournaments/${tournament._id}`,
+          }),
+        });
+        const regenerateDraw = Boolean(await models.matches.exists({ categoryId: category._id }).session(session));
+        return { category: updated, cancelledEntries, refunds, regenerateDraw };
+      });
+      await mail.send();
+      return { status: 'cancelled', ...result };
+    },
   };
 
   function recordAudit(user, targetId, action, before, after) {
     models.admin_audit.create([{ actorId: user._id, targetId, targetType: 'registration', action, reason: action.replaceAll('_', ' '), before: json(before), after: json(after) }]).catch(() => {});
+  }
+
+  /**
+   * Reopens entries with a new closing time on a closed tournament, or an open one whose deadline passed.
+   * Blocked once a draw is locked or the schedule is published, because new entries could not be placed.
+   */
+  async function reopenRegistration(user, tournamentId, { registrationClosesAt }) {
+    const tournament = await tournamentAccess(models, user, tournamentId);
+    const at = now();
+    const closesAt = new Date(registrationClosesAt);
+    if (!['open', 'closed'].includes(tournament.status)) {
+      fail(409, 'CONFLICT', `Registration cannot reopen on a ${tournament.status} tournament`);
+    }
+    if (tournament.status === 'open' && tournament.registrationClosesAt && at <= new Date(tournament.registrationClosesAt)) {
+      fail(409, 'CONFLICT', 'Registration is already open');
+    }
+    if (closesAt <= at) fail(422, 'VALIDATION_ERROR', 'Choose a closing time in the future');
+    if (tournament.startsAt && closesAt >= new Date(tournament.startsAt)) {
+      fail(422, 'VALIDATION_ERROR', 'Registration must close before play starts');
+    }
+    if (tournament.schedulePublishedAt) {
+      fail(409, 'SCHEDULE_PUBLISHED', 'The schedule is published, so new entries cannot be added. Postpone the tournament first.');
+    }
+    if (await models.tournament_categories.exists({ tournamentId: tournament._id, drawStatus: 'locked' })) {
+      fail(409, 'DRAW_LOCKED', 'A category draw is locked, so new entries cannot be placed in it.');
+    }
+    // registrationWindow needs an opening time that has passed; keep the original one when it has.
+    const opensAt = tournament.registrationOpensAt && new Date(tournament.registrationOpensAt) <= at
+      ? tournament.registrationOpensAt : at;
+    const updated = await connection.transaction(async session => {
+      const changed = await models.tournaments.findOneAndUpdate(
+        { _id: tournament._id, status: tournament.status, registrationClosesAt: tournament.registrationClosesAt ?? null },
+        { $set: { status: 'open', registrationOpensAt: opensAt, registrationClosesAt: closesAt } },
+        { new: true, runValidators: true, session },
+      ).lean();
+      if (!changed) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+      await audit(models, session, [{
+        actorId: user._id, targetId: tournament._id, targetType: 'tournament', action: 'tournament_registration_reopened',
+        before: { status: tournament.status, registrationClosesAt: tournament.registrationClosesAt ?? null },
+        after: { status: 'open', registrationClosesAt: closesAt },
+      }]);
+      return changed;
+    });
+    // Same audience as publishing: every player may want to enter.
+    await notifyUsers(models, { roles: 'player' }, {
+      type: 'tournament', title: 'Registration reopened',
+      message: `${tournament.name} is open for registration again until ${formatManilaDate(closesAt)} (Manila).`,
+      related: { tournamentId: tournament._id }, actionUrl: `/player/tournaments/${tournament._id}`,
+    }).catch(() => {});
+    return { status: updated.status, registrationOpensAt: updated.registrationOpensAt, registrationClosesAt: updated.registrationClosesAt };
   }
 
   /**

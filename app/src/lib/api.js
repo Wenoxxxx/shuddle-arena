@@ -37,6 +37,11 @@ export async function apiRequest(path, { method = 'GET', body, signal, contentTy
   return payload;
 }
 
+/** Message for a page whose record failed to load; a deleted record (often opened from a notification) reads as gone, not broken. */
+export function pageErrorMessage(error) {
+  return error?.status === 404 ? 'This page is no longer available.' : error?.message;
+}
+
 export const authApi = {
   googleUrl: role => `${API_URL}/auth/google${role ? `?role=${encodeURIComponent(role)}` : ''}`,
   googleStatus: () => apiRequest('/auth/google/status'),
@@ -99,6 +104,7 @@ export const courtApi = {
   setStatus: (id, body, version) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body, version }),
   update: (id, body, version) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   setRate: (id, hourlyRate, version) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate }, version }),
+  setAllRates: hourlyRate => apiRequest('/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
 
@@ -128,7 +134,10 @@ export const adminApi = {
   reportCsv: params => apiRequest(`/admin/reports?${new URLSearchParams({ ...params, format: 'csv' })}`, { blob: true }),
   staff: () => apiRequest('/admin/staff'),
   inviteStaff: body => apiRequest('/admin/staff/invite', { method: 'POST', body }),
-  oversight: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/oversight`, { method: 'POST', body }),
+  setStaffStatus: (id, body) => apiRequest(`/admin/staff/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
+  owners: () => apiRequest('/admin/owners'),
+  inviteOwner: body => apiRequest('/admin/owners/invite', { method: 'POST', body }),
+  setOwnerStatus: (id, body) => apiRequest(`/admin/owners/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
 };
 
 /** Problems queue, scoped by the server to the caller's role. */
@@ -153,14 +162,26 @@ export const tournamentApi = {
   create: body => apiRequest('/tournaments', { method: 'POST', body }),
   update: (id, body, version) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   remove: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  archive: (id, archived) => apiRequest(`/tournaments/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: { archived } }),
   publish: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'open' } }),
   close: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'closed' } }),
   categories: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`),
   addCategory: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`, { method: 'POST', body }),
   updateCategory: (id, catId, body, version) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'PATCH', body, version }),
   deleteCategory: (id, catId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'DELETE' }),
+  cancelCategory: (id, catId, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}/cancel`, { method: 'PATCH', body }),
   organizers: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers`),
   addCoManager: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/co-managers`, { method: 'POST', body: { userId } }),
+  uploadPoster: (id, file) => {
+    const form = new FormData();
+    form.append('poster', file);
+    return apiRequest(`/tournaments/${encodeURIComponent(id)}/poster`, { method: 'POST', body: form });
+  },
+  uploadPaymentQr: (id, file) => {
+    const form = new FormData();
+    form.append('qr', file);
+    return apiRequest(`/tournaments/${encodeURIComponent(id)}/payment-qr`, { method: 'POST', body: form });
+  },
   revokeOrganizer: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers/${encodeURIComponent(userId)}/revoke`, { method: 'PATCH', body: {} }),
   searchUsers: q => apiRequest(`/users/search?${new URLSearchParams({ q })}`),
 };
@@ -201,7 +222,10 @@ export const umpireManagerApi = {
   invite: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments`, { method: 'POST', body }),
   regenerate: (tournamentId, assignmentId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/regenerate`, { method: 'POST', body }),
   revoke: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/revoke`, { method: 'POST', body: {} }),
-  markCodeSent: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}/code-sent`, { method: 'POST', body: {} }),
+  removeAssignment: (tournamentId, assignmentId) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/umpire-assignments/${encodeURIComponent(assignmentId)}`, { method: 'DELETE' }),
+  assignMatch: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/umpire`, { method: 'POST', body }),
+  overrideDefault: (tournamentId, matchId, body = {}) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/default-override`, { method: 'POST', body }),
+  correctMatch: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
   matches: params => apiRequest(`/organizer/matches?${new URLSearchParams(params)}`),
 };
 
@@ -215,15 +239,19 @@ export const umpirePlayerApi = {
   coinToss: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/coin-toss`, { method: 'POST', body }),
   point: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/point`, { method: 'POST', body }),
   undo: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/undo`, { method: 'POST', body }),
-  timeout: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/timeout`, { method: 'POST', body }),
   resolvePrompt: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/prompt`, { method: 'POST', body }),
   withdraw: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/withdraw`, { method: 'POST', body }),
-  result: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),
-  correct: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/correction`, { method: 'PATCH', body }),
   retire: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/retire`, { method: 'POST', body }),
   startDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-timer`, { method: 'POST', body }),
+  arriveDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-arrived`, { method: 'POST', body }),
   finalizeDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-finalize`, { method: 'POST', body }),
   complete: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/complete`, { method: 'POST', body }),
+};
+
+/** Organizer entry and edit of a pickleball final result (pickleball has no live scoring). */
+export const pickleballResultApi = {
+  record: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),
+  edit: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/result`, { method: 'PATCH', body }),
 };
 
 export const historyApi = {
@@ -250,6 +278,7 @@ export const withdrawalApi = {
   lateEntry: (entryId, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/late-entry`, { method: 'POST', body }),
   postpone: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/postpone`, { method: 'POST', body }),
   cancelTournament: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/cancel`, { method: 'POST', body }),
+  reopenRegistration: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/reopen-registration`, { method: 'POST', body }),
 };
 
 export const refundApi = {
@@ -273,6 +302,8 @@ export const publicApi = {
 export const liveScoreApi = {
   tournament: (id, params = {}) => apiRequest(`/tournaments/${encodeURIComponent(id)}/live?${new URLSearchParams(params)}`),
   match: id => apiRequest(`/matches/${encodeURIComponent(id)}/live`),
+  pointLog: id => apiRequest(`/matches/${encodeURIComponent(id)}/point-log`),
+  streamUrl: params => `${API_URL}/live/stream?${params instanceof URLSearchParams ? params : new URLSearchParams(params)}`,
 };
 
 export const organizerPlayersApi = {
@@ -335,7 +366,7 @@ export const entryApi = {
   respondInvite: (id, action, token) => apiRequest(`/entries/${encodeURIComponent(id)}/invite`, { method: 'PATCH', body: { action, ...(token ? { token } : {}) } }),
   cancel: (id, body) => apiRequest(`/entries/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body }),
   archive: id => apiRequest(`/entries/${encodeURIComponent(id)}/archive`, { method: 'PATCH', body: {} }),
-  partnerSearch: (q, signal) => apiRequest(`/players/partner-search?${new URLSearchParams({ q })}`, { signal }),
+  partnerSearch: q => apiRequest(`/players/partner-search?${new URLSearchParams({ q })}`),
   guestCheck: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/guests/check`, { method: 'POST', body }),
   guestDocuments: entryId => apiRequest(`/entries/${encodeURIComponent(entryId)}/guests/documents`),
   uploadGuestDocument: (entryId, index, kind, file) => {

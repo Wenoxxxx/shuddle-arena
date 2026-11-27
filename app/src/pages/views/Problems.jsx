@@ -99,7 +99,7 @@ export default function ProblemsPage() {
           <SearchInput label="Search cases" placeholder="Search cases" type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} className="flex-1 basis-48 sm:max-w-xs" />
           <div className="w-44 sm:ml-auto"><FormSelect label="Filter cases" value={filter} onValueChange={value => { setFilter(value); setPage(0); }} options={[{ value: 'all', label: 'All cases' }, { value: 'open', label: 'Awaiting action' }, ...(cases.some(item => item.kind === 'refund') ? [{ value: 'refund', label: 'Refund requests' }] : []), { value: 'issue', label: 'Reported problems' }]} /></div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{loading ? <div role="status" aria-label="Loading cases" className="contents">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-3 w-24" /><Skeleton className="h-5 w-3/5" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /></CardContent></Card>)}</div> : shownCases.map(item => <Card key={`${item.kind}-${item._id}`} size="sm" className="min-w-0 transition-shadow hover:ring-brand-accent/40">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{loading ? <div role="status" aria-label="Loading cases" className="contents">{Array.from({ length: 4 }, (_, index) => <Card key={index} size="sm" aria-hidden="true"><CardContent className="space-y-3"><Skeleton className="h-3 w-24" /><Skeleton className="h-5 w-3/5" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /></CardContent></Card>)}</div> : shownCases.map(item => <Card key={`${item.kind}-${item._id}`} size="sm" className="min-w-0">
           <CardHeader>
             <CardDescription className="text-xs font-semibold uppercase tracking-wide">{problemLabel(item)}</CardDescription>
             <CardTitle className="break-words font-display text-lg">{item.kind === 'refund' ? `Booking ${item.bookingId}` : item.title}</CardTitle>
@@ -116,7 +116,7 @@ export default function ProblemsPage() {
     </Card>
     <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
       <DialogContent className="max-w-xl">
-        {selected && <form onSubmit={decide}>
+        {selected && <form onSubmit={decide} noValidate>
           <DialogHeader>
             <DialogTitle>Review {problemLabel(selected).toLowerCase()}</DialogTitle>
             <DialogDescription>Your decision and reason will be shared with the requester.</DialogDescription>

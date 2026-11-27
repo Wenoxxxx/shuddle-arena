@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, ChevronDown, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, User } from 'lucide-react';
+import { toast } from 'sonner';
 import { notificationApi } from '../../lib/api';
+import { canOpenRoute, getNotificationRoute } from '../../lib/notification-route';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 import UserAvatar from '../profile/UserAvatar';
 
 const UNREAD_POLL_MS = 60000;
 
-export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest, userId = '' }) {
+export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSidebarCollapsed, onSignOutRequest, userId = '', user = null }) {
   const navigate = useNavigate();
   const currentTournament = useCurrentTournament();
   const { theme, toggleTheme } = useSidebarTheme();
@@ -67,20 +69,26 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     finally { setLoading(false); }
   };
 
-  const openNotification = async item => {
-    if (item.actionUrl === '/player/entries' && item.related?.registrationId) {
-      setActiveMenu(null);
-      navigate(`/player/entries?entryId=${encodeURIComponent(item.related.registrationId)}`);
-    } else if (typeof item.actionUrl === 'string' && item.actionUrl.startsWith('/')) {
-      setActiveMenu(null);
-      navigate(item.actionUrl);
+  // The badge drops before the request settles; a failed write puts the notice back.
+  const markRead = async item => {
+    const readAt = new Date().toISOString();
+    setNotifications(current => current.map(entry => entry._id === item._id ? { ...entry, readAt } : entry));
+    setUnreadCount(count => Math.max(0, count - 1));
+    try { await notificationApi.markRead(item._id); }
+    catch {
+      setNotifications(current => current.map(entry => entry._id === item._id ? { ...entry, readAt: null } : entry));
+      void refreshUnread();
     }
-    if (item.readAt) return;
-    try {
-      await notificationApi.markRead(item._id);
-      setNotifications(current => current.map(entry => entry._id === item._id ? { ...entry, readAt: new Date().toISOString() } : entry));
-      setUnreadCount(count => Math.max(0, count - 1));
-    } catch (error) { setNotificationError(error.message); }
+  };
+
+  const openNotification = item => {
+    setActiveMenu(null);
+    if (!item.readAt) void markRead(item);
+    const route = getNotificationRoute(item, user);
+    if (!route) return;
+    // DashboardLayout and the API enforce access too; this replaces a silent redirect with a reason.
+    if (user && !canOpenRoute(route, user)) { toast.error('You do not have access to that page.'); return; }
+    navigate(route);
   };
 
   return (
@@ -114,7 +122,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             {activeMenu === 'notifications' && <div className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-2 text-card-foreground shadow-lg">
               <h2 className="px-2 py-2 text-sm font-semibold">Notifications</h2>
               {notificationError && <p role="alert" className="px-2 py-2 text-xs text-destructive">{notificationError}</p>}
-              {loading ? <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Loading notifications…</p> : notifications.length ? <ul className="max-h-72 overflow-y-auto divide-y divide-border">{notifications.map(item => <li key={item._id}><button type="button" onClick={() => openNotification(item)} className="w-full rounded-md px-2 py-3 text-left hover:bg-muted"><span className="flex items-center gap-2 text-sm font-medium">{!item.readAt && <span className="size-2 shrink-0 rounded-full bg-primary" />}{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.message}</span></button></li>)}</ul> : !notificationError && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
+              {loading ? <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Loading notifications…</p> : notifications.length ? <ul className="max-h-72 overflow-y-auto divide-y divide-border">{notifications.map(item => <li key={item._id}><button type="button" onClick={() => openNotification(item)} className="w-full cursor-pointer rounded-md px-2 py-3 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"><span className="flex items-center gap-2 text-sm font-medium">{!item.readAt && <span className="size-2 shrink-0 rounded-full bg-primary" />}{item.title}</span><span className="mt-1 block text-xs text-muted-foreground">{item.message}</span></button></li>)}</ul> : !notificationError && <p className="px-2 py-3 text-sm text-muted-foreground">No notifications yet.</p>}
             </div>}
           </div>
           <button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Dark mode" title={theme === 'dark' ? 'Switch to light mode (T)' : 'Switch to dark mode (T)'} onClick={toggleTheme}
