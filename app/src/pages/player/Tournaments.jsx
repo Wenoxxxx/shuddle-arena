@@ -186,7 +186,7 @@ export function PlayerTournamentDetail() {
               <p className="text-xs font-medium uppercase text-muted-foreground mb-2">Categories</p>
               <ul className="grid gap-2 md:hidden">
                 {categories.map(c => {
-                  const remaining = c.slotsRemaining ?? c.slotLimit;
+                  const remaining = availableSlots(c);
                   return (
                     <li key={c._id}>
                       <details className="group rounded-lg border border-border">
@@ -197,7 +197,7 @@ export function PlayerTournamentDetail() {
                           </span>
                           <span className="shrink-0 text-right">
                             <span className="block font-semibold tabular-nums text-foreground">₱{c.entryFee?.toLocaleString()}</span>
-                            <span className="block text-xs tabular-nums text-muted-foreground">{remaining} of {c.slotLimit} slots left</span>
+                            <span className="block text-xs tabular-nums text-muted-foreground">{availableSlotsLabel(remaining)}</span>
                           </span>
                           <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
                         </summary>
