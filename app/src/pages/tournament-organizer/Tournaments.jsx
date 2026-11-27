@@ -1176,7 +1176,6 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
   const [acting, setActing] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useTabParam('tab', 'details');
-  const [requestConfirm, confirmDialog] = useConfirm();
   const detailTabs = [
     { value: 'details', label: 'Details' },
     { value: 'categories', label: 'Categories' },
@@ -1241,6 +1240,15 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
 
   async function handleClose() {
     if (!await confirmCloseRegistration(requestConfirm, t.name)) return;
+    setActing(true);
+    try {
+      await tournamentApi.close(t._id);
+      toast.success('Registration closed');
+      onMutate();
+    } catch (e) {
+      toast.error(e.message);
+    } finally { setActing(false); }
+  }
 
   async function handleArchive() {
     if (!await requestConfirm(t.archivedAt
