@@ -199,7 +199,8 @@ export function BracketSection({ data, liveLink = false }) {
     <div className="space-y-3">
       <SpiderBracket rounds={rounds} champion={data?.knockout.champion}
         title={`${data?.tournament.name ?? ''} ${data?.category.label ?? ''}`} onSelect={match => setSelectedId(match.id)} />
-      <MatchDetail match={selected} category={data?.category.label} round={selectedRound?.name} onClose={() => setSelectedId(null)} liveLink={liveLink} />
+      <MatchDetail match={selected} category={data?.category.label} round={selectedRound?.name} onClose={() => setSelectedId(null)}
+        liveLink={liveLink && data?.tournament.sport !== 'pickleball'} />
     </div>
   );
 }

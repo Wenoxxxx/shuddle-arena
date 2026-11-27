@@ -26,6 +26,12 @@ export const entryInput = z.object({
   }
 });
 
+/** Partner search: categoryId (optional) scopes out players who cannot join that category. */
+export const partnerSearchQuery = z.object({
+  q: z.string().trim().min(1).max(100),
+  categoryId: id.optional(),
+}).strict();
+
 export const partnerResponse = z.object({
   action: z.enum(['accept', 'decline']),
   token: z.string().trim().max(500).optional(),

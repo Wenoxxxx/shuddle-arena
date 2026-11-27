@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Receipt, Upload } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -28,7 +29,7 @@ function emptyForm(players) {
 
 export default function PaymentPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
+  const goBack = useBack('/player/entries');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [form, setForm] = useState(null);
@@ -111,7 +112,7 @@ export default function PaymentPage() {
 
   return (
     <Page>
-      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate('/player/entries')}>
+      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={goBack}>
         <ArrowLeft size={14} /> Back to my entries
       </Button>
       <PageHeader

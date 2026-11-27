@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
@@ -21,6 +22,7 @@ function PlayerMatch({ match }) {
 
 export default function TournamentDraw() {
   const { id } = useParams();
+  const goBack = useBack(`/player/tournaments/${id}`);
   const [search, setSearch] = useSearchParams();
   const categoryId = search.get('categoryId') ?? '';
   const [tab, setTab] = useTabParam('tab', 'standings');
@@ -66,7 +68,7 @@ export default function TournamentDraw() {
     <Page>
       <PageHeader title={data?.tournament.name ?? 'Standings and bracket'} description={data?.category.label ?? ''} />
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <Link to={`/player/tournaments/${id}`} className="text-sm font-medium text-brand-accent hover:underline">Back to tournament</Link>
+        <button type="button" onClick={goBack} className="text-sm font-medium text-brand-accent hover:underline">Back to tournament</button>
         {categories.length > 1 && (
           <label className="grid min-w-0 gap-1 text-sm font-medium">Category
             <select className="h-10 min-w-0 max-w-full rounded-lg border border-border bg-background px-3 text-sm" value={categoryId}

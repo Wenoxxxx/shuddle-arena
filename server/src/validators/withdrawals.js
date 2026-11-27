@@ -31,6 +31,9 @@ export const postponeInput = z.object({
   endsAt: date,
   reason: text.max(500).optional(),
 }).strict();
+export const reopenRegistrationInput = z.object({
+  registrationClosesAt: date,
+}).strict();
 export const organizerCancelInput = z.object({
   reason: text.min(3).max(500),
   confirm: z.boolean().default(false),

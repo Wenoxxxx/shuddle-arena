@@ -12,7 +12,8 @@ import StatusPill from '../../components/shared/StatusPill';
 import SearchInput from '../../components/shared/SearchInput';
 import DataTable from '../../components/shared/DataTable';
 import Pager from '../../components/shared/Pager';
-import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
+import SubTabs from '../../components/shared/SubTabs';
+import { useUrlParams } from '../../hooks/use-url-params';
 import { registrationApi } from '../../lib/api';
 import { useConfirm } from '../../hooks/use-confirm';
 import { useCurrentTournament } from '../../app/current-tournament';
@@ -38,6 +39,8 @@ function fmtDate(iso) {
   return new Date(iso).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+const REGISTRATION_PARAMS = { q: '', tab: 'pending', page: 0 };
+
 export default function RegistrationsPage() {
   const navigate = useNavigate();
   const current = useCurrentTournament();
@@ -45,9 +48,7 @@ export default function RegistrationsPage() {
   const [registrations, setRegistrations] = useState(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [tab, setTab] = useTabParam('tab', 'pending');
-  const [page, setPage] = useState(0);
+  const [{ q: query, tab, page }, setParams] = useUrlParams(REGISTRATION_PARAMS);
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingPartnerCount, setPendingPartnerCount] = useState(0);
   const [hidingId, setHidingId] = useState('');
@@ -169,12 +170,12 @@ export default function RegistrationsPage() {
                   : `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}${total > (registrations?.length ?? 0) ? ` · first ${registrations?.length} of ${total} loaded` : ''}`}
               </CardDescription>
             </div>
-            <SearchInput placeholder="Search player or team" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} />
+            <SearchInput placeholder="Search player or team" value={query} onChange={e => setParams({ q: e.target.value, page: 0 })} />
           </div>
           <SubTabs
             tabs={[...TABS.map(t => ({ value: t.value, label: t.label, count: counts[t.value] ?? 0 })), { value: 'withdrawals', label: 'Withdrawals' }]}
             value={showWithdrawals ? 'withdrawals' : activeTab.value}
-            onChange={value => { setTab(value); setPage(0); }}
+            onChange={value => setParams({ tab: value, page: 0 })}
             label="Registration status"
           />
         </CardHeader>
@@ -249,8 +250,8 @@ export default function RegistrationsPage() {
                 page={safePage}
                 pageCount={pageCount}
                 label={`Page ${safePage + 1} of ${pageCount}`}
-                onPrev={() => setPage(current => Math.max(0, current - 1))}
-                onNext={() => setPage(current => Math.min(pageCount - 1, current + 1))}
+                onPrev={() => setParams(current => ({ page: Math.max(0, current.page - 1) }))}
+                onNext={() => setParams(current => ({ page: Math.min(pageCount - 1, current.page + 1) }))}
               />
             </div>
           )}
