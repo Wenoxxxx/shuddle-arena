@@ -2,7 +2,7 @@ import { canAccessOrganizer, hasRole } from './access';
 
 // Umpire notices share this organizer-only link even when they go to the invited player, who usually lacks organizer access.
 const LEGACY_UMPIRE_URL = '/organizer/matches?tab=umpires';
-// Dashboard prefix -> role DashboardLayout requires for it (superadmin opens every dashboard).
+// Dashboard prefix -> role that owns it.
 const ROUTE_ROLES = { superadmin: 'superadmin', 'court-owner': 'court_owner', staff: 'staff', organizer: 'tournament_organizer', player: 'player' };
 
 // Same-app paths only: a stored "//host" or "/\host" would leave the app.
@@ -23,8 +23,9 @@ export function getNotificationRoute(notification, user) {
   return null;
 }
 
-/** Whether `user` holds the role the route's dashboard requires, mirroring DashboardLayout. */
+/** Whether the route's dashboard belongs to one of `user`'s own roles. */
 export function canOpenRoute(route, user) {
   const role = ROUTE_ROLES[route.split(/[/?#]/)[1]];
-  return !role || hasRole(user, role) || hasRole(user, 'superadmin');
+  // Stricter than DashboardLayout on purpose: superadmin may browse every dashboard, but a notice only opens pages in the user's own role scope.
+  return !role || hasRole(user, role);
 }
