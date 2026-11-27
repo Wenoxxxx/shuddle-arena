@@ -53,7 +53,6 @@ export function readConfig(env = process.env) {
     GUEST_DOCUMENT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
     DOCUMENT_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
     DOCUMENT_MAX_BYTES: z.coerce.number().int().min(1024).max(20 * 1024 * 1024).default(5 * 1024 * 1024),
-    MAX_MANAGED_PLAYERS: z.coerce.number().int().min(1).max(100).default(10),
     EDIT_LOCK_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(300),
   }).parse({ ...env, SESSION_SECRET: sessionSecret, MONGODB_URI: mongodbUri });
   if (production && !config.COOKIE_SECURE) {

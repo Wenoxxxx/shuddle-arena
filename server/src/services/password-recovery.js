@@ -13,7 +13,7 @@ export function passwordRecovery(models, config) {
       if (!recoveryConfigured(credentials) || !await integrationEnabled(models, 'resend')) {
         fail(503, 'INTEGRATION_UNAVAILABLE', 'Password recovery is currently unavailable or under maintenance.');
       }
-      const user = await models.users.findOne({ email: req.input.email, status: 'active', managed: { $ne: true } });
+      const user = await models.users.findOne({ email: req.input.email, status: 'active' });
       if (user) {
         const recent = await models.password_resets.findOne({ userId: user._id, createdAt: { $gt: new Date(Date.now() - 60000) } });
         if (!recent) {
