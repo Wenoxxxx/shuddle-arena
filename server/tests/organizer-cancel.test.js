@@ -194,7 +194,8 @@ describe('players remove ended entries from My entries', () => {
     const blocked = await player.patch(`/api/entries/${entryId}/archive`).send({}).expect(409);
     assert.equal(blocked.body.error.code, 'REFUND_PENDING');
 
-    await models.tournament_registrations.updateOne({ _id: entryId }, { $set: { refundStatus: 'refunded' } });
+    // refundStatus is derived from the entry's refund, so record the refund decision.
+    await models.refunds.updateOne({ registrationId: entryId }, { $set: { status: 'refunded', refundedAmount: 1, decidedAt: new Date() } });
     assert.equal((await player.get('/api/entries/mine').expect(200)).body.data.find(entry => entry._id === entryId).canArchive, true);
     await player.patch(`/api/entries/${entryId}/archive`).send({}).expect(200);
     assert.equal((await player.get('/api/entries/mine').expect(200)).body.data.some(entry => entry._id === entryId), false);

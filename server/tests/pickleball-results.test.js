@@ -269,12 +269,12 @@ describe('pickleball referee flow without live scoring', () => {
 
   it('migrates matches left live by the old scoring so they can take a final result', async () => {
     const ctx = await refereeSetup();
-    // Raw writes: this is the pre-migration shape the current models refuse to write.
-    await connection.db.collection('tournaments').updateOne({ _id: ctx.tournament._id },
-      { $set: { pickleballRules: { rallyScoring: false, timeoutsPerGame: 2 } } });
-    await connection.db.collection('matches').updateOne({ _id: ctx.match._id }, { $set: {
+    // The pre-migration state: retired live rules on the tournament, and a match left live with a live score state.
+    await connection.db.collection('tournament_scoring_settings').updateOne({ tournamentId: ctx.tournament._id },
+      { $set: { rallyScoring: false, timeoutsPerGame: 2 } }, { upsert: true });
+    await models.matches.updateOne({ _id: ctx.match._id }, { $set: {
       status: 'live', score: { sets: [{ a: 4, b: 2 }] },
-      scoreState: { currentGame: 1, games: [{ a: 4, b: 2 }], serverSide: 'A', serverNumber: 1, rallyScoring: false, timeoutsUsed: { A: 1, B: 0 } },
+      scoreState: { currentGame: 1, games: [{ a: 4, b: 2 }], serverSide: 'A' },
     } });
     const live = await ctx.umpires.liveMatch(ctx.referee, ctx.match._id);
     assert.equal(live.status, 'scheduled', 'old live pickleball matches read as upcoming before the migration');
@@ -287,7 +287,9 @@ describe('pickleball referee flow without live scoring', () => {
     assert.equal(migrated.status, 'scheduled');
     assert.deepEqual(migrated.score.sets, []);
     assert.equal(migrated.scoreState, undefined);
-    assert.equal((await models.tournaments.findById(ctx.tournament._id).lean()).pickleballRules, undefined);
+    const rules = await connection.db.collection('tournament_scoring_settings').findOne({ tournamentId: ctx.tournament._id });
+    assert.equal(rules.rallyScoring, undefined);
+    assert.equal(rules.timeoutsPerGame, undefined);
 
     await ctx.service.record(ctx.manager, ctx.tournament._id, ctx.match._id, body(migrated, [{ a: 11, b: 6 }]));
     assert.equal((await reload(ctx.match._id)).status, 'completed');

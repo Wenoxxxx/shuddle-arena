@@ -82,7 +82,7 @@ describe('schedule conflicts', () => {
   it('detects shared-player overlap, insufficient rest, double-booked courts and court windows', async () => {
     const { tournament, bookingCourt, entryA, entryB } = await fixture();
     const secondEntry = await models.tournament_registrations.create({
-      tournamentId: tournament._id, playerIds: [entryA.playerIds[0]], registeredBy: entryA.playerIds[0],
+      tournamentId: tournament._id, categoryId: entryA.categoryId, playerIds: [entryA.playerIds[0]], registeredBy: entryA.playerIds[0],
       status: 'active', paymentStatus: 'paid',
     });
     const start = manilaDateTime('2027-02-01', '10:00');
