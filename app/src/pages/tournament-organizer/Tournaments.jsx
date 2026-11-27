@@ -1032,15 +1032,17 @@ function DateTimeline({ tournament: t }) {
 
   return (
     <div className="space-y-4">
-      <div className="relative h-14" role="img" aria-label={ordered.map(item => `${item.label} ${fmt(item.from)} to ${fmt(item.to)}`).join(', ')}>
+      <div className="relative mt-5 h-8" role="img" aria-label={ordered.map(item => `${item.label} ${fmt(item.from)} to ${fmt(item.to)}`).join(', ')}>
         <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
-        {windows.map((item, index) => (
-          <div key={item.key} className={`absolute h-4 rounded-sm ${item.bar}`}
-            style={{ left: `${at(item.start)}%`, width: `${Math.max(at(item.end) - at(item.start), 1.5)}%`, top: index === 0 ? 'calc(50% - 22px)' : 'calc(50% + 6px)' }} />
+        {/* Both windows share one straight lane centred on the axis; play draws last so it stays on top where they meet. */}
+        {windows.map(item => (
+          <div key={item.key} className={`absolute top-1/2 h-4 -translate-y-1/2 rounded-sm ${item.bar}`}
+            style={{ left: `${at(item.start)}%`, width: `${Math.max(at(item.end) - at(item.start), 1.5)}%` }} />
         ))}
         {now > min && now < max && (
-          <div className="absolute inset-y-0 w-px bg-foreground/60" style={{ left: `${at(now)}%` }}>
-            <span className={`absolute -top-1 whitespace-nowrap text-[11px] font-medium text-foreground ${at(now) > 85 ? 'right-1' : 'left-1'}`}>Today</span>
+          // Overhangs the lane by the same 6px top and bottom; the label sits above, clear of the bars.
+          <div className="absolute w-px bg-foreground/60" style={{ left: `${at(now)}%`, top: 'calc(50% - 14px)', bottom: 'calc(50% - 14px)' }}>
+            <span className={`absolute bottom-full mb-1 whitespace-nowrap text-[11px] font-medium leading-none text-foreground ${at(now) > 92 ? 'right-0' : at(now) < 8 ? 'left-0' : 'left-0 -translate-x-1/2'}`}>Today</span>
           </div>
         )}
       </div>
