@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { adminVerificationApi } from '../../lib/api';
 import VerificationsPage from './Verifications';
 
@@ -19,7 +20,7 @@ describe('verification queue', () => {
     const changeRequests = vi.spyOn(adminVerificationApi, 'changeRequests').mockResolvedValue({ data: [], meta: { page: 1, total: 0 } });
     vi.spyOn(adminVerificationApi, 'documents').mockResolvedValue({ data: [{ id: 'd1', kind: 'valid_id' }] });
     const decide = vi.spyOn(adminVerificationApi, 'decide').mockResolvedValue({ data: {} });
-    render(<VerificationsPage />);
+    render(<VerificationsPage />, { wrapper: MemoryRouter });
 
     expect(await screen.findByText('Juan Dela Cruz')).toBeTruthy();
     expect(screen.getByText(/Possible duplicate of Maria Santos/)).toBeTruthy();

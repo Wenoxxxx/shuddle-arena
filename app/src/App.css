@@ -206,7 +206,6 @@
   padding: 12px 16px;
 }
 .dashboard-shell [role='status']:not([data-slot]) { color: var(--muted-foreground); }
-.dark .dashboard-shell > div > :first-child p:first-child { color: #8cd797; }
 
 @media (max-width: 640px) {
   .dashboard-shell > div > * + * { margin-top: 20px; }

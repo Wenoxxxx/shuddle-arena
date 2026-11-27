@@ -42,8 +42,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   `profile_team` TEXT NULL COMMENT 'Team or club; autocomplete from existing names, new names allowed',
   `profile_team_key` VARCHAR(255) NULL COMMENT 'Normalized team key (lowercase, no accents/punctuation); null when no team',
   `profile_verification_status` ENUM('none','pending','verified','rejected') NULL COMMENT 'Tournament Player verification: none -> pending -> verified | rejected',
-  `profile_tournament_player_id` TEXT NULL COMMENT 'Unique TP-XXXXXXXX assigned on verification approval; never reused',
-  `profile_identity_key` TEXT NULL COMMENT 'Normalized last|first|birthdate; unique across verified Tournament Players',
+  `profile_tournament_player_id` VARCHAR(255) NULL COMMENT 'Unique TP-XXXXXXXX assigned on verification approval; never reused',
+  `profile_identity_key` VARCHAR(255) NULL COMMENT 'Normalized last|first|birthdate; unique across verified Tournament Players',
   `profile_verification_submitted_at` DATETIME(3) NULL,
   `profile_verification_reminder_sent_at` DATETIME(3) NULL COMMENT 'Set once the overdue reminder to Super Admins is sent',
   `profile_verification_decided_at` DATETIME(3) NULL,
@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS `users` (
   `profile_avatar_url` TEXT NULL,
   `status` ENUM('pending','active','suspended','deleted') NOT NULL,
   `email_verified_at` DATETIME(3) NULL,
+  `terms_version` TEXT NULL COMMENT 'Version of the accepted Terms of Service and Privacy Policy',
+  `terms_accepted_at` DATETIME(3) NULL COMMENT 'When the user accepted that version',
   `last_login_at` DATETIME(3) NULL,
   `request_revision` INT NULL COMMENT 'Serializes concurrent organizer requests',
   `staff_status` ENUM('invited','active','inactive','declined','revoked','expired') NULL,
@@ -75,7 +77,10 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `uq_users_google_id` (`google_id`),
   KEY `idx_users_managed_by_status` (`managed_by`, `status`),
   KEY `idx_users_staff_status` (`staff_status`),
-  KEY `idx_users_profile_team_key` (`profile_team_key`)
+  KEY `idx_users_profile_verification_status_profile_verification_s` (`profile_verification_status`, `profile_verification_submitted_at`),
+  KEY `idx_users_profile_team_key` (`profile_team_key`),
+  UNIQUE KEY `uq_users_profile_tournament_player_id` (`profile_tournament_player_id`),
+  UNIQUE KEY `uq_users_profile_identity_key` (`profile_identity_key`)
 );
 
 CREATE TABLE IF NOT EXISTS `player_documents` (
@@ -242,7 +247,7 @@ CREATE TABLE IF NOT EXISTS `courts` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `name` VARCHAR(255) NOT NULL COMMENT 'Court 01 / Court A / VIP 01',
   `court_number` TEXT NOT NULL COMMENT 'String: 01, A, VIP 01',
-  `sport` ENUM('badminton','pickleball') NULL,
+  `sport` ENUM('badminton','pickleball') NULL COMMENT 'Court sport, when assigned',
   `booking_revision` INT NULL COMMENT 'Transaction serialization counter for slot reservations',
   `type` ENUM('standard','tournament','vip') NULL,
   `description` TEXT NULL COMMENT 'Court details shown to staff and players',

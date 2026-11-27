@@ -141,8 +141,8 @@ function PasswordCard() {
 const THEME_PREVIEWS = [
   { value: 'light', label: 'Light', hint: 'Bright surfaces for daytime and the arena floor.', icon: Sun,
     colors: { page: '#f7f8f4', side: '#eef3ed', card: '#ffffff', line: '#dfe7dc', ink: '#0c6017', soft: '#cfe3d1' } },
-  { value: 'dark', label: 'Dark', hint: 'Low-glare greens for night matches.', icon: Moon,
-    colors: { page: '#101a13', side: '#0c140f', card: '#172219', line: '#26382b', ink: '#8cd797', soft: '#2c4733' } },
+  { value: 'dark', label: 'Dark', hint: 'Soft black and low glare for night matches.', icon: Moon,
+    colors: { page: '#141515', side: '#1e1f1f', card: '#1c1d1d', line: '#333434', ink: '#8fc79a', soft: '#34503b' } },
 ];
 
 /** A small drawing of the dashboard in one theme: sidebar, stat row and a bar chart. */

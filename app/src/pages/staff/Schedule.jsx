@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import Calendar from 'react-calendar';
-import { Activity, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock3, UserCheck } from 'lucide-react';
+import { Activity, CalendarDays, CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Clock3, UserCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -12,10 +12,11 @@ import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { useIntegrationStatus } from '../../lib/use-integration-status';
-import { dateKey, formatScheduleDate } from '../../lib/calendar-date';
+import { clock12, dateKey, formatScheduleDate } from '../../lib/calendar-date';
 import { courtOpenAt, isBookableCourt } from '../../lib/court-status';
 import { bookingTone } from '../../lib/booking-colors';
 import { CheckInsBoard } from './CheckIns';
+import { CancellationsBoard } from './Cancellations';
 import '../../components/shared/court-calendar.css';
 
 const OPEN_HOUR = 8;
@@ -44,7 +45,7 @@ const levels = {
 const statusStyles = {
   pending: 'bg-amber-100 text-amber-700',
   confirmed: 'bg-brand-accent text-white',
-  checked_in: 'bg-green-700 text-white',
+  checked_in: 'bg-brand-accent text-white',
   completed: 'bg-gray-200 text-gray-500',
   no_show: 'bg-red-100 text-red-700',
 };
@@ -88,10 +89,10 @@ export default function SchedulePage() {
       <PageHeader title="Check-in & Schedules" description="Arrival queue, daily grid, and walk-ins in one place." />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         {/* Segmented switch: the green block slides under the active view. */}
-        <div className="relative grid w-full grid-cols-2 rounded-lg border border-border bg-muted p-1 sm:w-[320px]" role="tablist" aria-label="Schedule views">
-          <span aria-hidden="true" className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-[4px] bg-brand-accent transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
-            style={{ transform: tab === 'schedule' ? 'translateX(100%)' : 'translateX(0)' }} />
-          {[['check-ins', 'Check-ins', UserCheck], ['schedule', 'Schedule', CalendarDays]].map(([value, label, Icon]) => (
+        <div className="relative grid w-full grid-cols-3 rounded-lg border border-border bg-muted p-1 sm:w-[480px]" role="tablist" aria-label="Schedule views">
+          <span aria-hidden="true" className="absolute inset-y-1 left-1 w-[calc((100%-8px)/3)] rounded-[4px] bg-brand-accent transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
+            style={{ transform: `translateX(${['check-ins', 'schedule', 'cancellations'].indexOf(tab) * 100}%)` }} />
+          {[['check-ins', 'Check-ins', UserCheck], ['schedule', 'Schedule', CalendarDays], ['cancellations', 'Cancelled', CalendarX2]].map(([value, label, Icon]) => (
             <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => { setTab(value); if (value === 'schedule') reload(); }}
               className={`relative z-[1] inline-flex h-9 items-center justify-center gap-2 rounded-[4px] text-xs font-medium uppercase tracking-[.04em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tab === value ? 'text-white' : 'text-muted-foreground hover:text-foreground'}`}>
               <Icon size={15} aria-hidden="true" />{label}
@@ -110,7 +111,7 @@ export default function SchedulePage() {
         </div> : null}
       </div>
 
-      {tab === 'check-ins' ? <CheckInsBoard onChanged={reload} /> : <>
+      {tab === 'check-ins' ? <CheckInsBoard onChanged={reload} /> : tab === 'cancellations' ? <CancellationsBoard /> : <>
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard title="Bookings" value={String(live.length)} icon={CalendarDays} accent="blue" trendLabel={formatScheduleDate(day)} />
         <StatCard title="Booked hours" value={`${bookedHours}h`} icon={Clock3} accent="green" trendLabel={`of ${capacityHours}h capacity`} />
@@ -154,20 +155,20 @@ export default function SchedulePage() {
               : courts.error ? <p role="alert" className="text-sm text-destructive">Could not load courts: {courts.error}</p>
               : courts.data.length === 0 ? <p className="text-sm text-muted-foreground">No courts are set up yet.</p>
               : <div className="overflow-x-auto">
-                <div className="min-w-[560px]">
-                  <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: `70px repeat(${courts.data.length}, minmax(0, 1fr))` }}>
+                <div style={{ minWidth: `${Math.max(35, 5 + courts.data.length * 9)}rem` }}>
+                  <div className="grid gap-2 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" style={{ gridTemplateColumns: `5rem repeat(${courts.data.length}, minmax(0, 1fr))` }}>
                     <span>Time</span>
                     {courts.data.map(court => <span key={court._id} className="flex min-w-0 items-center justify-between gap-1">
                       <span className="min-w-0 truncate">
                         {court.name}
-                        <span className="block truncate text-[10px] font-medium normal-case tracking-normal text-muted-foreground">{court.openTime ?? '08:00'}–{court.closeTime ?? '22:00'}</span>
+                        <span className="block truncate text-[10px] font-medium normal-case tracking-normal text-muted-foreground">{clock12(court.openTime ?? '08:00')}–{clock12(court.closeTime ?? '22:00')}</span>
                       </span>
                       <button type="button" aria-label={`Edit hours for ${court.name}`} onClick={() => setHoursCourt(court)} className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-brand-accent"><Clock3 size={13} /></button>
                     </span>)}
                   </div>
-                  <div className="grid gap-2" style={{ gridTemplateColumns: `70px repeat(${courts.data.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
+                  <div className="grid gap-2" style={{ gridTemplateColumns: `5rem repeat(${courts.data.length}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${hours.length}, 54px)` }}>
                     {hours.map((hour, index) => (
-                      <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center font-display text-sm font-medium tabular-nums text-muted-foreground">{`${String(hour).padStart(2, '0')}:00`}</span>
+                      <span key={hour} style={{ gridRow: index + 1 }} className="flex items-center whitespace-nowrap font-display text-sm font-medium tabular-nums text-muted-foreground">{clock12(`${hour}:00`)}</span>
                     ))}
                     {courts.data.map((court, courtIndex) => hours.map((hour, hourIndex) => {
                       const cellStart = hourStart(day, hour).getTime();

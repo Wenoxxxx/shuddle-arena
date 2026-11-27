@@ -1,14 +1,15 @@
 const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 
 /** Send JSON with the session cookie; reject unsuccessful responses. */
-export async function apiRequest(path, { method = 'GET', body, signal, contentType = 'application/json', blob = false } = {}) {
+export async function apiRequest(path, { method = 'GET', body, signal, contentType = 'application/json', blob = false, version } = {}) {
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   const headers = method === 'GET'
     ? { Accept: 'application/json' }
     : { Accept: 'application/json', ...(isFormData ? {} : { 'Content-Type': contentType }) };
   const response = await fetch(`${API_URL}${path}`, {
     method, credentials: 'include', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
-    headers,
+    // The updatedAt the editor loaded; the API rejects the write when the record changed since.
+    headers: version ? { ...headers, 'X-Record-Version': version } : headers,
     ...(method === 'GET' ? {} : { body: body instanceof Blob || isFormData ? body : JSON.stringify(body ?? {}) }),
   });
   if (response.status === 204) return null;
@@ -76,12 +77,17 @@ export const driveApi = {
   saveReport: (filename, type, pdf) => apiRequest(`/drive/reports?${new URLSearchParams({ filename, type })}`, { method: 'POST', body: pdf, contentType: 'application/pdf' }),
 };
 
+export const staffReportApi = {
+  path: (type, params) => `/staff/reports/${type}?${new URLSearchParams(params)}`,
+  csv: (type, params) => apiRequest(staffReportApi.path(type, { ...params, format: 'csv' }), { blob: true }),
+};
+
 export const bookingApi = {
   summary: month => apiRequest(`/bookings/summary?month=${month}`),
   walkIn: body => apiRequest('/bookings/walk-in', { method: 'POST', body }),
   confirmPayment: id => apiRequest(`/bookings/${encodeURIComponent(id)}/payment/confirm`, { method: 'POST', body: {} }),
   setColor: (id, color) => apiRequest(`/bookings/${encodeURIComponent(id)}/color`, { method: 'PATCH', body: { color } }),
-  reschedule: (id, body) => apiRequest(`/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  reschedule: (id, body, version) => apiRequest(`/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   cancel: (id, reason) => apiRequest(`/bookings/${encodeURIComponent(id)}/cancel`, { method: 'PATCH', body: { reason } }),
 };
 
@@ -89,10 +95,10 @@ export const courtApi = {
   list: () => apiRequest('/courts/all'),
   create: body => apiRequest('/courts', { method: 'POST', body }),
   add: () => apiRequest('/courts/auto-number', { method: 'POST', body: {} }),
-  setHours: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/hours`, { method: 'PATCH', body }),
-  setStatus: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body }),
-  update: (id, body) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
-  setRate: (id, hourlyRate) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate } }),
+  setHours: (id, body, version) => apiRequest(`/courts/${encodeURIComponent(id)}/hours`, { method: 'PATCH', body, version }),
+  setStatus: (id, body, version) => apiRequest(`/courts/${encodeURIComponent(id)}/status`, { method: 'PATCH', body, version }),
+  update: (id, body, version) => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
+  setRate: (id, hourlyRate, version) => apiRequest(`/courts/${encodeURIComponent(id)}/rate`, { method: 'PATCH', body: { hourlyRate }, version }),
   setAllRates: hourlyRate => apiRequest('/courts/rates', { method: 'PATCH', body: { hourlyRate } }),
   remove: id => apiRequest(`/courts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
@@ -109,7 +115,7 @@ export const leafletApi = {
 export const adminApi = {
   users: (page = 1, limit = 10) => apiRequest(`/admin/users?page=${page}&limit=${limit}`),
   userStats: () => apiRequest('/admin/users/stats'),
-  updateUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  updateUser: (id, body, version) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   deleteUser: (id, body) => apiRequest(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE', body }),
   audit: (params = {}) => apiRequest(`/admin/audit?${new URLSearchParams({ limit: 25, ...params })}`),
   tournaments: (params = {}) => apiRequest(`/admin/tournaments?${new URLSearchParams(params)}`),
@@ -144,13 +150,13 @@ export const tournamentApi = {
   setCurrent: tournamentId => apiRequest('/organizer/current-tournament', { method: 'PATCH', body: { tournamentId } }),
   get: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`),
   create: body => apiRequest('/tournaments', { method: 'POST', body }),
-  update: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  update: (id, body, version) => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body, version }),
   remove: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   publish: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'open' } }),
   close: id => apiRequest(`/tournaments/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'closed' } }),
   categories: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`),
   addCategory: (id, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories`, { method: 'POST', body }),
-  updateCategory: (id, catId, body) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'PATCH', body }),
+  updateCategory: (id, catId, body, version) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'PATCH', body, version }),
   deleteCategory: (id, catId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/categories/${encodeURIComponent(catId)}`, { method: 'DELETE' }),
   organizers: id => apiRequest(`/tournaments/${encodeURIComponent(id)}/organizers`),
   addCoManager: (id, userId) => apiRequest(`/tournaments/${encodeURIComponent(id)}/co-managers`, { method: 'POST', body: { userId } }),

@@ -9,7 +9,8 @@ import './court-calendar.css';
 // Values are plain YYYY-MM-DD; parse at local midnight so the day never shifts by timezone.
 // A YYYY-MM month key means its first day.
 const dayOf = date => new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00`);
-const longDay = date => dayOf(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+// A birthdate's weekday is noise, and dropping it fits half-width phone fields.
+const longDay = (date, weekday) => dayOf(date).toLocaleDateString(undefined, { ...(weekday && { weekday: 'short' }), month: 'short', day: 'numeric', year: 'numeric' });
 const longMonth = month => dayOf(month).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
 /**
@@ -22,7 +23,7 @@ export default function DatePicker({ id, value, min, max, onChange, placeholder 
   const byMonth = mode === 'month';
   const keyOf = date => (byMonth ? dateKey(date).slice(0, 7) : dateKey(date));
   const today = keyOf(new Date());
-  const shown = value && (byMonth ? longMonth(value) : longDay(value));
+  const shown = value && (byMonth ? longMonth(value) : longDay(value, startView !== 'decade'));
   const pick = next => { onChange(next); setOpen(false); };
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger render={<Button id={id} type="button" aria-label={label && `${label}: ${shown || placeholder}`} variant="outline" className="h-10 w-full justify-start px-3 font-normal data-[popup-open]:border-brand-accent/60 data-[popup-open]:ring-3 data-[popup-open]:ring-brand-accent/20" />}>

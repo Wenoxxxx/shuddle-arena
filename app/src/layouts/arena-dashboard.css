@@ -13,6 +13,7 @@
   --arena-tile: color-mix(in srgb, var(--color-brand-accent) 6%, var(--color-brand-bg));
   --arena-ink: var(--color-brand-accent);
   --arena-ease: cubic-bezier(.16, 1, .3, 1);
+  --chart-bookings: #6fbf73;
   --dashboard-payment-paid: #0c6017;
   --dashboard-payment-verify: #4f9d58;
   --dashboard-payment-unpaid: #b5dcb9;
@@ -36,22 +37,23 @@
   font-family: var(--font-sans);
 }
 .dark .arena-dash {
-  --arena-line: rgb(140 215 151 / 20%);
-  --arena-tile: #1a2a1f;
-  --arena-ink: #8cd797;
-  --dashboard-payment-paid: #4f9d58;
-  --dashboard-payment-verify: #8cd797;
-  --dashboard-payment-unpaid: #cbe8ce;
+  --arena-line: rgb(255 255 255 / 10%);
+  --arena-tile: #232424;
+  --arena-ink: #8fc79a;
+  --chart-bookings: #3f7a4c;
+  --dashboard-payment-paid: #57966a;
+  --dashboard-payment-verify: #8fc79a;
+  --dashboard-payment-unpaid: #c9d6cc;
   --payment-paid: #00833c;
   --payment-pending: #c98500;
   --payment-unpaid: #d93c4c;
   --payment-refunded: #3987e5;
   --payment-partially-refunded: #d55181;
   --background: var(--color-brand-bg);
-  --card: #172219;
-  --muted: #1f2f23;
-  --input: rgb(140 215 151 / 26%);
-  --ring: #8cd797;
+  --card: #1c1d1d;
+  --muted: #252626;
+  --input: rgb(255 255 255 / 16%);
+  --ring: #8fc79a;
 }
 /* Dialogs and popovers portal to <body>; give them the same fonts and corners. */
 html:has(.arena-dash) {
@@ -74,6 +76,7 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
 }
 /* Page titles: green and semibold. */
 .arena-dash h1 { font-family: var(--font-display); font-weight: 600; letter-spacing: -.025em; color: var(--arena-ink); }
+.dark .arena-dash h1 { color: var(--foreground); }
 
 /* 1. Shell: flat brand background, no floating frame. */
 .arena-dash,
@@ -100,26 +103,29 @@ html:has(.arena-dash) :is([data-slot='dialog-content'], [data-slot='sheet-conten
 }
 .arena-dash header :is(button, button > span:first-child) { border-radius: var(--arena-control-radius); }
 .arena-dash header [aria-label='Notifications'] > span { border-radius: 50%; }
-.arena-dash header [aria-label='Account menu'] { border-color: var(--arena-line); }
-.arena-dash header [aria-label='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
+.arena-dash header [aria-label^='Account menu'] { border-color: var(--arena-line); }
+.arena-dash header [aria-label^='Account menu'] > span:first-child { background: var(--color-brand-accent); color: #fff; }
 
-/* 3. Sidebar: same background as the content, one hairline, green only for the active page. */
+/* 3. Sidebar: muted gray panel, one hairline, solid green only for the active page. */
 .arena-dash .sv1 {
-  border: 1px solid var(--arena-line);
+  border: 1px solid var(--border);
   border-radius: var(--arena-surface-radius);
-  background: var(--color-brand-bg);
   box-shadow: none;
+  /* Row colors are tuned to stay readable on the gray. */
+  background: #e7e8e7;
+  --muted: #d8dad8;
+  --border: #cbcecb;
+  --color-brand-text-mute: #4b504c;
 }
-.arena-dash .sv1-pill { background: var(--color-brand-accent); border-radius: var(--arena-control-radius); }
-.arena-dash .sv1-pill > span { display: none; }
-.arena-dash .sv1-ghost { background: var(--arena-tile); border-radius: var(--arena-control-radius); }
-/* .sv1 prefix keeps these controls at 4px over their rounded-lg classes. The profile avatar stays round. */
-.arena-dash .sv1 :is(.sv1-item, [aria-haspopup='menu']) { border-radius: var(--arena-control-radius); }
-.arena-dash .sv1-item[aria-current='page'],
-.arena-dash .sv1-item[aria-current='page'] svg { color: #fff; }
-.arena-dash .sv1-group-label { letter-spacing: .06em; }
-.arena-dash .sv1 kbd { border-radius: 3px; }
-.arena-dash .sv1 [data-badge] .rounded-full { border-radius: var(--arena-control-radius); }
+.dark .arena-dash .sv1 {
+  background: #1e1f1f;
+  --muted: #2b2c2c;
+  --border: rgb(255 255 255 / 10%);
+  --color-brand-text-mute: #b3b7b5;
+}
+.arena-dash .sv1 .sv1-tip::after { background: #050505; }
+/* .sv1 prefix beats the menu button's own rounded-lg class. The profile avatar stays round. */
+.arena-dash .sv1 [aria-haspopup='menu'] { border-radius: var(--arena-control-radius); }
 .arena-dash .sv1-profile-avatar { background: var(--color-brand-accent); }
 .arena-dash .sv1 [role='menu'] { border-radius: var(--arena-inner-radius); }
 .dark .arena-dash .sv1 [role='menu'] { background: var(--card); }
@@ -239,6 +245,7 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 }
 .arena-dash [data-slot='button'][data-variant='default'] { background: var(--color-brand-accent); color: #fff; }
 .arena-dash [data-slot='button'][data-variant='default']:hover { background: #094d12; }
+.dark .arena-dash [data-slot='button'][data-variant='default']:hover { background: #276b35; }
 .arena-dash [data-slot='button'][data-variant='outline'] { border-color: var(--arena-line); }
 
 /* 7. Tables: tinted head with small uppercase labels, quiet row hover. */
@@ -247,7 +254,8 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 .arena-dash tbody tr:hover { background: color-mix(in srgb, var(--arena-tile) 70%, transparent); }
 
 /* Dark: green text uses the light ink, as on the landing page. */
-.dark .arena-dash :is(.text-brand-accent, .admin-dashboard-link) { color: var(--arena-ink); }
+/* html scope also reaches dialogs portalled to <body>. */
+html.dark:has(.arena-dash) :is(.text-brand-accent:not(h1, .stat-card-value), .text-primary, .hover\:text-brand-accent:hover, .admin-dashboard-link) { color: var(--arena-ink); }
 
 .collection-view-toggle {
   position: relative;
@@ -339,9 +347,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   .arena-dash .card-collection > [data-slot='card']:nth-child(n + 4) { animation-delay: 105ms; }
 
   .collection-view-toggle::before { transition: translate .24s var(--arena-ease); }
-
-  .arena-dash .dashboard-overview .admin-dashboard-link svg { transition: translate .24s var(--arena-ease); }
-  .arena-dash .dashboard-overview .admin-dashboard-link:focus-visible svg { translate: 2px -2px; }
 }
 
 @keyframes dashboard-rise {
@@ -416,11 +421,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 .arena-dash .card-collection > [data-slot='card']:focus-within,
 .arena-dash .dashboard-overview a:focus-visible > .stat-card { border-color: var(--arena-ink); }
 
-@media (hover: hover) and (pointer: fine) {
-  @media (prefers-reduced-motion: no-preference) {
-    .arena-dash .dashboard-overview .admin-dashboard-link:hover svg { translate: 2px -2px; }
-  }
-}
 
 
 /* ─── Enhanced Animations & Interactions ──────────────────────────────── */
@@ -684,7 +684,6 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 .arena-dash :focus-visible {
   outline: 2px solid var(--color-brand-accent);
   outline-offset: 2px;
-  border-radius: var(--arena-control-radius);
 }
 
 /* Countdown badge shimmer */
@@ -977,6 +976,14 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   border-color: color-mix(in srgb, var(--arena-ink) 28%, transparent);
   background: linear-gradient(150deg, color-mix(in srgb, var(--arena-ink) 16%, var(--card)), color-mix(in srgb, var(--card) 88%, transparent));
 }
+/* Status cards: white to a hint of the button green. Opaque, so the glass blur would only cost paint time. */
+.arena-dash .glass-card.card-tint {
+  border-color: color-mix(in srgb, var(--arena-ink) 16%, transparent);
+  background: linear-gradient(135deg, var(--card) 35%, color-mix(in srgb, var(--color-brand-accent) 16%, var(--card)));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dark .arena-dash .glass-card.card-tint { background: linear-gradient(135deg, var(--card) 35%, color-mix(in srgb, var(--color-brand-accent) 32%, var(--card))); }
 .arena-dash .glass-card:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--arena-ink) 45%, transparent), 0 12px 32px -12px rgb(18 47 32 / 14%); }
 
 /* Page entrance: stagger via --reveal-index, transform + opacity only. */
@@ -1079,6 +1086,13 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
 
 /* Visible focus everywhere on dashboards. */
 .arena-dash :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--arena-ink); outline-offset: 2px; }
+/* Fields already have a border, so focus is that border plus one soft halo instead of a second hard outline. */
+.arena-dash :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea, [data-slot='select-trigger']):focus-visible {
+  border-color: var(--arena-ink);
+  outline: 3px solid color-mix(in srgb, var(--arena-ink) 20%, transparent);
+  outline-offset: 0;
+  box-shadow: none;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .arena-dash .reveal, .arena-dash .route-fade, .arena-dash .cross-fade { animation: none; }
@@ -1086,4 +1100,86 @@ html:has(.arena-dash) :is([data-slot='tabs-list'], [data-slot='button'], [role='
   .arena-dash .donut-arc, .arena-dash .bar-fill, .arena-dash .pill-tabs .pill-indicator,
   .arena-dash .stat-badge { transition: none; }
   .arena-dash .stat-badge { animation: none; }
+}
+
+/* Dark: the photo and solid green panels go neutral; green stays on their actions. */
+.dark .arena-dash [data-page-header][data-overview] { background: #1c1d1d; }
+.dark .arena-dash [data-overview]::before {
+  background: linear-gradient(100deg, #1c1d1d 3%, rgb(28 29 29 / 92%) 35%, rgb(20 21 21 / 60%) 76%, rgb(20 21 21 / 78%)),
+              url('../assets/img/sa-bg.png') center 52% / cover;
+}
+.dark .arena-dash .dashboard-shell [data-overview] :is(h1, label) { color: #f2f4f3; }
+.dark .arena-dash .dashboard-shell [data-overview] h1 + p { color: #c4c8c6; }
+.dark .arena-dash :is([data-overview] > div:last-child > a, .match-empty a) { background: var(--color-brand-accent); color: #f2f4f3; }
+.dark .arena-dash [data-overview] > div:last-child > a:hover { background: #276b35; }
+.dark .arena-dash .card-collection[data-view='grid'] .court-booking-card [data-slot='card-header'] { background: linear-gradient(110deg, #222323, #2c2f2d); }
+.dark .arena-dash .card-collection[data-view='grid'] .court-booking-card [data-slot='card-header']::after { color: rgb(143 199 154 / 24%); }
+.dark .arena-dash .match-schedule-heading { background: #252626; color: var(--foreground); }
+.dark .arena-dash .match-empty {
+  background: linear-gradient(90deg, #1c1d1d 5%, rgb(28 29 29 / 92%) 48%, rgb(28 29 29 / 70%)), url('../assets/img/sa-bg.png') center / cover;
+  color: #c4c8c6;
+}
+.dark .arena-dash .match-empty h2 { color: #f2f4f3; }
+
+/* ── Player on phones: bottom tabs, thumb-sized controls, tighter cards, bottom-sheet dialogs ── */
+.mobile-tab-bar {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  flex: none;
+  padding: .25rem .25rem max(.25rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--arena-line);
+  background: var(--card);
+}
+@media (min-width: 1024px) { .mobile-tab-bar { display: none; } }
+.mobile-tab-bar a {
+  display: grid;
+  flex: 1 1 0;
+  justify-items: center;
+  align-content: center;
+  gap: .2rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  border-radius: var(--arena-control-radius);
+  color: var(--color-brand-text-mute);
+  font-size: .6875rem;
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile-tab-bar a.active { background: var(--arena-tile); color: var(--arena-ink); font-weight: 600; }
+.mobile-tab-bar a:active svg { scale: .9; }
+
+@media (max-width: 639px) {
+  .arena-dash[data-role='player'] .dashboard-shell { scrollbar-gutter: auto; }
+  .arena-dash[data-role='player'] .dashboard-shell > .route-fade { padding-top: 1rem; }
+  .arena-dash[data-role='player'] .dashboard-shell h1 { font-size: 26px; }
+  .arena-dash[data-role='player'] .page-header-actions > a { flex: 1; min-height: 2.75rem; }
+  /* The theme switch also lives in Settings; phones need the room for search. */
+  .arena-dash[data-role='player'] header [role='switch'] { display: none; }
+  /* One column either way, so the grid/list switch has nothing to change. */
+  .arena-dash[data-role='player'] .collection-view-toggle { display: none; }
+  .arena-dash[data-role='player'] main [data-slot='button']:not([data-variant='link'], [class*='min-h-']) { min-width: 2.5rem; min-height: 2.75rem; }
+  .arena-dash[data-role='player'] header button { min-width: 2.5rem; min-height: 2.5rem; }
+  .arena-dash[data-role='player'] main :is([data-slot='select-trigger'], select, input:not([type='checkbox'], [type='radio'])) { min-height: 2.75rem; }
+  /* iOS zooms the page when a focused field is under 16px. */
+  .arena-dash[data-role='player'] :is(select, textarea, input:not([type='checkbox'], [type='radio'])),
+  html:has(.arena-dash[data-role='player']) [data-slot='dialog-content'] :is(select, textarea, input:not([type='checkbox'], [type='radio'])) { font-size: 16px; }
+
+  .arena-dash[data-role='player'] [data-slot='card'].stat-card { gap: .25rem; padding: .75rem; }
+  .arena-dash[data-role='player'] .stat-card-label { font-size: 12px; letter-spacing: 0; text-transform: none; }
+  .arena-dash[data-role='player'] .stat-card .stat-badge { width: 1.75rem; height: 1.75rem; animation: none; }
+
+  html:has(.arena-dash[data-role='player']) [data-slot='dialog-content'] {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 90dvh;
+    margin: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 16px 16px 0 0;
+  }
+  html:has(.arena-dash[data-role='player']) [data-slot='dialog-content'] [data-slot='button']:not([data-size^='icon']) { min-height: 2.75rem; }
+}
+@media (max-width: 359px) {
+  .arena-dash[data-role='player'] .stat-card .stat-badge { display: none; }
 }

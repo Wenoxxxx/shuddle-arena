@@ -77,4 +77,22 @@ describe('player organizer page', () => {
     await waitFor(() => expect(mocks.apiRequest).toHaveBeenCalledWith('/organizer/sport', { method: 'PATCH', body: { sport: 'pickleball' } }));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
   });
+
+  it('redeems a pasted six-digit code and shows a failed redeem', async () => {
+    requests([]);
+    renderPage();
+    const submit = screen.getByRole('button', { name: 'Redeem code' });
+    expect(submit.disabled).toBe(true);
+    fireEvent.paste(screen.getByLabelText('Invite code'), { clipboardData: { getData: () => '482 916' } });
+    expect(submit.disabled).toBe(false);
+
+    mocks.apiRequest.mockRejectedValueOnce(new Error('Invite expired'));
+    fireEvent.click(submit);
+    expect((await screen.findByRole('alert')).textContent).toBe('Invite expired');
+    await waitFor(() => expect(submit.disabled).toBe(false));
+
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith('/organizer/dashboard', { replace: true }));
+    expect(mocks.apiRequest).toHaveBeenLastCalledWith('/invites/redeem', { method: 'POST', body: { code: '482916' } });
+  });
 });

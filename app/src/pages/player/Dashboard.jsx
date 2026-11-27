@@ -84,37 +84,37 @@ export default function Dashboard() {
       <PageHeader overview
         title={`Ready to play, ${playerName(currentUser.profile)}?`}
         description="Your next tournament match, entries that need you, and your record."
-        actions={<Link to="/player/book" className="inline-flex min-h-9 items-center rounded-lg bg-brand-accent px-3 text-sm font-medium text-white hover:bg-[#094d12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Book a court</Link>}
+        actions={<Link to="/player/book" className="inline-flex min-h-9 items-center justify-center rounded-lg bg-brand-accent px-3 text-sm font-medium text-white hover:bg-[#094d12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Book a court</Link>}
       />
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
-      {skeleton ? <div className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Loading player statistics">{['Active entries', 'Tournaments joined', 'Matches won', 'Matches lost'].map(title => <StatSkeleton key={title} title={title} icon={Trophy} />)}</div>
+      {skeleton ? <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Loading player statistics">{['Active entries', 'Tournaments joined', 'Matches won', 'Matches lost'].map(title => <StatSkeleton key={title} title={title} icon={Trophy} />)}</div>
         : !state.loading ? (
         <>
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-label="Player statistics">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Player statistics">
             <StatCard title="Active entries" value={String(activeEntries)} icon={ClipboardList} revealIndex={0} />
             <StatCard title="Tournaments joined" value={String(state.summary?.tournaments ?? 0)} icon={Trophy} revealIndex={1} />
             <StatCard title="Matches won" value={String(state.summary?.wins ?? 0)} icon={Swords} accent="green" revealIndex={2} />
             <StatCard title="Matches lost" value={String(state.summary?.losses ?? 0)} icon={Swords} accent="red" revealIndex={3} />
           </div>
-          <div className="grid items-start gap-4 xl:grid-cols-3">
+          <div className="grid gap-4 xl:grid-cols-3">
             <SectionCard title="Next match" viewAll={{ to: '/player/matches', label: 'Matches' }} revealIndex={4}>
               {state.next ? (
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="flex min-w-0 items-start gap-3 max-sm:flex-wrap">
                   <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-accent/10 text-brand-accent"><CalendarDays size={17} /></div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-foreground" title={state.next.tournament}>{state.next.tournament}</p>
+                  <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-3rem)]">
+                    <p className="line-clamp-2 text-sm font-semibold text-foreground sm:line-clamp-1" title={state.next.tournament}>{state.next.tournament}</p>
                     <p className="break-words text-sm text-muted-foreground">vs {state.next.opponent.join(' / ') || 'opponent to be decided'} · {state.next.opponentTeam}</p>
                     <p className="text-xs text-muted-foreground">{state.next.court} · {manila(state.next.scheduledAt)} (Manila)</p>
                   </div>
                   {countdown && (
-                    <span className="live-pulse inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-accent/10 px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-accent">
+                    <span className="live-pulse inline-flex shrink-0 max-sm:ml-12 items-center gap-1.5 rounded-full bg-brand-accent/10 px-2.5 py-1 text-xs font-semibold tabular-nums text-brand-accent">
                       <Clock size={13} aria-hidden="true" /> {countdown}
                     </span>
                   )}
                 </div>
               ) : <EmptyState icon={CalendarDays} title="No upcoming tournament match." action={{ to: '/player/tournaments', label: 'Browse tournaments' }} />}
             </SectionCard>
-            <SectionCard title="Record" viewAll={{ to: '/player/history?tab=record', label: 'Full record' }} revealIndex={5}>
+            <SectionCard title="Record" viewAll={{ to: '/player/history?tab=record', label: 'Full record' }} revealIndex={5} className="max-md:hidden">
               {wins + losses === 0 ? <EmptyState icon={Trophy} title="Your match record will appear after your first tournament result." />
                 : <DashboardDonut centerValue={wins + losses} centerLabel="Decided"
                   segments={[{ label: 'Won', value: wins, tone: 'green' }, { label: 'Lost', value: losses, tone: 'gray' }]} />}
@@ -125,6 +125,7 @@ export default function Dashboard() {
                 : <ol className="space-y-1">{needsAction.slice(0, 5).map((entry, index) => (
                   <li key={entry._id} className="reveal" style={{ '--reveal-index': index }}>
                     <ListItemCard
+                      to={entry.canPay ? `/player/entries/${entry._id}/payment` : `/player/entries?entryId=${entry._id}`}
                       title={entry.tournament?.name ?? 'Tournament'}
                       meta={`${entry.canRespond ? 'Partner invite waiting for your answer' : 'Payment due'}${entry.entryCode ? ` · ${entry.entryCode}` : ''}`}
                     />

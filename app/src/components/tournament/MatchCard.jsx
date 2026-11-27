@@ -2,7 +2,7 @@ import InitialsAvatar from '../profile/InitialsAvatar';
 import { formatNextSide } from '../../lib/next-match';
 
 const dateFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
-const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' });
+const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' });
 
 const statusLabel = match => {
   if (match.outcomeType === 'RETIRED') return 'RET.';
@@ -40,10 +40,10 @@ export default function MatchCard({ match, category, selected = false, compact =
       const wins = sets.filter(game => index === 0 ? game.a > game.b : game.b > game.a).length;
       const won = decided && match.winnerSide === index;
       const lost = decided && match.winnerSide !== index;
-      return <div key={index} className="flex items-center justify-between gap-3 py-4">
+      return <div key={index} className="flex items-center justify-between gap-3 py-3 sm:py-4">
         <div className={`min-w-0 ${lost ? 'text-muted-foreground' : ''}`}>
-          {(names.length ? names : ['TBD']).map((name, i) => <p key={i} className={`flex min-w-0 items-center gap-2 break-words font-display text-base font-semibold uppercase leading-snug ${won ? 'text-foreground' : ''}`}>
-            {name !== 'TBD' && <InitialsAvatar name={name} />}<span className="min-w-0 truncate">{name}</span></p>)}
+          {(names.length ? names : ['TBD']).map((name, i) => <p key={i} className={`flex min-w-0 items-center gap-2 break-words font-display text-sm font-semibold sm:text-base uppercase leading-snug ${won ? 'text-foreground' : ''}`}>
+            {name !== 'TBD' && <InitialsAvatar name={name} />}<span className="min-w-0 sm:truncate">{name}</span></p>)}
           {side.team && side.team !== 'None' && <p className="mt-1 truncate break-words text-xs font-medium uppercase tracking-wide text-muted-foreground">{side.team}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">

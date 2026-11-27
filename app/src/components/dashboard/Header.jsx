@@ -93,8 +93,8 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-text-mute" />
             <input type="search" value={search} onChange={event => { setSearch(event.target.value); setActiveMenu('search'); }} onFocus={() => setActiveMenu('search')}
               onKeyDown={event => { if (event.key === 'Enter' && results.length) { navigate(results[0].path); setActiveMenu(null); setSearch(''); } }}
-              aria-label="Search dashboard pages" aria-expanded={activeMenu === 'search'} placeholder={roleConfig.searchPlaceholder}
-              className="h-9 w-full rounded-full border border-border bg-muted/30 py-1.5 pl-9 pr-3 text-xs text-brand-text placeholder:text-brand-text-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              aria-label="Search dashboard pages" placeholder={roleConfig.searchPlaceholder}
+              className="h-9 w-full text-ellipsis rounded-full border border-border bg-muted/30 py-1.5 pl-9 pr-3 text-xs text-brand-text placeholder:text-brand-text-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
             {activeMenu === 'search' && <div className="absolute left-0 right-0 top-full z-40 mt-2 max-h-72 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg" role="listbox" aria-label="Dashboard pages">
               {results.length ? results.map(item => <Link key={item.path} to={item.path} role="option" aria-selected="false" onClick={() => { setActiveMenu(null); setSearch(''); }} className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted"><item.icon size={16} aria-hidden="true" />{item.name}</Link>) : <p className="px-3 py-2 text-sm text-muted-foreground">No matching pages</p>}
             </div>}
@@ -123,9 +123,9 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
           </button>
           <div className="h-8 w-px bg-border" />
           <div className="relative">
-            <button type="button" onClick={() => setActiveMenu(activeMenu === 'profile' ? null : 'profile')} aria-label="Account menu" aria-expanded={activeMenu === 'profile'} aria-haspopup="true" className="flex items-center gap-1.5 rounded-full border border-border bg-card px-1.5 py-1 text-left hover:bg-muted">
+            <button type="button" onClick={() => setActiveMenu(activeMenu === 'profile' ? null : 'profile')} aria-label={`Account menu for ${roleConfig.displayName ?? ''} ${roleConfig.label}`} aria-expanded={activeMenu === 'profile'} aria-haspopup="true" className="flex items-center gap-1.5 rounded-full border border-border bg-card px-1.5 py-1 text-left hover:bg-muted">
               <UserAvatar subjectId={userId} className="size-7" fallback={<span className="flex size-7 items-center justify-center rounded-full bg-brand-accent/10 text-brand-accent"><User size={16} /></span>} />
-              <span className="hidden space-y-0.5 md:block"><span className="block text-xs font-semibold leading-tight text-brand-text">{roleConfig.displayName}</span><span className="block text-[10px] leading-tight text-brand-text-mute">{roleConfig.label}</span></span>
+              <span className="hidden space-y-0.5 md:block"><span className="block text-xs font-semibold leading-tight text-brand-text">{roleConfig.displayName}</span>{' '}<span className="block text-[10px] leading-tight text-brand-text-mute">{roleConfig.label}</span></span>
               <ChevronDown size={16} className="hidden text-brand-text-mute md:block" />
             </button>
             {activeMenu === 'profile' && <div className="absolute right-0 top-full z-40 mt-2 w-48 rounded-lg border border-border bg-card p-1 text-sm shadow-lg">

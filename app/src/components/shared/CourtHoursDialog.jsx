@@ -4,6 +4,7 @@ import { Button } from '../ui/Button';
 import { Label } from '../ui/label';
 import { FormSelect } from '../ui/FormSelect';
 import { courtApi } from '../../lib/api';
+import { clock12 } from '../../lib/calendar-date';
 import { clockMinutes } from '../../lib/court-status';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from './EditLockNotice';
@@ -12,7 +13,7 @@ const pad = value => String(value).padStart(2, '0');
 const clockOptions = Array.from({ length: 36 }, (_, index) => {
   const minutes = 6 * 60 + index * 30;
   const value = `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-  return { value, label: value };
+  return { value, label: clock12(value) };
 });
 
 /** Set when a single court opens and closes; bookings outside these hours are refused. */
@@ -22,7 +23,7 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const lock = useEditLock('court', court._id);
+  const lock = useEditLock('court', court._id, court.updatedAt);
   const locked = !lock.canEdit;
 
   const remove = async () => {
@@ -44,7 +45,7 @@ export default function CourtHoursDialog({ court, onClose, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      await courtApi.setHours(court._id, { openTime, closeTime });
+      await courtApi.setHours(court._id, { openTime, closeTime }, court.updatedAt);
       onSaved();
     } catch (failure) {
       setError(failure.message);

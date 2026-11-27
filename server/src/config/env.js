@@ -31,7 +31,8 @@ export function readConfig(env = process.env) {
     MONGODB_URI: z.string().startsWith('mongodb'),
     SESSION_SECRET: z.string().min(32).refine(value => !value.startsWith('replace-'), 'Set a random session secret'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-    CORS_ORIGIN: z.string().url().default('http://localhost:5173'),
+    // Browsers send Origin without a path, so a pasted trailing slash would block every write.
+    CORS_ORIGIN: z.string().url().default('http://localhost:5173').transform(value => new URL(value).origin),
     COOKIE_SECURE: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
     TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
     SESSION_MAX_AGE_MS: z.coerce.number().int().min(60000).max(2592000000).default(86400000),

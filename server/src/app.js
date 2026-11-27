@@ -16,6 +16,7 @@ import { tournamentPaymentRouter } from './routes/tournament-payments.js';
 import { resourceRouter } from './routes/resources.js';
 import { staffInvitationRouter } from './routes/staff-invitations.js';
 import { adminRouter } from './routes/admin.js';
+import { staffReportRouter } from './routes/staff-reports.js';
 import { verificationRouter } from './routes/verifications.js';
 import { problemRouter } from './routes/problems.js';
 import { driveRouter } from './routes/drive.js';
@@ -67,6 +68,7 @@ export async function createApp({ connection, models, config }) {
   app.use('/api', staffInvitationRouter(models, connection, auth));
   app.use('/api', driveRouter(models, config, auth));
   app.use('/api', problemRouter(models, connection, auth));
+  app.use('/api', staffReportRouter(models, auth));
   app.use('/api/staff', verificationRouter(models, connection, config, auth));
   app.use('/api/admin', adminRouter(models, connection, config, auth));
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found')));

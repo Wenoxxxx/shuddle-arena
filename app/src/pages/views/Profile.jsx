@@ -27,6 +27,7 @@ import PlayerRecord from '../../components/tournament/PlayerRecord';
 import VerificationStatus from '../../components/verification/VerificationStatus';
 import VerificationForm from '../../components/verification/VerificationForm';
 import ChangeRequestPanel from '../../components/verification/ChangeRequestPanel';
+import '../../components/profile/profile-form.css';
 import { dateKey } from '../../lib/calendar-date';
 
 const DOCUMENT_KINDS = [
@@ -115,19 +116,20 @@ function Field({ id, label, hint, className = '', children }) {
 }
 
 /** One PSGC level. Levels below an empty one are inactive; `current` highlights the next level to fill in. */
-function AddressField({ label, value, options, placeholder, onChange, disabled, current }) {
+function AddressField({ label, value, options, placeholder, parent, onChange, disabled, current, className = '' }) {
   return (
-    <div className="grid content-start gap-2">
+    <div className={`grid content-start gap-2 ${className}`}>
       <Label className={current ? 'text-brand-accent' : disabled ? 'text-muted-foreground' : undefined}>
-        {label}{current && <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400"><Pencil size={10} aria-hidden="true" />Required</span>}
+        {label}{current && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400"><Pencil size={10} aria-hidden="true" /><span className="max-sm:sr-only">Required</span></span>}
       </Label>
       <FormSelect
+        sheet
         label={label}
+        current={current}
         value={value || 'none'}
         disabled={disabled}
         onValueChange={selected => onChange(selected === 'none' ? '' : selected)}
-        className={current ? 'border-brand-accent ring-3 ring-brand-accent/20' : disabled ? 'cursor-not-allowed bg-muted/60' : ''}
-        options={[{ value: 'none', label: disabled ? 'Choose the level above first' : placeholder }, ...options.map(option => ({ value: option.code, label: option.name }))]}
+        options={[{ value: 'none', label: disabled ? `${parent} first` : placeholder }, ...options.map(option => ({ value: option.code, label: option.name }))]}
       />
     </div>
   );
@@ -135,9 +137,9 @@ function AddressField({ label, value, options, placeholder, onChange, disabled, 
 
 /** Icon-led section title used inside the details form. */
 function SectionTitle({ id, icon: Icon, title, description }) {
-  return <div className="flex items-start gap-3">
-    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent"><Icon size={16} aria-hidden="true" /></span>
-    <div><h3 id={id} className="font-display text-sm font-semibold text-foreground">{title}</h3><p className="text-xs text-muted-foreground">{description}</p></div>
+  return <div className="flex items-center gap-2.5 sm:items-start sm:gap-3">
+    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-accent/10 text-brand-accent sm:size-9"><Icon size={16} aria-hidden="true" /></span>
+    <div><h3 id={id} className="font-display text-sm font-semibold text-foreground">{title}</h3><p className="text-xs text-muted-foreground max-sm:sr-only">{description}</p></div>
   </div>;
 }
 
@@ -314,56 +316,57 @@ export default function Profile({ role = 'User' }) {
   ];
   const identityLocked = verification && ['pending', 'verified'].includes(verification.status);
 
-  const detailsForm = <Card className="pb-0">
+  const detailsForm = <Card className="overflow-clip pb-0">
     <CardHeader className="border-b">
       <CardTitle>Profile details</CardTitle>
       <CardDescription>Birthdate and sex are required before entering tournaments.</CardDescription>
     </CardHeader>
-    <form onSubmit={save}>
-      <CardContent className="space-y-6">
-        <section className="space-y-4" aria-labelledby="personal-heading">
+    <form className="profile-form" onSubmit={save}>
+      <CardContent className="space-y-4 sm:space-y-6">
+        <section className="space-y-3 sm:space-y-4" aria-labelledby="personal-heading">
           <SectionTitle id="personal-heading" icon={UserRound} title="Personal" description="How your name appears on brackets and receipts." />
-          <div className="grid gap-4 sm:grid-cols-[1fr_1fr_5rem_7rem]">
-            <Field id="profile-first-name" label="First name" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><Input id="profile-first-name" required autoComplete="given-name" value={form.firstName} disabled={identityLocked} onChange={event => update('firstName', event.target.value)} /></Field>
-            <Field id="profile-last-name" label="Last name" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><Input id="profile-last-name" required autoComplete="family-name" value={form.lastName} disabled={identityLocked} onChange={event => update('lastName', event.target.value)} /></Field>
-            <Field id="profile-middle-initial" label="M.I." hint={identityLocked ? 'Locked after verification.' : undefined}><Input id="profile-middle-initial" maxLength={5} value={form.middleInitial} disabled={identityLocked} onChange={event => update('middleInitial', event.target.value)} /></Field>
-            <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} disabled={identityLocked} />
+          <div className="profile-grid names">
+            <Field id="profile-first-name" label="First name"><Input id="profile-first-name" required autoComplete="given-name" value={form.firstName} disabled={identityLocked} onChange={event => update('firstName', event.target.value)} /></Field>
+            <Field id="profile-last-name" label="Last name"><Input id="profile-last-name" required autoComplete="family-name" value={form.lastName} disabled={identityLocked} onChange={event => update('lastName', event.target.value)} /></Field>
+            <Field id="profile-middle-initial" label="M.I."><Input id="profile-middle-initial" maxLength={5} value={form.middleInitial} disabled={identityLocked} onChange={event => update('middleInitial', event.target.value)} /></Field>
+            <SuffixField value={form.suffix} onChange={event => update('suffix', event.target.value)} disabled={identityLocked} sheet hint={null} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="profile-birthdate" label="Birthdate" hint="Birthdate can never be changed."><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
-            <Field label="Sex" hint={identityLocked ? 'Locked after verification. Use Request a change.' : undefined}><FormSelect label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
+          <div className="profile-grid">
+            <Field id="profile-birthdate" label="Birthdate" hint="Can never be changed."><DatePicker id="profile-birthdate" value={form.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} placeholder="Select birthdate" onChange={value => update('birthdate', value)} /></Field>
+            <Field label="Sex"><FormSelect sheet label="Sex" value={form.sex || 'none'} onValueChange={value => update('sex', value === 'none' ? '' : value)} options={[{ value: 'none', label: 'Select sex' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} /></Field>
           </div>
+          {identityLocked && <p className="text-xs text-muted-foreground">Name and sex are locked after verification. Use Request a change in the Tournament tab.</p>}
         </section>
         <Separator />
-        <section className="space-y-4" aria-labelledby="contact-heading">
+        <section className="space-y-3 sm:space-y-4" aria-labelledby="contact-heading">
           <SectionTitle id="contact-heading" icon={Phone} title="Contact" description="Used for match-day updates. Your email is your sign-in and can't be changed here." />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="profile-email" label="Email address">
-              <div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden="true" /><Input id="profile-email" className="pl-10" type="email" value={profile?.email ?? ''} readOnly disabled /></div>
+          <div className="profile-grid">
+            <Field id="profile-email" label="Email address" className="wide">
+              <div className="relative"><Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden="true" /><Input id="profile-email" className="with-icon pl-10" type="email" value={profile?.email ?? ''} readOnly disabled /></div>
             </Field>
-            <Field id="profile-phone" label="Contact number">
-              <div className="relative"><Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden="true" /><Input id="profile-phone" className="pl-10" type="tel" autoComplete="tel" placeholder="09XX XXX XXXX" value={form.phone} onChange={event => update('phone', event.target.value)} /></div>
+            <Field id="profile-phone" label="Contact number" className="wide">
+              <div className="relative"><Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} aria-hidden="true" /><Input id="profile-phone" className="with-icon pl-10" type="tel" autoComplete="tel" placeholder="09XX XXX XXXX" value={form.phone} onChange={event => update('phone', event.target.value)} /></div>
             </Field>
-            <Field id="profile-team" label="Team or club" className="sm:col-span-2">
+            <Field id="profile-team" label="Team or club" className="wide sm:col-span-2">
               <Input id="profile-team" list="team-suggestions" value={form.team} onChange={event => update('team', event.target.value)} placeholder="Start typing a team name" />
               <datalist id="team-suggestions">{teams.map(team => <option key={team} value={team} />)}</datalist>
             </Field>
           </div>
         </section>
         <Separator />
-        <section className="space-y-4" aria-labelledby="address-heading">
+        <section className="space-y-3 sm:space-y-4" aria-labelledby="address-heading">
           <SectionTitle id="address-heading" icon={MapPin} title="Address" description="Official PSGC address used for age and residency checks." />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <AddressField label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" current={nextAddressLevel === 'regionCode'} onChange={value => updateAddress('regionCode', value)} />
-            <AddressField label="Province" value={form.provinceCode} options={options.provinces} placeholder="Select province" disabled={!form.regionCode} current={nextAddressLevel === 'provinceCode'} onChange={value => updateAddress('provinceCode', value)} />
-            <AddressField label="City or municipality" value={form.cityCode} options={options.cities} placeholder="Select city" disabled={!form.provinceCode} current={nextAddressLevel === 'cityCode'} onChange={value => updateAddress('cityCode', value)} />
-            <AddressField label="Barangay" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" disabled={!form.cityCode} current={nextAddressLevel === 'barangayCode'} onChange={value => updateAddress('barangayCode', value)} />
+          <div className="profile-grid">
+            <AddressField className="wide" label="Region" value={form.regionCode} options={options.regions} placeholder="Select region" current={nextAddressLevel === 'regionCode'} onChange={value => updateAddress('regionCode', value)} />
+            <AddressField label="Province" parent="Region" value={form.provinceCode} options={options.provinces} placeholder="Select province" disabled={!form.regionCode} current={nextAddressLevel === 'provinceCode'} onChange={value => updateAddress('provinceCode', value)} />
+            <AddressField label="City / town" parent="Province" value={form.cityCode} options={options.cities} placeholder="Select city" disabled={!form.provinceCode} current={nextAddressLevel === 'cityCode'} onChange={value => updateAddress('cityCode', value)} />
+            <AddressField className="wide" label="Barangay" parent="City" value={form.barangayCode} options={options.barangays} placeholder="Select barangay" disabled={!form.cityCode} current={nextAddressLevel === 'barangayCode'} onChange={value => updateAddress('barangayCode', value)} />
           </div>
         </section>
       </CardContent>
-      <CardFooter className="mt-6 flex-wrap justify-between gap-3 border-t bg-muted/30">
-        <p className="text-xs text-muted-foreground">Changes apply to every tournament you enter.</p>
-        <Button type="submit" disabled={saving}><Save aria-hidden="true" /> {saving ? 'Saving…' : 'Save changes'}</Button>
+      <CardFooter className="mt-4 justify-between max-sm:sticky max-sm:-bottom-5 max-sm:z-10 max-sm:bg-card max-sm:py-2.5 sm:mt-6 sm:bg-muted/30">
+        <p className="text-xs text-muted-foreground max-sm:hidden">Changes apply to every tournament you enter.</p>
+        <Button type="submit" className="form-submit" disabled={saving}><Save aria-hidden="true" /> {saving ? 'Saving…' : 'Save changes'}</Button>
       </CardFooter>
     </form>
   </Card>;
@@ -375,23 +378,23 @@ export default function Profile({ role = 'User' }) {
       {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{error}</p>}
 
       <Card className="pt-0">
-        <div aria-hidden="true" className="h-28 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.18),transparent_45%),linear-gradient(120deg,#0c6017,#17842a_55%,#6fbf73)]" />
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end">
+        <div aria-hidden="true" className="h-14 sm:h-28 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.18),transparent_45%),linear-gradient(120deg,#0c6017,#17842a_55%,#6fbf73)] dark:bg-[linear-gradient(120deg,#232424,#2a332c_55%,#35593f)]" />
+        <CardContent className="flex flex-wrap gap-x-3 gap-y-2.5 sm:flex-nowrap sm:items-end sm:gap-4">
           {/* Avatar rides up over the banner; name and details sit beside it. */}
-          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable className="-mt-14" />
-          <div className="min-w-0 flex-1 space-y-2">
+          <PrivatePicture key={profile?.id} subjectId={profile?.id} profile={form} size="full" editable className="-mt-12 sm:-mt-14" />
+          <div className="min-w-0 flex-1 space-y-1.5 sm:space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="break-words font-display text-2xl font-semibold text-foreground">{fullName || 'Your profile'}</h2>
+              <h2 className="break-words font-display text-xl sm:text-2xl font-semibold text-foreground">{fullName || 'Your profile'}</h2>
               <Badge className="bg-brand-accent/10 text-brand-accent">{role}</Badge>
               {isPlayer && <VerificationStatus status={verification?.status ?? 'none'} tournamentPlayerId={verification?.tournamentPlayerId} compact />}
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground [&_svg]:shrink-0">
               <span className="inline-flex min-w-0 items-center gap-1.5"><Mail size={14} aria-hidden="true" /><span className="truncate">{profile?.email}</span></span>
               {form.team && <span className="inline-flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{form.team}</span>}
               {place && <span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" />{place}</span>}
             </div>
           </div>
-          <div className="flex flex-wrap gap-2 sm:justify-end">
+          <div className="flex flex-wrap gap-2 max-sm:basis-full sm:justify-end">
             <Badge variant={idStatus === 'rejected' ? 'destructive' : 'outline'} className={idStatus === 'verified' ? 'border-transparent bg-brand-accent/10 text-brand-accent' : 'capitalize'}><ShieldCheck aria-hidden="true" /> ID {idStatus}</Badge>
             {details.duplicateFlag && <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400"><AlertTriangle aria-hidden="true" /> Duplicate review</Badge>}
           </div>
@@ -401,8 +404,8 @@ export default function Profile({ role = 'User' }) {
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
         {tabs.length > 1 ? <Tabs defaultValue="details" className="min-w-0 gap-4">
-          <TabsList variant="line" className="w-full justify-start gap-4 border-b px-0">
-            {tabs.map(({ value, label, icon: Icon, count }) => <TabsTrigger key={value} value={value} className="flex-none px-1"><Icon aria-hidden="true" /> {label}{count != null && <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-[10px]">{count}</Badge>}</TabsTrigger>)}
+          <TabsList variant="line" className="w-full justify-between gap-0 overflow-x-auto max-sm:h-11! sm:justify-start sm:gap-4 overflow-y-hidden border-b px-0 [scrollbar-width:none]">
+            {tabs.map(({ value, label, icon: Icon, count }) => <TabsTrigger key={value} value={value} className="flex-none px-1 max-sm:text-[13px] max-[359px]:text-xs"><Icon className="max-sm:hidden" aria-hidden="true" /> {label}{count != null && <Badge variant="secondary" className="ml-1 h-4 max-sm:hidden px-1.5 text-[10px]">{count}</Badge>}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="details">{detailsForm}</TabsContent>
           <TabsContent value="tournament">
@@ -412,7 +415,7 @@ export default function Profile({ role = 'User' }) {
                   <CardTitle>Tournament Player status</CardTitle>
                   <CardDescription>Only Tournament Players can enter tournaments, be invited as partners, or register others. Requests are usually confirmed within 24 hours.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-2 pt-4 text-sm">
+                <CardContent className="space-y-2 text-sm empty:hidden sm:pt-4">
                   <VerificationStatus status={verification?.status ?? 'none'} tournamentPlayerId={verification?.tournamentPlayerId} />
                   {verification?.status === 'pending' && verification?.overdue && <p className="text-xs text-destructive">Overdue: waiting over 24 hours.</p>}
                   {verification?.status === 'rejected' && <p className="text-xs text-muted-foreground">Reason: {verification.reasonLabel}{verification.note ? ` — ${verification.note}` : ''}. Correct the issue and resubmit below.</p>}
@@ -433,16 +436,16 @@ export default function Profile({ role = 'User' }) {
               <CardContent className="grid gap-3">
                 {DOCUMENT_KINDS.map(kind => {
                   const document = documentsByKind[kind.value];
-                  return <div key={kind.value} className="flex flex-col gap-3 rounded-xl border border-border p-4 transition-colors hover:border-brand-accent/40 sm:flex-row sm:items-center">
-                    <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${document ? 'bg-brand-accent/10 text-brand-accent' : 'bg-muted text-muted-foreground'}`}>{document ? <FileCheck2 size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}</span>
+                  return <div key={kind.value} className="flex items-center gap-2.5 rounded-xl border border-border p-2.5 transition-colors hover:border-brand-accent/40 sm:gap-3 sm:p-4">
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-lg max-[359px]:hidden ${document ? 'bg-brand-accent/10 text-brand-accent' : 'bg-muted text-muted-foreground'}`}>{document ? <FileCheck2 size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-foreground">{kind.label}</p><Badge variant={document ? 'secondary' : 'outline'}>{document ? 'Uploaded' : 'Missing'}</Badge></div>
+                      <div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-foreground">{kind.label}</p><Badge variant={document ? 'secondary' : 'outline'} className={document ? undefined : 'max-sm:sr-only'}>{document ? 'Uploaded' : 'Missing'}</Badge></div>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">{document ? `${document.originalName || 'Uploaded file'} · ${(document.size / 1024).toFixed(0)} KB` : 'JPG, PNG, HEIC or PDF'}</p>
                     </div>
                     <div className="flex gap-2">
-                      {document && <Button type="button" variant="outline" size="sm" onClick={() => openDocument(kind.value)}><ExternalLink aria-hidden="true" /> View</Button>}
+                      {document && <Button type="button" variant="outline" size="sm" onClick={() => openDocument(kind.value)}><ExternalLink aria-hidden="true" /> <span className="max-sm:sr-only">View</span></Button>}
                       <Button type="button" variant={document ? 'outline' : 'default'} size="sm" disabled={Boolean(uploading)} onClick={() => fileInputs.current[kind.value]?.click()}>
-                        <Upload aria-hidden="true" /> {uploading === kind.value ? 'Uploading…' : document ? 'Replace' : 'Upload'}
+                        <Upload aria-hidden="true" /> <span className={document ? 'max-sm:sr-only' : undefined}>{uploading === kind.value ? 'Uploading…' : document ? 'Replace' : 'Upload'}</span>
                       </Button>
                       <input ref={node => { fileInputs.current[kind.value] = node; }} type="file" className="sr-only" tabIndex={-1} aria-label={`Upload ${kind.label}`} accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf" onChange={event => { void uploadDocument(kind.value, event.target.files?.[0]); event.target.value = ''; }} />
                     </div>
@@ -473,7 +476,7 @@ export default function Profile({ role = 'User' }) {
               <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completeness">
                 <div className="h-full rounded-full bg-brand-accent transition-[width] duration-500" style={{ width: `${percent}%` }} />
               </div>
-              <ul className="grid gap-2 text-sm">
+              <ul className="grid grid-cols-2 gap-2 text-sm lg:grid-cols-1">
                 {checklist.map(item => <li key={item.label} className="flex items-center gap-2">
                   {item.done ? <CircleCheck size={16} className="shrink-0 text-brand-accent" aria-hidden="true" /> : <Circle size={16} className="shrink-0 text-muted-foreground/60" aria-hidden="true" />}
                   <span className={item.done ? 'text-foreground' : 'text-muted-foreground'}>{item.label}</span>

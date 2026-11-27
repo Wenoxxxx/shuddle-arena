@@ -4,6 +4,7 @@ import { useAuth } from '../app/auth';
 import { dashboardPath } from '../lib/api';
 import Sidebar from '../components/dashboard/Sidebar';
 import Header from '../components/dashboard/Header';
+import MobileTabBar from '../components/dashboard/MobileTabBar';
 import FloatingScrollbar from '../components/shared/FloatingScrollbar';
 import { getRoleConfig } from '../app/role-config';
 import { CurrentTournamentProvider } from '../app/current-tournament';
@@ -34,8 +35,8 @@ export default function DashboardLayout({ role = 'superadmin' }) {
   return (
     <CurrentTournamentProvider enabled={role === 'organizer'}>
       {/* arena-dash: the landing/auth look for every role (layouts/arena-dashboard.css). */}
-      <div className="arena-dash h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-[#101a13] p-0 sm:p-1">
-      <div className="dash-frame mx-auto flex h-full max-w-[1600px] items-stretch overflow-hidden rounded-none sm:rounded-[16px] bg-[#eef3ed] dark:bg-[#101a13] shadow-none sm:shadow-[0_10px_28px_rgba(12,96,23,0.07)]">
+      <div data-role={role} className="arena-dash h-[100dvh] min-h-[100dvh] w-full bg-[#eef3ed] dark:bg-background p-0 sm:p-1">
+      <div className="dash-frame mx-auto flex h-full max-w-[1600px] items-stretch overflow-hidden rounded-none sm:rounded-[16px] bg-[#eef3ed] dark:bg-background shadow-none sm:shadow-[0_10px_28px_rgba(12,96,23,0.07)]">
         <Sidebar
           onSignOut={logout}
           roleConfig={roleConfig}
@@ -48,7 +49,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
           userId={currentUser.id}
         />
 
-        <div className="dash-column relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-[#101a13] transition-all duration-200">
+        <div className="dash-column relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-none sm:rounded-l-[16px] sm:rounded-tl-[16px] bg-[#eef3ed] dark:bg-background transition-all duration-200">
           <Header
             roleConfig={roleConfig}
             onSignOutRequest={() => setSignOutRequest(value => value + 1)}
@@ -64,6 +65,7 @@ export default function DashboardLayout({ role = 'superadmin' }) {
             </div>
           </main>
           <FloatingScrollbar scrollRef={contentRef} />
+          {roleConfig.mobileTabs && <MobileTabBar tabs={roleConfig.mobileTabs} />}
         </div>
       </div>
       </div>

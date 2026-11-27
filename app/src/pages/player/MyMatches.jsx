@@ -3,11 +3,13 @@ import MatchSearch from '../../components/tournament/MatchSearch';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useSearchParams } from 'react-router-dom';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import SubTabs from '../../components/shared/SubTabs';
 import { Button } from '../../components/ui/Button';
+import { FormSelect } from '../../components/ui/FormSelect';
 import { schedulingApi, tournamentApi } from '../../lib/api';
 
 const PAGE_SIZE = 20;
@@ -24,6 +26,8 @@ const manilaToday = () => new Intl.DateTimeFormat('en-CA', {
 
 export default function MatchesPage() {
   const [params] = useSearchParams();
+  // Phones start with the filters folded so the first match is on screen.
+  const [filtersOpen] = useState(() => window.innerWidth >= 640);
   const [tournaments, setTournaments] = useState([]);
   const [tournamentId, setTournamentId] = useState(params.get('tournament') ?? '');
   const [day, setDay] = useState('');
@@ -100,42 +104,45 @@ export default function MatchesPage() {
   const courts = useMemo(() => data?.filters?.courts ?? [], [data]);
   const pages = Math.max(1, Math.ceil((data?.meta?.total ?? 0) / PAGE_SIZE));
 
+  const activeFilters = Object.values(filters).filter(Boolean).length;
   const setFilter = (name, value) => { setFilters(current => ({ ...current, [name]: value })); setPage(1); };
 
   return <Page>
-    <PageHeader title="Matches" description="Published tournament matches, grouped by day." />
+    <PageHeader eyebrow="Compete" title="Matches" description="Published tournament matches, grouped by day." />
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <label className="grid gap-1 text-sm">Tournament
-        <select aria-label="Tournament" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3"
-          value={tournamentId} onChange={event => { setTournamentId(event.target.value); setDay(''); setPage(1); setMine(null); setData(null); }}>
-          {tournaments.map(item => <option key={String(item._id ?? item.id)} value={String(item._id ?? item.id)}>{item.name}</option>)}
-        </select>
-      </label>
-      {tabs.length > 0 && <SubTabs tabs={tabs} value={activeDay} onChange={value => { setDay(value); setPage(1); }} label="Tournament days" />}
-      <details className="rounded-lg border px-3 py-2 text-sm" open>
-        <summary className="cursor-pointer font-medium">Filter matches</summary>
-        <div className="mt-2 grid min-w-0 gap-2">
-          <MatchSearch value={filters.q} onSearch={term => setFilter('q', term)} />
-          <div className="grid gap-2 sm:grid-cols-3">
-            <select aria-label="Filter by category" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3"
-              value={filters.categoryId} onChange={event => setFilter('categoryId', event.target.value)}>
-              <option value="">All categories</option>{categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-            <select aria-label="Filter by court" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3"
-              value={filters.courtId} onChange={event => setFilter('courtId', event.target.value)}>
-              <option value="">All courts</option>{courts.map(item => <option key={String(item.id)} value={String(item.id)}>{item.name}</option>)}
-            </select>
-            <select aria-label="Filter by status" className="h-10 min-w-0 rounded-lg border border-border bg-background px-3"
-              value={filters.status} onChange={event => setFilter('status', event.target.value)}>
-              {STATUS_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={mineEffective} onChange={event => { setMine(event.target.checked); setPage(1); }} />
-            My matches{data?.hasEntry === false ? ' (no entry in this tournament)' : ''}
-          </label>
+      <section aria-label="Match filters" className="rounded-xl border border-border bg-card text-sm">
+        <div className="space-y-1.5 p-4">
+          <label htmlFor="matches-tournament" className="text-xs font-medium text-muted-foreground">Tournament</label>
+          <FormSelect id="matches-tournament" label="Tournament" value={tournamentId} disabled={!tournaments.length} className="h-10 font-semibold"
+            onValueChange={value => { setTournamentId(value); setDay(''); setPage(1); setMine(null); setData(null); }}
+            options={tournaments.length
+              ? tournaments.map(item => ({ value: String(item._id ?? item.id), label: item.name }))
+              : [{ value: '', label: 'No published tournaments' }]} />
         </div>
-      </details>
+        <details className="group border-t border-border" open={filtersOpen}>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-b-xl px-4 font-semibold text-brand-text hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open:rounded-none [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal size={16} aria-hidden="true" className="text-brand-accent" />
+            Filter matches
+            {activeFilters > 0 && <span className="rounded-full bg-brand-accent px-2 py-0.5 text-xs text-white">{activeFilters}<span className="sr-only"> active</span></span>}
+            <ChevronDown size={16} aria-hidden="true" className="ml-auto text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <div className="grid min-w-0 grid-cols-1 gap-3 px-4 pb-4 pt-1">
+            <MatchSearch value={filters.q} onSearch={term => setFilter('q', term)} />
+            <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
+              <FormSelect label="Filter by category" className="h-10 min-w-0" value={filters.categoryId} onValueChange={value => setFilter('categoryId', value)}
+                options={[{ value: '', label: 'All categories' }, ...categories.map(item => ({ value: String(item.id), label: item.name }))]} />
+              <FormSelect label="Filter by court" className="h-10 min-w-0" value={filters.courtId} onValueChange={value => setFilter('courtId', value)}
+                options={[{ value: '', label: 'All courts' }, ...courts.map(item => ({ value: String(item.id), label: item.name }))]} />
+              <FormSelect label="Filter by status" className="h-10 min-w-0" value={filters.status} onValueChange={value => setFilter('status', value)} options={STATUS_OPTIONS} />
+            </div>
+            <label className="flex min-h-9 w-fit cursor-pointer items-center gap-2 font-medium text-brand-text">
+              <input type="checkbox" className="size-4 accent-brand-accent" checked={mineEffective} onChange={event => { setMine(event.target.checked); setPage(1); }} />
+              <span>My matches{data?.hasEntry === false && <span className="font-normal text-muted-foreground"> (no entry in this tournament)</span>}</span>
+            </label>
+          </div>
+        </details>
+      </section>
+      {tabs.length > 0 && <SubTabs tabs={tabs} value={activeDay} onChange={value => { setDay(value); setPage(1); }} label="Tournament days" />}
       {loading ? <p role="status" className="text-sm text-muted-foreground">Loading matches…</p>
         : error ? <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
           {error}<Button size="sm" variant="outline" onClick={() => load()}>Retry</Button>

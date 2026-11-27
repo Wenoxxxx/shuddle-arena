@@ -1,24 +1,32 @@
 import { Link } from 'react-router-dom';
-import { useState } from 'react';
-import { Activity, CircleCheck, TicketX, UserCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity, ArrowUpRight, CircleCheck, TicketX, UserCheck } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../../components/ui/chart';
 import { Skeleton } from '../../components/ui/skeleton';
+import { Button } from '../../components/ui/Button';
 import StatCard from '../../components/dashboard/StatCard';
 import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import DashboardTrend from '../../components/dashboard/DashboardTrend';
 import SectionCard from '../../components/dashboard/SectionCard';
 import ListItemCard, { EmptyState } from '../../components/dashboard/ListItemCard';
 import { ChartSkeleton, ListRowsSkeleton } from '../../components/dashboard/SkeletonBlocks';
+import BookingDialog from '../../components/shared/BookingDialog';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { useApiQuery } from '../../hooks/use-api-query';
 import { useSkeletonTiming } from '../../hooks/use-skeleton-timing';
-import { arenaDateKey, formatArenaTime, shiftDateKey } from '../../lib/calendar-date';
+import { arenaDateKey, clock12, formatArenaTime, shiftDateKey } from '../../lib/calendar-date';
+import { arrivalNote, checkInQueue } from '../../lib/check-in-queue';
+import { manilaParts } from '../../lib/manila-time';
 
 const hourlyMetric = { bookings: { label: 'Bookings starting', color: 'var(--arena-ink)' } };
-const utilizationMetrics = [{ key: 'bookedMinutes', label: 'Booked minutes', format: value => `${value.toLocaleString('en-PH')} min` }];
+const usageMetrics = [
+  { key: 'bookedHours', label: 'Hours booked', format: value => `${value.toLocaleString('en-PH', { maximumFractionDigits: 1 })} hr`, decimals: true },
+  { key: 'bookings', label: 'Bookings', format: value => value.toLocaleString('en-PH', { maximumFractionDigits: 1 }) },
+];
+const QUEUE_LIMIT = 8;
 const statusTone = { pending: 'warning', confirmed: 'info', checked_in: 'success', completed: 'neutral', no_show: 'danger', cancelled: 'neutral' };
 
 export default function Dashboard() {
@@ -28,27 +36,36 @@ export default function Dashboard() {
 function StaffBoard() {
   const courts = useApiQuery('/courts/all');
   const today = arenaDateKey(new Date());
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [managed, setManaged] = useState(null);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
   const [courtId, setCourtId] = useState('');
   const bookings = useApiQuery(`/bookings?date=${today}&limit=100`);
+  const usageStart = shiftDateKey(today, -13);
+  // 14 days can span two months, and the summary endpoint serves one month at a time.
   const summary = useApiQuery(`/bookings/summary?month=${today.slice(0, 7)}`);
-  const loading = courts.loading || bookings.loading;
+  const earlierSummary = useApiQuery(`/bookings/summary?month=${usageStart.slice(0, 7)}`);
+  const usageError = summary.error || earlierSummary.error;
+  // Reloading after a booking change keeps the current rows on screen.
+  const loading = courts.loading || (bookings.loading && !bookings.data.length);
   const skeleton = useSkeletonTiming(loading);
-  const chartSkeleton = useSkeletonTiming(summary.loading);
-  const error = courts.error || bookings.error || summary.error;
+  const chartSkeleton = useSkeletonTiming((summary.loading && !summary.data.length) || (earlierSummary.loading && !earlierSummary.data.length));
+  const error = courts.error || bookings.error || usageError;
 
   const live = bookings.data.filter(booking => !['cancelled', 'no_show'].includes(booking.status));
-  const upcoming = live.filter(booking => new Date(booking.endAt).getTime() >= now).sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
+  const upcoming = checkInQueue(bookings.data, now);
   const selectedCourt = courts.data.find(court => String(court._id) === courtId);
   const queue = selectedCourt ? upcoming.filter(booking => String(booking.courtId) === courtId) : upcoming;
+  const onCourt = queue.filter(booking => booking.status === 'checked_in').length;
   const checkedIn = live.filter(booking => booking.status === 'checked_in').length;
   const expected = live.filter(booking => ['pending', 'confirmed'].includes(booking.status)).length;
-  const hourlyLoad = Array.from({ length: 24 }, (_, hour) => ({ hour: `${String(hour).padStart(2, '0')}:00`, bookings: 0 }));
-  for (const booking of live) hourlyLoad[Number(formatArenaTime(booking.startAt).slice(0, 2))].bookings += 1;
+  const hourlyLoad = Array.from({ length: 24 }, (_, hour) => ({ hour: clock12(`${hour}:00`), bookings: 0 }));
+  for (const booking of live) hourlyLoad[Number(manilaParts(booking.startAt).hour)].bookings += 1;
   const peakHour = hourlyLoad.reduce((peak, entry) => entry.bookings > peak.bookings ? entry : peak, hourlyLoad[0]);
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const twoWeeksAgo = shiftDateKey(today, -13);
-  const utilizationStart = twoWeeksAgo < monthStart ? monthStart : twoWeeksAgo;
+  const usageRows = [...earlierSummary.data, ...summary.data].map(row => ({ ...row, bookedHours: row.bookedMinutes / 60 }));
   const activeCourts = courts.data.filter(court => ['available', 'booked'].includes(court.status)).length;
   const perCourtLoad = courts.data.map(court => ({
     id: String(court._id),
@@ -61,7 +78,7 @@ function StaffBoard() {
     <Page className="dashboard-overview">
       <PageHeader overview
         title="Today at the arena"
-        actions={<Link to="/staff/schedule">Open schedule</Link>}
+        actions={<Button nativeButton={false} render={<Link to="/staff/schedule" />} variant="outline" className="gap-2">Open schedule <ArrowUpRight size={16} aria-hidden="true" /></Button>}
         description="Today's bookings, court availability, and arrivals in Manila time."
       />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -104,30 +121,45 @@ function StaffBoard() {
       </div>
 
       <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,1fr)]">
-        <SectionCard title="Check-in queue" subtitle={`${selectedCourt?.name ?? 'All courts'} · ${queue.length} upcoming`}
-          viewAll={{ to: '/staff/schedule', label: 'Full schedule' }} revealIndex={6}>
-          <div className="mb-2 flex flex-wrap items-center gap-3">
-            {selectedCourt && <button type="button" className="text-sm font-medium text-brand-accent hover:underline" onClick={() => setCourtId('')}>Clear court filter</button>}
-          </div>
+        <SectionCard title="Check-in queue" subtitle={`${selectedCourt?.name ?? 'All courts'} · ${queue.length - onCourt} to arrive · ${onCourt} checked in`}
+          viewAll={{ to: '/staff/schedule', label: 'All check-ins' }} revealIndex={6}>
+          {selectedCourt && <button type="button" className="mb-2 self-start text-sm font-medium text-brand-accent hover:underline" onClick={() => setCourtId('')}>Clear court filter</button>}
           <div id="staff-check-in-queue" className="max-h-96 min-h-0 flex-1 overflow-y-auto">
-            {skeleton ? <ListRowsSkeleton label="Loading check-in queue" rows={4} /> : queue.length ? <ol className="space-y-1">{queue.slice(0, 8).map((booking, index) => (
-              <li key={booking._id} className="reveal" style={{ '--reveal-index': index }}>
+            {skeleton ? <ListRowsSkeleton label="Loading check-in queue" rows={4} /> : queue.length ? <ol className="space-y-1">{queue.slice(0, QUEUE_LIMIT).map((booking, index) => {
+              const note = arrivalNote(booking, now);
+              return <li key={booking._id} className="reveal" style={{ '--reveal-index': index }}>
                 <ListItemCard
-                  title={<><time dateTime={booking.startAt} className="font-semibold tabular-nums">{formatArenaTime(booking.startAt)}</time>{' · '}{booking.playerName}</>}
-                  meta={booking.courtName}
-                  right={<StatusPill tone={statusTone[booking.status] ?? 'neutral'}>{String(booking.status).replaceAll('_', ' ')}</StatusPill>}
+                  avatar={<span className="w-18 shrink-0 text-sm tabular-nums">
+                    <time dateTime={booking.startAt} className="block font-semibold">{formatArenaTime(booking.startAt)}</time>
+                    <span className="block text-xs text-muted-foreground">to {formatArenaTime(booking.endAt)}</span>
+                  </span>}
+                  title={booking.playerName}
+                  meta={<span className="whitespace-normal">{note && <><strong className={`font-medium ${note.overdue ? 'text-destructive' : 'text-foreground'}`}>{note.text}</strong> · </>}{booking.courtName} · {String(booking.paymentStatus ?? 'unpaid').replaceAll('_', ' ')}</span>}
+                  right={<span className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                    <StatusPill tone={statusTone[booking.status] ?? 'neutral'}>{String(booking.status).replaceAll('_', ' ')}</StatusPill>
+                    <Button variant="outline" size="sm" onClick={() => setManaged(booking)}>Manage<span className="sr-only"> {booking.playerName}, {formatArenaTime(booking.startAt)}</span></Button>
+                  </span>}
                 />
-              </li>
-            ))}</ol> : <EmptyState icon={UserCheck} title={selectedCourt ? `No upcoming bookings for ${selectedCourt.name} today.` : 'No more bookings today.'} />}
+              </li>;
+            })}</ol> : <EmptyState icon={UserCheck} title={selectedCourt ? `No arrivals left for ${selectedCourt.name} today.` : 'No arrivals left today.'} />}
           </div>
+          {!skeleton && queue.length > QUEUE_LIMIT && <p className="mt-2 px-3 text-xs text-muted-foreground">Showing {QUEUE_LIMIT} of {queue.length}</p>}
         </SectionCard>
-        <SectionCard title="Booked minutes" subtitle="Daily utilization · Up to 14 days this month"
+        <SectionCard title="Court usage" subtitle="Hours and bookings per day · Last 14 days"
           viewAll={{ to: '/staff/reports', label: 'Reports' }} revealIndex={7}>
-            {chartSkeleton ? <ChartSkeleton label="Loading utilization" />
-              : summary.error ? <p className="py-6 text-center text-sm text-muted-foreground">Utilization is unavailable.</p>
-                : <DashboardTrend rows={summary.data} from={utilizationStart} to={today} metrics={utilizationMetrics} />}
+            {chartSkeleton ? <ChartSkeleton label="Loading court usage" />
+              : usageError ? <p className="py-6 text-center text-sm text-muted-foreground">Court usage is unavailable.</p>
+                : <DashboardTrend rows={usageRows} from={usageStart} to={today} metrics={usageMetrics} variant="bar" />}
         </SectionCard>
       </div>
+
+      {managed && <BookingDialog
+        day={new Date(managed.startAt)}
+        courts={courts.data}
+        booking={managed}
+        onClose={() => setManaged(null)}
+        onSaved={() => { setManaged(null); bookings.reload(); summary.reload(); }}
+      />}
     </Page>
   );
 }

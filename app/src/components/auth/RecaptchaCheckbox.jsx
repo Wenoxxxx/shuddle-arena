@@ -94,7 +94,8 @@ export default function RecaptchaCheckbox({ onToken, onRequiredChange, resetSign
       if (!active) return;
       node.replaceChildren();
       try {
-        widget.current = grecaptcha.render(node, {
+        // Google refuses to render twice in one element, even after it is emptied.
+        widget.current = grecaptcha.render(node.appendChild(document.createElement('div')), {
           sitekey: siteKey,
           theme: isDark ? 'dark' : 'light',
           callback: token => tokenHandler.current?.(token),
