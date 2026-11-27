@@ -5,12 +5,13 @@ import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { pageErrorMessage } from '../../lib/api';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import EntryForm from '../../components/entry/EntryForm';
-import { pageErrorMessage, tournamentApi, verificationApi } from '../../lib/api';
+import { tournamentApi, verificationApi } from '../../lib/api';
 import VerificationStatus from '../../components/verification/VerificationStatus';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
