@@ -227,8 +227,8 @@ export default function PaymentPage() {
                   </div>
                 </div>
               )}
-              <div className="sm:col-span-2 flex justify-end">
-                <Button disabled={!readyToReview} onClick={() => setStep('confirm')}>
+              <div className="flex justify-end sm:col-span-2">
+                <Button className="max-sm:w-full" disabled={!readyToReview} onClick={() => setStep('confirm')}>
                   Review details
                 </Button>
               </div>
@@ -252,7 +252,7 @@ export default function PaymentPage() {
                 <input type="checkbox" className="mt-1" checked={form.confirmed} onChange={event => update('confirmed', event.target.checked)} />
                 <span>I confirm the details above are correct and match my payment.</span>
               </label>
-              <div className="flex flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2 max-sm:*:flex-1">
                 <Button variant="outline" onClick={() => setStep('edit')}>Edit</Button>
                 <Button disabled={!form.confirmed || submitting} onClick={submit}>
                   <Upload size={14} /> {submitting ? 'Sending…' : 'Submit payment'}

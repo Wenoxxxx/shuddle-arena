@@ -34,7 +34,7 @@ describe('dashboard header theme switch', () => {
     const buttons = [...document.querySelectorAll('header button')].map(button => button.getAttribute('aria-label'));
     const notifications = buttons.indexOf('Notifications');
     expect(buttons[notifications + 1]).toBe('Dark mode');
-    expect(buttons[notifications + 2]).toBe('Account menu');
+    expect(buttons[notifications + 2]).toBe('Account menu for Test Admin Superadmin');
   });
 
   it('toggles and persists the theme by click and by the T shortcut', () => {

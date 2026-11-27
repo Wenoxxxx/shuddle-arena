@@ -1,5 +1,5 @@
 import { playerName } from '../../../shared/player-name.mjs';
-import { escapeRegex, fail } from '../utils/http.js';
+import { escapeRegex, fail, sameId } from '../utils/http.js';
 import { queueBookingRefund } from './payments.js';
 export const activeStatuses = ['pending', 'confirmed', 'checked_in'];
 
@@ -119,27 +119,33 @@ export function reserveCourts(models, connection, user, slots) {
   }));
 }
 
+const slotPrice = (court, durationMinutes) => Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100;
+
+async function assertNoTournamentBlock(models, session, { courtId, startAt, endAt }) {
+  const block = await models.court_blocks.findOne({
+    courtId, status: 'active', startAt: { $lt: endAt }, endAt: { $gt: startAt },
+  }).session(session).lean();
+  if (block) {
+    fail(409, 'TOURNAMENT_BLOCKED', 'No courts available - tournament ongoing', {
+      actionUrl: `/player/matches?tournament=${block.tournamentId}`,
+    });
+  }
+}
+
 async function reserveSlot(models, session, user, input, walkIn) {
   const { courtId, startAt, endAt } = input;
   const durationMinutes = (endAt - startAt) / 60000;
   if ((!walkIn && startAt <= new Date()) || !Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 480) fail(400, 'VALIDATION_ERROR', 'Book a future slot of 30–480 whole minutes');
   // Every contender writes the same court first. Mongo retries write conflicts,
   // so even simultaneous requests on different API instances recheck overlaps.
-  const court = await models.courts.findOneAndUpdate({ _id: courtId, status: { $in: ['available', 'booked'] } }, { $inc: { bookingRevision: 1 } }, { new: true, session });
+  const court = await models.courts.findOneAndUpdate({ _id: courtId, status: { $in: ['available', 'booked'] } }, { $inc: { bookingRevision: 1 } }, { new: true, session, timestamps: false });
   if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
   if (!await models.courts.exists({ _id: court._id, status: 'available' })) fail(409, 'CONFLICT', 'Court is unavailable');
   if (court.hourlyRate == null || court.hourlyRate < 0) fail(409, 'CONFLICT', 'Court pricing is not configured');
   if (!withinCourtHours(court, startAt, durationMinutes)) fail(409, 'CONFLICT', 'Court is closed for that time');
   const overlap = await models.bookings.exists({ courtId, status: { $in: activeStatuses }, startAt: { $lt: endAt }, endAt: { $gt: startAt } }).session(session);
   if (overlap) fail(409, 'CONFLICT', 'This court is already booked during that time');
-  const tournamentBlock = await models.court_blocks.findOne({
-    courtId, status: 'active', startAt: { $lt: endAt }, endAt: { $gt: startAt },
-  }).session(session).lean();
-  if (tournamentBlock) {
-    fail(409, 'TOURNAMENT_BLOCKED', 'No courts available - tournament ongoing', {
-      actionUrl: `/player/matches?tournament=${tournamentBlock.tournamentId}`,
-    });
-  }
+  await assertNoTournamentBlock(models, session, input);
   let who;
   if (walkIn) {
     const memberEmail = input.playerEmail?.trim();
@@ -155,7 +161,7 @@ async function reserveSlot(models, session, user, input, walkIn) {
   }
   const [created] = await models.bookings.create([{
     courtId, startAt, endAt, durationMinutes,
-    amount: Math.round(court.hourlyRate * durationMinutes / 60 * 100) / 100,
+    amount: slotPrice(court, durationMinutes),
     paymentStatus: 'unpaid', ...who,
   }], { session });
   if (!walkIn) await models.notifications.create([{ userId: user._id, type: 'booking', title: 'Booking requested', message: 'Your court booking is awaiting confirmation.', channel: 'in_app', related: { bookingId: created._id } }], { session });
@@ -172,7 +178,7 @@ export async function cancelBooking(models, connection, user, booking, reason) {
   });
 }
 
-/** Move a booking to a conflict-free slot on an active court in the same facility. */
+/** Move a booking to a conflict-free slot on an active court; a new court or length is repriced, unless payment has started. */
 export async function rescheduleBooking(models, connection, booking, input) {
   const { courtId, startAt, endAt } = input;
   const durationMinutes = (endAt - startAt) / 60000;
@@ -187,7 +193,8 @@ export async function rescheduleBooking(models, connection, booking, input) {
       const court = await models.courts.findOneAndUpdate(
         { _id: id, status: { $in: ['available', 'booked'] } },
         { $inc: { bookingRevision: 1 } },
-        { new: true, session },
+        // Reservations are not court edits, so they must not trip version checks on updatedAt.
+        { new: true, session, timestamps: false },
       );
       if (!court) fail(409, 'CONFLICT', 'Court is unavailable');
       courts.set(String(court._id), court);
@@ -198,10 +205,21 @@ export async function rescheduleBooking(models, connection, booking, input) {
       _id: { $ne: booking._id }, courtId, status: { $in: activeStatuses },
       startAt: { $lt: endAt }, endAt: { $gt: startAt },
     }).session(session)) fail(409, 'CONFLICT', 'This court is already booked during that time');
+    await assertNoTournamentBlock(models, session, input);
 
+    const current = await models.bookings.findById(booking._id).session(session).lean();
+    let amount = current?.amount;
+    if (current && (!sameId(current.courtId, courtId) || current.durationMinutes !== durationMinutes)) {
+      if (court.hourlyRate == null || court.hourlyRate < 0) fail(409, 'CONFLICT', 'Court pricing is not configured');
+      amount = slotPrice(court, durationMinutes);
+      // The payment ledger already holds the old amount, so the price cannot move under it.
+      if (current.paymentStatus !== 'unpaid' && amount !== Number(current.amount)) {
+        fail(409, 'CONFLICT', 'This change alters the price of a booking with a recorded payment. Cancel and rebook it instead.');
+      }
+    }
     const updated = await models.bookings.findOneAndUpdate(
       { _id: booking._id, status: { $in: ['pending', 'confirmed'] } },
-      { $set: { courtId, startAt, endAt, durationMinutes } },
+      { $set: { courtId, startAt, endAt, durationMinutes, amount } },
       { new: true, runValidators: true, session },
     );
     if (!updated) fail(409, 'CONFLICT', 'Only pending or confirmed bookings may be rescheduled');

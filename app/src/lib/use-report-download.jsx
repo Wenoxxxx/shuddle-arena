@@ -15,7 +15,8 @@ export function useReportDownload() {
     const { onSaved, ...options } = pending ?? {};
     setPending(null);
     if (mode === 'cancel') return;
-    setNotice(await saveReportToDrive(options, { keepLocal: mode === 'both' }));
+    // `at` tells pages a new save finished even when the message repeats.
+    setNotice({ ...await saveReportToDrive(options, { keepLocal: mode === 'both' }), at: Date.now() });
     onSaved?.();
   };
 
@@ -34,7 +35,7 @@ export function useReportDownload() {
 
   return {
     requestDownload: options => setPending({ ...options, preparedBy }),
-    saveToDrive: options => saveReportToDrive({ ...options, preparedBy }).then(setNotice),
+    saveToDrive: options => saveReportToDrive({ ...options, preparedBy }).then(result => setNotice({ ...result, at: Date.now() })),
     notice,
     dialog,
   };

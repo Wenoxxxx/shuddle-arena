@@ -32,7 +32,7 @@ export default function CourtDetailsDialog({ court, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialogNode, setDialogNode] = useState(null);
-  const lock = useEditLock('court', court._id);
+  const lock = useEditLock('court', court._id, court.updatedAt);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
 
   const submit = async event => {
@@ -55,7 +55,7 @@ export default function CourtDetailsDialog({ court, onClose, onSaved }) {
         closeTime: form.closeTime,
         ...(form.status !== initialStatus && { status: form.status }),
         ...(form.status !== 'available' && { statusNote: form.statusNote.trim() }),
-      });
+      }, court.updatedAt);
       onSaved();
     } catch (failure) {
       setError(failure.message);

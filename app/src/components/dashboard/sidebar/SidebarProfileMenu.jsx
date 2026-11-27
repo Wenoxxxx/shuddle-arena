@@ -34,22 +34,22 @@ export default function SidebarProfileMenu({ userId, displayName, roleLabel, use
         data-tip={displayName}
         onClick={(event) => { event.stopPropagation(); setOpen((prev) => !prev); }}
         aria-haspopup="menu"
-        aria-label={`Account menu for ${displayName}`}
+        aria-label={`Account menu for ${displayName} ${roleLabel}`}
         aria-expanded={open}
-        className="sv1-tip flex h-11 w-full items-center gap-2 rounded-lg px-1.5 text-left transition-colors hover:bg-muted lg:h-9"
+        className="sv1-tip flex h-11 w-full items-center gap-2 rounded-lg px-1.5 text-left transition-colors hover:bg-muted lg:h-11"
       >
-        <span className="sv1-profile-avatar grid h-7 w-7 flex-none place-items-center overflow-hidden rounded-full bg-brand-text text-xs font-bold text-white lg:h-6 lg:w-6 lg:text-[11px]">
+        <span aria-hidden="true" className="sv1-profile-avatar grid h-7 w-7 flex-none place-items-center overflow-hidden rounded-full bg-brand-text text-xs font-bold text-white lg:h-6 lg:w-6 lg:text-[11px]">
           <UserAvatar subjectId={userId} className="size-full" fallback={initial} />
         </span>
         <span className="sv1-fade min-w-0 flex-1 leading-4">
-          <b className="block truncate text-xs font-semibold text-brand-text lg:text-[11px]">{displayName}</b>
-          <span className="block truncate text-[10px] text-brand-text-mute">{roleLabel}</span>
+          <b className="block truncate text-xs font-semibold text-brand-text">{displayName}</b>{' '}
+          <span className="block truncate text-[11px] text-brand-text-mute">{roleLabel}</span>
         </span>
         <ChevronsUpDown size={14} className="sv1-fade mr-2 shrink-0 text-brand-text-mute" />
       </button>
 
       {open && (
-        <div role="menu" className="absolute bottom-[-6px] left-[calc(100%+26px)] z-40 w-[184px] rounded-lg border border-border bg-white p-1 shadow-xl">
+        <div role="menu" className="absolute bottom-[calc(100%+6px)] left-0 z-40 w-full min-w-[184px] lg:bottom-[-6px] lg:left-[calc(100%+26px)] lg:w-[184px] rounded-lg border border-border bg-white p-1 shadow-xl">
           <p className="mb-1 border-b border-border px-2 py-1.5 text-[10px] leading-4 [overflow-wrap:anywhere] text-brand-text-mute">
             <b className="block truncate text-[11px] font-semibold text-brand-text" title={displayName}>{displayName}</b>
             {userEmail}

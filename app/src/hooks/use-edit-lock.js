@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { apiRequest } from '../lib/api';
 
 const HEARTBEAT_MS = 60000;
 
 /**
  * Hold the server edit lock on one record while an edit form is open; pass a falsy id to release it.
+ * `loadedUpdatedAt` is the updatedAt of the copy the form shows; a newer record is flagged stale instead of editable.
  * `canEdit` is false while another user holds the lock, or after the record changed during a lapsed lock.
  */
-export function useEditLock(resource, id) {
+export function useEditLock(resource, id, loadedUpdatedAt) {
   const key = resource && id ? `${resource}/${id}` : null;
   const [state, setState] = useState({ key: null, status: 'idle' });
+  const outdated = useEffectEvent(updatedAt => Boolean(loadedUpdatedAt && updatedAt) && updatedAt !== loadedUpdatedAt);
   useEffect(() => {
     if (!key) return undefined;
     const path = `/locks/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`;
@@ -24,6 +26,11 @@ export function useEditLock(resource, id) {
         if (!alive) return;
         // A renew after a gap longer than the lock means the lock lapsed; a changed updatedAt means someone saved meanwhile.
         const lapsed = held && Date.now() - lastRenew > data.ttlSeconds * 1000;
+        if (!held && outdated(data.updatedAt)) {
+          apiRequest(path, { method: 'DELETE', body: {} }).catch(() => {});
+          setState({ key, status: 'stale' });
+          return;
+        }
         if (lapsed && String(data.updatedAt) !== String(firstUpdatedAt)) {
           setState({ key, status: 'stale' });
           return;
@@ -45,6 +52,8 @@ export function useEditLock(resource, id) {
         }
         // Lock service unreachable: stay editable; the server still refuses a save another user has locked.
         setState({ key, status: 'error', message: error.message });
+        // Network and server failures pass; a refusal (4xx) would only repeat.
+        if (!error.status || error.status >= 500 || error.status === 429) timer = setTimeout(take, HEARTBEAT_MS);
       }
     };
     take();

@@ -1,9 +1,6 @@
 /* Scoped sidebar motion, compact desktop sizing, and overflow treatment. */
 .sv1 {
   --sv1-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --sv1-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
-  --sv1-accent: #0c6017;
-  --sv1-accent-ink: #ffffff;
 }
 
 .sv1-fade {
@@ -16,43 +13,6 @@
   pointer-events: none;
   transition-duration: 0.12s;
   transition-delay: 0s;
-}
-
-.sv1-pill,
-.sv1-ghost {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 36px;
-  border-radius: 8px;
-  pointer-events: none;
-}
-
-.sv1-pill {
-  transition: transform 0.6s var(--sv1-spring), background-color 0.3s, box-shadow 0.3s;
-}
-
-.sv1-ghost {
-  transition: transform 0.32s var(--sv1-ease), opacity 0.2s;
-}
-
-.sv1-item svg {
-  transition: transform 0.4s var(--sv1-spring), color 0.2s;
-}
-
-.sv1-item:hover svg {
-  transform: translateY(-1px) scale(1.07);
-}
-
-.sv1-kbd {
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.sv1-item:hover .sv1-kbd,
-.sv1-item:focus-visible .sv1-kbd {
-  opacity: 1;
 }
 
 .sv1-tip {
@@ -85,6 +45,9 @@
 }
 
 .sv1-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   scrollbar-width: none;
 }
 
@@ -92,69 +55,148 @@
   display: none;
 }
 
-.sv1-group {
-  padding-bottom: 6px;
+/* Groups keep their natural height; the nav scrolls instead of squashing them. */
+.sv1-nav > * {
+  flex-shrink: 0;
 }
 
-.sv1-group + .sv1-group {
-  margin-top: 10px;
+/* Rows also render in the collapsed flyout, which portals outside .sv1. */
+.sv1-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  color: var(--color-brand-text-mute);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 0.18s, color 0.18s;
 }
 
-.sv1-nav .sv1-item {
-  margin-bottom: 3px;
+.sv1-row:hover,
+.sv1-group-trigger[data-popup-open] {
+  background: var(--muted);
+  color: var(--color-brand-text);
 }
 
-.sv1-nav .sv1-item:last-child {
-  margin-bottom: 0;
+.sv1-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.sv1-item[aria-current='page'] {
+  background: var(--color-brand-accent);
+  color: #fff;
+}
+
+.sv1-group-trigger:is([data-current], [aria-expanded='true']) {
+  color: var(--color-brand-text);
+}
+
+.sv1-group-trigger[data-current] > svg:first-child {
+  color: var(--arena-ink, var(--color-brand-accent));
+}
+
+.sv1-here {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--arena-ink, var(--color-brand-accent));
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.sv1-group[data-open] .sv1-here {
+  opacity: 0;
+  transform: scale(0);
+}
+
+.sv1-chevron {
+  transition: transform 0.28s var(--sv1-ease);
+}
+
+.sv1-group[data-open] .sv1-chevron {
+  transform: rotate(180deg);
+}
+
+.sv1-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.28s var(--sv1-ease), visibility 0.28s;
+}
+
+.sv1-group[data-open] .sv1-panel {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+.sv1-panel > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The line hangs from the center of the category icon. */
+.sv1-tree {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 6px 18px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+
+.sv1-tree > li {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.18s, transform 0.28s var(--sv1-ease);
+}
+
+.sv1-group[data-open] .sv1-tree > li {
+  opacity: 1;
+  transform: none;
+  transition-delay: calc(var(--i) * 25ms + 40ms);
+}
+
+.sv1-kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.sv1-item:not([aria-current='page']):is(:hover, :focus-visible) .sv1-kbd {
+  opacity: 1;
+}
+
+.sv1-flyout .sv1-row {
+  min-height: 36px;
+  font-size: 13px;
 }
 
 @media (min-width: 64rem) {
-  .sv1 .sv1-item {
-    height: 32px;
-    gap: 8px;
-    font-size: 12px;
+  .sv1-row {
+    min-height: 36px;
+    font-size: 13px;
   }
 
-  .sv1-item > svg {
-    width: 15px;
-    height: 15px;
+  .sv1-tree .sv1-row {
+    min-height: 32px;
   }
 
-  .sv1 .sv1-group-label {
-    height: 22px;
-  }
-
-  .sv1-kbd {
-    font-size: 10px;
-  }
-
-  .sv1-pill,
-  .sv1-ghost {
-    left: 4px;
-    right: 4px;
-    height: 32px;
-  }
-
-  .sv1-pill > span {
-    width: 26px;
-    height: 26px;
-    left: 3px;
-    top: 3px;
-    border-radius: 6px;
+  .sv1-collapsed .sv1-row {
+    justify-content: center;
+    padding-inline: 0;
   }
 
   .sv1-collapsed .sv1-fade {
-    display: none;
-  }
-
-  .sv1-collapsed .sv1-pill,
-  .sv1-collapsed .sv1-ghost {
-    left: calc(50% - 16px);
-    right: auto;
-    width: 32px;
-  }
-
-  .sv1-collapsed .sv1-group-label {
     display: none;
   }
 
@@ -174,6 +216,7 @@
   .sv1 *::before,
   .sv1 *::after {
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     animation-duration: 0.01ms !important;
   }
 }

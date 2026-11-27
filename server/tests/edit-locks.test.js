@@ -97,6 +97,18 @@ describe('edit locks', () => {
     assert.equal(blocked.body.error.code, 'RECORD_LOCKED');
   });
 
+  it('refuses a save made from an outdated copy', async () => {
+    const [a, b] = await Promise.all([account(['court_owner']), account(['staff'])]);
+    const court = await newCourt();
+    const rate = (agent, version, hourlyRate) => agent.patch(`/api/courts/${court._id}/rate`).set('X-Record-Version', version).send({ hourlyRate });
+    const loaded = court.updatedAt.toISOString();
+    await rate(b.agent, loaded, 500).expect(200);
+    const stale = await rate(a.agent, loaded, 600).expect(409);
+    assert.equal(stale.body.error.code, 'STALE_RECORD');
+    assert.equal((await models.courts.findById(court._id).lean()).hourlyRate, 500);
+    await rate(a.agent, 'nope', 600).expect(400);
+  });
+
   it('refuses locks outside the caller scope and unknown resources', async () => {
     const owner = await account(['court_owner']);
     const target = await account(['player']);

@@ -6,11 +6,12 @@ import { Skeleton } from '../../components/ui/skeleton';
 import Pager from '../../components/shared/Pager';
 import { useConfirm } from '../../hooks/use-confirm';
 import { schedulingApi } from '../../lib/api';
+import { clock12 } from '../../lib/calendar-date';
 
 const dayFields = ['date','count','startTime','endTime','lunchStart','lunchEnd','dinnerStart','dinnerEnd'];
 const copyDay = day => Object.fromEntries(dayFields.map(k => [k,day[k] ?? (k === 'count' ? 0 : '')]));
-const span = (start,end) => start && end ? start+'–'+end : start || end ? (start || end)+'+?' : '';
-const describe = d => `${d.date}: ${d.count} courts, ${d.startTime}–${d.endTime}${span(d.lunchStart,d.lunchEnd) ? ', lunch '+span(d.lunchStart,d.lunchEnd) : ''}${span(d.dinnerStart,d.dinnerEnd) ? ', dinner '+span(d.dinnerStart,d.dinnerEnd) : ''} (Manila)`;
+const span = (start,end) => start && end ? clock12(start)+'–'+clock12(end) : start || end ? clock12(start || end)+'+?' : '';
+const describe = d => `${d.date}: ${d.count} courts, ${span(d.startTime,d.endTime)}${span(d.lunchStart,d.lunchEnd) ? ', lunch '+span(d.lunchStart,d.lunchEnd) : ''}${span(d.dinnerStart,d.dinnerEnd) ? ', dinner '+span(d.dinnerStart,d.dinnerEnd) : ''} (Manila)`;
 // Generate-tab (summaryOnly) offers every fix, including category-format and rest changes;
 // the Courts tab only offers options that change courts, days, hours or breaks.
 const courtOption = key => ['court-','extend-','day-','break-','shorten-'].some(prefix => key.startsWith(prefix));

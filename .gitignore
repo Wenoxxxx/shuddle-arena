@@ -60,6 +60,15 @@ Desktop.ini
 .local/
 .superdesign
 
-# Local-only: editor config, test output
+# Local-only: specs, editor config, tests
 .zed/
+server/tests/
+app/e2e/
 app/test-results/
+**/__tests__/
+*.test.js
+*.test.jsx
+
+# Postman workspace files live outside the repo
+postman/
+.postman/

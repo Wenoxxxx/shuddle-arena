@@ -15,6 +15,7 @@ import StatSkeleton from '../dashboard/StatSkeleton';
 import Page from './Page';
 import PageHeader from './PageHeader';
 import StatusPill from './StatusPill';
+import { clock12 } from '../../lib/calendar-date';
 import { useEditLock } from '../../hooks/use-edit-lock';
 import EditLockNotice from './EditLockNotice';
 import CourtDetailsDialog from './CourtDetailsDialog';
@@ -36,7 +37,7 @@ export default function CourtsBoard({ title = 'Courts', description }) {
   const [editing, setEditing] = useState(null);
   const [managed, setManaged] = useState(null);
   // Adding a court or setting all rates edits no single record, so only single-court edits take a lock.
-  const lock = useEditLock(editing?.court ? 'court' : null, editing?.court?._id);
+  const lock = useEditLock(editing?.court ? 'court' : null, editing?.court?._id, editing?.court?.updatedAt);
   const [name, setName] = useState('');
   const [courtNumber, setCourtNumber] = useState('');
   const [type, setType] = useState('standard');
@@ -76,14 +77,14 @@ export default function CourtsBoard({ title = 'Courts', description }) {
         toast.success('Court added successfully.');
       } else if (editing.kind === 'rate') {
         if (editing.court) {
-          await courtApi.setRate(editing.court._id, Number(hourlyRate));
+          await courtApi.setRate(editing.court._id, Number(hourlyRate), editing.court.updatedAt);
           toast.success(`${editing.court.name} hourly rate updated.`);
         } else {
           await courtApi.setAllRates(Number(hourlyRate));
           toast.success('Hourly rate updated for all courts.');
         }
       } else {
-        await courtApi.setStatus(editing.court._id, { status: editing.status, ...(editing.status !== 'available' && { statusNote: reason.trim() }) });
+        await courtApi.setStatus(editing.court._id, { status: editing.status, ...(editing.status !== 'available' && { statusNote: reason.trim() }) }, editing.court.updatedAt);
         toast.success(editing.status === 'available' ? 'Court is available again.' : 'Court taken offline.');
       }
       await load();
@@ -115,7 +116,7 @@ export default function CourtsBoard({ title = 'Courts', description }) {
             return <Card key={court._id} size="sm" className="min-w-0">
             <CardHeader>
               <CardTitle className="font-display text-lg">{court.name}</CardTitle>
-              <CardDescription className="capitalize">Court {court.courtNumber} · {court.type}{court.openTime && <span className="tabular-nums"> · {court.openTime}–{court.closeTime}</span>}</CardDescription>
+              <CardDescription className="capitalize">Court {court.courtNumber} · {court.type}{court.openTime && <span className="normal-case tabular-nums"> · {clock12(court.openTime)}–{clock12(court.closeTime)}</span>}</CardDescription>
               <CardAction><StatusPill tone={court.status === 'available' ? 'success' : court.status === 'booked' ? 'info' : 'warning'}>{court.status}</StatusPill></CardAction>
             </CardHeader>
             <CardContent className="flex flex-1 flex-col gap-1">

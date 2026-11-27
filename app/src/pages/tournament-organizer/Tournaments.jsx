@@ -35,6 +35,7 @@ import ResultsPanel from './ResultsPanel';
 import TournamentStatusActions from './TournamentStatusActions';
 import TournamentAudit from './TournamentAudit';
 import TournamentEditionPicker from './TournamentEditionPicker';
+import { clock12 } from '../../lib/calendar-date';
 import { manilaDateInput, manilaDateTimeInput, manilaDateTimeToIso, manilaDateToIso } from '../../lib/manila-time';
 import {
   CONFIRMED_STATUSES, ENTRY_STATUS_TONES, PAYMENT_TONES,
@@ -354,7 +355,8 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   const [cats, setCats] = useState(null);
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const categoryLock = useEditLock('category', editingId);
+  const editingVersion = cats?.find(cat => cat._id === editingId)?.updatedAt;
+  const categoryLock = useEditLock('category', editingId, editingVersion);
   const [saving, setSaving] = useState(false);
   const [requestConfirm, confirmDialog] = useConfirm();
 
@@ -390,7 +392,7 @@ function CategoriesPanel({ tournamentId, isDraft, canEdit, sport }) {
   async function handleEdit(catId, body) {
     setSaving(true);
     try {
-      const res = await tournamentApi.updateCategory(tournamentId, catId, body);
+      const res = await tournamentApi.updateCategory(tournamentId, catId, body, editingVersion);
       if (res?.meta?.regenerateDraw) toast.warning('Category updated. Regenerate its draft draw so the bracket uses the new settings.');
       else toast.success('Category updated');
       setEditingId(null);
@@ -913,7 +915,7 @@ const PUBLISH_FIELDS = [
   ['registrationOpensAtDate', 'Registration opening'], ['registrationClosesAtDate', 'Registration closing'],
 ];
 const reviewDate = (date, time) => date
-  ? `${new Date(`${date}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}${time ? `, ${time}` : ''}`
+  ? `${new Date(`${date}T00:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}${time ? `, ${clock12(time)}` : ''}`
   : null;
 
 /** Last-step summary: what will be saved, and what publishing still needs (drafts can be saved without it). */
@@ -1059,7 +1061,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const isDraft = t.status === 'draft';
   const isOpen = t.status === 'open';
   const [editing, setEditing] = useState(false);
-  const tournamentLock = useEditLock('tournament', editing ? tournament._id : null);
+  const tournamentLock = useEditLock('tournament', editing ? tournament._id : null, tournament.updatedAt);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
   const [tab, setTab] = useTabParam('tab', 'details');
@@ -1078,7 +1080,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   async function handleEdit(body) {
     setSaving(true);
     try {
-      await tournamentApi.update(t._id, body);
+      await tournamentApi.update(t._id, body, t.updatedAt);
       toast.success('Tournament updated');
       setEditing(false);
       onMutate();
@@ -1124,6 +1126,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
       <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0 space-y-1.5">
+          <p className="text-xs font-semibold text-brand-accent sm:text-[13px]">Events</p>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="break-words font-display text-2xl font-bold tracking-tight text-brand-text">{t.name}</h1>
             <StatusPill tone={STATUS_TONES[t.status]} className="capitalize">{t.status}</StatusPill>
