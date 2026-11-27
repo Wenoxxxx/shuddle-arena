@@ -88,6 +88,58 @@ describe('doubles partner search', () => {
     expect(searchBox().value).toBe('');
   });
 
+  it('shows the name plus the Tournament Player ID that matched', async () => {
+    api.partnerSearch.mockResolvedValueOnce({ data: [{ ...JUAN, tournamentPlayerId: 'TP-ABCD2345' }], meta: {} });
+    renderForm();
+    type('TP-ABCD2345');
+    const option = await screen.findByRole('option', { name: /Juan Dela Cruz/ });
+    expect(option.textContent).toContain('Tournament Player ID · TP-ABCD2345');
+  });
+
+  it('shows the name plus the typed email, never an email from the API', async () => {
+    api.partnerSearch.mockResolvedValueOnce({ data: [{ ...JUAN, email: 'leaked@example.com' }], meta: {} });
+    renderForm();
+    type('Juan@Example.com');
+    const option = await screen.findByRole('option', { name: /Juan Dela Cruz/ });
+    expect(option.textContent).toContain('Email · juan@example.com');
+    expect(option.textContent).not.toContain('leaked');
+  });
+
+  it('treats a lowercase Tournament Player ID as an ID search', async () => {
+    api.partnerSearch.mockResolvedValueOnce({ data: [{ ...JUAN, tournamentPlayerId: 'TP-ABCD2345' }], meta: {} });
+    renderForm();
+    type('tp-abcd2345');
+    const option = await screen.findByRole('option', { name: /Juan Dela Cruz/ });
+    expect(option.textContent).toContain('Tournament Player ID · TP-ABCD2345');
+  });
+
+  it('explains why a matching player is not listed, and never lets them be picked', async () => {
+    api.partnerSearch.mockResolvedValueOnce({
+      data: [],
+      meta: { unavailable: [{ id: 'u3', name: 'Ana Reyes', reason: 'Ana Reyes needs a complete address (region, province, city, barangay) on their profile before entering' }] },
+    });
+    renderForm();
+    type('ana');
+    expect(await screen.findByText(/Ana Reyes needs a complete address/)).toBeTruthy();
+    expect(screen.getByText('No players you can enter with.')).toBeTruthy();
+    expect(screen.queryByRole('option')).toBeNull();
+    fireEvent.keyDown(searchBox(), { key: 'ArrowDown' });
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    expect(screen.queryByTestId('picked-player')).toBeNull();
+  });
+
+  it('adds no match line for a name search', async () => {
+    renderForm();
+    type('jua');
+    const option = await screen.findByRole('option');
+    expect(option.textContent).not.toMatch(/Email ·|Tournament Player ID ·/);
+  });
+
+  it('titles the form with the real category', () => {
+    render(<EntryForm tournament={tournament} category={{ _id: 'c2', type: 'doubles', gender: 'womens', ageGroup: 'U18' }} onClose={vi.fn()} onSubmitted={vi.fn()} />);
+    expect(screen.getByText("Enter Women's · Doubles · U18")).toBeTruthy();
+  });
+
   it('closes the list on Escape', async () => {
     renderForm();
     type('jua');
