@@ -6,7 +6,6 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import MatchCard from '../../components/tournament/MatchCard';
-import PickleballScoreboard from '../../components/tournament/PickleballScoreboard';
 import { umpirePlayerApi } from '../../lib/api';
 import CourtScorer from '../../components/tournament/CourtScorer';
 import PointLog from '../../components/tournament/PointLog';
@@ -295,8 +294,6 @@ export default function UmpirePage() {
           {selectedMatch.status === 'live' && !selectedMatch.scoreState && <CoinToss
             key={selectedMatch.id} match={selectedMatch} busy={busy}
             onSave={values => request('coinToss', values)} />}
-          {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport === 'pickleball' && <PickleballScoreboard
-            match={selectedMatch} rules={dashboard.pickleballRules} busy={busy} request={request} />}
           {selectedMatch.status === 'live' && selectedMatch.scoreState && dashboard.sport !== 'pickleball' && <>
             <CourtScorer match={selectedMatch} scoreState={selectedMatch.scoreState} busy={busy}
               onPoint={side => request('point', { side })}

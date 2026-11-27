@@ -15,8 +15,10 @@ import { readConfig } from '../src/config/env.js';
 import { password } from '../src/validators/auth.js';
 
 let replica, connection, models, app;
-const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10, GOOGLE_CLIENT_ID: 'google-client-id', GOOGLE_CLIENT_SECRET: 'google-client-secret', GOOGLE_REDIRECT_URI: 'http://localhost:4000/api/auth/google/callback', SU_PIN: '246810', SU_EMAIL: 'security@example.com', CONFIG_ENCRYPTION_KEY_HEX: '0123456789abcdef'.repeat(4) };
-let hash;
+const config = { SESSION_SECRET: 'test-only-session-secret-at-least-32-characters', SESSION_MAX_AGE_MS: 3600000, CORS_ORIGIN: 'http://localhost:5173', COOKIE_SECURE: false, TRUST_PROXY: 0, BCRYPT_ROUNDS: 10, GOOGLE_CLIENT_ID: 'google-client-id', GOOGLE_CLIENT_SECRET: 'google-client-secret', GOOGLE_REDIRECT_URI: 'http://localhost:4000/api/auth/google/callback', CONFIG_ENCRYPTION_KEY_HEX: '0123456789abcdef'.repeat(4) };
+let hash, pinHash;
+/** Each superadmin test account gets its own PIN, as real admins create theirs on first sign-in. */
+const ADMIN_PIN = '246813';
 /** Official PSGC codes (Metro Manila region, Makati city) used for complete player profiles in tests. */
 const COMPLETE_ADDRESS = { regionCode: '13', provinceCode: '803', cityCode: '80300', barangayCode: '80300001' };
 before(async () => {
@@ -25,6 +27,7 @@ before(async () => {
   models = createModels(connection);
   await setupDatabase(connection);
   hash = await bcrypt.hash('test-password-123', 10);
+  pinHash = await bcrypt.hash(ADMIN_PIN, 10);
 }, { timeout: 180000 });
 beforeEach(async () => {
   for (const model of Object.values(models)) await model.deleteMany({});
@@ -36,7 +39,8 @@ after(async () => {
 });
 
 async function account(roles = ['player']) {
-  const user = await models.users.create({ email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash, profile: { firstName: 'Test', lastName: 'User' }, roles, status: 'active' });
+  const user = await models.users.create({ email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash, profile: { firstName: 'Test', lastName: 'User' }, roles, status: 'active',
+    ...(roles.includes('superadmin') ? { adminPin: { hash: pinHash, setAt: new Date(), failedAttempts: 0 } } : {}) });
   const agent = request.agent(app);
   const login = await agent.post('/api/auth/login').send({ email: user.email, password: 'test-password-123' }).expect(200);
   return { user, agent, cookie: login.headers['set-cookie'] };
@@ -55,7 +59,7 @@ async function confirmIntegration(agent, target = config) {
   try {
     const { body } = await agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
     if (!body.data.unlocked) await agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
-    await agent.post('/api/auth/integrations/verify-pin').send({ pin: target.SU_PIN }).expect(200);
+    await agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
   } finally {
     target.BREVO_API_KEY = originalApiKey;
     target.BREVO_FROM_EMAIL = originalFromEmail;
@@ -846,9 +850,9 @@ describe('HTTP and authentication', () => {
       return Response.json({ id: 'confirmation-email' });
     };
     try {
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(403);
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(403);
       await admin.agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
-      assert.equal(email.to[0].email, config.SU_EMAIL);
+      assert.equal(email.to[0].email, admin.user.email);
       const code = email.textContent.match(/\b\d{6}\b/)[0];
       assert.match(email.htmlContent, /Confirm this change/);
       assert.ok(email.htmlContent.includes(code));
@@ -858,26 +862,95 @@ describe('HTTP and authentication', () => {
       await admin.agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(400);
       await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '000000' }).expect(403)
         .expect(res => assert.equal(res.body.error.code, 'INVALID_PIN'));
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
       await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: false }).expect(200);
       await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(403);
       email = null;
       await admin.agent.post('/api/auth/integrations/request-otp').send({}).expect(200)
         .expect(res => assert.equal(res.body.data.unlocked, true));
       assert.equal(email, null);
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
       await admin.agent.patch('/api/auth/integrations/leaflet').send({ enabled: true }).expect(200);
-      for (let attempt = 2; attempt < 5; attempt += 1) {
+      for (let attempt = 1; attempt < 5; attempt += 1) {
         await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '000000' }).expect(403)
           .expect(res => assert.equal(res.body.error.code, 'INVALID_PIN'));
       }
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '000000' }).expect(403)
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: '000000' }).expect(429)
+        .expect(res => assert.equal(res.body.error.code, 'ADMIN_PIN_LOCKED'));
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(403)
         .expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(403);
+      assert.ok(await models.admin_audit.exists({ targetId: admin.user._id, action: 'admin_pin_locked' }));
+      // The lock lives on the account: a fresh sign-in and email code do not lift it.
+      const fresh = request.agent(app);
+      await fresh.post('/api/auth/login').send({ email: admin.user.email, password: 'test-password-123' }).expect(200);
+      await fresh.post('/api/auth/integrations/request-otp').send({}).expect(200);
+      await fresh.post('/api/auth/integrations/verify-otp').send({ code: email.textContent.match(/\b\d{6}\b/)[0] }).expect(200);
+      await fresh.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(429)
+        .expect(res => assert.equal(res.body.error.code, 'ADMIN_PIN_LOCKED'));
     } finally {
       globalThis.fetch = originalFetch;
       config.BREVO_API_KEY = originalApiKey;
       config.BREVO_FROM_EMAIL = originalFromEmail;
+    }
+  });
+  it('lets each superadmin create their own PIN after an emailed code and never returns it', async () => {
+    const original = { apiKey: config.BREVO_API_KEY, fromEmail: config.BREVO_FROM_EMAIL, fetch: globalThis.fetch };
+    config.BREVO_API_KEY = 'xkeysib-confirmation-test';
+    config.BREVO_FROM_EMAIL = 'security@example.com';
+    let email;
+    globalThis.fetch = async (_url, options) => { email = JSON.parse(options.body); return Response.json({ id: 'pin-email' }); };
+    const codeFor = async agent => {
+      await agent.post('/api/auth/integrations/request-otp').send({ purpose: 'admin_pin' }).expect(200);
+      await agent.post('/api/auth/integrations/verify-otp').send({ code: email.textContent.match(/\b\d{6}\b/)[0] }).expect(200);
+    };
+    try {
+      const first = await account(['superadmin']);
+      const second = await account(['superadmin']);
+      await models.users.updateMany({ _id: { $in: [first.user._id, second.user._id] } }, { $unset: { adminPin: 1 } });
+      await first.agent.get('/api/auth/me').expect(res => assert.equal(res.body.data.adminPinConfigured, false));
+      // Without a PIN, protected changes cannot be confirmed.
+      await first.agent.post('/api/auth/integrations/request-otp').send({}).expect(200);
+      await first.agent.post('/api/auth/integrations/verify-otp').send({ code: email.textContent.match(/\b\d{6}\b/)[0] }).expect(200);
+      await first.agent.post('/api/auth/integrations/verify-pin').send({ pin: '246813' }).expect(409)
+        .expect(res => assert.equal(res.body.error.code, 'ADMIN_PIN_NOT_SET'));
+      // Creating a PIN needs a code sent to the admin's own inbox, with its own wording.
+      await first.agent.put('/api/auth/admin-pin').send({ pin: '480271' }).expect(403);
+      await codeFor(first.agent);
+      assert.equal(email.to[0].email, first.user.email);
+      assert.equal(email.subject, 'Set your Shuddle Arena admin PIN');
+      for (const pin of ['000000', '123456', '987654', '121212', '12345']) {
+        await first.agent.put('/api/auth/admin-pin').send({ pin }).expect(400);
+      }
+      await first.agent.put('/api/auth/admin-pin').send({ pin: '480271' }).expect(200);
+      await first.agent.put('/api/auth/admin-pin').send({ pin: '480272' }).expect(403);
+      await codeFor(second.agent);
+      await second.agent.put('/api/auth/admin-pin').send({ pin: '935170' }).expect(200);
+      // Each admin's PIN works only for that admin.
+      await first.agent.post('/api/auth/integrations/verify-pin').send({ pin: '935170' }).expect(403);
+      await first.agent.post('/api/auth/integrations/verify-pin').send({ pin: '480271' }).expect(200);
+      await first.agent.get('/api/auth/me').expect(res => {
+        assert.equal(res.body.data.adminPinConfigured, true);
+        assert.doesNotMatch(JSON.stringify(res.body), /adminPin"|\$2[aby]\$/);
+      });
+      await first.agent.get('/api/auth/admin-pin').expect(res => assert.deepEqual(Object.keys(res.body.data).sort(), ['configured', 'setAt']));
+      await first.agent.get('/api/admin/users').expect(200).expect(res => assert.doesNotMatch(JSON.stringify(res.body), /adminPin|\$2[aby]\$/));
+      // Resetting an existing PIN also needs the account password.
+      await codeFor(first.agent);
+      await first.agent.put('/api/auth/admin-pin').send({ pin: '602918' }).expect(400)
+        .expect(res => assert.equal(res.body.error.code, 'INVALID_PASSWORD'));
+      await first.agent.put('/api/auth/admin-pin').send({ pin: '480271', password: 'test-password-123' }).expect(400)
+        .expect(res => assert.equal(res.body.error.code, 'SAME_PIN'));
+      await first.agent.put('/api/auth/admin-pin').send({ pin: '602918', password: 'test-password-123' }).expect(200);
+      assert.deepEqual((await models.admin_audit.find({ targetId: first.user._id, action: /^admin_pin/ }).lean()).map(row => row.action).sort(),
+        ['admin_pin_created', 'admin_pin_reset']);
+      // Other roles have no PIN endpoints or flag.
+      const player = await account(['player']);
+      await player.agent.put('/api/auth/admin-pin').send({ pin: '480271' }).expect(403);
+      await player.agent.get('/api/auth/me').expect(res => assert.equal('adminPinConfigured' in res.body.data, false));
+    } finally {
+      globalThis.fetch = original.fetch;
+      config.BREVO_API_KEY = original.apiKey;
+      config.BREVO_FROM_EMAIL = original.fromEmail;
     }
   });
   it('delivers a single-use password code and enables manual login for legacy Google accounts', async () => {
@@ -1137,7 +1210,7 @@ describe('HTTP and authentication', () => {
     await confirmedPatch(admin.agent, '/api/auth/integrations/google', { clientId: '123-custom.apps.googleusercontent.com', clientSecret: 'custom-secret' });
     await confirmedPatch(admin.agent, '/api/auth/integrations/leaflet', { latitude: 8.1575, longitude: 125.1278 });
     // An unlocked session plus the PIN is not enough for a reset.
-    await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+    await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
     await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);
 
     const originalFetch = globalThis.fetch;
@@ -1154,7 +1227,7 @@ describe('HTTP and authentication', () => {
       await admin.agent.post('/api/auth/integrations/request-otp').send({ force: true }).expect(200)
         .expect(res => assert.equal(res.body.data.sent, true));
       await admin.agent.post('/api/auth/integrations/verify-otp').send({ code }).expect(200);
-      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+      await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
     } finally {
       globalThis.fetch = originalFetch;
       config.BREVO_API_KEY = originalApiKey;
@@ -1171,7 +1244,7 @@ describe('HTTP and authentication', () => {
     assert.equal(leaflet.leafletLatitude, undefined);
     assert.equal(leaflet.enabled, true);
     // The reset approval is single-use, and the next PIN approval is an ordinary one.
-    await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: config.SU_PIN }).expect(200);
+    await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
     await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);
   });
   it('allows adding a court and signing in after the read limit is reached', async () => {

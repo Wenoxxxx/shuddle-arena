@@ -54,6 +54,7 @@ export function createModels(connection) {
     for (const index of indexes.filter(index => index.collection === name)) schema.index(index.keys, index.options);
     if (name === 'users') {
       schema.path('passwordHash').select(false);
+      schema.path('adminPin').select(false);
       schema.path('profilePicture').select(false);
       schema.path('profile.avatarUrl').select(false);
       schema.path('profile.idStatus').default('unverified');

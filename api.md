@@ -64,10 +64,28 @@ again. On/off switches are kept. It
 requires a code requested with `POST /api/auth/integrations/request-otp`
 `{ "force": true }`, then `verify-otp` and `verify-pin`. `request-otp` also takes an
 optional `purpose` (`integration` default, `integration_reset` default with `force`,
-`account_deletion`, `grant_superadmin`, `grant_staff`) that only picks the email subject
+`account_deletion`, `grant_superadmin`, `grant_staff`, `admin_pin`) that picks the email subject
 and wording; any other value is `400`. A PIN approval from an
 ordinary unlocked session returns `403 CONFIRMATION_REQUIRED`. The response is
 `{ "data": { "reset": ["google", "resend"] } }`.
+
+**Superadmin confirmation and personal admin PINs.** Every confirmation code is emailed to the signed-in
+superadmin's own address. `request-otp` then `verify-otp` unlocks the session for 30 minutes, and each
+protected change (integration changes, account deletion, granting superadmin or staff) needs one
+`POST /api/auth/integrations/verify-pin` `{ "pin": "######" }` with that admin's own PIN. Errors:
+`403 CONFIRMATION_REQUIRED` (no unlocked session), `403 INVALID_PIN`, `409 ADMIN_PIN_NOT_SET`, and
+`429 ADMIN_PIN_LOCKED` after 5 wrong PINs. The lock lasts 15 minutes, is stored on the account so a new
+session does not lift it, and also ends the session unlock.
+
+| Method | Path | Roles | Body | Notes |
+|---|---|---|---|---|
+| GET | `/api/auth/admin-pin` | superadmin | — | `{ configured, setAt }`; the PIN hash is never returned |
+| PUT | `/api/auth/admin-pin` | superadmin | `{ pin, password? }` | Needs `request-otp` `{ "purpose": "admin_pin" }` then `verify-otp` first (one PIN change per code, valid 10 minutes). A first PIN needs only the code; replacing one also needs the account `password`. Errors: `400 VALIDATION_ERROR` (not 6 digits, a repeated digit, a straight sequence or a common pattern), `400 INVALID_PASSWORD`, `400 SAME_PIN`, `403 CONFIRMATION_REQUIRED` |
+
+`GET /api/auth/me` includes `adminPinConfigured` for superadmins only; the dashboard asks for a PIN
+before anything else while it is `false`. Creating, resetting and locking a PIN are recorded in
+`admin_audit` (`admin_pin_created`, `admin_pin_reset`, `admin_pin_locked`). No superadmin can see or
+clear another superadmin's PIN.
 Do not commit `.env`. For local dev only, `.env` is optional: without it the
 server uses the local replica-set URI and an ephemeral session secret (sessions
 reset on restart), and refuses to boot this way in production.
@@ -138,8 +156,6 @@ unrelated cross-site frontend/API domains are not supported by the Lax cookie.
 | `SESSION_MAX_AGE_MS` | `86400000` (24 hours); absolute and idle session limit |
 | `BCRYPT_ROUNDS` | `12`, permitted range 10–14 |
 | `CONFIG_ENCRYPTION_KEY_HEX` | Separate, stable 32-byte hex key for encrypted integration overrides; required to save custom secret keys |
-| `SU_PIN` | Exactly 6 digits (startup fails otherwise; blank disables superadmin integration and role changes). Opening Settings emails one OTP that unlocks the session for 30 minutes, then each change needs only this PIN (5 wrong PINs require a new OTP). Resetting to defaults always needs a fresh OTP plus this PIN |
-| `SU_EMAIL` | Recipient for the Brevo confirmation OTP; falls back to the signed-in superadmin's email |
 
 For the initial administrator, set `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12–72
 UTF-8 bytes), and optionally `ADMIN_FIRST_NAME`/`ADMIN_LAST_NAME` in the

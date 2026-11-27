@@ -13,6 +13,9 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import { ACCOUNT_TABS, AccountSection } from '../../components/shared/AccountSettings';
 import { Skeleton } from '../../components/ui/skeleton';
 import SecondFactorDialog from '../../components/shared/SecondFactorDialog';
+import AdminPinDialog from '../../components/shared/AdminPinDialog';
+import { toast } from 'sonner';
+import { useAuth } from '../../app/auth';
 import RecaptchaCheckbox from '../../components/auth/RecaptchaCheckbox';
 import { integrationApi } from '../../lib/api';
 import { integrationDisplayKeys, integrationIcon, integrationLabel, integrationMeta } from '../../lib/integrations';
@@ -340,6 +343,29 @@ function IntegrationsPanel() {
   );
 }
 
+/** This superadmin's own PIN: when it was set, and a reset (emailed code plus account password). */
+function AdminPinCard() {
+  const { currentUser } = useAuth();
+  const [setAt, setSetAt] = useState(undefined);
+  const [resetting, setResetting] = useState(false);
+  const load = () => integrationApi.pinStatus().then(({ data }) => setSetAt(data.setAt)).catch(() => setSetAt(null));
+  useEffect(() => { void load(); }, []);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base"><KeyRound size={17} aria-hidden="true" className="text-brand-accent" /> Admin PIN</CardTitle>
+        <CardDescription>
+          Your personal 6-digit PIN confirms integration changes, account deletions and access grants. Other superadmins cannot see or reset it.
+          {setAt && ` Set on ${new Date(setAt).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' })}.`}
+        </CardDescription>
+        <CardAction><Button variant="outline" size="sm" onClick={() => setResetting(true)}>Reset PIN</Button></CardAction>
+      </CardHeader>
+      {resetting && <AdminPinDialog reset email={currentUser?.email} onClose={() => setResetting(false)}
+        onDone={async () => { setResetting(false); toast.success('Admin PIN reset'); await load(); }} />}
+    </Card>
+  );
+}
+
 const superadminTabs = [{ value: 'integrations', label: 'Integrations' }, ...ACCOUNT_TABS];
 
 /** Superadmin settings: platform integrations plus the account sections every role has. */
@@ -350,7 +376,10 @@ export default function SettingsPage() {
     <Page className="mx-auto max-w-4xl">
       <PageHeader title="Settings" description="Platform integrations, your password, appearance and about." />
       <SubTabs tabs={superadminTabs} value={current} onChange={setTab} label="Settings sections" />
-      {current === 'integrations' ? <IntegrationsPanel /> : <AccountSection tab={current} />}
+      {current === 'integrations' ? <IntegrationsPanel /> : <>
+        {current === 'security' && <AdminPinCard />}
+        <AccountSection tab={current} />
+      </>}
     </Page>
   );
 }

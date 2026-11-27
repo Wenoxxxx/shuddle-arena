@@ -58,6 +58,16 @@ const collections = {
         properties: { full: { bsonType: 'objectId' }, thumb: { bsonType: 'objectId' } }
       },
       passwordSetAt: { bsonType: 'date', description: 'Google account has a usable password after verified reset' },
+      adminPin: {
+        bsonType: 'object',
+        description: 'Superadmin personal 6-digit PIN (bcrypt) that confirms sensitive changes; never returned to clients',
+        properties: {
+          hash: { bsonType: 'string' },
+          setAt: { bsonType: 'date' },
+          failedAttempts: { bsonType: 'int', minimum: 0, description: 'Wrong PINs since the last success; kept on the account so a new session does not reset it' },
+          lockedUntil: { bsonType: ['date', 'null'] }
+        }
+      },
       roles: {
         bsonType: 'array',
         minItems: 1,
