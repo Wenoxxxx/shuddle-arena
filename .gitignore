@@ -72,3 +72,6 @@ app/test-results/
 # Postman workspace files live outside the repo
 postman/
 .postman/
+
+#Documentation
+docs/documentation/shuddle-arena-api-endpoints/

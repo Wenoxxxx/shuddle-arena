@@ -18,7 +18,7 @@ These tests were not run against the live deployment, and they are not a penetra
 | Superadmin actions | Integration changes need an emailed code plus the admin PIN | `api.test.js` | Pass |
 | Role and scope access | Organizers manage only their own tournaments; other roles are refused on staff reports | `api.test.js`, `staff-reports.test.js` | Pass |
 | Rate limiting | Court-code attempts are capped per IP | `history-reports.test.js` | Pass |
-| Umpire code lockout | Umpire codes lock after wrong guesses | `umpire-flow.test.js` | Not run |
+| Umpire code lockout | Umpire codes lock after wrong guesses | `umpire-flow.test.js` | Pass |
 | Private documents | Uploaded IDs and pictures are served only through signed, scoped links, and every view is logged | `api.test.js`, `guests.test.js`, `recovery.test.js` | Pass |
 | Secret encryption | AES-256-GCM encrypts and decrypts correctly, and saving is refused when the encryption key is missing | `integration-secrets.test.js` | Pass |
 | Log redaction | Secret-like fields are removed from audit logs | `history-reports.test.js` | Pass |
