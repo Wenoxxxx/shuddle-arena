@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useConfirm } from '../../hooks/use-confirm';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../ui/Button';
@@ -41,6 +42,7 @@ export default function VerificationForm({ profile, onSubmitted }) {
   const [confirmed, setConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
@@ -74,6 +76,7 @@ export default function VerificationForm({ profile, onSubmitted }) {
 
   const upload = async (kind, file) => {
     if (!file) return;
+    if (!await requestConfirm({ title: 'Upload this verification document?', message: `Send ${file.name} for verification review.`, confirmLabel: 'Upload document' })) return;
     try {
       await profileApi.uploadDocument(kind, file);
       const { data } = await profileApi.documents();
@@ -91,6 +94,11 @@ export default function VerificationForm({ profile, onSubmitted }) {
       setError('Confirm your birthdate is correct. It cannot be changed.');
       return;
     }
+    if (!form.firstName.trim() || !form.lastName.trim() || !form.phone.trim()) {
+      setError('Enter your first name, last name and contact number.');
+      return;
+    }
+    if (!await requestConfirm({ title: 'Submit your tournament profile?', message: 'Send your profile and documents for verification. Check that your birthdate is correct before submitting.', confirmLabel: 'Submit verification' })) return;
     setSubmitting(true);
     try {
       const { data } = await verificationApi.submit({
@@ -116,12 +124,13 @@ export default function VerificationForm({ profile, onSubmitted }) {
 
   return (
     <Card>
+      {confirmDialog}
       <CardHeader className="border-b">
         <CardTitle>Complete tournament profile</CardTitle>
         <CardDescription>Only Tournament Players can enter tournaments. Your birthdate cannot be changed after this.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit}>
+        <form className="profile-form space-y-4 sm:pt-4" onSubmit={submit} noValidate>
           <div className="profile-grid">
             <Field id="vf-first" label="First name"><Input id="vf-first" required value={form.firstName} onChange={event => update('firstName', event.target.value)} /></Field>
             <Field id="vf-last" label="Last name"><Input id="vf-last" required value={form.lastName} onChange={event => update('lastName', event.target.value)} /></Field>

@@ -7,6 +7,7 @@ import Pager from '../../components/shared/Pager';
 import StatusPill from '../../components/shared/StatusPill';
 import { withdrawalApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import PromptDialog from '../../components/shared/PromptDialog';
 
 const PAGE_SIZE = 10;
 const manila = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
@@ -26,6 +27,7 @@ export default function WithdrawalsPanel() {
   const [meta, setMeta] = useState(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [decideTarget, setDecideTarget] = useState(null); // { row, approve }
 
   const load = useCallback(async () => {
     if (!tournamentId) { setRows([]); setMeta(null); return; }
@@ -57,11 +59,9 @@ export default function WithdrawalsPanel() {
     }
   }
 
-  const decide = row => async approve => run(row.id, async () => {
-    const note = window.prompt(approve ? 'Optional note to the player' : 'Reason for denying (sent to the player)') ?? null;
-    if (note === null) return;
-    if (!approve && !note.trim()) { toast.error('Enter a reason to deny the request'); return; }
-    const result = await withdrawalApi.decideRequest(row.id, { action: approve ? 'approve' : 'deny', ...(note.trim() ? { note: note.trim() } : {}) });
+  const decide = (row, approve, note) => run(row.id, async () => {
+    const result = await withdrawalApi.decideRequest(row.id, { action: approve ? 'approve' : 'deny', ...(note ? { note } : {}) });
+    setDecideTarget(null);
     toast.success(approve ? 'Withdrawal approved. Players and refund queue updated.' : 'Request denied. The entry stays active.');
     if (result?.data?.walkovers) toast.success(`${result.data.walkovers} unplayed match${result.data.walkovers === 1 ? '' : 'es'} became walkovers automatically.`);
   });
@@ -69,6 +69,21 @@ export default function WithdrawalsPanel() {
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
   return (
     <div className="space-y-3">
+      {decideTarget && (
+        <PromptDialog
+          key={`${decideTarget.row.id}-${decideTarget.approve ? 'approve' : 'deny'}`}
+          title={decideTarget.approve ? 'Approve withdrawal?' : 'Deny withdrawal request?'}
+          message={decideTarget.approve ? 'Withdrawing ends the whole entry and queues a refund for paid entries.' : 'The entry stays active. The player sees your reason.'}
+          fieldLabel={decideTarget.approve ? 'Note to the player' : 'Reason for denying'}
+          placeholder={decideTarget.approve ? 'Optional' : 'Required, sent to the player'}
+          required={!decideTarget.approve}
+          confirmLabel={decideTarget.approve ? 'Approve withdrawal' : 'Deny request'}
+          tone={decideTarget.approve ? 'accent' : 'danger'}
+          busy={busyId === decideTarget.row.id}
+          onClose={() => { if (busyId !== decideTarget.row.id) setDecideTarget(null); }}
+          onConfirm={note => decide(decideTarget.row, decideTarget.approve, note)}
+        />
+      )}
       <div className="space-y-2">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm font-semibold text-foreground">{view === 'requests' ? 'Requests after the cutoff' : 'Withdrawn entries'}</p>
@@ -119,8 +134,8 @@ export default function WithdrawalsPanel() {
                 )}
                 <div className="flex flex-wrap gap-2">
                   {view === 'requests' && <>
-                    <Button size="sm" disabled={busyId === row.id} onClick={() => decide(row)(true)}>Approve withdrawal</Button>
-                    <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => decide(row)(false)}>Deny</Button>
+                    <Button size="sm" disabled={busyId === row.id} onClick={() => setDecideTarget({ row, approve: true })}>Approve withdrawal</Button>
+                    <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => setDecideTarget({ row, approve: false })}>Deny</Button>
                   </>}
                 </div>
               </div>

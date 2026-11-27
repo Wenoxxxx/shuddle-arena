@@ -1,6 +1,6 @@
 import MatchCard from '../../components/tournament/MatchCard';
 import MatchSearch from '../../components/tournament/MatchSearch';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
@@ -37,6 +37,7 @@ export default function MatchesPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -56,37 +57,47 @@ export default function MatchesPage() {
   const activeDay = day || autoDay;
   const mineEffective = mine ?? data?.hasEntry ?? false;
 
-  const load = useCallback(async () => {
-    if (!tournamentId) return;
-    setLoading(true);
-    try {
-      const query = { page, limit: PAGE_SIZE };
-      if (activeDay) query.date = activeDay;
-      if (filters.q.trim()) query.q = filters.q.trim();
-      if (filters.categoryId) query.categoryId = filters.categoryId;
-      if (filters.courtId) query.courtId = filters.courtId;
-      if (filters.status) query.status = filters.status;
-      if (mineEffective) query.mine = 'true';
-      const result = await schedulingApi.player(tournamentId, query);
-      setData(result);
-      setError('');
-    } catch (failure) {
-      setError(failure.message);
-      toast.error(failure.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [tournamentId, activeDay, filters, mineEffective, page]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(load, filters.q ? 300 : 0);
-    return () => window.clearTimeout(timer);
-  }, [load, filters.q]);
   useEffect(() => {
     if (!tournamentId) return undefined;
-    const timer = window.setInterval(() => { if (!document.hidden) load(); }, 5000);
-    return () => window.clearInterval(timer);
-  }, [tournamentId, load]);
+    let active = true;
+    let inFlight = false;
+
+    async function load(background) {
+      if (!active || inFlight) return;
+      inFlight = true;
+      if (!background) setLoading(true);
+      try {
+        const query = { page, limit: PAGE_SIZE };
+        if (activeDay) query.date = activeDay;
+        if (filters.q.trim()) query.q = filters.q.trim();
+        if (filters.categoryId) query.categoryId = filters.categoryId;
+        if (filters.courtId) query.courtId = filters.courtId;
+        if (filters.status) query.status = filters.status;
+        if (mineEffective) query.mine = 'true';
+        const result = await schedulingApi.player(tournamentId, query);
+        if (active) {
+          setData(result);
+          setError('');
+        }
+      } catch (failure) {
+        if (active && !background) {
+          setError(failure.message);
+          toast.error(failure.message);
+        }
+      } finally {
+        inFlight = false;
+        if (active && !background) setLoading(false);
+      }
+    }
+
+    const initial = window.setTimeout(() => load(false), filters.q ? 300 : 0);
+    const refresh = window.setInterval(() => { if (!document.hidden) load(true); }, 5000);
+    return () => {
+      active = false;
+      window.clearTimeout(initial);
+      window.clearInterval(refresh);
+    };
+  }, [tournamentId, activeDay, filters, mineEffective, page, retry]);
 
   const tabs = useMemo(() => [
     ...days.map(item => ({ value: item.date, label: item.label })),
@@ -145,7 +156,7 @@ export default function MatchesPage() {
       {tabs.length > 0 && <SubTabs tabs={tabs} value={activeDay} onChange={value => { setDay(value); setPage(1); }} label="Tournament days" />}
       {loading ? <p role="status" className="text-sm text-muted-foreground">Loading matches…</p>
         : error ? <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-          {error}<Button size="sm" variant="outline" onClick={() => load()}>Retry</Button>
+          {error}<Button size="sm" variant="outline" onClick={() => setRetry(value => value + 1)}>Retry</Button>
         </p>
           : matches.length === 0 ? <p className="text-sm text-muted-foreground">No matches for these filters.</p>
             : <div className="space-y-2">

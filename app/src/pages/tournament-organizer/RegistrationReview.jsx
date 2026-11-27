@@ -240,6 +240,7 @@ export default function RegistrationReviewPage() {
   }
 
   async function editGuest(index, body) {
+    if (!await requestConfirm({ title: 'Save guest details?', message: 'Update the guest’s details for this tournament entry.', confirmLabel: 'Save guest details' })) return;
     try {
       const { data } = await organizerGuestApi.update(entry._id, index, body);
       setEntry(data);
@@ -264,6 +265,7 @@ export default function RegistrationReviewPage() {
         toast.error('Add a note for the rejection');
         return;
       }
+      if (!await requestConfirm({ title: 'Reject this entry?', message: 'Send the player the selected reason for rejecting their entry.', confirmLabel: 'Reject entry', tone: 'danger' })) return;
     } else if (!await requestConfirm({ title: `Approve ${entryName(entry)}?`, message: '', confirmLabel: 'Approve' })) return;
 
     setBusy(action);

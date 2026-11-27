@@ -90,11 +90,17 @@ describe('isolated Test Tournament pending-entry seed', () => {
     const created = await manager.agent.post('/api/tournaments').send({
       name: 'TEST DATA - Test Tournament',
       venue: 'EastWood Sport Complex',
+      description: 'TEST DATA - tournament description',
+      rules: 'TEST DATA - tournament rules',
+      posterUrl: 'https://example.com/test-poster.png',
       startsAt,
       endsAt,
       registrationOpensAt: new Date(now - DAY),
       registrationClosesAt: new Date(now + 5 * DAY),
+      contactPerson: { name: 'TEST DATA Coach', phone: '+63 917 000 0000', email: 'coach@example.test' },
       payment: {
+        gcashQrUrl: 'https://example.com/test-qr.png',
+        bankDetails: 'TEST DATA Bank 0000',
         paymentDeadline: new Date(now + 6 * DAY),
         refundPolicyText: 'TEST DATA - test-only policy',
       },

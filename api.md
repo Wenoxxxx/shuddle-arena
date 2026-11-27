@@ -341,8 +341,8 @@ check-in/out merely by holding the owner role.
 | `GET /organizer/current-tournament` | Organizer/admin | The one tournament the organizer works in, plus every managed tournament. Optional `?tournament=<id>` accepts a managed deep link (403 otherwise) and makes it current. With no stored choice, auto-selects the only tournament or the most recently updated one, and persists the choice |
 | `PATCH /organizer/current-tournament` | Organizer/admin | `{tournamentId}`; switches the current tournament and records `current_tournament_changed`. 403 when the account does not manage it |
 | `PATCH /organizer/sport` | Organizer | `{sport}` (`badminton` or `pickleball`); one-time choice for organizers with no saved `organizerSport` (approved before sports existed). Already set → 409 `CONFLICT` (staff/admin change it); other sport values → 400; audited as `organizer_sport_chosen` |
-| `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts |
-| `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link. The sport comes from the organizer's `organizerSport`: a different `sport` → 403 `FORBIDDEN`; the retired `pickleballRules` field → 400 |
+| `GET /tournaments/:id` | Signed in | Non-draft details; linked organizer/admin can also see drafts. Registration is open when the registration window is open and at least one category has a free slot |
+| `POST /tournaments` | Organizer/admin | Creation payload below; 201 draft and main-organizer link. The sport comes from the organizer's `organizerSport`: a different `sport` → 403 `FORBIDDEN`, `pickleballRules` from a badminton organizer → 422 |
 | `PATCH /tournaments/:id` | Linked organizer/admin | Draft fields and valid status transitions; after publish only `officialPlayersFrom` is editable. Publishing a pickleball tournament (`status: "open"`) with no categories → 422 `VALIDATION_ERROR`; badminton publishing is unchanged |
 | `POST /tournaments/:id/postpone` | Linked organizer/admin | `{startsAt,endsAt,reason?}`; dedicated action releases schedule blocks and notifies players |
 | `POST /tournaments/:id/reopen-registration` | Linked organizer/admin | `{registrationClosesAt}`; reopens entries on a `closed` tournament, or an `open` one whose deadline passed, by setting `status: "open"` and the new closing time (the opening time becomes now if it was missing). Audited as `tournament_registration_reopened`; every player gets an in-app notice. Errors: 403 not a manager, 409 `CONFLICT` other statuses or registration still open, 409 `SCHEDULE_PUBLISHED`, 409 `DRAW_LOCKED` when any category draw is locked, 422 closing time not in the future or not before play starts, 400 invalid body |
@@ -357,7 +357,7 @@ check-in/out merely by holding the owner role.
 | `GET /users/search` | Organizer/admin | Player name, team and email search for co-manager selection |
 | `GET /entries/mine` | Player | Paginated own entries. Optional `entryId` limits results to one visible entry. Also triggers invite expiry and 24-hour invite reminders |
 | `POST /tournaments/:id/entries` | Verified Tournament Player | Singles: `{categoryId,teamName?,registrantId?}` — register yourself or another verified player (who must accept within 48 hours, otherwise the entry is cancelled and the slot released), or `{categoryId,teamName?,guests:[guest]}` for a tournament-scoped guest (see below). Doubles: `{categoryId,teamName?,partnerId}`; the verified partner accepts within 48 hours. The submitter is always verified, pays the full fee, and is the only payer |
-| `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline",token?}`; `token` is the one-time email-link token (requires sign-in; single use, expires with the invite). Decided invites answer 409 |
+| `PATCH /entries/:id/partner` | Invited partner | `{action:"accept"|"decline",token?}`. New emails direct the player to My entries. Previously emailed tokens remain single-use and expire with the invite. Decided invites answer 409 |
 | `PATCH /entries/:id/invite` | Invited registrant | Same shape as partner response, for register-another-player singles entries |
 | `POST /tournaments/:id/guests/check` | Verified Tournament Player | `{firstName,lastName,birthdate}`; 200 `{match:false}` when no verified/pending account and no same-tournament guest shares the name and birthdate, otherwise 409 with a non-revealing message. Rate-limited with partner search |
 | `GET /entries/:id/guests/documents` | Submitter, tournament manager, or Super Admin | Guest document metadata for the entry (no file IDs) |
@@ -400,7 +400,7 @@ Scheduled job: `npm run jobs:run` (server folder) expires approved entries past 
 | `POST /invites/redeem` | Player/admin | `{code}`; atomic single-use redemption, co-organizer link, role grant, session rotation |
 | `GET /matches` | Signed-in player/organizer/admin | Optional `tournamentId,page,limit`; organizers see only managed tournaments; players see published schedule rows only |
 | `GET /tournaments/:id/schedule` | Linked tournament organizer | Paginated manager schedule, courts, categories and conflicts |
-| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Tournament rest, reminders, umpire code, early start and walkover credit. `walkoverPointCredit: null` means 21-0 per game for badminton and one full game at the round's target (e.g. 11-0) for pickleball |
+| `PATCH /tournaments/:id/scoring-settings` | Linked tournament organizer | Updates player rest, reminders, umpire code limits and the no-show timer. Matches can start five minutes early. Walkovers credit the round's point target to zero for each game needed to win |
 | `POST /tournaments/:id/schedule/courts` | Linked tournament organizer | Court name, Manila availability windows, optional booking-court link and schedule revision |
 | `POST /tournaments/:id/schedule/generate` | Linked tournament organizer | `{scheduleRevision}`; locked draws only |
 | `PATCH /tournaments/:id/schedule/:matchId` | Linked tournament organizer | `{scheduleRevision,courtId,date,startTime,locked}`; stale revision → 409 |
@@ -438,16 +438,21 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 
 ### Umpire assignments and scoring
 
+When a court code is issued or resent, the umpire receives an in-app notification and an email with the court day, code, and expiry.
+
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /tournaments/:id/umpire-players` | Linked organizer/admin | Paginated search for eligible signed-in players |
 | `GET /tournaments/:id/umpire-eligibility` | Linked organizer/admin | Required `playerId,courtId,day`; eligibility and warnings |
-| `GET /tournaments/:id/umpire-assignments` | Linked organizer/admin | Paginated filters `day,courtId,status`; never returns court codes |
-| `POST /tournaments/:id/umpire-assignments` | Linked organizer/admin | `{playerId,tournamentCourtId,day,confirmEliminated?}`; six-digit code returned once |
-| `POST /tournaments/:id/umpire-assignments/:assignmentId/regenerate` | Linked organizer/admin | `{playerId?,confirmEliminated?}`; new code returned once |
+| `GET /tournaments/:id/umpire-assignments` | Linked organizer/admin | Paginated filters `day,courtId,status`. Includes the current unused `code` from the player’s notification and `canSendCode` for an assignment that needs a fresh code |
+| `POST /tournaments/:id/umpire-assignments` | Linked organizer/admin | `{playerId}` pool invite (no court/day). The umpire accepts first; the organizer then assigns their court. `{playerId,tournamentCourtId,day,confirmEliminated?}` direct court+day assignment; refused while the player still has unplayed matches |
+| `POST /tournaments/:id/umpire-assignments/:assignmentId/assign` | Linked organizer/admin | Assign an accepted pool umpire to a match; `{matchId,confirmEliminated?}`. Court and day come from the match. Returns the code and sends it to the umpire’s in-app notifications immediately |
+| `POST /tournaments/:id/umpire-assignments/:assignmentId/regenerate` | Linked organizer/admin | Returns a new code and sends it to the umpire’s in-app notifications. `{playerId?,confirmEliminated?}` swaps the holder for rotation |
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/revoke` | Linked organizer/admin | `{}` |
 | `POST /tournaments/:id/umpire-assignments/:assignmentId/code-sent` | Linked organizer/admin | `{}`; records manual code delivery |
-| `GET /organizer/matches` | Linked organizer/admin | Match monitor. Required `tournamentId`; optional `status`, `q` (player or team) and pagination. Rows include `rules {pointsPerGame,winBy,cap,gamesPerMatch}` and `resultEntry {courtLabel,refereeName,notes}` (or `null`); `meta.sport`. Badminton organizers cannot enter scores; pickleball organizers use the result endpoints below. Pickleball never reports `live`: a match left live by the retired live scoring reads as `scheduled`, and `status=live` returns nothing |
+| `GET /organizer/matches` | Linked organizer/admin | Read-only monitor. Includes `umpireCode` beside the assigned umpire for scheduled and live matches. When applicable, `umpireCodeAssignmentId` lets the organizer send a code to an existing umpire whose old code is unavailable. Required `tournamentId`. Optional `status`, `q` (player or team) and pagination. Rows include `rules {pointsPerGame,winBy,cap,gamesPerMatch}` and `resultEntry {courtLabel,refereeName,notes}` (or `null`); `meta.sport`. Organizers cannot enter or change scores |
+| `PATCH /tournaments/:id/matches/:matchId/correction` | Linked organizer/admin | Organizer-only correction of a completed match; `{expectedSequence,outcomeType,winnerSide?,games?,reason}` with a required reason that is logged to the audit trail. Manual umpire result entry was removed: umpires score point by point |
+| `POST /tournaments/:id/matches/:matchId/umpire` | Linked organizer/admin | Assign one umpire to a match for rotation; `{assignmentId,confirmEliminated?,resendCode?}` (null clears the umpire from a match that has not started). `resendCode:true` checks that the selected umpire is still assigned. Court and day come from the match. While an umpire is working, a scheduled match on their current court can be queued. An assignment to another court returns `409 UMPIRE_BUSY`. Assigning sends the current code immediately, generating one if needed. The designated umpire can reuse it while assigned to a scheduled or live match on that court day. Each match requires an explicit umpire assignment. Only its assigned umpire can start and score it, and it appears on their dashboard. Live reassignment moves the active claim immediately; logged as `umpire_match_assigned` |
 | `POST /tournaments/:id/matches/:matchId/result` | Linked organizer/admin | Pickleball only (badminton → 409 `CONFLICT`). Final result entered once after the match: `{expectedSequence, outcomeType?: "NORMAL"(default)|"RETIRED"|"WALKOVER", games: [{a,b}] (max 5; required for NORMAL), winnerSide? ("A"|"B", required unless NORMAL; NORMAL derives it from the games), format?: {pointsPerGame: 11|15|21, gamesPerMatch: 1|3|5} (defaults to the stage format), courtLabel? (≤60), refereeName? (≤120), notes? (≤500, required for RETIRED), resetDownstream?}`. 201 `{match, resetMatches, categoryCompleted, conflicts}`; the match becomes `completed` with `completedAt`, standings and bracket progression are recalculated. Games must be won by 2 and reach the target (11-10, 12-5 and ties → 422 `VALIDATION_ERROR` naming the game); games after the match is decided and missing deciding games → 422. Match already completed → 409 `RESULT_EXISTS`; stale `expectedSequence` or a repeated submit → 409 `OUT_OF_ORDER`; unknown side → 409; results locked → 409 `RESULTS_LOCKED`; other organizers → 403 |
 | `PATCH /tournaments/:id/matches/:matchId/result` | Linked organizer/admin | Edit a completed pickleball result, same body; no time window. Keeps `completedAt`, sets `corrected` and `resultEntry.editedBy/editedAt`, recalculates standings and bracket. Later knockout matches already started → 409 `DOWNSTREAM_STARTED` with `details.matches`; resend with `resetDownstream: true` to clear them. Not completed → 409 `CONFLICT` |
 | `POST /umpire/matches/:matchId/result` | Assigned, unlocked umpire | `{assignmentId,expectedSequence,outcomeType,winnerSide?,games? (max 5),reason?}` (reason required for retirement and disqualification); `403` if another umpire owns the match. This is how a pickleball referee records the final score (same win-by-2 checks as the organizer endpoint) |
@@ -455,20 +460,23 @@ revision inside transactions. A blocked slot returns `TOURNAMENT_BLOCKED` with a
 | `GET /umpire/assignments` | Player | Own invitations and active assignments |
 | `PATCH /umpire/assignments/:assignmentId/accept` | Assigned player | `{}` |
 | `PATCH /umpire/assignments/:assignmentId/decline` | Assigned player | `{}` |
-| `POST /umpire/unlock` | Player | `{assignmentId,name,code}`; code attempts limited to 20 per 15 minutes/IP |
-| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`). Also `sport` and per-match `rules {pointsPerGame,winBy,cap,gamesPerMatch}` for result forms |
-| `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}`. Badminton only: start, coin toss, point, undo, prompt, retire and complete are live scoring, and pickleball returns 409 `LIVE_SCORING_DISABLED` for them |
+| `POST /umpire/unlock` | Player | `{assignmentId,code}`; code only, no name. Code attempts limited to 20 per 15 minutes/IP. The code is single-use: first unlock burns it, the session stays unlocked via the assignment |
+| `GET /umpire/dashboard?assignmentId=` | Assigned player after code unlock | Matches on that assigned court/day only, with card fields (`category`, `court`, `scores`, `winnerSide`, `outcomeType`). Also `sport`, `pickleballRules` for pickleball, and per-match `rules {pointsPerGame,winBy,cap,gamesPerMatch}` for result forms |
+| `POST /umpire/matches/:matchId/start` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/coin-toss` | Assigned player after unlock | Serving/receiving players and court ends |
 | `POST /umpire/matches/:matchId/point` | Assigned player after unlock | `{assignmentId,expectedSequence,side:"A"|"B"}` |
 | `POST /umpire/matches/:matchId/undo` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/prompt` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
 | `POST /umpire/matches/:matchId/withdraw` | Assigned, unlocked umpire | Record one side withdrawing from this match; preserve points and advance the opponent |
 | `POST /umpire/matches/:matchId/retire` | Assigned player after unlock | Losing side and required reason |
-| `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both"}` |
-| `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
+| `POST /umpire/matches/:matchId/default-timer` | Assigned player after unlock | `{assignmentId,expectedSequence,absentSide:"A"|"B"|"both",absentPlayerId?,absentPlayerIds?}`; starts the organizer-configured no-show window (default 5 minutes) at scheduled time. Supply `absentPlayerIds` for player-by-player attendance or legacy `absentPlayerId` for one missing partner |
+| `POST /umpire/matches/:matchId/default-arrived` | Assigned player after unlock | `{assignmentId,expectedSequence,absentPlayerIds?}`; updates who is still absent while keeping the timer deadline. An empty or omitted list clears the running timer |
+| `POST /tournaments/:id/matches/:matchId/default-override` | Linked organizer/admin | `{note?}`; lets a partially absent doubles pair play on, clears the timer, logs `default_overridden` |
+| `POST /umpire/matches/:matchId/default-finalize` | Assigned player after unlock | `{assignmentId,expectedSequence}`; records the automatic walkover once the timer expires (timers also expire on their own via the job run). Both sides absent records no result, clears the timer, and notifies the organizer to decide |
 | `POST /umpire/matches/:matchId/complete` | Assigned player after unlock | `{assignmentId,expectedSequence}` |
-| `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only. Each row has `sport`. Pickleball rows are `scheduled` or `completed` only (`status=live` returns nothing) and `currentGame` is `null` |
-| `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport`; pickleball shows the final result instead of a live score |
+| `GET /tournaments/:id/live` | Player | Paginated scheduled/live/completed matches; signed-in only. Each row has `sport` and, for pickleball, `serve {side, serverNumber, call, timeoutsUsed}` (no player ids) |
+| `GET /matches/:matchId/live` | Player | Live score view; signed-in only. Includes `sport`, the pickleball `serve` block, and for badminton `serve {side,server}` plus the scoring `prompt` (`interval`, `change_ends`, `next_game`) |
+| `GET /matches/:matchId/point-log` | Player | Point-by-point log for published schedules; `{sequence,side,scorer,server,game,score,at}` per rally, oldest first. Read-only |
 
 ### History, reports, exports, audit and editions
 
@@ -556,7 +564,7 @@ after revocation and alone grants no tournament access. Invite codes are never l
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /tournaments/:id/categories/:catId/draw` | Linked organizer/admin | Draft or locked draw with entries, matches, payment warnings and revision |
-| `POST /tournaments/:id/categories/:catId/draw/generate` | Linked organizer/admin | `{drawRevision}`; 201 draw revision, warnings |
+| `POST /tournaments/:id/categories/:catId/draw/generate` | Linked organizer/admin | `{drawRevision}`; draw revision and warnings. The round-robin bracket format uses active entries to form balanced brackets of 4 or 5. A single bracket finishes by standings. Multiple brackets feed knockout. Draw generation returns 422 when the active entry count cannot fit |
 | `POST /tournaments/:id/categories/:catId/draw/regenerate` | Linked organizer/admin | `{drawRevision,confirm}`; replaces a draft draw |
 | `POST /tournaments/:id/categories/:catId/draw/lock` | Linked organizer/admin | `{drawRevision,confirm}`; freezes the draw |
 | `POST /tournaments/:id/categories/:catId/draw/reset` | Linked organizer/admin | `{drawRevision,confirm}`; removes matches and unlocks |
@@ -574,14 +582,17 @@ after revocation and alone grants no tournament access. Invite codes are never l
 
 Standings are recomputed from stored matches on every read; there is no standings collection. Ranking is fixed: match wins, then head-to-head when exactly two entries are tied, then game difference, point difference and total points for three or more, then defending champion and earlier registration. There is no organizer setting and no random source.
 
-Standings are recomputed from stored matches on every read; there is no standings collection. Bracket qualifier slots show `Bracket A - Top 1` until the bracket is complete. Knockout matches carry `gameNumber` (G1, G2, …); byes keep their slot and receive no number. Winner advancement follows `nextMatchId`/`nextSlot`. Score corrections recalculate automatically; a correction that changes a started downstream match returns 409 `DOWNSTREAM_STARTED` with the affected matches unless `resetDownstream` is confirmed, which clears and audits them. All result changes bump the category `resultsRevision` inside the match transaction.
+Standings are recomputed from stored matches on every read. In a new knockout draw with byes, qualifier slots resolve after all group results are final. The qualifiers with the greatest point difference receive the byes. Equal differences are broken by bracket finish, total points scored, then bracket letter. Knockout matches carry `gameNumber` (G1, G2, …). Byes keep their slots and receive no number. Winner advancement follows `nextMatchId`/`nextSlot`. Score corrections recalculate automatically. A correction that changes a started downstream match returns 409 `DOWNSTREAM_STARTED` with the affected matches unless `resetDownstream` is confirmed, which clears and audits them. All result changes bump the category `resultsRevision` inside the match transaction.
 
 ### Reviews, notifications, records, and administration
 
 | Method/path | Access | Body/filter |
 | --- | --- | --- |
 | `GET /reviews` | Public | Optional `courtId` |
+| `GET /reviews/mine` | Signed-in player or organizer | The caller’s paginated reviews with court names |
+| `GET /reviews/bookings` | Signed-in player or organizer | The caller’s completed bookings that are available to review |
 | `POST /reviews` | Player/organizer/admin | `{bookingId,rating,comment?}`; own completed booking, integer rating 1–5; one per booking; 201 |
+| `PATCH /reviews/:id` | Review author | `{rating,comment?}`; updates the rating and comment |
 | `GET /notifications` | Signed in | Own notifications |
 | `GET /notifications/unread-count` | Signed in | `{count}` of own unread notifications. For players it first creates a one-time "Court time ending soon" notice for bookings ending within 10 minutes. The header polls this every 60 s |
 | `PATCH /notifications/:id` | Notification owner | `{read:true}` |

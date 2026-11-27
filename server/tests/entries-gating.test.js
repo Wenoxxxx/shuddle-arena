@@ -95,6 +95,23 @@ describe('tournament entry verification gating', () => {
     assert.match(created.body.data.players[0].tournamentPlayerId, /^TP-/);
   });
 
+  it('hides the withdraw button once the schedule is published', async () => {
+    const { tournament, singles } = await openTournament();
+    const { agent } = await account();
+    for (const kind of ['valid_id', 'birth_certificate']) {
+      const file = pdf(kind);
+      await agent.post(`/api/profile/documents/${kind}`).attach('file', file.buffer, { filename: file.filename, contentType: file.type }).expect(201);
+    }
+    await verify(agent, { firstName: 'With', lastName: 'Drawer' });
+    const created = await agent.post(`/api/tournaments/${tournament._id}/entries`).send({ categoryId: String(singles._id) }).expect(201);
+    await models.tournament_registrations.updateOne({ _id: created.body.data._id }, { $set: { status: 'active' } });
+    const before = await agent.get('/api/entries/mine').expect(200);
+    assert.equal(before.body.data[0].canWithdraw, true);
+    await models.tournaments.updateOne({ _id: tournament._id }, { $set: { schedulePublishedAt: new Date() } });
+    const after = await agent.get('/api/entries/mine').expect(200);
+    assert.equal(after.body.data[0].canWithdraw, false);
+  });
+
   it('blocks new entries while a name/sex change request is pending', async () => {
     const { tournament, singles } = await openTournament();
     const { agent } = await account();

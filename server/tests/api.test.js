@@ -1520,6 +1520,7 @@ describe('organizer access and registration', () => {
   it('redeems a code once, atomically grants access and rejects expired codes', async () => {
     const { organizer, tournament } = await tournamentFixture();
     const player = await account();
+    await models.users.updateOne({ _id: player.user._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const invited = await organizer.agent.post(`/api/tournaments/${tournament._id}/invites`).send({}).expect(201);
     await player.agent.post('/api/invites/redeem').send({ code: invited.body.data.code }).expect(200);
     const me = await player.agent.get('/api/auth/me').expect(200);
@@ -1542,6 +1543,7 @@ describe('organizer access and registration', () => {
     const { organizer, tournament } = await tournamentFixture();
     const first = await account();
     const second = await account();
+    await models.users.updateOne({ _id: first.user._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const base = `/api/tournaments/${tournament._id}`;
     const code = await organizer.agent.post(`${base}/invites`).send({}).expect(201);
     const listed = await organizer.agent.get(`${base}/invites`).expect(200);
@@ -1672,10 +1674,18 @@ describe('tournament module — slice 1', () => {
     return {
       name: 'Full Cup 2026',
       venue: 'Makati Sports Complex',
+      description: 'Season opener for all levels',
+      rules: 'Standard tournament rules apply',
+      posterUrl: 'https://example.com/poster.png',
       startsAt: new Date(base + 86400000 * 10).toISOString(),
       endsAt:   new Date(base + 86400000 * 12).toISOString(),
       registrationOpensAt:  new Date(base).toISOString(),
       registrationClosesAt: new Date(base + 86400000 * 8).toISOString(),
+      contactPerson: { name: 'Coach Dela Cruz', phone: '+63 917 000 0000', email: 'coach@example.com' },
+      payment: {
+        gcashQrUrl: 'https://example.com/qr.png', bankDetails: 'BDO 0012 3456 789',
+        paymentDeadline: new Date(base + 86400000 * 9).toISOString(), refundPolicyText: 'Refunds only before the withdrawal cutoff',
+      },
     };
   }
 
@@ -1775,6 +1785,9 @@ describe('tournament module — slice 1', () => {
 
   it('gives organizers the sport from their approved request or the superadmin grant', async () => {
     const { agent: playerAgent, user: player } = await account(['player']);
+    await playerAgent.post('/api/organizer-requests')
+      .send({ message: 'I run the local pickleball league', sport: 'pickleball' }).expect(403);
+    await models.users.updateOne({ _id: player._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const request = (await playerAgent.post('/api/organizer-requests')
       .send({ message: 'I run the local pickleball league', sport: 'pickleball' }).expect(201)).body.data;
     assert.equal(request.sport, 'pickleball');
@@ -1788,7 +1801,8 @@ describe('tournament module — slice 1', () => {
     assert.match(notice.message, /pickleball organizer/);
     assert.equal((await playerAgent.post('/api/tournaments').send(minTournament).expect(201)).body.data.sport, 'pickleball');
 
-    const { agent: otherAgent } = await account(['player']);
+    const { agent: otherAgent, user: otherUser } = await account(['player']);
+    await models.users.updateOne({ _id: otherUser._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     const plain = (await otherAgent.post('/api/organizer-requests').send({ message: 'Badminton club captain' }).expect(201)).body.data;
     assert.equal(plain.sport, 'badminton', 'requests without a sport are for badminton');
     await otherAgent.post('/api/organizer-requests').send({ message: 'Tennis please', sport: 'tennis' }).expect(400);
@@ -2050,11 +2064,107 @@ describe('tournament module — slice 1', () => {
     await agent.patch(path).send({ entryFee: 700 }).expect(409);
   });
 
+  it('uploads poster and GCash QR images and saves a payment deadline time', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    const png = await sharp({ create: { width: 64, height: 32, channels: 3, background: 'blue' } }).png().toBuffer();
+    const poster = await agent.post(`/api/tournaments/${created._id}/poster`)
+      .attach('poster', png, { filename: 'poster.png', contentType: 'image/png' }).expect(201);
+    assert.equal(poster.body.data.posterUrl, `/api/tournaments/${created._id}/poster/content`);
+    const served = await agent.get(`/api/tournaments/${created._id}/poster/content`).expect(200);
+    assert.equal(served.headers['content-type'], 'image/png');
+    assert.ok(Buffer.compare(served.body, png) === 0);
+    await agent.post(`/api/tournaments/${created._id}/poster`)
+      .attach('poster', Buffer.from('not an image'), { filename: 'x.txt', contentType: 'text/plain' }).expect(422);
+    const qr = await agent.post(`/api/tournaments/${created._id}/payment-qr`)
+      .attach('qr', png, { filename: 'qr.png', contentType: 'image/png' }).expect(201);
+    assert.equal(qr.body.data.payment.gcashQrUrl, `/api/tournaments/${created._id}/payment-qr/content`);
+    await agent.get(`/api/tournaments/${created._id}/payment-qr/content`).expect(200)
+      .expect('Content-Type', 'image/png');
+    const deadline = new Date('2026-12-05T15:30:00+08:00').toISOString();
+    const patched = await agent.patch(`/api/tournaments/${created._id}`)
+      .send({ payment: { paymentDeadline: deadline } }).expect(200);
+    assert.equal(new Date(patched.body.data.payment.paymentDeadline).toISOString(), deadline);
+  });
+
+  it('archives cancelled or completed tournaments and hides them from default lists', async () => {
+    const { agent, user } = await organizer();
+    const draft = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
+    await agent.patch(`/api/tournaments/${draft._id}/archive`).send({ archived: true }).expect(409);
+    const finished = await models.tournaments.create({
+      organizerId: user._id, name: 'Old Cup 2026', status: 'completed',
+      startsAt: new Date(), endsAt: new Date(),
+    });
+    await models.tournament_organizers.create({ tournamentId: finished._id, userId: user._id, role: 'main', status: 'active' });
+    const archived = await agent.patch(`/api/tournaments/${finished._id}/archive`).send({ archived: true }).expect(200);
+    assert.ok(archived.body.data.archivedAt);
+    await agent.patch(`/api/tournaments/${finished._id}/archive`).send({ archived: true }).expect(409);
+    assert.equal((await agent.get('/api/tournaments/mine').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), false);
+    assert.equal((await agent.get('/api/tournaments/mine?archived=true').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), true);
+    const player = await account(['player']);
+    assert.equal((await player.agent.get('/api/tournaments').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), false);
+    await agent.patch(`/api/tournaments/${finished._id}/archive`).send({ archived: false }).expect(200);
+    assert.equal((await player.agent.get('/api/tournaments').expect(200)).body.data.map(t => String(t._id)).includes(String(finished._id)), true);
+  });
+
+  it('lets organizers cancel a published category with refunds for paid entries', async () => {
+    const { agent } = await organizer();
+    const created = (await agent.post('/api/tournaments').send(fullTournament()).expect(201)).body.data;
+    const cat = (await agent.post(`/api/tournaments/${created._id}/categories`).send(anyCategory).expect(201)).body.data;
+    const cancelPath = `/api/tournaments/${created._id}/categories/${cat._id}/cancel`;
+    await agent.patch(cancelPath).send({ reason: 'Too few entries', confirm: true }).expect(409);
+
+    await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'open' }).expect(200);
+    const paidUser = await models.users.create({
+      email: `paid${Date.now()}@example.com`, passwordHash: hash,
+      profile: { firstName: 'Paid', lastName: 'Player', verificationStatus: 'verified' }, roles: ['player'], status: 'active',
+    });
+    const paid = await models.tournament_registrations.create({
+      tournamentId: created._id, categoryId: cat._id, playerIds: [paidUser._id],
+      registeredBy: paidUser._id, submittedBy: paidUser._id, status: 'active', paymentStatus: 'paid',
+      amount: 500, currency: 'PHP', entryCode: `ENT-CC${Date.now()}`, approvedAt: new Date(),
+      paymentDeadline: new Date(Date.now() + 86400000), submittedAt: new Date(), createdAt: new Date(),
+    });
+    await models.payments.create({
+      userId: paidUser._id, type: 'tournament', registrationId: paid._id, amount: 500, currency: 'PHP',
+      method: 'gcash', status: 'paid', paidAt: new Date(), createdAt: new Date(),
+    });
+    const unpaidUser = await models.users.create({
+      email: `unpaid${Date.now()}@example.com`, passwordHash: hash,
+      profile: { firstName: 'Unpaid', lastName: 'Player', verificationStatus: 'verified' }, roles: ['player'], status: 'active',
+    });
+    const unpaid = await models.tournament_registrations.create({
+      tournamentId: created._id, categoryId: cat._id, playerIds: [unpaidUser._id],
+      registeredBy: unpaidUser._id, submittedBy: unpaidUser._id, status: 'approved', paymentStatus: 'unpaid',
+      amount: 500, currency: 'PHP', entryCode: `ENT-CU${Date.now()}`, approvedAt: new Date(),
+      paymentDeadline: new Date(Date.now() + 86400000), submittedAt: new Date(), createdAt: new Date(),
+    });
+
+    const first = await agent.patch(cancelPath).send({ reason: 'Insufficient entries' }).expect(409);
+    assert.equal(first.body.error.code, 'CONFIRMATION_REQUIRED');
+    assert.equal(first.body.error.details.paidEntries, 1);
+    const done = await agent.patch(cancelPath).send({ reason: 'Insufficient entries', confirm: true }).expect(200);
+    assert.equal(done.body.data.category.status, 'cancelled');
+    assert.equal(done.body.data.cancelledEntries, 2);
+    assert.equal(done.body.data.refunds, 1);
+    assert.equal((await models.refunds.findOne({ registrationId: paid._id }).lean()).source, 'category_cancelled');
+    assert.equal((await models.tournament_registrations.findById(unpaid._id).lean()).status, 'cancelled');
+    await agent.patch(cancelPath).send({ reason: 'Again', confirm: true }).expect(409);
+
+    const { agent: playerAgent, user: playerUser } = await account(['player']);
+    await models.users.updateOne({ _id: playerUser._id }, { $set: { 'profile.verificationStatus': 'verified' } });
+    await models.tournaments.updateOne({ _id: created._id }, { $set: {
+      registrationOpensAt: new Date(Date.now() - 86400000), registrationClosesAt: new Date(Date.now() + 86400000),
+    } });
+    const blocked = await playerAgent.post(`/api/tournaments/${created._id}/entries`).send({ categoryId: String(cat._id) }).expect(409);
+    assert.match(blocked.body.error.message, /cancelled/);
+  });
+
   it('main organizer can add a player as co-manager', async () => {
     const { agent } = await organizer();
     const player = await models.users.create({
       email: `coplayer${Date.now()}@example.com`, passwordHash: hash,
-      profile: { firstName: 'Co', lastName: 'Player' }, roles: ['player'], status: 'active',
+      profile: { firstName: 'Co', lastName: 'Player', verificationStatus: 'verified' }, roles: ['player'], status: 'active',
     });
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     const res = await agent.post(`/api/tournaments/${created._id}/co-managers`)
@@ -2068,6 +2178,26 @@ describe('tournament module — slice 1', () => {
     // Cannot go draft -> ongoing (must pass through open -> closed first)
     const res = await agent.patch(`/api/tournaments/${created._id}`).send({ status: 'ongoing' }).expect(409);
     assert.ok(res.body.error.message.includes('Cannot transition'));
+  });
+
+  it('filters scheduled tournaments by their ongoing badge while the event is running', async () => {
+    const { agent, user } = await account(['player']);
+    const now = Date.now();
+    const startsAt = new Date(now - 3600_000);
+    const endsAt = new Date(now + 3600_000);
+    await models.tournaments.create([
+      { organizerId: user._id, name: 'Running Cup', status: 'open', startsAt, endsAt },
+      { organizerId: user._id, name: 'Running Closed Cup', status: 'closed', startsAt, endsAt },
+      { organizerId: user._id, name: 'Upcoming Cup', status: 'open', startsAt: endsAt },
+      { organizerId: user._id, name: 'Completed Cup', status: 'completed', startsAt, endsAt },
+    ]);
+
+    const ongoing = await agent.get('/api/tournaments?status=ongoing').expect(200);
+    assert.deepEqual(new Set(ongoing.body.data.map(item => item.name)), new Set(['Running Cup', 'Running Closed Cup']));
+    const open = await agent.get('/api/tournaments?status=open').expect(200);
+    assert.deepEqual(open.body.data.map(item => item.name), ['Upcoming Cup']);
+    const closed = await agent.get('/api/tournaments?status=closed').expect(200);
+    assert.equal(closed.body.meta.total, 0);
   });
 
   it('getTournamentsById includes categories in the response', async () => {
@@ -2321,18 +2451,26 @@ describe('tournament module — slice 2', () => {
     assert.equal(detail.body.data.categories[0].slotsRemaining, 1);
 
     const filler = await readyPlayer({ firstName: 'Filler' });
-    await models.tournament_registrations.create({
+    const heldSlot = await models.tournament_registrations.create({
       tournamentId: tournament._id, categoryId: category._id,
       playerIds: [filler.user._id], registeredBy: filler.user._id,
       submittedBy: filler.user._id, status: 'approved', paymentStatus: 'unpaid',
     });
     const fullDetail = await player.agent.get(`/api/tournaments/${tournament._id}`).expect(200);
+    assert.equal(fullDetail.body.data.registrationOpen, false);
     assert.equal(fullDetail.body.data.categories[0].entryCount, 1);
     assert.equal(fullDetail.body.data.categories[0].slotsRemaining, 0);
 
     const late = await readyPlayer({ firstName: 'Late' });
     const full = await late.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(409);
     assert.equal(full.body.error.code, 'CATEGORY_FULL');
+
+    await models.tournament_registrations.updateOne({ _id: heldSlot._id }, { $set: { paymentDeadline: new Date(Date.now() - 1000) } });
+    const available = await late.agent.get(`/api/tournaments/${tournament._id}`).expect(200);
+    assert.equal(available.body.data.registrationOpen, true);
+    assert.equal(available.body.data.categories[0].slotsRemaining, 1);
+    const next = await late.agent.post(entryPath(tournament)).send({ categoryId: String(category._id) }).expect(201);
+    assert.equal(next.body.data.status, 'under_review');
   });
 
   it('blocks unverified accounts and duplicate entries', async () => {
@@ -2679,7 +2817,9 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     assert.match(letter.textContent, /Review Player IV/);
     assert.doesNotMatch(JSON.stringify(letter), /profile.pictures|avatarUrl|data:image/i);
     assert.match(letter.textContent, new RegExp(approved.body.data.entryCode));
-    assert.match(letter.textContent, /GCash QR: https:\/\/example\.com\/gcash\.png/);
+    assert.match(letter.textContent, /GCash QR: available in My entries/);
+    assert.match(letter.textContent, /Sign in to ShuddleArena to proceed/);
+    assert.doesNotMatch(letter.textContent, /https?:\/\/|\/player\//);
     assert.match(letter.textContent, /Refund policy: Refunds only before the withdrawal cutoff/);
     assert.match(letter.textContent, /Contact person: Coach Dela Cruz/);
     assert.doesNotMatch(letter.textContent, /\/documents\//);
@@ -2976,25 +3116,34 @@ describe('tournament draws', () => {
     assert.equal(stillSeeded.seed, 1);
   });
 
-  it('generates even group stages and group-position knockout slots with byes', async () => {
+  it('draws 12 active entries into three brackets of four and gives six qualifiers knockout slots', async () => {
     const { organizer, tournament, category } = await fixture({
-      entryCount: 6,
+      entryCount: 12,
       format: 'group_then_knockout',
-      categorySettings: { numGroups: 3, groupSize: 2, qualifyPerGroup: 2 },
+      categorySettings: { slotLimit: 20, numGroups: 4, groupSize: 5, qualifyPerGroup: 2 },
     });
     await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
       .send({ drawRevision: 0 }).expect(200);
     const view = await organizer.agent.get(`/api/tournaments/${tournament._id}/categories/${category._id}/draw`).expect(200);
     const groupMatches = view.body.data.matches.filter(match => match.stage === 'group');
     const knockout = view.body.data.matches.filter(match => match.stage === 'knockout');
-    assert.equal(groupMatches.length, 3);
+    assert.equal(groupMatches.length, 18);
     assert.equal(new Set(groupMatches.map(match => match.groupKey)).size, 3);
     assert.equal(knockout.length, 7);
     assert.equal(knockout.filter(match => match.roundNo === 1 && match.status === 'bye').length, 2);
-    for (const match of knockout.filter(item => item.roundNo === 1 && item.labelA.startsWith('Bracket') && item.labelB.startsWith('Bracket'))) {
-      assert.notEqual(match.labelA.split(' ')[1], match.labelB.split(' ')[1]);
-    }
-    assert.ok(knockout.some(match => match.roundNo === 2 && (match.labelA.startsWith('Bracket') || match.labelB.startsWith('Bracket'))));
+    const slots = knockout.filter(match => match.roundNo === 1)
+      .flatMap(match => [match.sourceQualifierA, match.sourceQualifierB]).filter(Boolean).sort();
+    assert.deepEqual(slots, [1, 2, 3, 4, 5, 6]);
+    assert.ok(knockout.some(match => match.roundNo === 2 && (match.sourceQualifierA || match.sourceQualifierB)));
+  });
+
+  it('leaves the draw untouched when the active entries cannot fill brackets of four or five', async () => {
+    const { organizer, tournament, category } = await fixture({ entryCount: 6, format: 'group_then_knockout' });
+    const response = await organizer.agent.post(`/api/tournaments/${tournament._id}/categories/${category._id}/draw/generate`)
+      .send({ drawRevision: 0 }).expect(422);
+    assert.equal(response.body.error.code, 'VALIDATION_ERROR');
+    assert.match(response.body.error.message, /6 active entries cannot form brackets of 4 to 5/);
+    assert.equal(await models.matches.countDocuments({ categoryId: category._id }), 0);
   });
 });
 
@@ -3132,5 +3281,31 @@ describe('current tournament per organizer', () => {
     const forbidden = await outsider.agent.get(`/api/organizer/current-tournament?tournament=${first._id}`).expect(403);
     assert.equal(forbidden.body.error.code, 'FORBIDDEN');
     await outsider.agent.patch('/api/organizer/current-tournament').send({ tournamentId: String(first._id) }).expect(403);
+  });
+
+  it('keeps the selected tournament when it closes or is archived', async () => {
+    const { organizer, first, second } = await organizerWithTournaments();
+    const selectedId = String(first._id);
+    const currentUrl = '/api/organizer/current-tournament';
+    await organizer.agent.patch(currentUrl).send({ tournamentId: selectedId }).expect(200);
+
+    await models.tournaments.updateOne({ _id: first._id }, { $set: { status: 'closed' } });
+    const closed = await organizer.agent.get(currentUrl).expect(200);
+    assert.equal(closed.body.data.tournament.id, selectedId);
+    assert.equal(closed.body.data.tournament.status, 'closed');
+
+    await models.tournaments.updateOne({ _id: first._id }, { $set: { status: 'completed' } });
+    await organizer.agent.patch(`/api/tournaments/${selectedId}/archive`).send({ archived: true }).expect(200);
+    const archived = await organizer.agent.get(currentUrl).expect(200);
+    assert.equal(archived.body.data.tournament.id, selectedId);
+    assert.ok(archived.body.data.tournaments.some(tournament => tournament._id === selectedId));
+
+    await organizer.agent.patch(currentUrl).send({ tournamentId: String(second._id) }).expect(200);
+    const switched = await organizer.agent.get(currentUrl).expect(200);
+    assert.equal(switched.body.data.tournament.id, String(second._id));
+    assert.ok(!switched.body.data.tournaments.some(tournament => tournament._id === selectedId));
+
+    const linked = await organizer.agent.get(`${currentUrl}?tournament=${selectedId}`).expect(200);
+    assert.equal(linked.body.data.tournament.id, selectedId);
   });
 });

@@ -118,7 +118,7 @@ export default function StaffPage() {
     </Card>
     <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
       <DialogContent className="max-w-xl">
-        {selected && <form onSubmit={save}>
+        {selected && <form onSubmit={save} noValidate>
           <DialogHeader>
             <DialogTitle className="break-all">Manage {emailOf(selected) || nameOf(selected) || 'staff member'}</DialogTitle>
             <DialogDescription>Set this member's account status. Changes apply right away and are recorded.</DialogDescription>

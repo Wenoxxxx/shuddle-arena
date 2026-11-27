@@ -125,7 +125,7 @@ function DecisionDialog({ item, onClose, onDecided }) {
 
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="max-w-lg">
-      <form onSubmit={submit}>
+      <form onSubmit={submit} noValidate>
         <DialogHeader>
           <DialogTitle>Decide recovery request</DialogTitle>
           <DialogDescription>{item.firstName} {item.lastName} · {item.requesterEmail}</DialogDescription>

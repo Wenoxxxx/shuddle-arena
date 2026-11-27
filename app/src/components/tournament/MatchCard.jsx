@@ -15,7 +15,7 @@ const statusLabel = (match, sport) => {
 const courtHue = name => [...String(name ?? '')].reduce((hue, char) => (hue * 31 + char.charCodeAt(0)) % 360, 7);
 
 /** Read-only match summary card; `children` renders below the footer for page-specific actions. `sport` picks the status labels. */
-export default function MatchCard({ match, category, sport = 'badminton', selected = false, compact = false, children = null, next = null }) {
+export default function MatchCard({ match, category, sport = 'badminton', selected = false, compact = false, children = null, next = null, hideUmpire = false }) {
   const live = match.status === 'live' && sport !== 'pickleball';
   const when = match.scheduledAt && new Date(match.scheduledAt);
   const sides = Array.isArray(match.sides) ? match.sides : [];
@@ -40,33 +40,33 @@ export default function MatchCard({ match, category, sport = 'badminton', select
     </header>
     {sides.map((side, index) => {
       const names = typeof side === 'string' ? [side] : side.rosterNames ?? side.names ?? [];
-      const wins = sets.filter(game => index === 0 ? game.a > game.b : game.b > game.a).length;
-      const won = decided && match.winnerSide === index;
       const lost = decided && match.winnerSide !== index;
       return <div key={index} className="flex items-center justify-between gap-3 py-3 sm:py-4">
-        <div className={`min-w-0 ${lost ? 'text-muted-foreground' : ''}`}>
-          {(names.length ? names : ['TBD']).map((name, i) => <p key={i} className={`flex min-w-0 items-center gap-2 break-words font-display text-sm font-semibold sm:text-base uppercase leading-snug ${won ? 'text-foreground' : ''}`}>
-            {name !== 'TBD' && <InitialsAvatar name={name} />}<span className="min-w-0 sm:truncate">{name}</span></p>)}
+        <div className="min-w-0">
+          {(names.length ? names : ['TBD']).map((name, i) => <p key={i} className="flex min-w-0 items-center gap-2 break-words font-display text-sm font-semibold sm:text-base uppercase leading-snug">
+            {name !== 'TBD' && <InitialsAvatar name={name} />}<span className={`min-w-0 sm:truncate ${lost ? 'text-muted-foreground' : ''}`}>{name}</span></p>)}
           {side.team && side.team !== 'None' && <p className="mt-1 truncate break-words text-xs font-medium uppercase tracking-wide text-muted-foreground">{side.team}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {oneGame
             ? <span aria-label="Points" className="font-mono text-xl font-bold tabular-nums">{sets.map(game => index === 0 ? game.a : game.b).join(' · ') || (match.status === 'scheduled' && sport !== 'pickleball' ? '0' : '—')}</span>
-            : <>
-              <span aria-label="Games won" className="font-mono text-xl font-bold tabular-nums">{sets.length ? wins : match.status === 'scheduled' && sport !== 'pickleball' ? '0' : '—'}</span>
-              {sets.length > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{sets.map(game => `${game.a}-${game.b}`).join(' · ')}</span>}
-            </>}
-          {match.mySide !== null && match.mySide !== undefined && decided && (
-            <span className={`rounded px-2 py-0.5 text-xs font-bold uppercase ${won ? 'bg-emerald-800 text-white' : 'bg-muted text-muted-foreground'}`}>
-              {won ? 'WON' : 'LOST'}
-            </span>
-          )}
+            : sets.length
+              ? <div aria-label="Points by game" className="flex gap-3 font-mono text-xl font-bold tabular-nums">
+                {sets.map((game, i) => {
+                  const done = i < sets.length - 1 || match.status !== 'live';
+                  const gameWinner = game.a > game.b ? 0 : 1;
+                  return <span key={i} className={`min-w-[2.5rem] text-right ${done && gameWinner === index ? 'text-red-600' : ''}`}>
+                    {index === 0 ? game.a : game.b}
+                  </span>;
+                })}
+              </div>
+              : <span className="font-mono text-xl font-bold tabular-nums">{match.status === 'scheduled' && sport !== 'pickleball' ? '0' : '—'}</span>}
         </div>
       </div>;
     })}
     <footer className="break-words py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
       {(category ?? '').toUpperCase()} [{match.group ? `BRACKET ${match.group}` : (match.round ?? '').toUpperCase()}]
-      {match.umpire !== undefined && <p className="mt-1 normal-case">{match.umpire ? `Umpire: ${match.umpire}` : 'No umpire assigned'}</p>}
+      {match.umpire !== undefined && !hideUmpire && <p className="mt-1 normal-case">{match.umpire ? `Umpire: ${match.umpire}` : 'No umpire assigned'}</p>}
       {next && (
         <p title={nextText} className="mt-1 min-w-0 truncate text-[11px] font-medium normal-case text-muted-foreground">
           {nextText}

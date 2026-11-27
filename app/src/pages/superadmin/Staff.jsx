@@ -88,6 +88,7 @@ function PeoplePanel({ view }) {
 
   const save = async event => {
     event.preventDefault();
+    if (reason.trim().length < 5) { setError('Enter findings of at least 5 characters.'); return; }
     setBusy(true);
     try {
       const { data } = await view.setStatus(selected._id, { status, reason });
@@ -107,6 +108,7 @@ function PeoplePanel({ view }) {
 
   const invite = async event => {
     event.preventDefault();
+    if (!inviteEmail.trim()) { setInviteError('Enter an email address.'); return; }
     setBusy(true);
     try {
       const { data } = await view.invite({ email: inviteEmail.trim() });
@@ -165,7 +167,7 @@ function PeoplePanel({ view }) {
     </Card>
     <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
       <DialogContent className="max-w-xl">
-        {selected && <form onSubmit={save}>
+        {selected && <form onSubmit={save} noValidate>
           <DialogHeader>
             <DialogTitle>Manage {view.noun} account</DialogTitle>
             <DialogDescription className="break-all">{selected.user?.email ?? view.fallback}</DialogDescription>
@@ -185,7 +187,7 @@ function PeoplePanel({ view }) {
     </Dialog>
     <Dialog open={inviting} onOpenChange={open => { if (!open && !busy) setInviting(false); }}>
       <DialogContent className="max-w-xl">
-        <form onSubmit={invite}>
+        <form onSubmit={invite} noValidate>
           <DialogHeader>
             <DialogTitle>Invite {view.noun}</DialogTitle>
             <DialogDescription>They will get an email with a link to create {view.article} account. The link expires in 24 hours.</DialogDescription>

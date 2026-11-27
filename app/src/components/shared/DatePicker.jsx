@@ -10,7 +10,7 @@ import './court-calendar.css';
 // A YYYY-MM month key means its first day.
 const dayOf = date => new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00`);
 // A birthdate's weekday is noise, and dropping it fits half-width phone fields.
-const longDay = (date, weekday) => dayOf(date).toLocaleDateString(undefined, { ...(weekday && { weekday: 'short' }), month: 'short', day: 'numeric', year: 'numeric' });
+const longDay = (date, weekday = true) => dayOf(date).toLocaleDateString(undefined, { ...(weekday && { weekday: 'short' }), month: 'short', day: 'numeric', year: 'numeric' });
 const longMonth = month => dayOf(month).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
 /**

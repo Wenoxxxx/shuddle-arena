@@ -18,12 +18,18 @@ import PageHeader from '../../components/shared/PageHeader';
 import StatusPill from '../../components/shared/StatusPill';
 import { reportsApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
+import { tournamentBadgeStatus } from '../../../../shared/tournament-status.mjs';
 import { useSkeletonTiming } from '../../hooks/use-skeleton-timing';
 
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
 const manilaTime = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }).format(new Date(value)) : '';
 const manilaDate = value => value ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' }).format(new Date(value)) : '—';
 const STATUS_TONES = { draft: 'neutral', open: 'info', closed: 'warning', ongoing: 'success', completed: 'brand', postponed: 'neutral', cancelled: 'danger' };
+
+function TournamentStatus({ tournament }) {
+  const status = tournamentBadgeStatus(tournament);
+  return <StatusPill tone={STATUS_TONES[status]} className="shrink-0 capitalize">{status}</StatusPill>;
+}
 const STAT_TILES = [
   ['Registrations to review', ClipboardList], ['Payments to verify', Wallet], ['Refunds pending', Banknote],
   ['Withdrawal requests', Undo2], ['Schedule conflicts', AlertTriangle], ['Live matches', Radio],
@@ -194,7 +200,7 @@ export default function Dashboard() {
           <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
             <SectionCard title={tournament.name} subtitle="Current tournament"
               viewAll={{ to: '/organizer/tournaments', label: 'All tournaments' }} variant="green" revealIndex={6}>
-              <div className="mb-3"><StatusPill tone={STATUS_TONES[tournament.status]} className="shrink-0 capitalize">{tournament.status}</StatusPill></div>
+              <div className="mb-3"><TournamentStatus tournament={tournament} /></div>
                 {reportSkeleton ? <div className="space-y-4" aria-hidden="true">{[0, 1, 2].map(index => <ChartSkeleton key={index} label="Loading tournament progress" />)}</div>
                   : totals ? <div className="space-y-4">
                     <DashboardBars rows={[
@@ -264,7 +270,7 @@ export default function Dashboard() {
                     to={`/organizer/reports?tournament=${item.id}`}
                     title={item.name}
                     meta={`${manilaDate(item.startsAt)}${item.schedulePublished ? ' · schedule published' : ''}`}
-                    right={<StatusPill tone={STATUS_TONES[item.status]} className="shrink-0 capitalize">{item.status}</StatusPill>}
+                    right={<TournamentStatus tournament={item} />}
                   />
                 </li>
               ))}</ol>}

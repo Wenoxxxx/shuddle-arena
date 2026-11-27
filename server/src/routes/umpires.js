@@ -3,19 +3,19 @@ import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { limit } from '../middleware/security.js';
 import {
-  assignmentActionInput, assignmentIdQuery, coinTossInput, defaultTimerInput,
-  liveMatchesQuery, managerMatchesQuery, matchStartInput, resultInput,
+  assignmentActionInput, assignmentIdQuery, coinTossInput, defaultArrivedInput, defaultOverrideInput, defaultTimerInput,
+  liveMatchesQuery, managerMatchesQuery, matchStartInput, matchUmpireInput, organizerCorrectionInput,
   retirementInput, scoreActionInput, scoreInput, umpireAssignmentQuery,
-  umpireEligibilityQuery, umpireInviteInput, umpirePlayerQuery, umpireRegenerateInput,
+  umpireEligibilityQuery, umpireInviteInput, umpirePlayerQuery, umpireRegenerateInput, umpireAssignInput,
   umpireUnlockInput,
 } from '../validators/umpires.js';
 import { createUmpiresController } from '../controllers/umpires.js';
 
 const query = schema => (req, _res, next) => { req.queryInput = schema.parse(req.query); next(); };
 
-export function umpireRouter(models, connection, auth) {
+export function umpireRouter(models, connection, auth, config) {
   const router = Router();
-  const controller = createUmpiresController(models, connection);
+  const controller = createUmpiresController(models, connection, config);
   const manager = [auth, roles('tournament_organizer')];
   const player = [auth, roles('player')];
   // Per-IP cap on court-code attempts, on top of the per-assignment lockout after wrong codes.
@@ -29,11 +29,12 @@ export function umpireRouter(models, connection, auth) {
     ...manager, validate(umpireRegenerateInput), controller.regenerate);
   router.post('/tournaments/:id/umpire-assignments/:assignmentId/revoke',
     ...manager, validate(assignmentActionInput), controller.revoke);
-  router.post('/tournaments/:id/umpire-assignments/:assignmentId/code-sent',
-    ...manager, validate(assignmentActionInput), controller.codeSent);
+  router.post('/tournaments/:id/umpire-assignments/:assignmentId/assign',
+    ...manager, validate(umpireAssignInput), controller.assignCourt);
   router.get('/organizer/matches', ...manager, query(managerMatchesQuery), controller.managerMatches);
-  router.post('/umpire/matches/:matchId/result', ...player, validate(resultInput), controller.umpireResult);
-  router.patch('/umpire/matches/:matchId/correction', ...player, validate(resultInput), controller.umpireCorrect);
+  router.patch('/tournaments/:id/matches/:matchId/correction', ...manager, validate(organizerCorrectionInput), controller.organizerCorrect);
+  router.post('/tournaments/:id/matches/:matchId/umpire', ...manager, validate(matchUmpireInput), controller.assignMatchUmpire);
+  router.delete('/tournaments/:id/umpire-assignments/:assignmentId', ...manager, controller.removeAssignment);
   router.post('/umpire/matches/:matchId/withdraw', ...player, validate(retirementInput), controller.withdraw);
 
   router.get('/umpire/assignments', ...player, controller.myAssignments);
@@ -50,9 +51,13 @@ export function umpireRouter(models, connection, auth) {
   router.post('/umpire/matches/:matchId/prompt', ...player, validate(scoreActionInput), controller.resolvePrompt);
   router.post('/umpire/matches/:matchId/retire', ...player, validate(retirementInput), controller.retirement);
   router.post('/umpire/matches/:matchId/default-timer', ...player, validate(defaultTimerInput), controller.defaultTimer);
+  router.post('/umpire/matches/:matchId/default-arrived', ...player, validate(defaultArrivedInput), controller.defaultArrived);
+  router.post('/tournaments/:id/matches/:matchId/default-override', ...manager, validate(defaultOverrideInput), controller.defaultOverride);
   router.post('/umpire/matches/:matchId/default-finalize', ...player, validate(scoreActionInput), controller.defaultFinalize);
   router.post('/umpire/matches/:matchId/complete', ...player, validate(scoreActionInput), controller.complete);
   router.get('/tournaments/:id/live', ...player, query(liveMatchesQuery), controller.liveMatches);
   router.get('/matches/:matchId/live', ...player, controller.liveMatch);
+  router.get('/matches/:matchId/point-log', ...player, controller.pointLog);
+  router.get('/live/stream', ...player, controller.liveStream);
   return router;
 }

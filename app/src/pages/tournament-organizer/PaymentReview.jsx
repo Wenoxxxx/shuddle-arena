@@ -70,6 +70,7 @@ export default function PaymentReviewPage() {
     if (action === 'reject') {
       if (!reason) { toast.error('Choose a rejection reason'); return; }
       if (reason === 'other' && !note.trim()) { toast.error('Add a note for the rejection'); return; }
+      if (!await requestConfirm({ title: 'Reject this payment proof?', message: 'The player will be notified of the rejection and can resubmit before the payment deadline.', confirmLabel: 'Reject proof', tone: 'danger' })) return;
     }
     setBusy(action);
     try {

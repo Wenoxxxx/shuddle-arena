@@ -45,7 +45,7 @@ export default function ResetPassword() {
     <div className="auth-heading"><h1 className="auth-title">Set your password</h1><p>Choose a new password to get back to your account.</p></div>
     {done ? <div className="auth-success"><p>Your password has been updated.</p><Button nativeButton={false} render={<Link to="/auth/login" />} className="auth-primary">Sign in</Button></div>
       : !token ? <div className="auth-stack"><p role="alert" className="auth-error">This reset link is invalid.</p><Button nativeButton={false} render={<Link to="/auth/forgot-password" />} className="auth-primary">Request a new link</Button></div>
-        : <form onSubmit={submit} className="auth-form">
+        : <form onSubmit={submit} className="auth-form" noValidate>
           {error && <p role="alert" className="auth-error">{error}</p>}
           <PasswordField
             id="reset-password"

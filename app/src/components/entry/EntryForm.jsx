@@ -12,6 +12,7 @@ import InitialsAvatar from '../profile/InitialsAvatar';
 import PlayerSearch from './PlayerSearch';
 import { entryApi } from '../../lib/api';
 import { dateKey } from '../../lib/calendar-date';
+import { useConfirm } from '../../hooks/use-confirm';
 import { categoryLabel } from '../../lib/registrations';
 
 const GUEST_DOCS = [
@@ -32,6 +33,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
   const [guestDocs, setGuestDocs] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
 
   useEffect(() => {
     if (step !== 'guest') return;
@@ -44,6 +46,10 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
   const startGuestCheck = async event => {
     event.preventDefault();
     setFormError('');
+    if (!guestCheck.firstName.trim() || !guestCheck.lastName.trim()) {
+      setFormError('Enter the guest first and last name.');
+      return;
+    }
     setSubmitting(true);
     try {
       await entryApi.guestCheck(tournament._id, guestCheck);
@@ -59,6 +65,11 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
     event.preventDefault();
     setFormError('');
     if (!guest.consent) { setFormError('Confirm you are authorized to register this person and share their data.'); return; }
+    if (!guest.firstName.trim() || !guest.lastName.trim() || !guest.cityName.trim()) {
+      setFormError('Enter the guest first name, last name and city.');
+      return;
+    }
+    if (!await requestConfirm({ title: 'Submit this guest entry?', message: 'Share the guest’s details with the organizer for entry review.', confirmLabel: 'Submit guest entry' })) return;
     setSubmitting(true);
     try {
       const { data } = await entryApi.create(tournament._id, {
@@ -78,6 +89,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
 
   const uploadGuestDoc = async (kind, file) => {
     if (!file || !createdEntry) return;
+    if (!await requestConfirm({ title: 'Upload this guest document?', message: `Share ${file.name} with the tournament organizer for review.`, confirmLabel: 'Upload document' })) return;
     try {
       await entryApi.uploadGuestDocument(createdEntry._id, 0, kind, file);
       setGuestDocs(current => ({ ...current, [kind]: true }));
@@ -89,11 +101,14 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
 
   const submitAccountEntry = async () => {
     setFormError('');
+    if (category.type === 'doubles' && !picked) { setFormError('Select a partner account for doubles.'); return; }
+    if (!await requestConfirm(picked
+      ? { title: 'Send this entry invitation?', message: `Invite ${picked.name} to confirm their participation before organizer review.`, confirmLabel: 'Send invitation' }
+      : { title: 'Submit your tournament entry?', message: 'Send your entry to the organizer for review.', confirmLabel: 'Submit entry' })) return;
     setSubmitting(true);
     try {
       const body = { categoryId: category._id, ...(teamName.trim() ? { teamName: teamName.trim() } : {}) };
       if (category.type === 'doubles') {
-        if (!picked) { setFormError('Select a partner account for doubles.'); setSubmitting(false); return; }
         body.partnerId = picked.id;
       } else if (picked) {
         body.registrantId = picked.id;
@@ -122,6 +137,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
 
   return (
     <Card className="border-brand-accent/30 bg-card shadow-sm">
+      {confirmDialog}
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -193,7 +209,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
         )}
 
         {step === 'guest-check' && (
-          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={startGuestCheck}>
+          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={startGuestCheck} noValidate>
             <p className="font-medium">Guest check</p>
             <p className="text-xs text-muted-foreground">Enter the name and birthdate first. Registration continues only when no account matches.</p>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -201,7 +217,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
               <Label className="grid gap-1.5 text-sm">Last name<Input required value={guestCheck.lastName} onChange={event => setGuestCheck({ ...guestCheck, lastName: event.target.value })} /></Label>
               <Label className="grid gap-1.5 text-sm">Birthdate<DatePicker value={guestCheck.birthdate} max={dateKey(new Date())} startView="decade" showToday={false} onChange={value => setGuestCheck({ ...guestCheck, birthdate: value })} /></Label>
             </div>
-            <Button size="sm" disabled={submitting}>Check for an account</Button>
+            <Button type="submit" size="sm" disabled={submitting}>Check for an account</Button>
           </form>
         )}
 
@@ -218,7 +234,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
         )}
 
         {step === 'guest' && (
-          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={createGuestEntry}>
+          <form className="space-y-3 rounded-xl border border-border p-4" onSubmit={createGuestEntry} noValidate>
             <p className="font-medium">Guest form</p>
             {earlierGuests.length > 0 && (
               <Label className="grid gap-1.5 text-sm">Use details from my earlier guest entry in this tournament
@@ -243,7 +259,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
               <input type="checkbox" className="mt-1" checked={guest.consent} onChange={event => setGuest({ ...guest, consent: event.target.checked })} />
               I am authorized to register this person and share their data.
             </label>
-            <Button size="sm" disabled={submitting}>Register guest</Button>
+            <Button type="submit" size="sm" disabled={submitting}>Register guest</Button>
           </form>
         )}
 

@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { refreshPictures, usePictureUrl } from '../../hooks/use-picture-url';
 import { Skeleton } from '../ui/skeleton';
 import InitialsAvatar from './InitialsAvatar';
+import { useConfirm } from '../../hooks/use-confirm';
 
 const menuItem = 'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none disabled:opacity-50';
 
@@ -16,6 +17,7 @@ export default function PrivatePicture({ subjectId, entryId, profile, editable =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const input = useRef(null);
   const hint = useId();
   const dimensions = size === 'full' ? 'size-24 text-2xl ring-4 ring-card' : 'size-12 text-base';
@@ -23,6 +25,9 @@ export default function PrivatePicture({ subjectId, entryId, profile, editable =
   async function change(file) {
     setError('');
     if (file && file.size > 5 * 1024 * 1024) { setError('Choose an image of 5 MB or less.'); return; }
+    if (!await requestConfirm(file
+      ? { title: url ? 'Replace the profile picture?' : 'Upload a profile picture?', message: `Use ${file.name} as the profile picture.`, confirmLabel: url ? 'Replace picture' : 'Upload picture' }
+      : { title: 'Remove the profile picture?', message: 'The profile will display initials in place of the picture.', confirmLabel: 'Remove picture', tone: 'danger' })) return;
     setBusy(true);
     try {
       if (file) await profileApi.uploadPicture(subjectId, file);
@@ -33,6 +38,7 @@ export default function PrivatePicture({ subjectId, entryId, profile, editable =
   }
 
   return <div className={`flex min-w-0 flex-col gap-2 ${className}`}>
+    {confirmDialog}
     <div className="relative w-fit shrink-0">
       {url && !failed
         ? <img src={url} alt="Profile picture" decoding="sync" onError={() => setBrokenKey(key)}

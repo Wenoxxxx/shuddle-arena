@@ -17,7 +17,7 @@ import SubTabs from '../../components/shared/SubTabs';
 import { useUrlParams } from '../../hooks/use-url-params';
 import { paymentApi } from '../../lib/api';
 import { useCurrentTournament } from '../../app/current-tournament';
-import { useConfirm } from '../../hooks/use-confirm';
+import PromptDialog from '../../components/shared/PromptDialog';
 import { PAYMENT_BUCKETS, paymentTone } from '../../lib/payments';
 import RefundsPanel from './RefundsPanel';
 
@@ -39,7 +39,7 @@ export default function PaymentsPage() {
   const [query, setQuery] = useState(search);
   const [reloadKey, setReloadKey] = useState(0);
   const [manualBusyId, setManualBusyId] = useState('');
-  const [requestConfirm, confirmDialog] = useConfirm();
+  const [cashTarget, setCashTarget] = useState(null);
 
   useEffect(() => {
     // Skip when the box already matches the URL, so a page restored by Back is not reset to the first page.
@@ -75,16 +75,14 @@ export default function PaymentsPage() {
   const totals = meta?.totals;
   const pageCount = Math.max(1, Math.ceil((meta?.total ?? 0) / PAGE_SIZE));
   const categoryOptions = [{ value: '', label: 'All categories' }, ...(meta?.categories ?? []).map(category => ({ value: category.id, label: category.label }))];
-  async function recordCash(row) {
-    const reference = window.prompt(`Optional cash receipt/reference for ${row.entryCode || row.players.join(' & ')}. Leave blank if none.`);
-    if (reference === null) return;
-    if (!await requestConfirm({ title: 'Record cash payment?', message: `Confirm receiving ${money(row.amount)} cash in person? This marks the entry paid and cannot be undone.`, confirmLabel: 'Record payment' })) return;
+  async function recordCash(row, reference) {
     setManualBusyId(row.id);
     try {
       await paymentApi.recordManualCash({
         registrationId: row.id,
-        ...(reference.trim() ? { reference: reference.trim() } : {}),
+        ...(reference ? { reference } : {}),
       });
+      setCashTarget(null);
       toast.success('Cash payment recorded. Entry activated and players notified.');
       setRows(null);
       setReloadKey(key => key + 1);
@@ -131,7 +129,18 @@ export default function PaymentsPage() {
 
   return (
     <Page>
-      {confirmDialog}
+      {cashTarget && (
+        <PromptDialog
+          title="Record cash payment?"
+          message={`Confirm receiving ${money(cashTarget.amount)} cash in person for ${cashTarget.entryCode || cashTarget.players.join(' & ')}? This marks the entry paid and cannot be undone.`}
+          fieldLabel="Cash receipt / reference"
+          placeholder="Optional"
+          confirmLabel="Record payment"
+          busy={Boolean(manualBusyId)}
+          onClose={() => { if (!manualBusyId) setCashTarget(null); }}
+          onConfirm={reference => recordCash(cashTarget, reference)}
+        />
+      )}
       <PageHeader
         title="Payments"
         description="Verify entry payments for your current tournament. Only confirmed payments count toward collected totals."
@@ -225,7 +234,7 @@ export default function PaymentsPage() {
                     <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
                       {row.status === 'unpaid' && <Button
                         size="sm" variant="outline" disabled={Boolean(manualBusyId)}
-                        onClick={() => recordCash(row)}
+                        onClick={() => setCashTarget(row)}
                       >
                         {manualBusyId === row.id ? 'Recording…' : 'Record cash'}
                       </Button>}

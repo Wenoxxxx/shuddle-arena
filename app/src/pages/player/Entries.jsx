@@ -74,6 +74,12 @@ function Entries({ entryId }) {
   }, [entryId]);
 
   const respond = async (entry, action) => {
+    const accepting = action === 'accept';
+    if (!await requestConfirm({
+      title: accepting ? 'Accept this invitation?' : 'Decline this invitation?',
+      message: accepting ? 'The entry will go to the organizer for review.' : 'The entry invitation will be closed.',
+      confirmLabel: accepting ? 'Accept invitation' : 'Decline invitation',
+    })) return;
     setBusy(entry._id);
     try {
       if (entry.status === 'pending_invitee') {
@@ -92,6 +98,7 @@ function Entries({ entryId }) {
 
   const uploadGuestDoc = async (entry, index, kind, file) => {
     if (!file) return;
+    if (!await requestConfirm({ title: 'Upload this guest document?', message: `Share ${file.name} with the tournament organizer for review.`, confirmLabel: 'Upload document' })) return;
     setBusy(`${entry._id}-guest-${kind}`);
     try {
       await entryApi.uploadGuestDocument(entry._id, index, kind, file);
@@ -169,7 +176,7 @@ function Entries({ entryId }) {
           <CardContent className="py-12 text-center">
             <Swords className="mx-auto text-muted-foreground" size={28} />
             <p className="mt-3 text-sm text-muted-foreground">You have not entered a tournament yet.</p>
-            <Link to="/player/tournaments"><Button size="sm" className="mt-4 bg-brand-accent text-white hover:bg-[#094d12]">Browse tournaments</Button></Link>
+            <Button size="sm" nativeButton={false} render={<Link to="/player/tournaments" />} className="mt-4 bg-brand-accent text-white hover:bg-[#094d12]">Browse tournaments</Button>
           </CardContent>
         </Card>
       ) : (
@@ -296,11 +303,9 @@ function Entries({ entryId }) {
                 {(entry.canRespond || entry.canCancel || entry.canPay || entry.canWithdraw || entry.canArchive) && (
                   <div className="flex flex-col gap-2 border-t border-border pt-3 max-sm:[&_[data-slot=button]]:w-full sm:flex-row sm:flex-wrap">
                     {entry.canPay && (
-                      <Link to={`/player/entries/${entry._id}/payment`}>
-                        <Button size="sm" className="bg-brand-accent text-white hover:bg-[#094d12]">
-                          <CreditCard size={14} /> {entry.payment?.status === 'failed' ? 'Send new proof' : 'Pay'}
-                        </Button>
-                      </Link>
+                      <Button size="sm" nativeButton={false} render={<Link to={`/player/entries/${entry._id}/payment`} />} className="bg-brand-accent text-white hover:bg-[#094d12]">
+                        <CreditCard size={14} /> {entry.payment?.status === 'failed' ? 'Send new proof' : 'Pay'}
+                      </Button>
                     )}
                     {entry.canRespond && (
                       <>
@@ -356,7 +361,7 @@ function Entries({ entryId }) {
 
       {cancelTarget && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
-          <form onSubmit={submitCancel} className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:p-6">
+          <form onSubmit={submitCancel} className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl bg-card p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:p-6" noValidate>
             <div>
               <h2 className="font-display text-lg font-semibold text-foreground">Cancel this entry?</h2>
               <p className="mt-1 text-sm text-muted-foreground">

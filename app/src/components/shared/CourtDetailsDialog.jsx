@@ -5,6 +5,8 @@ import { Label } from '../ui/label';
 import { FormSelect } from '../ui/FormSelect';
 import { courtApi } from '../../lib/api';
 import { useEditLock } from '../../hooks/use-edit-lock';
+import { useConfirm } from '../../hooks/use-confirm';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import EditLockNotice from './EditLockNotice';
 
 const statusOptions = ['available', 'maintenance', 'inactive'].map(value => ({ value, label: value }));
@@ -32,16 +34,19 @@ export default function CourtDetailsDialog({ court, onClose, onSaved }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialogNode, setDialogNode] = useState(null);
+  const [requestConfirm, confirmDialog] = useConfirm();
   const lock = useEditLock('court', court._id, court.updatedAt);
   const update = field => value => setForm(current => ({ ...current, [field]: value }));
 
   const submit = async event => {
     event.preventDefault();
+    if (!lock.canEdit || busy) return;
     const hourlyRate = Number(form.hourlyRate);
     if (!form.name.trim()) { setError('Enter a court name.'); return; }
     if (!Number.isFinite(hourlyRate) || hourlyRate < 0 || hourlyRate > 1000000) { setError('Enter a rate from 0 to 1,000,000.'); return; }
     if (form.closeTime <= form.openTime) { setError('Closing time must be after opening time.'); return; }
     if (form.status !== 'available' && !form.statusNote.trim()) { setError('Add a reason for taking the court offline.'); return; }
+    if (!await requestConfirm({ title: `Save changes to ${court.name}?`, message: 'Apply the updated court details, hours, pricing and availability.', confirmLabel: 'Save court' })) return;
     setBusy(true);
     setError('');
     try {
@@ -63,11 +68,14 @@ export default function CourtDetailsDialog({ court, onClose, onSaved }) {
     }
   };
 
-  return <div className="popup-scrim" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-    <div ref={setDialogNode} role="alertdialog" aria-modal="true" aria-labelledby="court-manage-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl">
-      <h2 id="court-manage-title" className="font-display text-lg font-bold text-foreground">Manage {court.name}</h2>
-      <p className="mt-0.5 text-xs text-muted-foreground">Details, pricing, hours, and availability.</p>
-      <form onSubmit={submit} className="mt-4 space-y-4">
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+    {confirmDialog}
+    <DialogContent ref={setDialogNode}>
+      <DialogHeader>
+        <DialogTitle>Manage {court.name}</DialogTitle>
+        <DialogDescription>Details, pricing, hours, and availability.</DialogDescription>
+      </DialogHeader>
+      <form onSubmit={submit} className="space-y-4 p-5">
         <EditLockNotice lock={lock} />
         <fieldset className="space-y-2">
           <legend className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Details</legend>
@@ -97,6 +105,6 @@ export default function CourtDetailsDialog({ court, onClose, onSaved }) {
           <Button type="submit" className=" bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : 'Save changes'}</Button>
         </div>
       </form>
-    </div>
-  </div>;
+    </DialogContent>
+  </Dialog>;
 }
