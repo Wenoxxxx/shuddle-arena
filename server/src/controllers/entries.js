@@ -19,7 +19,7 @@ import { CANCEL_REASONS, partnerSearchQuery } from '../validators/entries.js';
 import { paymentWindowBlock, runDuePaymentJobs, PAYMENT_REJECTION_REASONS } from '../services/tournament-payments.js';
 
 const CATEGORY_FIELDS = '_id type gender ageGroup levelLabel entryFee slotLimit requiresBirthCert';
-const TOURNAMENT_FIELDS = 'name status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson';
+const TOURNAMENT_FIELDS = 'name sport status startsAt endsAt registrationClosesAt perPlayerCategoryLimit payment contactPerson';
 
 const ARCHIVABLE_STATUSES = ['cancelled', 'withdrawn'];
 // A pending refund keeps the entry visible so the player can follow it to the end.

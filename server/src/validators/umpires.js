@@ -77,7 +77,7 @@ export const resultInput = z.object({
   games: z.array(z.object({
     a: z.number().int().min(0).max(200),
     b: z.number().int().min(0).max(200),
-  }).strict()).max(3).optional(),
+  }).strict()).max(5).optional(),
   reason: z.string().trim().max(500).optional(),
   confirm: z.boolean().default(false),
   resetDownstream: z.boolean().default(false),
