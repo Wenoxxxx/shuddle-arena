@@ -24,7 +24,8 @@ function apply(params, patch, defaults) {
  * List filters kept in the URL, so Back, refresh and shared links restore them.
  * `defaults` must be a constant declared outside the component; values equal to their default are left out
  * of the URL. Filter changes replace the history entry; `{ push: true }` adds one, for changes Back should
- * undo (opening a detail view), and `{ state }` sets that entry's history state.
+ * undo (opening a detail view), and `{ state }` sets that entry's history state. A push only takes effect as the
+ * first update of an event; later updates in the same event refine the entry it created.
  */
 export function useUrlParams(defaults) {
   const [params, setParams] = useSearchParams();
@@ -33,26 +34,24 @@ export function useUrlParams(defaults) {
   const pending = useRef(null);
 
   const update = useCallback((patch, { push = false, state } = {}) => {
-    // Several updates in one event (a filter, then the page reset) would each start from the same URL and the
-    // last would win, so they are queued and written as one navigation after the handler finishes.
-    if (pending.current) {
-      pending.current.patches.push(patch);
-      pending.current.push ||= push;
-      if (state !== undefined) pending.current.state = state;
+    // Several updates in one event (a filter, then the page reset) would each start from the URL this render saw,
+    // and the last would win. The first one navigates right away; later ones in the same event build on its result
+    // and rewrite that same entry, so nothing is lost and the view still changes within the event.
+    const batch = pending.current;
+    if (batch) {
+      apply(batch.params, patch, defaults);
+      if (state !== undefined) batch.state = state;
+      setParams(new URLSearchParams(batch.params), { replace: true, state: batch.state });
       return;
     }
-    pending.current = { patches: [patch], push, state };
-    queueMicrotask(() => {
-      const batch = pending.current;
-      pending.current = null;
-      setParams(current => {
-        const next = new URLSearchParams(current);
-        for (const item of batch.patches) apply(next, item, defaults);
-        return next;
-      // A replaced entry keeps its history state (in-page step markers); a pushed one starts from `state`.
-      }, { replace: !batch.push, state: batch.state !== undefined ? batch.state : batch.push ? undefined : location.state });
-    });
-  }, [setParams, defaults, location.state]);
+    const next = new URLSearchParams(params);
+    apply(next, patch, defaults);
+    // A replaced entry keeps its history state (in-page step markers); a pushed one starts from `state`.
+    const entryState = state !== undefined ? state : push ? undefined : location.state;
+    pending.current = { params: next, state: entryState };
+    queueMicrotask(() => { pending.current = null; });
+    setParams(new URLSearchParams(next), { replace: !push, state: entryState });
+  }, [params, setParams, defaults, location.state]);
 
   return [values, update];
 }

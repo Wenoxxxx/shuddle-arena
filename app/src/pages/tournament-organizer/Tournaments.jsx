@@ -1061,11 +1061,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
   const t = tournament;
   const isDraft = t.status === 'draft';
   const isOpen = t.status === 'open';
-  // Edit mode and the tab are in the URL, so Back closes the form or returns to the previous tab.
-  // ?edit on a published tournament (only drafts are editable) is ignored.
-  const [editStep, openEditStep, closeEditStep] = useUrlStep('edit');
-  const editing = editStep === 'details' && isDraft;
-  const setEditing = next => ((typeof next === 'function' ? next(editing) : next) ? openEditStep('details') : closeEditStep());
+  const [editing, setEditing] = useState(false);
   const tournamentLock = useEditLock('tournament', editing ? tournament._id : null);
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(false);
@@ -1081,13 +1077,23 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
     { value: 'audit', label: 'Audit' },
   ];
   const activeTab = detailTabs.some(item => item.value === tab) ? tab : 'details';
+  // Edit mode lives in the URL (?edit=details), so Back closes the form and Forward or refresh reopen it.
+  // `editing` follows the URL, synced during render so there is no flash; ?edit on a non-draft is ignored.
+  const [editStep, openEditStep, closeEditStep] = useUrlStep('edit');
+  const urlEditing = editStep === 'details' && isDraft;
+  const [syncedEditing, setSyncedEditing] = useState(false);
+  if (syncedEditing !== urlEditing) {
+    setSyncedEditing(urlEditing);
+    setEditing(urlEditing);
+  }
+  const openEdit = () => openEditStep('details');
 
   async function handleEdit(body) {
     setSaving(true);
     try {
       await tournamentApi.update(t._id, body);
       toast.success('Tournament updated');
-      setEditing(false);
+      closeEditStep();
       onMutate();
     } catch (e) {
       toast.error(e.message);
@@ -1142,7 +1148,7 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
         </div>
         <div className="flex flex-wrap gap-2 md:justify-end">
           {isDraft && (
-            <Button variant="outline" onClick={() => setEditing(e => !e)}>
+            <Button variant="outline" onClick={() => (editing ? closeEditStep() : openEdit())}>
               {editing ? 'Cancel edit' : <><Pencil size={15} aria-hidden="true" /> Edit details</>}
             </Button>
           )}
@@ -1157,13 +1163,13 @@ function TournamentDetail({ tournament, onBack, onMutate }) {
 
       {isDraft && !editing && missingForPublish.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">
-          To publish, add {missingForPublish.join(', ').replace(/, ([^,]*)$/, ' and $1')}. <button type="button" className="font-medium text-brand-accent underline-offset-2 hover:underline" onClick={() => setEditing(true)}>Edit details</button>
+          To publish, add {missingForPublish.join(', ').replace(/, ([^,]*)$/, ' and $1')}. <button type="button" className="font-medium text-brand-accent underline-offset-2 hover:underline" onClick={openEdit}>Edit details</button>
         </p>
       )}
 
       {editing ? (
         <Card><CardContent className="pt-6">
-          <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={() => setEditing(false)} saving={saving} lock={tournamentLock} />
+          <TournamentForm initial={tournamentToForm(t)} onSave={handleEdit} onCancel={closeEditStep} saving={saving} lock={tournamentLock} />
         </CardContent></Card>
       ) : (
         <div className="space-y-5">
@@ -1257,22 +1263,32 @@ export default function TournamentsPage() {
   const [tournaments, setTournaments] = useState(null);
   // The view lives in the URL so Back (the browser's and the page's own) returns from a tournament to the list.
   // Opening one from the list adds a history entry; other view changes replace the current one.
-  const [{ view, id: selectedId }, setParams] = useUrlParams(TOURNAMENT_PARAMS);
-  const fromList = view === 'list';
-  const setView = next => setParams({ view: next }, fromList && next !== 'list' ? { push: true, state: { fromList: true } } : {});
+  const [{ view, id: urlId }, setParams] = useUrlParams(TOURNAMENT_PARAMS);
   const location = useLocation();
   const navigate = useNavigate();
-  // Tabs, the edit form and dialogs each add history entries; skip all of them to land on the list as it was left.
-  // Without a list entry to return to (direct link, refresh in a new tab) go to the list in place.
-  const backToList = () => {
-    if (location.state?.fromList) navigate(-((location.state.inPageDepth ?? 0) + 1));
-    else navigate('/organizer/tournaments', { replace: true });
+  const setView = next => {
+    // Tabs, the edit form and dialogs each add history entries; skip all of them to land on the list as it was left.
+    if (next === 'list' && location.state?.fromList) navigate(-((location.state.inPageDepth ?? 0) + 1));
+    // Without a list entry to return to (direct link, refresh in a new tab), show the list in place,
+    // dropping the detail's tab, edit and action params.
+    else if (next === 'list') navigate('/organizer/tournaments', { replace: true });
+    else setParams({ view: next }, view === 'list' ? { push: true, state: { fromList: true } } : {});
   };
   // The server sets the sport from the organizer account; this only picks the matching form.
   const { currentUser } = useAuth();
   const organizerSport = currentUser?.organizerSport ?? 'badminton';
-  const setSelectedId = id => setParams({ id });
+  const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
+  // selectedId follows the URL, so Back, Forward and refresh show the right tournament (synced during render,
+  // no flash); picking one writes it to the URL. Clearing it is left to the navigation that leaves the detail.
+  const [seenUrlId, setSeenUrlId] = useState(null);
+  if (seenUrlId !== urlId) {
+    setSeenUrlId(urlId);
+    setSelectedId(urlId || null);
+  }
+  useEffect(() => {
+    if (selectedId && selectedId !== urlId) setParams({ id: selectedId });
+  }, [selectedId, urlId, setParams]);
   const [acting, setActing] = useState({});
   const [page, setPage] = useState(0);
 
@@ -1353,7 +1369,7 @@ export default function TournamentsPage() {
         )}
         <Card>
           <CardContent className="pt-6">
-            <TournamentForm stepped sport={organizerSport} onSave={handleCreate} onCancel={backToList} saving={saving} />
+            <TournamentForm stepped sport={organizerSport} onSave={handleCreate} onCancel={() => setView('list')} saving={saving} />
           </CardContent>
         </Card>
       </Page>
@@ -1365,7 +1381,7 @@ export default function TournamentsPage() {
       <Page>
         <TournamentDetail
           tournament={selected}
-          onBack={backToList}
+          onBack={() => { setView('list'); setSelectedId(null); }}
           onMutate={() => load()}
         />
       </Page>

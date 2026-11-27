@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { useInRouterContext, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 /**
  * History state for a pushed in-page step (tab, form, dialog). Counting the steps lets a page's own
@@ -15,6 +15,18 @@ export function inPageStepState(state, extra = {}) {
  * Returns [value, open(next), close()]; value is '' when no step is open.
  */
 export function useUrlStep(key) {
+  // Outside a router (components rendered alone in unit tests) the step only lives in state. A mounted component
+  // never moves in or out of a router, so choosing once keeps hook order stable.
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- see above
+  return useInRouterContext() ? useRoutedStep(key) : useLocalStep();
+}
+
+function useLocalStep() {
+  const [value, setValue] = useState('');
+  return [value, setValue, () => setValue('')];
+}
+
+function useRoutedStep(key) {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
