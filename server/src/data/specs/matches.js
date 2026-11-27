@@ -36,7 +36,10 @@ export const matches = {
       if (categories) clauses.push({ categoryId: { $in: categories } });
     }
     const courts = plainIds(filter.courtId);
-    if (courts) clauses.push({ tournamentCourtId: { $in: await tournamentCourtsFor(ctx, courts) } });
+    if (courts) {
+      const slots = await ctx.table('match_schedule_slots').distinct('matchId', { tournamentCourtId: { $in: await tournamentCourtsFor(ctx, courts) } }, { session: ctx.session });
+      clauses.push({ _id: { $in: slots } });
+    }
     for (const [field, side] of [['registrationIds', null], ['entryA', 'A'], ['entryB', 'B']]) {
       const ids = plainIds(filter[field]);
       if (!ids) continue;

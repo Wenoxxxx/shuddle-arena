@@ -1,4 +1,5 @@
-// Shuddle Arena — normalized (3NF) MongoDB schema: 66 collections, one per logical table on the ERD.
+// Shuddle Arena — normalized (3NF) MongoDB schema: 97 collections, one per logical table on the ERD
+// (66 from the brief, 6 from the tournament split addendum, 25 from the second split addendum).
 // Paste-ready for mongosh (local) and MongoDB Atlas Shell / Data Explorer.
 // Usage local:  mongosh "mongodb://localhost:27017" db/dbschema.js
 // Usage Atlas:  mongosh "<atlas-uri>/shuddle_arena_normalized" db/dbschema.js
@@ -38,6 +39,9 @@
 // - D9 player_profiles.middleInitial: stored only when there is no middleName (players may give just an
 //   initial before verification); otherwise it is the first letter of middleName.
 // - D10 registration_guests.teamId: a guest's own team (organizers edit it separately from the entry's team).
+// - D11 the always-present 1-to-1 rows (tournament_schedules, tournament_registration_settings, ...) keep
+//   their columns nullable: the API lets a draft leave venue, dates and options empty.
+// - D12 payment_provider_refs.activeReference: see the payments split below.
 
 // Also imported by the API; importing never opens or changes a database.
 
@@ -611,6 +615,120 @@ const indexes = [
   { collection: 'score_events', keys: { matchId: 1, createdAt: 1 }, options: {} },
   ...fk('score_events', 'actorId', 'umpireAssignmentId'),
 ];
+
+// ── Splits of long tables (context/TOURNAMENT_SPLIT_ADDENDUM.md, context/SECOND_SPLIT_ADDENDUM.md) ──────────
+// Each long table keeps a core, and groups of its columns move to 1-to-1 collections keyed by the parent
+// (unique index). A moved column keeps its definition and whether it is required. A parent index whose
+// fields all moved to one child moves with them; an index mixing core and moved fields is dropped.
+// Server mirror of these groups: server/src/data/satellites.js.
+function split(parent, key, references, groups) {
+  const source = collections[parent];
+  for (const [name, fields, extraProperties = {}] of groups) {
+    const properties = { [key]: { bsonType: 'objectId', description: `references ${references}._id` } };
+    const required = [key];
+    for (const field of fields) {
+      properties[field] = source.properties[field];
+      delete source.properties[field];
+      if (source.required.includes(field)) {
+        required.push(field);
+        source.required = source.required.filter(item => item !== field);
+      }
+    }
+    collections[name] = table(required, { ...properties, ...extraProperties });
+    indexes.push({ collection: name, keys: { [key]: 1 }, options: unique });
+    for (const index of indexes.filter(item => item.collection === parent)) {
+      const used = [...Object.keys(index.keys), ...Object.keys(index.options.partialFilterExpression ?? {})];
+      if (used.every(field => fields.includes(field))) index.collection = name;
+      else if (used.some(field => fields.includes(field))) index.dropped = true;
+    }
+  }
+  for (let position = indexes.length - 1; position >= 0; position -= 1) if (indexes[position].dropped) indexes.splice(position, 1);
+}
+
+// D11: "always" 1-to-1 rows exist for every parent, but the API lets drafts leave these columns empty,
+// so they stay nullable instead of required.
+split('tournaments', 'tournamentId', 'tournaments', [
+  ['tournament_details', ['description', 'rules', 'posterUrl', 'posterFileId']],
+  ['tournament_schedules', ['venue', 'startsAt', 'endsAt', 'startTime', 'endTime', 'scheduleRevision', 'schedulePublishedAt']],
+  ['tournament_registration_settings', ['registrationOpensAt', 'registrationClosesAt', 'officialPlayersFrom', 'perPlayerCategoryLimit', 'jerseyOption', 'registrationRevision']],
+  ['tournament_contacts', ['contactName', 'contactPhone', 'contactEmail']],
+  ['tournament_lifecycle', ['cancelledAt', 'cancellationReason', 'completedAt', 'resultsLockedAt', 'postponedAt', 'archivedAt']],
+  ['tournament_editions', ['seriesId', 'previousEditionId', 'editionNumber']],
+]);
+collections.tournaments.properties.sport = oneOf(SPORTS);
+collections.tournaments.required.push('sport');
+indexes.push(
+  { collection: 'tournaments', keys: { status: 1 }, options: {} },
+  { collection: 'tournament_schedules', keys: { startsAt: 1 }, options: {} },
+  { collection: 'tournament_registration_settings', keys: { registrationClosesAt: 1 }, options: {} },
+  { collection: 'tournament_lifecycle', keys: { archivedAt: 1 }, options: {} },
+);
+
+// D1 moves with the verification status: the unique key applies to verified players only.
+split('player_profiles', 'userId', 'users', [
+  ['player_contacts', ['phone', 'contactEmail', 'barangayCode', 'avatarUrl']],
+  ['player_identity_checks', ['tournamentPlayerId', 'idStatus', 'duplicateFlag', 'idVerifiedBy', 'idVerifiedAt', 'idStatusReason']],
+  ['player_verifications', ['verificationStatus', 'verificationSubmittedAt', 'verificationReminderSentAt', 'verificationDecidedAt', 'verificationDecidedBy', 'verificationReason', 'verificationNote', 'identityKey']],
+]);
+
+split('account_recovery_requests', 'requestId', 'account_recovery_requests', [
+  ['recovery_claimed_identities', ['firstName', 'lastName', 'middleName', 'suffix', 'birthdate', 'note', 'idFileId', 'matchedUserId']],
+  ['recovery_decisions', ['decidedBy', 'decidedAt', 'decisionReason', 'decisionNote', 'appliedAt']],
+]);
+
+// D12: activeReference repeats providerReference only while the payment is live (not failed), so the
+// unique index blocks a second live use of a reference but a rejected proof's number can be sent again.
+split('payments', 'paymentId', 'payments', [
+  ['payment_provider_refs', ['provider', 'providerReference', 'receiptUrl'], { activeReference: { bsonType: ['string', 'null'], description: 'D12: providerReference while the payment is pending, paid or refunded' } }],
+  ['payment_proofs', ['submittedBy', 'submittedAt', 'proofFileId']],
+  ['payment_reviews', ['confirmedBy', 'confirmedAt', 'rejectionReason', 'rejectionNote']],
+]);
+indexes.push(
+  { collection: 'payment_provider_refs', keys: { activeReference: 1 }, options: { unique: true, partialFilterExpression: isString('activeReference') } },
+  { collection: 'payment_provider_refs', keys: { providerReference: 1 }, options: {} },
+  { collection: 'payment_proofs', keys: { submittedAt: 1 }, options: {} },
+);
+
+split('bookings', 'bookingId', 'bookings', [
+  ['booking_check_ins', ['checkedInAt', 'checkedOutAt']],
+  ['booking_cancellations', ['cancellationReason']],
+  ['booking_calendar_syncs', ['calcomBookingUid', 'calcomSyncStatus']],
+]);
+indexes.push({ collection: 'booking_check_ins', keys: { checkedInAt: 1 }, options: {} });
+
+split('tournament_categories', 'categoryId', 'tournament_categories', [
+  ['category_draw_settings', ['format', 'numGroups', 'groupSize', 'qualifyPerGroup', 'knockoutStartAt', 'thirdPlaceMatch', 'citySeparation']],
+  ['category_draws', ['drawStatus', 'drawRevision', 'drawGeneratedAt', 'drawLockedAt', 'drawLockedBy']],
+  ['category_results', ['resultsRevision', 'resultsCompletedAt', 'resultsSource']],
+  ['category_cancellations', ['cancelledAt', 'cancellationReason']],
+]);
+
+split('tournament_registrations', 'registrationId', 'tournament_registrations', [
+  ['registration_payment_deadlines', ['paymentDeadline', 'paymentReminderSentAt', 'expiredAt']],
+  ['registration_decisions', ['decision', 'decidedBy', 'decidedAt', 'approvedAt', 'rejectedAt', 'rejectionReason', 'rejectionNote']],
+  ['registration_cancellations', ['cancelledAt', 'cancelReason', 'organizerHiddenAt']],
+]);
+indexes.push({ collection: 'registration_payment_deadlines', keys: { paymentDeadline: 1 }, options: {} });
+
+split('matches', 'matchId', 'matches', [
+  ['match_advancement', ['nextMatchId', 'nextSlot']],
+  ['match_schedule_slots', ['tournamentCourtId', 'scheduledAt', 'scheduledEndAt', 'unscheduledReason', 'youreNextNotifiedAt', 'scheduleLocked']],
+  ['match_results', ['outcomeType', 'winnerRegistrationId', 'resultNote', 'completedAt', 'corrected']],
+  ['match_umpiring', ['activeUmpireAssignmentId', 'designatedUmpireAssignmentId', 'scoreSequence', 'liveUpdatedAt']],
+  ['match_defaults', ['defaultDueAt', 'defaultAbsentSide', 'defaultOverrideBy', 'defaultOverrideAt']],
+]);
+indexes.push(
+  { collection: 'match_schedule_slots', keys: { scheduledAt: 1 }, options: {} },
+  { collection: 'match_schedule_slots', keys: { tournamentCourtId: 1 }, options: {} },
+  { collection: 'match_umpiring', keys: { activeUmpireAssignmentId: 1 }, options: {} },
+);
+
+// Pool invites have no code yet (D7), so umpire_access_codes rows exist only once a code is issued.
+split('umpire_assignments', 'assignmentId', 'umpire_assignments', [
+  ['umpire_access_codes', ['codeHash', 'codeSalt', 'codeExpiresAt', 'codeGeneration', 'codeDeliveredAt', 'wrongAttempts', 'lockedUntil', 'unlockedAt']],
+  ['umpire_eligibility_checks', ['eligibilityConfirmedBy', 'eligibilityConfirmedAt']],
+]);
+indexes.push({ collection: 'umpire_access_codes', keys: { codeExpiresAt: 1 }, options: {} });
 
 if (typeof module !== 'undefined') module.exports = { collections, indexes };
 

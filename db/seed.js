@@ -46,7 +46,77 @@
     'tournament_registrations', 'registration_players', 'registration_invites', 'registration_withdrawals',
     'matches', 'match_entries', 'match_games', 'match_live_state', 'umpire_assignments', 'score_events',
   ];
-  for (const name of SEEDED) db.getCollection(name).deleteMany({});
+  // Long tables keep a core and move groups of columns to 1-to-1 collections (db/dbschema.js split(),
+  // server/src/data/satellites.js). Each group: [collection, exists for every parent, fields].
+  const SPLITS = {
+    tournaments: ['tournamentId', [
+      ['tournament_details', true, ['description', 'rules', 'posterUrl', 'posterFileId']],
+      ['tournament_schedules', true, ['venue', 'startsAt', 'endsAt', 'startTime', 'endTime', 'scheduleRevision', 'schedulePublishedAt']],
+      ['tournament_registration_settings', true, ['registrationOpensAt', 'registrationClosesAt', 'officialPlayersFrom', 'perPlayerCategoryLimit', 'jerseyOption', 'registrationRevision']],
+      ['tournament_contacts', false, ['contactName', 'contactPhone', 'contactEmail']],
+      ['tournament_lifecycle', false, ['cancelledAt', 'cancellationReason', 'completedAt', 'resultsLockedAt', 'postponedAt', 'archivedAt']],
+      ['tournament_editions', false, ['seriesId', 'previousEditionId', 'editionNumber']],
+    ]],
+    player_profiles: ['userId', [
+      ['player_contacts', false, ['phone', 'contactEmail', 'barangayCode', 'avatarUrl']],
+      ['player_identity_checks', false, ['tournamentPlayerId', 'idStatus', 'duplicateFlag', 'idVerifiedBy', 'idVerifiedAt', 'idStatusReason']],
+      ['player_verifications', false, ['verificationStatus', 'verificationSubmittedAt', 'verificationReminderSentAt', 'verificationDecidedAt', 'verificationDecidedBy', 'verificationReason', 'verificationNote', 'identityKey']],
+    ]],
+    payments: ['paymentId', [
+      ['payment_provider_refs', true, ['provider', 'providerReference', 'receiptUrl']],
+      ['payment_proofs', false, ['submittedBy', 'submittedAt', 'proofFileId']],
+      ['payment_reviews', false, ['confirmedBy', 'confirmedAt', 'rejectionReason', 'rejectionNote']],
+    ]],
+    bookings: ['bookingId', [
+      ['booking_check_ins', false, ['checkedInAt', 'checkedOutAt']],
+      ['booking_cancellations', false, ['cancellationReason']],
+      ['booking_calendar_syncs', false, ['calcomBookingUid', 'calcomSyncStatus']],
+    ]],
+    tournament_categories: ['categoryId', [
+      ['category_draw_settings', true, ['format', 'numGroups', 'groupSize', 'qualifyPerGroup', 'knockoutStartAt', 'thirdPlaceMatch', 'citySeparation']],
+      ['category_draws', false, ['drawStatus', 'drawRevision', 'drawGeneratedAt', 'drawLockedAt', 'drawLockedBy']],
+      ['category_results', false, ['resultsRevision', 'resultsCompletedAt', 'resultsSource']],
+      ['category_cancellations', false, ['cancelledAt', 'cancellationReason']],
+    ]],
+    tournament_registrations: ['registrationId', [
+      ['registration_payment_deadlines', false, ['paymentDeadline', 'paymentReminderSentAt', 'expiredAt']],
+      ['registration_decisions', false, ['decision', 'decidedBy', 'decidedAt', 'approvedAt', 'rejectedAt', 'rejectionReason', 'rejectionNote']],
+      ['registration_cancellations', false, ['cancelledAt', 'cancelReason', 'organizerHiddenAt']],
+    ]],
+    matches: ['matchId', [
+      ['match_advancement', false, ['nextMatchId', 'nextSlot']],
+      ['match_schedule_slots', false, ['tournamentCourtId', 'scheduledAt', 'scheduledEndAt', 'unscheduledReason', 'youreNextNotifiedAt', 'scheduleLocked']],
+      ['match_results', false, ['outcomeType', 'winnerRegistrationId', 'resultNote', 'completedAt', 'corrected']],
+      ['match_umpiring', false, ['activeUmpireAssignmentId', 'designatedUmpireAssignmentId', 'scoreSequence', 'liveUpdatedAt']],
+      ['match_defaults', false, ['defaultDueAt', 'defaultAbsentSide', 'defaultOverrideBy', 'defaultOverrideAt']],
+    ]],
+    umpire_assignments: ['assignmentId', [
+      ['umpire_access_codes', false, ['codeHash', 'codeSalt', 'codeExpiresAt', 'codeGeneration', 'codeDeliveredAt', 'wrongAttempts', 'lockedUntil', 'unlockedAt']],
+      ['umpire_eligibility_checks', false, ['eligibilityConfirmedBy', 'eligibilityConfirmedAt']],
+    ]],
+  };
+  const LIVE_PAYMENT = ['pending', 'paid', 'refunded', 'partially_refunded'];
+  /** Insert parent rows: core fields on the parent, each group into its 1-to-1 collection. */
+  const insertSplit = (name, docs) => {
+    const [key, groups] = SPLITS[name];
+    const cores = docs.map(doc => ({ _id: doc._id ?? id(), ...doc }));
+    for (const [table, always, fields] of groups) {
+      const rows = [];
+      for (const core of cores) {
+        const row = { [key]: name === 'player_profiles' ? core.userId : core._id };
+        for (const field of fields) if (field in core) row[field] = core[field];
+        if (name === 'payments' && table === 'payment_provider_refs') {
+          row.activeReference = core.providerReference && LIVE_PAYMENT.includes(core.status) ? core.providerReference : null;
+        }
+        if (always || fields.some(field => core[field] != null)) rows.push(row);
+      }
+      if (rows.length) db.getCollection(table).insertMany(rows);
+    }
+    const moved = new Set(groups.flatMap(([, , fields]) => fields));
+    db.getCollection(name).insertMany(cores.map(core => Object.fromEntries(Object.entries(core).filter(([field]) => !moved.has(field)))));
+  };
+  const SPLIT_TABLES = Object.values(SPLITS).flatMap(([, groups]) => groups.map(([table]) => table));
+  for (const name of [...SEEDED, ...SPLIT_TABLES]) db.getCollection(name).deleteMany({});
 
   // ------------------------------------------------------------------ places (PSGC 2025-2Q; `npm run db:places` seeds all of them)
   db.regions.updateOne({ _id: '13' }, { $set: { name: 'National Capital Region (NCR)' } }, { upsert: true });
@@ -92,7 +162,7 @@
     emailVerifiedAt: at(-60), lastLoginAt: at(-1), createdAt: at(-90), updatedAt: at(-1),
   })));
   db.user_roles.insertMany(people.flatMap(([key, , roles]) => roles.map(role => ({ userId: U[key], role }))));
-  db.player_profiles.insertMany(people.map(([key, , , firstName, lastName, extra = {}]) => ({
+  insertSplit('player_profiles', people.map(([key, , , firstName, lastName, extra = {}]) => ({
     userId: U[key], firstName, lastName, sex: extra.sex ?? 'male', birthdate: new Date('1996-05-14'), phone: '639170000000',
     barangayCode: '80300001', teamId: extra.team ?? team.shuddle, idStatus: extra.idStatus ?? 'verified', duplicateFlag: false,
     verificationStatus: 'none',
@@ -136,7 +206,7 @@
     };
     return bookingRows[key];
   };
-  db.bookings.insertMany([
+  insertSplit('bookings', [
     booking('upcomingPaid', 'c1', 'alex', 2, 18, 1, 'confirmed', { color: 'yellow' }),
     booking('upcomingUnpaid', 'c2', 'carlo', 3, 19, 2, 'pending'),
     booking('pendingProof', 'c1', 'dana', 4, 17, 1, 'confirmed'),
@@ -156,7 +226,7 @@
       createdAt: target.createdAt, paidAt: status === 'pending' ? null : target.createdAt, ...extra,
     };
   };
-  db.payments.insertMany([
+  insertSplit('payments', [
     pay('upcomingPaid', 'upcomingPaid', 'alex', 'gcash', 'paid', { providerReference: 'GC-SEED-0001' }),
     pay('pendingProof', 'pendingProof', 'dana', 'maya', 'pending', { providerReference: 'MAYA-SEED-0002' }),
     pay('completedCounter', 'completedCounter', 'bea', 'cash', 'paid'),
@@ -192,7 +262,7 @@
     scheduleRevision: int(0), registrationRevision: int(0), createdAt: at(startDay - 40), updatedAt: at(-1), ...extra,
   });
   const starts = { done: -20, open: 14 };
-  db.tournaments.insertMany([
+  insertSplit('tournaments', [
     tournament('done', 'Shuddle Open 2026', starts.done, 'completed', { completedAt: manila(-20, 18), resultsLockedAt: manila(-20, 19), schedulePublishedAt: at(-23) }),
     tournament('open', 'Shuddle Open 2027', starts.open, 'open'),
   ]);
@@ -226,7 +296,7 @@
     citySeparation: false, requiresBirthCert: false, thirdPlaceMatch: false, resultsRevision: int(0),
     createdAt: at(-40), updatedAt: at(-1), ...extra,
   });
-  db.tournament_categories.insertMany([
+  insertSplit('tournament_categories', [
     category('doneSingles', 'done', 'singles', 'mens', 8, {
       drawStatus: 'locked', drawGeneratedAt: at(-24), drawLockedAt: at(-23), drawLockedBy: U.organizer,
       resultsCompletedAt: manila(-20, 17), resultsSource: 'knockout',
@@ -254,7 +324,7 @@
     ['oMixed', 'open', 'openDoubles', ['alex', 'bea'], 'pending_partner', null, { decision: null, decidedBy: null, decidedAt: null, approvedAt: null, paymentDeadline: null }],
     ['oWithdrawn', 'open', 'openSingles', ['dana'], 'withdrawn', 'ENT-SEED10', { cancelledAt: at(-3), cancelReason: 'Injury' }],
   ];
-  db.tournament_registrations.insertMany(entries.map(([key, tournamentKey, categoryKey, players, status, code, extra = {}]) => ({
+  insertSplit('tournament_registrations', entries.map(([key, tournamentKey, categoryKey, players, status, code, extra = {}]) => ({
     _id: E[key], categoryId: K[categoryKey], registeredBy: U[players[0]], submittedBy: U[players[0]], status,
     amount: FEE[categoryKey], teamId: TEAM_OF[players[0]], ...(code ? { entryCode: code } : {}),
     submittedAt: at(-15), decision: 'approved', decidedBy: U.organizer, decidedAt: at(-14), approvedAt: at(-14),
@@ -275,7 +345,7 @@
     ...(status === 'paid' ? { confirmedBy: U.organizer, confirmedAt: at(-12) } : {}),
   });
   const withdrawnPayment = id();
-  db.payments.insertMany([
+  insertSplit('payments', [
     entryPayment('d1', 'alex', 'gcash', 'paid', 'GC-SEED-0101'),
     entryPayment('d2', 'carlo', 'gcash', 'paid', 'GC-SEED-0102'),
     entryPayment('d3', 'eli', 'bank', 'paid', 'BANK-SEED-0103'),
@@ -301,7 +371,7 @@
     ['final', 2, 1, 'Final', 'F', 15, 'd1', 'd2', [[21, 19], [23, 21]], null, null],
   ];
   // Side A wins every seeded match; loser, labels and result stats are derived from these rows.
-  db.matches.insertMany(bracket.map(([key, roundNo, position, round, matchNumber, hour, winner, , , nextMatchId, nextSlot]) => ({
+  insertSplit('matches', bracket.map(([key, roundNo, position, round, matchNumber, hour, winner, , , nextMatchId, nextSlot]) => ({
     _id: M[key], categoryId: K.doneSingles, stage: 'knockout', roundNo: int(roundNo), position: int(position),
     gameNumber: int(roundNo === 1 ? position : 3), round, matchNumber, tournamentCourtId: tc,
     scheduledAt: manila(-20, hour), scheduledEndAt: manila(-20, hour + 1), scheduleLocked: true, drawRevision: int(1), scoreSequence: int(0),
@@ -328,11 +398,11 @@
   const tcOpen = id();
   db.tournament_courts.insertOne({ _id: tcOpen, tournamentId: T.open, name: 'Court 03', courtId: C.c3, status: 'active', createdAt: at(-5), updatedAt: at(-5) });
   db.court_windows.insertOne({ tournamentCourtId: tcOpen, startAt: manila(14, 8), endAt: manila(14, 18) });
-  db.umpire_assignments.insertOne({
+  insertSplit('umpire_assignments', [{
     tournamentCourtId: tcOpen, day: dayKey(14), umpireId: U.gio, invitedBy: U.organizer,
     status: 'invited', codeHash: 'seed-placeholder-hash', codeSalt: 'seed-placeholder-salt', codeExpiresAt: manila(14, 18),
     wrongAttempts: int(0), lockedUntil: null, codeGeneration: int(1), scoreRevision: int(0), createdAt: at(-2), updatedAt: at(-2),
-  });
+  }]);
   db.score_events.insertMany([
     { matchId: M.final, sequence: int(1), actorId: U.organizer, umpireAssignmentId: null, action: 'start', side: null, before: '{}', after: '{"status":"live"}', createdAt: manila(-20, 15) },
     { matchId: M.final, sequence: int(2), actorId: U.organizer, umpireAssignmentId: null, action: 'completed', side: 'A', before: '{"status":"live"}', after: '{"status":"completed"}', createdAt: manila(-20, 16) },
@@ -361,5 +431,5 @@
     { actorId: U.organizer, targetId: E.d1, targetType: 'registration', action: 'payment_confirmed', reason: 'Payment GC-SEED-0101 confirmed', before: '{"status":"payment_submitted"}', after: '{"status":"active"}', createdAt: at(-12) },
   ]);
 
-  print('Seeded ' + db.getName() + ': ' + SEEDED.map(name => `${name} ${db.getCollection(name).countDocuments({})}`).join(', '));
+  print('Seeded ' + db.getName() + ': ' + [...SEEDED, ...SPLIT_TABLES].map(name => `${name} ${db.getCollection(name).countDocuments({})}`).join(', '));
 })();

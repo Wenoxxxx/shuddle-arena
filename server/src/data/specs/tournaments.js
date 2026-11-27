@@ -89,7 +89,8 @@ export const tournaments = {
       await ensureStoredFile(ctx, 'tournament_media', doc.posterImage.fileId, doc.posterImage);
     }
     await putRoot(ctx, 'tournaments', {
-      _id: id, ...pick(doc, TOURNAMENT_ROOT), posterFileId: doc.posterImage?.fileId ?? null,
+      // "Missing means badminton" (services/sports.js); the core row always names its sport.
+      _id: id, ...pick(doc, TOURNAMENT_ROOT), sport: doc.sport ?? 'badminton', posterFileId: doc.posterImage?.fileId ?? null,
       contactName: doc.contactPerson?.name, contactPhone: doc.contactPerson?.phone, contactEmail: doc.contactPerson?.email,
     }, { insert: !previous });
     if (doc.organizerId && changed(previous, doc, ['organizerId'])) await ensureMainOrganizer(ctx, id, doc.organizerId);

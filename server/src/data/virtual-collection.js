@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import {
   applyProjection, filterFields, inTransaction, isPlainObject, projectionNeeds, renameFilter, same, splitFilter,
 } from './core.js';
+import { satelliteFields, satelliteStages } from './satellites.js';
+import { deleteSatellites } from './rows.js';
 
 const { ObjectId } = mongoose.Types;
 export const WORKSPACE = 'mapper_workspace';
@@ -47,6 +49,8 @@ export class VirtualCollection {
     this.collectionName = spec.name;
     this.buffer = false;
     this.conn = layer.connection;
+    // Fields kept in 1-to-1 satellites are not on the root row, so filters on them run after the merge.
+    this.movedFields = satelliteFields(spec.root);
   }
 
   // Mongoose collection plumbing.
@@ -82,6 +86,7 @@ export class VirtualCollection {
 
   isRootPath(path) {
     const head = path.split('.')[0];
+    if (this.movedFields.has(head) || this.movedFields.has(this.spec.renames?.[head])) return false;
     return head === '_id' || this.spec.rootFields.has(head) || Boolean(this.spec.renames?.[head]);
   }
 
@@ -100,7 +105,7 @@ export class VirtualCollection {
     if (pushed) stages.push({ $match: renameFilter(pushed, this.spec.renames) });
     const rewritten = this.spec.rewrite ? await this.spec.rewrite(filter ?? {}, ctx) : null;
     if (rewritten) stages.push({ $match: rewritten });
-    stages.push(...this.spec.read(need, ctx));
+    stages.push(...satelliteStages(this.spec.root), ...this.spec.read(need, ctx));
     if (residual) stages.push({ $match: filter });
     if (sort && Object.keys(sort).length) stages.push({ $sort: sort });
     if (skip) stages.push({ $skip: skip });
@@ -167,7 +172,7 @@ export class VirtualCollection {
         const rewritten = this.spec.rewrite ? await this.spec.rewrite(leading, ctx) : null;
         if (rewritten) prefix.push({ $match: rewritten });
       }
-      prefix = [...prefix, ...this.spec.read(null, ctx)];
+      prefix = [...prefix, ...satelliteStages(this.spec.root), ...this.spec.read(null, ctx)];
       const stages = [...prefix, ...(leading ? [first, ...rest] : pipeline)];
       return ctx.table(this.spec.root).aggregate(stages, { session: ctx.session, allowDiskUse: options.allowDiskUse }).toArray();
     });
@@ -262,10 +267,15 @@ export class VirtualCollection {
     return inTransaction(this.layer.client, options.session, async session => {
       const ctx = this.context(session);
       if (many && (!filter || !Object.keys(filter).length) && this.spec.removeAll) {
-        return { deleted: [], count: await this.spec.removeAll(ctx) };
+        const count = await this.spec.removeAll(ctx);
+        await deleteSatellites(ctx, this.spec.root, null);
+        return { deleted: [], count };
       }
       const docs = await this.compose(filter, { session, sort, limit: many ? undefined : 1 });
-      if (docs.length) await this.spec.remove(ctx, docs.map(doc => doc._id), docs);
+      if (docs.length) {
+        await this.spec.remove(ctx, docs.map(doc => doc._id), docs);
+        await deleteSatellites(ctx, this.spec.root, docs.map(doc => doc._id));
+      }
       return { deleted: docs, count: docs.length };
     });
   }
