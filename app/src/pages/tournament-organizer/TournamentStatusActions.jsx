@@ -6,8 +6,14 @@ import DateTimePicker from '../../components/shared/DateTimePicker';
 import { tournamentApi, withdrawalApi } from '../../lib/api';
 import { manilaDateTimeInput, manilaDateTimeToIso } from '../../lib/manila-time';
 import { useConfirm } from '../../hooks/use-confirm';
+import { useUrlStep } from '../../hooks/use-url-step';
 
 const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
+// Statuses each panel can open in, matching canPostpone and canCancel below. Other actions are gated by their buttons.
+const ACTION_STATUSES = {
+  postpone: ['open', 'closed', 'ongoing'],
+  cancel: ['draft', 'open', 'closed', 'ongoing', 'postponed'],
+};
 
 /**
  * Postpone (new dates; entries stay), cancel (paid entries go to the refund queue),
@@ -15,7 +21,11 @@ const money = value => `₱${Number(value ?? 0).toLocaleString('en-PH')}`;
  */
 export default function TournamentStatusActions({ tournament, onMutate }) {
   const [requestConfirm, confirmDialog] = useConfirm();
-  const [mode, setMode] = useState(null);
+  // The open panel is in the URL (?action=), so Back closes it and a refresh keeps it open.
+  // A panel the current status doesn't allow (stale link, or the status just changed) stays closed.
+  const [action, openAction, closeAction] = useUrlStep('action');
+  const mode = (ACTION_STATUSES[action] && !ACTION_STATUSES[action].includes(tournament.status)) ? null : action || null;
+  const setMode = next => (next ? openAction(next) : closeAction());
   const [startsAt, setStartsAt] = useState(manilaDateTimeInput(tournament.startsAt) ?? '');
   const [endsAt, setEndsAt] = useState(manilaDateTimeInput(tournament.endsAt) ?? '');
   const [reason, setReason] = useState('');
