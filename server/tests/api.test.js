@@ -2209,6 +2209,50 @@ describe('tournament module — slice 2', () => {
     assert.equal(invalid.body.error.code, 'INVALID_ADDRESS');
   });
 
+  it('flags a profile only when a different live player account shares every identity detail', async () => {
+    const lastName = `Dup${new mongoose.Types.ObjectId()}`;
+    const owner = await account();
+    const first = await owner.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(first.body.data.duplicateFlag, false, 'the account never matches itself');
+    // A second device is a new session on the same account, so saving again (unchanged or re-spaced) stays clean.
+    const again = await owner.agent.patch('/api/profile').send({ firstName: ' rica ', lastName: lastName.toUpperCase() }).expect(200);
+    assert.equal(again.body.data.duplicateFlag, false);
+
+    // The same person's admin account is not a second player identity (#130), in either direction.
+    const admin = await account(['superadmin']);
+    const adminSave = await admin.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(adminSave.body.data.duplicateFlag, false);
+    const besideAdmin = await owner.agent.patch('/api/profile').send({ firstName: 'Rica' }).expect(200);
+    assert.equal(besideAdmin.body.data.duplicateFlag, false, 'an admin account with the same details does not flag a player');
+    // Only player-only accounts are compared, so a player who is also staff neither flags nor is flagged.
+    const staffPlayer = await account(['player', 'staff']);
+    const staffSave = await staffPlayer.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(staffSave.body.data.duplicateFlag, false);
+    const besideStaff = await owner.agent.patch('/api/profile').send({ firstName: 'Rica' }).expect(200);
+    assert.equal(besideStaff.body.data.duplicateFlag, false, 'a player+staff account with the same details does not flag a player');
+
+    const other = await account();
+    const twin = await other.agent.patch('/api/profile').send({ firstName: 'RICA', lastName, birthdate: '1999-05-06' }).expect(200);
+    assert.equal(twin.body.data.duplicateFlag, true, 'a different account with the same details is flagged');
+
+    await models.users.updateOne({ _id: other.user._id }, { $set: { status: 'deleted' } });
+    const cleared = await owner.agent.patch('/api/profile').send({ firstName: 'Rica' }).expect(200);
+    assert.equal(cleared.body.data.duplicateFlag, false, 'a deleted account is not a duplicate');
+
+    // Every identity field must match: people can share a name and birthday.
+    const third = await account();
+    const otherInitial = await third.agent.patch('/api/profile').send({ firstName: 'Rica', lastName, middleInitial: 'q', birthdate: '1999-05-06' }).expect(200);
+    assert.equal(otherInitial.body.data.duplicateFlag, false, 'a different middle initial is a different person');
+    const blankInitial = await third.agent.patch('/api/profile').send({ middleInitial: '', birthdate: '1999-05-06' }).expect(200);
+    assert.equal(blankInitial.body.data.duplicateFlag, true, 'a cleared initial compares as blank, and resending the stored birthdate is allowed');
+    const otherSuffix = await owner.agent.patch('/api/profile').send({ suffix: 'Jr.' }).expect(200);
+    assert.equal(otherSuffix.body.data.duplicateFlag, false, 'a different suffix is a different person');
+    const sameSuffix = await owner.agent.patch('/api/profile').send({ suffix: '' }).expect(200);
+    assert.equal(sameSuffix.body.data.duplicateFlag, true);
+    const otherSex = await third.agent.patch('/api/profile').send({ sex: 'male' }).expect(200);
+    assert.equal(otherSex.body.data.duplicateFlag, false, 'a different sex is a different person');
+  });
+
   it('blocks a second verified identity with the same name and birthdate', async () => {
     const first = await readyPlayer({ firstName: 'Jamie', lastName: 'Reyes', birthdate: '1998-03-04' });
     assert.equal(first.user.profile.verificationStatus, 'verified');

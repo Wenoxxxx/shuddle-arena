@@ -71,6 +71,8 @@ describe('identity locking', () => {
     await agent.patch('/api/profile').send({ firstName: 'Ana', lastName: 'Reyes', birthdate: '1992-02-02', sex: 'female', address: ADDRESS }).expect(200);
     const locked = await agent.patch('/api/profile').send({ birthdate: '1993-03-03' }).expect(409);
     assert.equal(locked.body.error.code, 'BIRTHDATE_LOCKED');
+    // The profile form resends every field, so the stored day itself is not a change.
+    await agent.patch('/api/profile').send({ birthdate: '1992-02-02', phone: '09171234567' }).expect(200);
     await upload(agent, 'valid_id');
     await upload(agent, 'birth_certificate');
     await agent.post('/api/profile/verification').send({

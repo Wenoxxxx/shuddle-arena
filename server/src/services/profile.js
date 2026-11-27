@@ -1,4 +1,3 @@
-const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const squash = value => String(value ?? '').trim().replace(/\s+/g, ' ');
 
@@ -63,18 +62,44 @@ export function normalizeProfile(profile = {}) {
   };
 }
 
-/** Duplicate accounts are flagged, never blocked; the review screen arrives later. */
-export async function findDuplicateProfiles(models, userId, { firstName, lastName, birthdate }) {
-  if (!firstName || !lastName || !birthdate) return [];
-  const day = new Date(birthdate);
-  if (Number.isNaN(day.getTime())) return [];
-  const start = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()));
-  const end = new Date(start.getTime() + 86400000);
-  return models.users.find({
-    _id: { $ne: userId },
+/** True when `player` is the account's only role, the only accounts the duplicate flag compares. */
+export const isPlayerOnly = roles => Array.isArray(roles) && roles.length === 1 && roles[0] === 'player';
+
+/** Calendar day (YYYY-MM-DD, UTC) of a birthdate, or null when it is missing or invalid. */
+export function birthdateDay(value) {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+}
+
+/**
+ * Comparison key for the duplicate flag, null until name and birthdate are set. Every identity field must
+ * match: people can share a name and birthday, so phone, address and team are left out only because they change.
+ */
+export function duplicateKey(profile = {}) {
+  const first = squash(profile.firstName).toLowerCase();
+  const last = squash(profile.lastName).toLowerCase();
+  const day = birthdateDay(profile.birthdate);
+  if (!first || !last || !day) return null;
+  // Same reading as cleanProfileFields, so legacy values like "b." still match "B".
+  const middle = String(profile.middleInitial ?? '').match(/[A-Za-z]/)?.[0].toUpperCase() ?? '';
+  return [first, last, middle, profile.suffix ?? '', day, profile.sex ?? ''].join('|');
+}
+
+/**
+ * Duplicate player accounts are flagged, never blocked; the review screen arrives later.
+ * Only player-only accounts count: an account that also holds staff, owner or admin roles is a
+ * known, vetted person, not a second anonymous player identity.
+ */
+export async function findDuplicateProfiles(models, user, profile) {
+  if (!isPlayerOnly(user.roles)) return [];
+  const key = duplicateKey(profile);
+  if (!key) return [];
+  const start = new Date(`${birthdateDay(profile.birthdate)}T00:00:00.000Z`);
+  const sameDay = await models.users.find({
+    _id: { $ne: user._id },
     status: { $ne: 'deleted' },
-    'profile.firstName': { $regex: `^${escapeRegex(firstName.trim())}$`, $options: 'i' },
-    'profile.lastName': { $regex: `^${escapeRegex(lastName.trim())}$`, $options: 'i' },
-    'profile.birthdate': { $gte: start, $lt: end },
-  }).select('_id').lean();
+    roles: ['player'],
+    'profile.birthdate': { $gte: start, $lt: new Date(start.getTime() + 86400000) },
+  }).select('profile.firstName profile.lastName profile.middleInitial profile.suffix profile.birthdate profile.sex').lean();
+  return sameDay.filter(other => duplicateKey(other.profile) === key);
 }

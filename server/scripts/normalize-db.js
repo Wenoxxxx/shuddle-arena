@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { setupDatabase } from '../src/models/index.js';
-import { cleanProfileFields } from '../src/services/profile.js';
+import { cleanProfileFields, duplicateKey, isPlayerOnly } from '../src/services/profile.js';
 import { normalizeTeamKey } from '../src/services/teams.js';
 import { normalizeAddress } from '../src/services/psgc.js';
 import { derivePaymentStatus } from '../src/services/payments.js';
@@ -23,7 +23,6 @@ const ORPHAN_DELETES = [['notifications', 'userId'], ['tournament_organizers', '
 // An integration_audit row and the admin_audit row the same change already wrote land within this window.
 const TWIN_WINDOW_MS = 60000;
 
-const squash = value => String(value ?? '').trim().replace(/\s+/g, ' ');
 const sameValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 async function inTransaction(connection, work) {
@@ -87,7 +86,7 @@ function staffFor(user, assignment, invitation, now, report) {
   return staff;
 }
 
-function profileChanges(user, duplicateKeys, report) {
+function profileChanges(user, candidate, duplicateKeys, report) {
   const profile = user.profile ?? {};
   const set = {};
   const unset = {};
@@ -112,16 +111,11 @@ function profileChanges(user, duplicateKeys, report) {
   if (!profile.verificationStatus) set['profile.verificationStatus'] = 'none';
   const teamKey = normalizeTeamKey(profile.team);
   if ((profile.teamKey ?? null) !== teamKey) set['profile.teamKey'] = teamKey;
-  const flag = duplicateKeys.has(duplicateKey(profile));
+  const flag = candidate && duplicateKeys.has(duplicateKey(profile));
   if (profile.duplicateFlag !== flag) set['profile.duplicateFlag'] = flag;
   return { set, unset };
 }
 
-function duplicateKey(profile) {
-  const day = profile?.birthdate instanceof Date && !Number.isNaN(profile.birthdate.getTime()) ? profile.birthdate.toISOString().slice(0, 10) : null;
-  if (!day || !profile.firstName || !profile.lastName) return null;
-  return `${squash(profile.firstName).toLowerCase()}|${squash(profile.lastName).toLowerCase()}|${day}`;
-}
 
 const defined = row => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined));
 
@@ -240,19 +234,28 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
   for (const invitation of invitations.sort((left, right) => left.createdAt - right.createdAt)) latestInvite.set(String(invitation.inviteeId), invitation);
   report.inviteOnlyStaff = assignments.filter(item => !item.userId).map(item => ({ id: String(item._id), inviteEmail: item.inviteEmail ?? '' }));
 
+  // Roles are settled first because the duplicate flag depends on the roles each account ends up with;
+  // judging by the old roles would flip the flag on a second run.
+  const plans = users.map(user => {
+    const staff = user.staff ?? staffFor(user, assignmentByUser.get(String(user._id)), latestInvite.get(String(user._id)), now, report);
+    const roles = rolesWith(user.roles, staff);
+    // Same rule as findDuplicateProfiles: deleted accounts (e.g. one removed by an account recovery) and
+    // accounts holding any role besides player are not player identities.
+    return { user, staff, roles, candidate: user.status !== 'deleted' && isPlayerOnly(roles) };
+  });
+
   const keyCounts = new Map();
-  for (const user of users) {
+  for (const { user, candidate } of plans) {
+    if (!candidate) continue;
     const key = duplicateKey(user.profile);
     if (key) keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);
   }
   const duplicateKeys = new Set([...keyCounts].filter(([, count]) => count > 1).map(([key]) => key));
 
   const userWrites = [];
-  for (const user of users) {
-    const { set, unset } = profileChanges(user, duplicateKeys, report);
-    const staff = user.staff ?? staffFor(user, assignmentByUser.get(String(user._id)), latestInvite.get(String(user._id)), now, report);
+  for (const { user, staff, roles, candidate } of plans) {
+    const { set, unset } = profileChanges(user, candidate, duplicateKeys, report);
     if (staff && !user.staff) { set.staff = staff; report.staff += 1; }
-    const roles = rolesWith(user.roles, staff);
     if (!sameValue(roles, user.roles)) set.roles = roles;
     if (Object.keys(set).length || Object.keys(unset).length) {
       userWrites.push({ updateOne: { filter: { _id: user._id }, update: { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) } } });
