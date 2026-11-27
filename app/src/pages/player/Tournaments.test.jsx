@@ -52,7 +52,7 @@ it('collapses mobile categories until the player opens a card to see its entry a
   const doubles = cards.getByText('Mixed Doubles').closest('summary');
   expect(singles.parentElement.open).toBe(false);
   expect(doubles.parentElement.open).toBe(false);
-  expect(within(singles).getByText('20 of 20 slots left')).toBeTruthy();
+  expect(within(singles).getByText('20 available slots')).toBeTruthy();
 
   fireEvent.click(singles);
   expect(singles.parentElement.open).toBe(true);
