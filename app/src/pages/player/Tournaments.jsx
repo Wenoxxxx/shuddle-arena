@@ -7,6 +7,7 @@ import { useUrlParams } from '../../hooks/use-url-params';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { pageErrorMessage } from '../../lib/api';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
 import Pager from '../../components/shared/Pager';
@@ -59,7 +60,7 @@ export function PlayerTournamentDetail() {
     let active = true;
     tournamentApi.get(id)
       .then(res => { if (active) { setTournament(res?.data ?? null); setLoading(false); } })
-      .catch(e => { if (active) { setError(e.message); setLoading(false); } });
+      .catch(e => { if (active) { setError(pageErrorMessage(e)); setLoading(false); } });
     return () => { active = false; };
   }, [id]);
 
