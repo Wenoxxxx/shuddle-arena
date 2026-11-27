@@ -180,6 +180,22 @@ describe('tournament entry verification gating', () => {
     assert.ok(!ids(scoped).includes(String(first.user._id)));
     assert.ok(!ids(scoped).includes(String(taken.user._id)));
     assert.ok(!ids(scoped).includes(String(woman.user._id)));
+    const reasons = Object.fromEntries(scoped.body.meta.unavailable.map(player => [player.id, player.reason]));
+    assert.equal(reasons[String(taken.user._id)], 'Scope Charlie is already entered or invited in this category');
+    assert.equal(reasons[String(first.user._id)], 'Scope Alpha is already entered or invited in this category');
+    assert.equal(reasons[String(woman.user._id)], 'Scope Delta is not eligible: this category needs a male player');
+    assert.ok(!(String(second.user._id) in reasons), 'the searcher is never listed, even as unavailable');
+
+    const incomplete = await models.users.create({
+      email: `${new mongoose.Types.ObjectId()}@example.com`, passwordHash: hash, roles: ['player'], status: 'active',
+      profile: { ...verifiedProfile('Scope', 'Foxtrot', 'male'), address: { ...ADDRESS, barangayCode: undefined }, tournamentPlayerId: 'TP-ABCD2345' },
+    });
+    const byLowerId = await second.agent.get('/api/players/partner-search')
+      .query({ q: 'tp-abcd2345', categoryId: String(doubles._id) }).expect(200);
+    assert.deepEqual(ids(byLowerId), [], 'a lowercase ID still finds the player');
+    assert.deepEqual(byLowerId.body.meta.unavailable.map(player => player.id), [String(incomplete._id)]);
+    assert.match(byLowerId.body.meta.unavailable[0].reason, /^Scope Foxtrot needs a complete address/);
+    await models.users.deleteOne({ _id: incomplete._id });
 
     const third = { user: await searchable('Scope', 'Echo', 'male') };
     const found = await second.agent.get('/api/players/partner-search')

@@ -12,6 +12,7 @@ import InitialsAvatar from '../profile/InitialsAvatar';
 import PlayerSearch from './PlayerSearch';
 import { entryApi } from '../../lib/api';
 import { dateKey } from '../../lib/calendar-date';
+import { categoryLabel } from '../../lib/registrations';
 
 const GUEST_DOCS = [
   { value: 'valid_id', label: 'Valid ID photo' },
@@ -125,7 +126,7 @@ export default function EntryForm({ tournament, category, onClose, onSubmitted }
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle className="font-display text-lg text-foreground">
-              Enter {category.type === 'doubles' ? "Men's Doubles" : "Men's Singles"}
+              Enter {categoryLabel(category)}
             </CardTitle>
             <CardDescription>
               {category.type === 'doubles'
