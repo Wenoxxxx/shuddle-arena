@@ -23,6 +23,8 @@ beforeEach(() => {
 async function openCreate() {
   render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: /Create tournament/ }));
+  // The view is read from the URL, which updates just after the click.
+  await screen.findByRole('heading', { name: 'Basics' });
 }
 
 describe('tournament creation steps', () => {
@@ -71,7 +73,7 @@ describe('tournament details', () => {
     render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
 
-    expect(screen.getByRole('heading', { name: 'TEST DATA - Late Reg Cup' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'TEST DATA - Late Reg Cup' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toMatch(/after play starts/);
     expect(screen.getByText(/To publish, add a venue/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /organizer@example.test/ }).getAttribute('href')).toBe('mailto:organizer@example.test');
