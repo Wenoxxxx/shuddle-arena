@@ -57,8 +57,10 @@ describe('player Matches page', () => {
     expect(screen.queryByRole('tab', { name: /To be announced/i })).toBeNull();
     expect(screen.getByRole('checkbox', { name: /My matches/ }).checked).toBe(true);
     expect(await screen.findByText('PLAYER, Mine')).toBeTruthy();
+    // The first load has no My matches filter; once it reports an entry the page reloads with mine=true. Both
+    // replies list the same match, so the text above can appear before that reload is sent: wait for it.
+    await vi.waitFor(() => expect(api.schedulePlayer.mock.calls.some(call => call[1].mine === 'true')).toBe(true));
     const calls = api.schedulePlayer.mock.calls.map(call => call[1]);
-    expect(calls.some(query => query.mine === 'true')).toBe(true);
     expect(calls.some(query => query.date === '2028-05-01')).toBe(true);
     expect(calls.every(query => !('tba' in query))).toBe(true);
   });

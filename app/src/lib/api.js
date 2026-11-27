@@ -234,7 +234,6 @@ export const umpirePlayerApi = {
   coinToss: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/coin-toss`, { method: 'POST', body }),
   point: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/point`, { method: 'POST', body }),
   undo: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/undo`, { method: 'POST', body }),
-  timeout: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/timeout`, { method: 'POST', body }),
   resolvePrompt: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/prompt`, { method: 'POST', body }),
   withdraw: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/withdraw`, { method: 'POST', body }),
   retire: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/retire`, { method: 'POST', body }),
@@ -242,6 +241,12 @@ export const umpirePlayerApi = {
   arriveDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-arrived`, { method: 'POST', body }),
   finalizeDefault: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/default-finalize`, { method: 'POST', body }),
   complete: (matchId, body) => apiRequest(`/umpire/matches/${encodeURIComponent(matchId)}/complete`, { method: 'POST', body }),
+};
+
+/** Organizer entry and edit of a pickleball final result (pickleball has no live scoring). */
+export const pickleballResultApi = {
+  record: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/result`, { method: 'POST', body }),
+  edit: (tournamentId, matchId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/result`, { method: 'PATCH', body }),
 };
 
 export const historyApi = {
@@ -268,6 +273,7 @@ export const withdrawalApi = {
   lateEntry: (entryId, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/late-entry`, { method: 'POST', body }),
   postpone: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/postpone`, { method: 'POST', body }),
   cancelTournament: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/cancel`, { method: 'POST', body }),
+  reopenRegistration: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/reopen-registration`, { method: 'POST', body }),
 };
 
 export const refundApi = {

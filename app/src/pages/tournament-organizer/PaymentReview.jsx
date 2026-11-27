@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, Eye, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { useBack } from '../../hooks/use-back';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '../../components/ui/Button';
@@ -26,7 +27,7 @@ const STATUS_TEXT = { to_verify: 'To verify', paid: 'Paid', rejected: 'Rejected'
 
 export default function PaymentReviewPage() {
   const { paymentId } = useParams();
-  const navigate = useNavigate();
+  const goBack = useBack('/organizer/payments');
   const [review, setReview] = useState(null);
   const [error, setError] = useState('');
   const [reason, setReason] = useState('');
@@ -92,7 +93,7 @@ export default function PaymentReviewPage() {
       <Page>
         <PageHeader title="Payment review" />
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>
-        <Button size="sm" variant="outline" className="w-fit" onClick={() => navigate('/organizer/payments')}>
+        <Button size="sm" variant="outline" className="w-fit" onClick={goBack}>
           <ArrowLeft size={14} /> Back to payments
         </Button>
       </Page>
@@ -105,7 +106,7 @@ export default function PaymentReviewPage() {
   return (
     <Page>
       {confirmDialog}
-      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={() => navigate('/organizer/payments')}>
+      <Button variant="link" size="sm" className="h-auto w-fit p-0 text-brand-accent" onClick={goBack}>
         <ArrowLeft size={14} /> Back to payments
       </Button>
       <PageHeader

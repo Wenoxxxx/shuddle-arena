@@ -33,12 +33,15 @@ describe('organizer dashboard', () => {
     expect(screen.getByText('₱1,200')).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Matches scheduled' }).getAttribute('aria-valuenow')).toBe('6');
     expect(screen.getByRole('progressbar', { name: 'Categories finished' }).getAttribute('aria-valuemax')).toBe('2');
-    // 8 entries: 4 paid, 1 to verify, 3 unpaid, shown in the legend next to each chart.
+    // 8 entries: 4 paid, 1 to verify, 3 unpaid. The donut has a legend; the category chart's filter tabs carry the counts.
     expect(screen.getByText('8')).toBeTruthy();
     const legends = screen.getAllByRole('list').filter(list => within(list).queryByText('To verify'));
     expect(legends.length).toBe(1);
     expect(within(legends[0]).getByText('Paid').nextSibling.textContent).toBe('4');
     expect(within(legends[0]).getByText('Unpaid').nextSibling.textContent).toBe('3');
+    expect(screen.getByText('Paid · 4')).toBeTruthy();
+    expect(screen.getByText('To verify · 1')).toBeTruthy();
+    expect(screen.getByText('Unpaid · 3')).toBeTruthy();
   });
 
   it('skips the report when there is no current tournament', async () => {

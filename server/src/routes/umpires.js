@@ -47,7 +47,6 @@ export function umpireRouter(models, connection, auth, config) {
   router.post('/umpire/matches/:matchId/start', ...player, validate(matchStartInput), controller.start);
   router.post('/umpire/matches/:matchId/coin-toss', ...player, validate(coinTossInput), controller.coinToss);
   router.post('/umpire/matches/:matchId/point', ...player, validate(scoreInput), controller.point);
-  router.post('/umpire/matches/:matchId/timeout', ...player, validate(scoreInput), controller.timeout);
   router.post('/umpire/matches/:matchId/undo', ...player, validate(scoreActionInput), controller.undo);
   router.post('/umpire/matches/:matchId/prompt', ...player, validate(scoreActionInput), controller.resolvePrompt);
   router.post('/umpire/matches/:matchId/retire', ...player, validate(retirementInput), controller.retirement);

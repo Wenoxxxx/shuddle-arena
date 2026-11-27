@@ -423,7 +423,7 @@ export function createTournamentsController(models, connection, config) {
       const tournaments = await models.tournaments.find({
         _id: { $in: ids },
         $or: [{ archivedAt: null }, { _id: selectedId ?? null }],
-      }).select('name status startsAt endsAt updatedAt').sort({ updatedAt: -1, _id: -1 }).lean();
+      }).select('name sport status startsAt endsAt updatedAt').sort({ updatedAt: -1, _id: -1 }).lean();
 
       let current;
       if (requested) {
@@ -451,7 +451,7 @@ export function createTournamentsController(models, connection, config) {
         });
       if (!managed) fail(403, 'FORBIDDEN', 'You do not manage that tournament');
       const tournament = await models.tournaments.findById(tournamentId)
-        .select('name status startsAt endsAt updatedAt').lean();
+        .select('name sport status startsAt endsAt updatedAt').lean();
       if (!tournament) fail(404, 'NOT_FOUND', 'Tournament not found');
       await models.users.updateOne({ _id: req.user._id }, { $set: { currentTournamentId: tournament._id } });
       recordActivity(models, {
@@ -514,9 +514,6 @@ export function createTournamentsController(models, connection, config) {
       if (req.input.sport && req.input.sport !== sport) {
         fail(403, 'FORBIDDEN', `Your organizer account is for ${sport} tournaments`);
       }
-      if (req.input.pickleballRules && sport !== 'pickleball') {
-        fail(422, 'VALIDATION_ERROR', 'Pickleball rules apply to pickleball tournaments only');
-      }
       const tournament = await connection.transaction(async session => {
         const [created] = await models.tournaments.create(
           [{ ...req.input, sport, organizerId: req.user._id, status: 'draft' }],
@@ -538,9 +535,6 @@ export function createTournamentsController(models, connection, config) {
     patchTournamentsById: async (req, res) => {
       const tournament = await tournamentAccess(models, req.user, req.params.id);
       const { status: nextStatus, ...fields } = req.input;
-      if (fields.pickleballRules && sportOf(tournament) !== 'pickleball') {
-        fail(422, 'VALIDATION_ERROR', 'Pickleball rules apply to pickleball tournaments only');
-      }
 
       if (['cancelled', 'postponed'].includes(nextStatus)) {
         // These need new dates, refunds and confirmation: use POST /tournaments/:id/postpone or /cancel.

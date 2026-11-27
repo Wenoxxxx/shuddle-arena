@@ -6,11 +6,6 @@ import { SPORTS } from '../services/sports.js';
 export const publicStatuses = ['open', 'closed', 'ongoing', 'completed'];
 export const sports = SPORTS;
 
-const pickleballRules = z.object({
-  rallyScoring:    z.boolean().optional(),
-  timeoutsPerGame: z.number().int().min(0).max(5).optional(),
-}).strict().optional();
-
 export const transitions = {
   draft:     ['open', 'cancelled'],
   open:      ['closed', 'postponed', 'cancelled'],
@@ -55,7 +50,6 @@ export const tournamentInput = z.object({
   name:                   text.max(255),
   // Optional echo only: the server takes the sport from the organizer account.
   sport:                  z.enum(sports).optional(),
-  pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
   rules:                  text.optional(),
@@ -75,7 +69,6 @@ export const tournamentInput = z.object({
 
 export const tournamentPatch = z.object({
   name:                   text.max(255).optional(),
-  pickleballRules,
   venue:                  text.max(500).optional(),
   description:            text.optional(),
   rules:                  text.optional(),
@@ -96,7 +89,7 @@ export const tournamentPatch = z.object({
 
 const stageFormat = z.object({
   pointsPerGame: z.number().int().min(1).max(100), winBy: z.number().int().min(1).max(20).default(2),
-  cap: z.number().int().min(1).max(200), gamesPerMatch: z.union([z.literal(1), z.literal(3)]),
+  cap: z.number().int().min(1).max(200), gamesPerMatch: z.union([z.literal(1), z.literal(3), z.literal(5)]),
   slotMinutes: z.number().int().min(1).max(1440),
 }).strict().refine(value => value.cap >= value.pointsPerGame, 'Cap must be at least the points per game');
 

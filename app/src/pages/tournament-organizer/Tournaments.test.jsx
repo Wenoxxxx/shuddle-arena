@@ -2,13 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn(), archive: vi.fn() }));
+const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn(), archive: vi.fn(), organizers: vi.fn(), revokeOrganizer: vi.fn() }));
 
 vi.mock('../../lib/api', () => ({ tournamentApi: api, registrationApi: {} }));
 vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: { organizerSport: 'badminton', organizerSportChosen: true } }) }));
 vi.mock('../../app/current-tournament', () => ({ useCurrentTournament: () => ({ setCurrent: vi.fn().mockResolvedValue() }) }));
 vi.mock('./TournamentEditionPicker', () => ({ default: () => null }));
 vi.mock('./TournamentStatusActions', () => ({ default: () => null }));
+// Auto-accept confirm dialogs so tests reach the action behind them.
+vi.mock('../../hooks/use-confirm', () => ({ useConfirm: () => [() => Promise.resolve(true), null] }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import TournamentsPage from './Tournaments';
@@ -23,6 +25,8 @@ beforeEach(() => {
 async function openCreate() {
   render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: /Create tournament/ }));
+  // The view is read from the URL, which updates just after the click.
+  await screen.findByRole('heading', { name: 'Basics' });
 }
 
 describe('tournament creation steps', () => {
@@ -90,10 +94,30 @@ describe('tournament details', () => {
     render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
 
-    expect(screen.getByRole('heading', { name: 'TEST DATA - Late Reg Cup' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'TEST DATA - Late Reg Cup' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toMatch(/after play starts/);
     expect(screen.getByText(/To publish, add a venue/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /organizer@example.test/ }).getAttribute('href')).toBe('mailto:organizer@example.test');
     expect(screen.getByRole('link', { name: /63 900/ }).getAttribute('href')).toBe('tel:+639000000000');
+  });
+});
+
+describe('co-managers', () => {
+  it('shows co-manager names and removes one by its user id', async () => {
+    api.mine.mockResolvedValue({ data: [{ _id: 't1', name: 'TEST DATA - Co Cup', status: 'draft', sport: 'pickleball' }] });
+    // Shape returned by GET /tournaments/:id/organizers: userId is a plain id, the account sits under user.
+    api.organizers.mockResolvedValue({ data: [
+      { _id: 'l1', userId: 'u-main', role: 'main', user: { email: 'main@example.test', profile: { firstName: 'Main', lastName: 'Organizer' } } },
+      { _id: 'l2', userId: 'u-co', role: 'co', user: { email: 'co@example.test', profile: { firstName: 'Co', lastName: 'Manager' } } },
+    ] });
+    api.revokeOrganizer.mockResolvedValue({ data: {} });
+    render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Co-managers' }));
+
+    expect(await screen.findByText('Co Manager')).toBeTruthy();
+    expect(screen.getByText('Main Organizer')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await vi.waitFor(() => expect(api.revokeOrganizer).toHaveBeenCalledWith('t1', 'u-co'));
   });
 });
