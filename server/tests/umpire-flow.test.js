@@ -291,8 +291,6 @@ describe('umpire-only scoring lockdown and correction window', () => {
     const fixture = await scoringFixture();
     const { umpireUser, umpireService, invitation, semi1, semi2, tournament } = fixture;
     await models.tournaments.updateOne({ _id: tournament._id }, { $set: { schedulePublishedAt: new Date() } });
-    // The fixture puts SF1 at 10:00 Manila on the real clock; starting it before 09:55 failed with MATCH_START_TOO_EARLY.
-    await models.matches.updateOne({ _id: semi1._id }, { $set: { scheduledAt: new Date(), scheduledEndAt: new Date(Date.now() + 20 * 60000) } });
     const started = await umpireService.startMatch(umpireUser, invitation.assignment.id, semi1._id, 0);
     const [entryA, entryB] = await Promise.all([
       models.tournament_registrations.findById(started.match.entryA).select('playerIds').lean(),

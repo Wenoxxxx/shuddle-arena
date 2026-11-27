@@ -37,10 +37,18 @@ describe('getNotificationRoute', () => {
 });
 
 describe('canOpenRoute', () => {
-  it('follows the dashboard role rules', () => {
+  it('opens only dashboards in the user role scope', () => {
     expect(canOpenRoute('/player/bookings', player)).toBe(true);
     expect(canOpenRoute('/organizer/registrations', player)).toBe(false);
     expect(canOpenRoute('/organizer/registrations?tournament=t1', organizer)).toBe(true);
-    expect(canOpenRoute('/staff/verifications', { roles: ['superadmin'] })).toBe(true);
+    expect(canOpenRoute('/player/bookings', organizer)).toBe(true);
+    expect(canOpenRoute('/court-owner/bookings', { roles: ['staff'] })).toBe(false);
+  });
+
+  it('keeps superadmin inside the superadmin dashboard', () => {
+    const superadmin = { roles: ['superadmin'] };
+    expect(canOpenRoute('/superadmin/users', superadmin)).toBe(true);
+    expect(canOpenRoute('/staff/verifications', superadmin)).toBe(false);
+    expect(canOpenRoute('/player/bookings', superadmin)).toBe(false);
   });
 });

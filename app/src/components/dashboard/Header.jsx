@@ -86,8 +86,8 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     if (!item.readAt) void markRead(item);
     const route = getNotificationRoute(item, user);
     if (!route) return;
-    // DashboardLayout and the API enforce access too; this replaces a silent redirect with a reason.
-    if (user && !canOpenRoute(route, user)) { toast.error('You do not have access to that page.'); return; }
+    // Stay put with a reason instead of landing on another role's dashboard; DashboardLayout and the API still enforce access.
+    if (user && !canOpenRoute(route, user)) { toast.error("You don't have access to this page."); return; }
     navigate(route);
   };
 
