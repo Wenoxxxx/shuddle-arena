@@ -36,6 +36,10 @@ export async function identity(user, models) {
     organizerSportChosen: Boolean(user.organizerSport),
     // Google sign-ups may have no password; Settings then sets one with an emailed code instead of asking for the current one.
     hasPassword: Boolean(await models.users.exists({ _id: user._id, passwordHash: { $type: 'string' } })),
+    // Superadmins without a personal PIN are asked to create one before using the dashboard.
+    ...(user.roles.includes('superadmin')
+      ? { adminPinConfigured: Boolean(await models.users.exists({ _id: user._id, 'adminPin.hash': { $type: 'string' } })) }
+      : {}),
     organizerTournaments: await models.tournament_organizers.find({ userId: user._id, status: { $ne: 'revoked' } }).select('tournamentId role -_id').lean(),
   };
 }

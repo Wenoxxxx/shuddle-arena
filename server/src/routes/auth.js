@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { fail } from '../utils/http.js';
 import { text } from '../validators/common.js';
-import { email, password, termsVersion } from '../validators/auth.js';
+import { adminPin, email, password, termsVersion } from '../validators/auth.js';
 import { createAuthController } from '../controllers/auth.js';
 import { passwordRecovery } from '../services/password-recovery.js';
 import { CONFIRMATION_PURPOSES, integrationConfirmation } from '../services/integration-confirmation.js';
@@ -137,6 +137,9 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     validate(otpInput), verification.verifyOtp);
   router.post('/integrations/verify-pin', requireAuth, roles('superadmin'), integrationLimit,
     validate(confirmationInput), verification.verifyPin);
+  router.get('/admin-pin', requireAuth, roles('superadmin'), verification.pinStatus);
+  router.put('/admin-pin', requireAuth, roles('superadmin'), integrationLimit,
+    validate(z.object({ pin: adminPin, password: z.string().max(200).optional() }).strict()), verification.setPin);
   const optionalCredentials = z.object({
     enabled: z.boolean().optional(),
     clientId: z.union([z.string().trim().max(300), z.null()]).optional(),

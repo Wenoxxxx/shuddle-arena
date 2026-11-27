@@ -53,7 +53,7 @@ GOOGLE_DRIVE_REDIRECT_URI=https://YOUR-APP.vercel.app/api/drive/callback
 
 `CORS_ORIGIN` must be the exact Vercel origin. A trailing slash is ignored. Leave optional variables out rather than setting them blank. `TZ` keeps Drive's daily folder names on Manila dates.
 
-Copy from `server/.env`, without quotes: `MONGODB_URI`, `CONFIG_ENCRYPTION_KEY_HEX`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY`, `SU_PIN`, `SU_EMAIL`.
+Copy from `server/.env`, without quotes: `MONGODB_URI`, `CONFIG_ENCRYPTION_KEY_HEX`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY`. Each superadmin creates their own admin PIN on first sign-in; there is no shared `SU_PIN` anymore.
 
 Generate a new `SESSION_SECRET`:
 

@@ -18,12 +18,11 @@ afterEach(() => {
   console.warn = originalWarn;
 });
 
-describe('readConfig SU_PIN', () => {
-  it('accepts exactly six digits or blank, and rejects anything else', () => {
-    const base = { NODE_ENV: 'test', MONGODB_URI, SESSION_SECRET: VALID_SECRET };
-    assert.equal(readConfig({ ...base, SU_PIN: '246810' }).SU_PIN, '246810');
-    assert.equal(readConfig(base).SU_PIN, '');
-    for (const pin of ['12345', '1234567', 'abcdef', '12 456']) assert.throws(() => readConfig({ ...base, SU_PIN: pin }));
+describe('readConfig legacy SU_PIN', () => {
+  it('ignores a leftover shared PIN now that each superadmin has their own', () => {
+    const config = readConfig({ NODE_ENV: 'test', MONGODB_URI, SESSION_SECRET: VALID_SECRET, SU_PIN: '12', SU_EMAIL: 'x' });
+    assert.equal(config.SU_PIN, undefined);
+    assert.equal(config.SU_EMAIL, undefined);
   });
 });
 

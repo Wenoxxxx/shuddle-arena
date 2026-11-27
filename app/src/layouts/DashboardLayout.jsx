@@ -6,6 +6,7 @@ import Sidebar from '../components/dashboard/Sidebar';
 import Header from '../components/dashboard/Header';
 import MobileTabBar from '../components/dashboard/MobileTabBar';
 import FloatingScrollbar from '../components/shared/FloatingScrollbar';
+import AdminPinDialog from '../components/shared/AdminPinDialog';
 import { getRoleConfig } from '../app/role-config';
 import { CurrentTournamentProvider } from '../app/current-tournament';
 import '../pages/superadmin/superadmin.css';
@@ -70,6 +71,10 @@ export default function DashboardLayout({ role = 'superadmin' }) {
         </div>
       </div>
       </div>
+      {/* Only superadmins get this flag; the API also refuses PIN-confirmed changes until a PIN exists. */}
+      {currentUser.adminPinConfigured === false && (
+        <AdminPinDialog email={currentUser.email} onSignOut={logout} onDone={refresh} />
+      )}
     </CurrentTournamentProvider>
   );
 }

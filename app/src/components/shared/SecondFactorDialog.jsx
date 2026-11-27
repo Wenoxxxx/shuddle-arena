@@ -6,7 +6,7 @@ import { integrationApi } from '../../lib/api';
 import '../auth/auth.css';
 
 /** Six single-digit boxes with paste, arrow and backspace navigation; masked hides the digits (PINs). */
-function DigitBoxes({ id, label, value, onChange, masked = false }) {
+export function DigitBoxes({ id, label, value, onChange, masked = false, autoFocus = true }) {
   const inputs = useRef([]);
   return <div className="auth-code-field">
     <Label htmlFor={id} className="sr-only">{label}</Label>
@@ -21,7 +21,7 @@ function DigitBoxes({ id, label, value, onChange, masked = false }) {
           inputMode="numeric"
           pattern="[0-9]"
           maxLength={6}
-          autoFocus={index === 0}
+          autoFocus={autoFocus && index === 0}
           autoComplete={index === 0 && !masked ? 'one-time-code' : 'off'}
           value={value[index] || ''}
           onChange={event => {
@@ -123,7 +123,7 @@ export default function SecondFactorDialog({ title, onVerified, onClose, pinOnly
         <p id="second-factor-description" className="mx-auto mt-1.5 max-w-xs text-xs leading-relaxed text-brand-text-mute">
           {title} {step === 'otp' && (email
             ? `A 6-digit code was sent to ${email}.`
-            : 'We will email a 6-digit code to the superadmin inbox.')}
+            : 'We will email a 6-digit code to your inbox.')}
           {step === 'code' && `Enter the code sent to ${email}. It expires in 10 minutes.`}
           {step === 'pin' && 'Enter the 6-digit admin PIN to finish.'}
         </p>
