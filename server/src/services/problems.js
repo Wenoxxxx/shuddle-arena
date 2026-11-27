@@ -47,7 +47,9 @@ export function createProblemsService(models, connection) {
           await record.save({ session });
           // Audit actions keep the `dispute_` prefix so existing history reads the same.
           await models.admin_audit.create([{ actorId: user._id, targetId: record._id, targetType: kind, action: 'dispute_' + status, reason, before, after: status }], { session });
-          await models.notifications.create([{ userId: kind === 'refund' ? record.requestedBy : record.reportedBy, type: 'system', title: 'Problem update', message: `Your ${kind === 'refund' ? 'refund' : 'problem'} report is ${status.replace('_', ' ')}. ${reason}` }], { session });
+          await models.notifications.create([{ userId: kind === 'refund' ? record.requestedBy : record.reportedBy, type: 'system', title: 'Problem update', message: `Your ${kind === 'refund' ? 'refund' : 'problem'} report is ${status.replace('_', ' ')}. ${reason}`,
+            // Refunds are booking refunds; issue reporters have no page listing their own reports, so those stay informational.
+            ...(kind === 'refund' ? { related: { bookingId: record.bookingId }, actionUrl: '/player/bookings' } : {}) }], { session });
           result = record;
         });
         return result;

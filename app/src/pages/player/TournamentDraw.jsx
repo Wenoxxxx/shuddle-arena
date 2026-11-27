@@ -8,7 +8,7 @@ import SubTabs, { useTabParam } from '../../components/shared/SubTabs';
 import {
   BracketSection, Placements, ResultsState, StandingsTables, useCategoryResults,
 } from '../../components/tournament/CategoryResults';
-import { drawApi, resultsApi } from '../../lib/api';
+import { drawApi, pageErrorMessage, resultsApi } from '../../lib/api';
 
 function PlayerMatch({ match }) {
   return (
@@ -41,7 +41,7 @@ export default function TournamentDraw() {
     let active = true;
     drawApi.player(id, categoryId)
       .then(result => { if (active) setDraw(result?.data ?? null); })
-      .catch(failure => { if (active) setDrawError(failure.message); });
+      .catch(failure => { if (active) setDrawError(pageErrorMessage(failure)); });
     return () => { active = false; };
   }, [id, categoryId]);
 

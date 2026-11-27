@@ -201,7 +201,8 @@ export async function notifyManagers(models, {
   if (userIds.length === 0) return;
   await models.notifications.create(userIds.map(userId => ({
     userId, type: 'tournament', channel: 'in_app', title, message,
-    related: { registrationId, tournamentId }, actionUrl: '/organizer/registrations',
+    related: { registrationId, tournamentId },
+    actionUrl: registrationId ? `/organizer/registrations/${registrationId}?tournament=${tournamentId}` : '/organizer/registrations',
     createdAt: new Date(),
   })));
 }
