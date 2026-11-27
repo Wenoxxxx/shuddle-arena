@@ -17,6 +17,7 @@ import { specs } from '../src/data/specs/index.js';
 import { inTransaction, idOf, same } from '../src/data/core.js';
 import { placeChain } from '../src/services/psgc.js';
 import { seedPlaces } from './seed-places.js';
+import { SATELLITES } from '../src/data/satellites.js';
 import { derivePaymentStatus } from '../src/services/payments.js';
 import { bookingRefund, cashPayment, RETIRED_COLLECTIONS, tournamentRefund } from './normalize-db.js';
 
@@ -260,6 +261,14 @@ async function verify(source, target, models, plan) {
     const expected = plan.docs[name].length;
     const actual = await target.collection(root).countDocuments();
     report.parents[name] = { source: (await source.collection(name).countDocuments().catch(() => 0)), expected, target: actual, ok: expected === actual };
+  }
+  // Rows that exist for every parent (split addenda): one per parent.
+  for (const [parent, config] of Object.entries(SATELLITES)) {
+    const parents = await target.collection(parent).countDocuments();
+    for (const group of config.groups.filter(item => item.always)) {
+      const actual = await target.collection(group.table).countDocuments();
+      report.children[group.table] = { expected: parents, target: actual, ok: parents === actual };
+    }
   }
   for (const [collection, expected] of Object.entries(expectedCounts(plan.docs))) {
     const actual = await target.collection(collection).countDocuments();

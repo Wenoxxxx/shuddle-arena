@@ -51,34 +51,10 @@ CREATE TABLE IF NOT EXISTS `player_profiles` (
   `middle_initial` TEXT NULL COMMENT 'D9: only when there is no middleName',
   `birthdate` DATETIME(3) NULL,
   `sex` ENUM('male','female') NULL,
-  `phone` TEXT NULL,
-  `contact_email` TEXT NULL,
-  `avatar_url` TEXT NULL,
-  `barangay_code` VARCHAR(255) NULL COMMENT 'references barangays._id',
   `team_id` CHAR(24) NULL COMMENT 'references teams._id',
-  `tournament_player_id` VARCHAR(255) NULL,
-  `identity_key` VARCHAR(255) NULL COMMENT 'D1: normalized last|first|birthdate, unique among verified players',
-  `id_status` ENUM('unverified','verified','rejected') NOT NULL,
-  `id_verified_by` CHAR(24) NULL COMMENT 'references users._id',
-  `id_verified_at` DATETIME(3) NULL,
-  `id_status_reason` TEXT NULL,
-  `duplicate_flag` TINYINT(1) NOT NULL,
-  `verification_status` ENUM('none','pending','verified','rejected') NULL,
-  `verification_submitted_at` DATETIME(3) NULL,
-  `verification_reminder_sent_at` DATETIME(3) NULL,
-  `verification_decided_at` DATETIME(3) NULL,
-  `verification_decided_by` CHAR(24) NULL COMMENT 'references users._id',
-  `verification_reason` TEXT NULL,
-  `verification_note` TEXT NULL,
   UNIQUE KEY `uq_player_profiles_user_id` (`user_id`),
-  UNIQUE KEY `uq_player_profiles_tournament_player_id` (`tournament_player_id`),
-  UNIQUE KEY `uq_player_profiles_identity_key` (`identity_key`),
-  KEY `idx_player_profiles_verification_status_verification_submitt` (`verification_status`, `verification_submitted_at`),
   KEY `idx_player_profiles_last_name_first_name` (`last_name`, `first_name`),
-  KEY `idx_player_profiles_barangay_code` (`barangay_code`),
-  KEY `idx_player_profiles_team_id` (`team_id`),
-  KEY `idx_player_profiles_verification_decided_by` (`verification_decided_by`),
-  KEY `idx_player_profiles_id_verified_by` (`id_verified_by`)
+  KEY `idx_player_profiles_team_id` (`team_id`)
 );
 
 CREATE TABLE IF NOT EXISTS `admin_pins` (
@@ -201,30 +177,14 @@ CREATE TABLE IF NOT EXISTS `account_recovery_requests` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `requester_id` CHAR(24) NOT NULL COMMENT 'references users._id',
   `new_email` VARCHAR(255) NOT NULL,
-  `first_name` TEXT NOT NULL,
-  `last_name` TEXT NOT NULL,
-  `middle_name` TEXT NULL,
-  `suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
-  `birthdate` DATETIME(3) NOT NULL,
-  `note` TEXT NULL,
-  `id_file_id` CHAR(24) NOT NULL COMMENT 'references stored_files._id',
-  `matched_user_id` CHAR(24) NULL COMMENT 'references users._id',
   `status` ENUM('pending','approved_hold','applied','declined','objected','cancelled') NOT NULL,
   `hold_until` DATETIME(3) NULL,
-  `decided_by` CHAR(24) NULL COMMENT 'references users._id',
-  `decided_at` DATETIME(3) NULL,
-  `decision_reason` TEXT NULL,
-  `decision_note` TEXT NULL,
-  `applied_at` DATETIME(3) NULL,
   `flagged` TINYINT(1) NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
   KEY `idx_account_recovery_requests_new_email_created_at` (`new_email`, `created_at` DESC),
   KEY `idx_account_recovery_requests_status_created_at` (`status`, `created_at`),
-  KEY `idx_account_recovery_requests_requester_id_created_at` (`requester_id`, `created_at` DESC),
-  KEY `idx_account_recovery_requests_id_file_id` (`id_file_id`),
-  KEY `idx_account_recovery_requests_matched_user_id` (`matched_user_id`),
-  KEY `idx_account_recovery_requests_decided_by` (`decided_by`)
+  KEY `idx_account_recovery_requests_requester_id_created_at` (`requester_id`, `created_at` DESC)
 );
 
 CREATE TABLE IF NOT EXISTS `stored_files` (
@@ -418,12 +378,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
   `amount` DECIMAL(18,2) NULL COMMENT 'D3: PHP snapshot of court rate x duration',
   `status` ENUM('pending','confirmed','checked_in','completed','cancelled','no_show') NOT NULL,
   `source` ENUM('online','walk_in','counter','tournament') NULL,
-  `cancellation_reason` TEXT NULL,
   `notes` TEXT NULL,
-  `checked_in_at` DATETIME(3) NULL,
-  `checked_out_at` DATETIME(3) NULL,
-  `calcom_booking_uid` TEXT NULL,
-  `calcom_sync_status` ENUM('synced','failed') NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
   KEY `idx_bookings_court_id_start_at_end_at` (`court_id`, `start_at`, `end_at`),
@@ -454,26 +409,12 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `amount` DECIMAL(18,2) NOT NULL,
   `currency` TEXT NOT NULL,
   `method` ENUM('gcash','maya','card','cash','bank','other') NOT NULL,
-  `provider` TEXT NULL,
-  `provider_reference` VARCHAR(255) NULL,
-  `receipt_url` TEXT NULL,
   `status` ENUM('pending','paid','failed','refunded','partially_refunded') NOT NULL,
-  `submitted_by` CHAR(24) NULL COMMENT 'references users._id',
-  `submitted_at` DATETIME(3) NULL,
-  `proof_file_id` CHAR(24) NULL COMMENT 'references stored_files._id',
-  `confirmed_by` CHAR(24) NULL COMMENT 'references users._id',
-  `confirmed_at` DATETIME(3) NULL,
-  `rejection_reason` TEXT NULL,
-  `rejection_note` TEXT NULL,
   `paid_at` DATETIME(3) NULL,
   `created_at` DATETIME(3) NOT NULL,
-  UNIQUE KEY `uq_payments_provider_reference` (`provider_reference`),
   KEY `idx_payments_registration_id_status` (`registration_id`, `status`),
   KEY `idx_payments_booking_id_status` (`booking_id`, `status`),
-  KEY `idx_payments_payer_id_created_at` (`payer_id`, `created_at` DESC),
-  KEY `idx_payments_submitted_by` (`submitted_by`),
-  KEY `idx_payments_proof_file_id` (`proof_file_id`),
-  KEY `idx_payments_confirmed_by` (`confirmed_by`)
+  KEY `idx_payments_payer_id_created_at` (`payer_id`, `created_at` DESC)
 );
 
 CREATE TABLE IF NOT EXISTS `refunds` (
@@ -506,44 +447,11 @@ CREATE TABLE IF NOT EXISTS `refunds` (
 CREATE TABLE IF NOT EXISTS `tournaments` (
   `id` CHAR(24) NOT NULL PRIMARY KEY,
   `name` TEXT NOT NULL,
-  `sport` ENUM('badminton','pickleball') NULL,
-  `venue` TEXT NULL,
-  `description` TEXT NULL,
-  `rules` TEXT NULL,
-  `poster_url` TEXT NULL,
-  `poster_file_id` CHAR(24) NULL COMMENT 'references stored_files._id',
-  `starts_at` DATETIME(3) NULL,
-  `ends_at` DATETIME(3) NULL,
-  `start_time` TEXT NULL,
-  `end_time` TEXT NULL,
-  `registration_opens_at` DATETIME(3) NULL,
-  `registration_closes_at` DATETIME(3) NULL,
-  `official_players_from` DATETIME(3) NULL,
-  `per_player_category_limit` INT NULL,
-  `jersey_option` TINYINT(1) NULL,
-  `contact_name` TEXT NULL,
-  `contact_phone` TEXT NULL,
-  `contact_email` TEXT NULL,
+  `sport` ENUM('badminton','pickleball') NOT NULL,
   `status` ENUM('draft','open','closed','ongoing','completed','postponed','cancelled') NOT NULL,
-  `completed_at` DATETIME(3) NULL,
-  `results_locked_at` DATETIME(3) NULL,
-  `postponed_at` DATETIME(3) NULL,
-  `cancelled_at` DATETIME(3) NULL,
-  `cancellation_reason` TEXT NULL,
-  `schedule_revision` INT NULL,
-  `schedule_published_at` DATETIME(3) NULL,
-  `registration_revision` INT NULL,
-  `archived_at` DATETIME(3) NULL,
-  `previous_edition_id` CHAR(24) NULL COMMENT 'references tournaments._id',
-  `series_id` CHAR(24) NULL COMMENT 'references tournaments._id',
-  `edition_number` INT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
-  KEY `idx_tournaments_status_ends_at` (`status`, `ends_at` DESC),
-  KEY `idx_tournaments_status_starts_at` (`status`, `starts_at`),
-  KEY `idx_tournaments_series_id_edition_number` (`series_id`, `edition_number`),
-  KEY `idx_tournaments_poster_file_id` (`poster_file_id`),
-  KEY `idx_tournaments_previous_edition_id` (`previous_edition_id`)
+  KEY `idx_tournaments_status` (`status`)
 );
 
 CREATE TABLE IF NOT EXISTS `tournament_payment_settings` (
@@ -632,29 +540,11 @@ CREATE TABLE IF NOT EXISTS `tournament_categories` (
   `level_label` TEXT NULL,
   `entry_fee` DECIMAL(18,2) NOT NULL,
   `slot_limit` INT NOT NULL,
-  `format` ENUM('group_then_knockout','round_robin','single_elimination','double_elimination') NOT NULL,
-  `num_groups` INT NULL,
-  `group_size` INT NULL,
-  `qualify_per_group` INT NULL,
-  `knockout_start_at` ENUM('round_of_16','quarterfinals','semis','final') NULL,
-  `draw_status` ENUM('draft','locked') NULL,
-  `draw_revision` INT NULL,
-  `draw_generated_at` DATETIME(3) NULL,
-  `draw_locked_at` DATETIME(3) NULL,
-  `draw_locked_by` CHAR(24) NULL COMMENT 'references users._id',
   `status` ENUM('active','cancelled') NULL,
-  `cancellation_reason` TEXT NULL,
-  `cancelled_at` DATETIME(3) NULL,
-  `city_separation` TINYINT(1) NULL,
   `requires_birth_cert` TINYINT(1) NULL,
-  `third_place_match` TINYINT(1) NULL,
-  `results_revision` INT NULL,
-  `results_completed_at` DATETIME(3) NULL,
-  `results_source` ENUM('knockout','standings') NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
-  KEY `idx_tournament_categories_tournament_id_type_gender` (`tournament_id`, `type`, `gender`),
-  KEY `idx_tournament_categories_draw_locked_by` (`draw_locked_by`)
+  KEY `idx_tournament_categories_tournament_id_type_gender` (`tournament_id`, `type`, `gender`)
 );
 
 CREATE TABLE IF NOT EXISTS `stage_formats` (
@@ -744,28 +634,13 @@ CREATE TABLE IF NOT EXISTS `tournament_registrations` (
   `seed` INT NULL,
   `amount` DECIMAL(18,2) NULL COMMENT 'D3: PHP entry-fee snapshot at registration',
   `submitted_at` DATETIME(3) NULL,
-  `payment_deadline` DATETIME(3) NULL,
-  `payment_reminder_sent_at` DATETIME(3) NULL,
-  `expired_at` DATETIME(3) NULL,
-  `decision` ENUM('approved','rejected') NULL,
-  `decided_by` CHAR(24) NULL COMMENT 'references users._id',
-  `decided_at` DATETIME(3) NULL,
-  `approved_at` DATETIME(3) NULL,
-  `rejected_at` DATETIME(3) NULL,
-  `rejection_reason` TEXT NULL,
-  `rejection_note` TEXT NULL,
-  `cancelled_at` DATETIME(3) NULL,
-  `cancel_reason` TEXT NULL,
-  `organizer_hidden_at` DATETIME(3) NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NULL,
   UNIQUE KEY `uq_tournament_registrations_entry_code` (`entry_code`),
   KEY `idx_tournament_registrations_category_id_status` (`category_id`, `status`),
-  KEY `idx_tournament_registrations_status_payment_deadline` (`status`, `payment_deadline`),
   KEY `idx_tournament_registrations_submitted_by_created_at` (`submitted_by`, `created_at` DESC),
   KEY `idx_tournament_registrations_registered_by` (`registered_by`),
-  KEY `idx_tournament_registrations_team_id` (`team_id`),
-  KEY `idx_tournament_registrations_decided_by` (`decided_by`)
+  KEY `idx_tournament_registrations_team_id` (`team_id`)
 );
 
 CREATE TABLE IF NOT EXISTS `registration_players` (
@@ -838,12 +713,14 @@ CREATE TABLE IF NOT EXISTS `registration_guests` (
   `birthdate` DATETIME(3) NULL,
   `sex` ENUM('male','female') NULL,
   `city_code` VARCHAR(255) NULL COMMENT 'references cities._id',
+  `team_id` CHAR(24) NULL COMMENT 'D10: references teams._id; the team of this guest',
   `relationship` ENUM('parent','guardian','coach','relative','other') NULL,
   `consent_at` DATETIME(3) NULL,
   `warning_acknowledged` TINYINT(1) NULL,
   UNIQUE KEY `uq_registration_guests_registration_id_guest_index` (`registration_id`, `guest_index`),
   KEY `idx_registration_guests_last_name_first_name` (`last_name`, `first_name`),
-  KEY `idx_registration_guests_city_code` (`city_code`)
+  KEY `idx_registration_guests_city_code` (`city_code`),
+  KEY `idx_registration_guests_team_id` (`team_id`)
 );
 
 CREATE TABLE IF NOT EXISTS `guest_documents` (
@@ -911,40 +788,12 @@ CREATE TABLE IF NOT EXISTS `matches` (
   `game_number` INT NULL,
   `round` TEXT NULL COMMENT 'D4: draw-assigned round name (Quarterfinals, Losers Round 2...)',
   `match_number` TEXT NULL COMMENT 'D4: draw-assigned match number (1-2, A-1-2, W1-2, GF...)',
-  `next_match_id` CHAR(24) NULL COMMENT 'references matches._id',
-  `next_slot` ENUM('A','B') NULL,
   `draw_revision` INT NULL,
-  `tournament_court_id` CHAR(24) NULL COMMENT 'references tournament_courts._id',
-  `scheduled_at` DATETIME(3) NULL,
-  `scheduled_end_at` DATETIME(3) NULL,
-  `unscheduled_reason` TEXT NULL,
-  `schedule_locked` TINYINT(1) NULL,
-  `youre_next_notified_at` DATETIME(3) NULL,
   `status` ENUM('scheduled','live','completed','walkover','cancelled','bye') NOT NULL,
-  `outcome_type` ENUM('NORMAL','WALKOVER','WITHDRAWN','RETIRED','DISQUALIFIED','DOUBLE_DEFAULT') NULL,
-  `winner_registration_id` CHAR(24) NULL COMMENT 'references tournament_registrations._id',
-  `result_note` TEXT NULL,
-  `corrected` TINYINT(1) NULL,
-  `active_umpire_assignment_id` CHAR(24) NULL COMMENT 'references umpire_assignments._id',
-  `designated_umpire_assignment_id` CHAR(24) NULL COMMENT 'references umpire_assignments._id',
-  `default_due_at` DATETIME(3) NULL,
-  `default_absent_side` ENUM('A','B','both') NULL,
-  `default_override_by` CHAR(24) NULL COMMENT 'references users._id',
-  `default_override_at` DATETIME(3) NULL,
-  `score_sequence` INT NULL,
-  `completed_at` DATETIME(3) NULL,
-  `live_updated_at` DATETIME(3) NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NULL,
   KEY `idx_matches_category_id_stage_round_no_position` (`category_id`, `stage`, `round_no`, `position`),
-  UNIQUE KEY `uq_matches_category_id_stage_group_key_round_no_position` (`category_id`, `stage`, `group_key`, `round_no`, `position`),
-  KEY `idx_matches_status_scheduled_at` (`status`, `scheduled_at`),
-  KEY `idx_matches_tournament_court_id_scheduled_at` (`tournament_court_id`, `scheduled_at`),
-  KEY `idx_matches_active_umpire_assignment_id_status` (`active_umpire_assignment_id`, `status`),
-  KEY `idx_matches_next_match_id` (`next_match_id`),
-  KEY `idx_matches_winner_registration_id` (`winner_registration_id`),
-  KEY `idx_matches_designated_umpire_assignment_id` (`designated_umpire_assignment_id`),
-  KEY `idx_matches_default_override_by` (`default_override_by`)
+  UNIQUE KEY `uq_matches_category_id_stage_group_key_round_no_position` (`category_id`, `stage`, `group_key`, `round_no`, `position`)
 );
 
 CREATE TABLE IF NOT EXISTS `match_entries` (
@@ -1048,26 +897,14 @@ CREATE TABLE IF NOT EXISTS `umpire_assignments` (
   `umpire_id` CHAR(24) NOT NULL COMMENT 'references users._id',
   `invited_by` CHAR(24) NOT NULL COMMENT 'references users._id',
   `status` ENUM('invited','accepted','active','declined','revoked','expired') NOT NULL,
-  `code_hash` TEXT NULL,
-  `code_salt` TEXT NULL,
-  `code_expires_at` DATETIME(3) NULL,
-  `code_generation` INT NULL,
-  `code_delivered_at` DATETIME(3) NULL,
-  `wrong_attempts` INT NOT NULL,
-  `locked_until` DATETIME(3) NULL,
-  `unlocked_at` DATETIME(3) NULL,
   `accepted_at` DATETIME(3) NULL,
-  `eligibility_confirmed_by` CHAR(24) NULL COMMENT 'references users._id',
-  `eligibility_confirmed_at` DATETIME(3) NULL,
   `score_revision` INT NULL,
   `created_at` DATETIME(3) NOT NULL,
   `updated_at` DATETIME(3) NOT NULL,
   KEY `idx_umpire_assignments_tournament_court_id_day` (`tournament_court_id`, `day`),
   KEY `idx_umpire_assignments_umpire_id_day_status` (`umpire_id`, `day`, `status`),
   KEY `idx_umpire_assignments_tournament_id` (`tournament_id`),
-  KEY `idx_umpire_assignments_status_code_expires_at` (`status`, `code_expires_at`),
-  KEY `idx_umpire_assignments_invited_by` (`invited_by`),
-  KEY `idx_umpire_assignments_eligibility_confirmed_by` (`eligibility_confirmed_by`)
+  KEY `idx_umpire_assignments_invited_by` (`invited_by`)
 );
 
 CREATE TABLE IF NOT EXISTS `score_events` (
@@ -1088,16 +925,371 @@ CREATE TABLE IF NOT EXISTS `score_events` (
   KEY `idx_score_events_umpire_assignment_id` (`umpire_assignment_id`)
 );
 
+CREATE TABLE IF NOT EXISTS `tournament_details` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `tournament_id` CHAR(24) NOT NULL COMMENT 'references tournaments._id',
+  `description` TEXT NULL,
+  `rules` TEXT NULL,
+  `poster_url` TEXT NULL,
+  `poster_file_id` CHAR(24) NULL COMMENT 'references stored_files._id',
+  KEY `idx_tournament_details_poster_file_id` (`poster_file_id`),
+  UNIQUE KEY `uq_tournament_details_tournament_id` (`tournament_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `tournament_schedules` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `tournament_id` CHAR(24) NOT NULL COMMENT 'references tournaments._id',
+  `venue` TEXT NULL,
+  `starts_at` DATETIME(3) NULL,
+  `ends_at` DATETIME(3) NULL,
+  `start_time` TEXT NULL,
+  `end_time` TEXT NULL,
+  `schedule_revision` INT NULL,
+  `schedule_published_at` DATETIME(3) NULL,
+  UNIQUE KEY `uq_tournament_schedules_tournament_id` (`tournament_id`),
+  KEY `idx_tournament_schedules_starts_at` (`starts_at`)
+);
+
+CREATE TABLE IF NOT EXISTS `tournament_registration_settings` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `tournament_id` CHAR(24) NOT NULL COMMENT 'references tournaments._id',
+  `registration_opens_at` DATETIME(3) NULL,
+  `registration_closes_at` DATETIME(3) NULL,
+  `official_players_from` DATETIME(3) NULL,
+  `per_player_category_limit` INT NULL,
+  `jersey_option` TINYINT(1) NULL,
+  `registration_revision` INT NULL,
+  UNIQUE KEY `uq_tournament_registration_settings_tournament_id` (`tournament_id`),
+  KEY `idx_tournament_registration_settings_registration_closes_at` (`registration_closes_at`)
+);
+
+CREATE TABLE IF NOT EXISTS `tournament_contacts` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `tournament_id` CHAR(24) NOT NULL COMMENT 'references tournaments._id',
+  `contact_name` TEXT NULL,
+  `contact_phone` TEXT NULL,
+  `contact_email` TEXT NULL,
+  UNIQUE KEY `uq_tournament_contacts_tournament_id` (`tournament_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `tournament_lifecycle` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `tournament_id` CHAR(24) NOT NULL COMMENT 'references tournaments._id',
+  `cancelled_at` DATETIME(3) NULL,
+  `cancellation_reason` TEXT NULL,
+  `completed_at` DATETIME(3) NULL,
+  `results_locked_at` DATETIME(3) NULL,
+  `postponed_at` DATETIME(3) NULL,
+  `archived_at` DATETIME(3) NULL,
+  UNIQUE KEY `uq_tournament_lifecycle_tournament_id` (`tournament_id`),
+  KEY `idx_tournament_lifecycle_archived_at` (`archived_at`)
+);
+
+CREATE TABLE IF NOT EXISTS `tournament_editions` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `tournament_id` CHAR(24) NOT NULL COMMENT 'references tournaments._id',
+  `series_id` CHAR(24) NULL COMMENT 'references tournaments._id',
+  `previous_edition_id` CHAR(24) NULL COMMENT 'references tournaments._id',
+  `edition_number` INT NULL,
+  KEY `idx_tournament_editions_series_id_edition_number` (`series_id`, `edition_number`),
+  KEY `idx_tournament_editions_previous_edition_id` (`previous_edition_id`),
+  UNIQUE KEY `uq_tournament_editions_tournament_id` (`tournament_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `player_contacts` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `user_id` CHAR(24) NOT NULL COMMENT 'references users._id',
+  `phone` TEXT NULL,
+  `contact_email` TEXT NULL,
+  `barangay_code` VARCHAR(255) NULL COMMENT 'references barangays._id',
+  `avatar_url` TEXT NULL,
+  KEY `idx_player_contacts_barangay_code` (`barangay_code`),
+  UNIQUE KEY `uq_player_contacts_user_id` (`user_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `player_identity_checks` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `user_id` CHAR(24) NOT NULL COMMENT 'references users._id',
+  `tournament_player_id` VARCHAR(255) NULL,
+  `id_status` ENUM('unverified','verified','rejected') NOT NULL,
+  `duplicate_flag` TINYINT(1) NOT NULL,
+  `id_verified_by` CHAR(24) NULL COMMENT 'references users._id',
+  `id_verified_at` DATETIME(3) NULL,
+  `id_status_reason` TEXT NULL,
+  UNIQUE KEY `uq_player_identity_checks_tournament_player_id` (`tournament_player_id`),
+  KEY `idx_player_identity_checks_id_verified_by` (`id_verified_by`),
+  UNIQUE KEY `uq_player_identity_checks_user_id` (`user_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `player_verifications` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `user_id` CHAR(24) NOT NULL COMMENT 'references users._id',
+  `verification_status` ENUM('none','pending','verified','rejected') NULL,
+  `verification_submitted_at` DATETIME(3) NULL,
+  `verification_reminder_sent_at` DATETIME(3) NULL,
+  `verification_decided_at` DATETIME(3) NULL,
+  `verification_decided_by` CHAR(24) NULL COMMENT 'references users._id',
+  `verification_reason` TEXT NULL,
+  `verification_note` TEXT NULL,
+  `identity_key` VARCHAR(255) NULL COMMENT 'D1: normalized last|first|birthdate, unique among verified players',
+  UNIQUE KEY `uq_player_verifications_identity_key` (`identity_key`),
+  KEY `idx_player_verifications_verification_status_verification_su` (`verification_status`, `verification_submitted_at`),
+  KEY `idx_player_verifications_verification_decided_by` (`verification_decided_by`),
+  UNIQUE KEY `uq_player_verifications_user_id` (`user_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `recovery_claimed_identities` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `request_id` CHAR(24) NOT NULL COMMENT 'references account_recovery_requests._id',
+  `first_name` TEXT NOT NULL,
+  `last_name` TEXT NOT NULL,
+  `middle_name` TEXT NULL,
+  `suffix` ENUM('','Jr.','Sr.','II','III','IV','V') NULL,
+  `birthdate` DATETIME(3) NOT NULL,
+  `note` TEXT NULL,
+  `id_file_id` CHAR(24) NOT NULL COMMENT 'references stored_files._id',
+  `matched_user_id` CHAR(24) NULL COMMENT 'references users._id',
+  KEY `idx_recovery_claimed_identities_id_file_id` (`id_file_id`),
+  KEY `idx_recovery_claimed_identities_matched_user_id` (`matched_user_id`),
+  UNIQUE KEY `uq_recovery_claimed_identities_request_id` (`request_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `recovery_decisions` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `request_id` CHAR(24) NOT NULL COMMENT 'references account_recovery_requests._id',
+  `decided_by` CHAR(24) NULL COMMENT 'references users._id',
+  `decided_at` DATETIME(3) NULL,
+  `decision_reason` TEXT NULL,
+  `decision_note` TEXT NULL,
+  `applied_at` DATETIME(3) NULL,
+  KEY `idx_recovery_decisions_decided_by` (`decided_by`),
+  UNIQUE KEY `uq_recovery_decisions_request_id` (`request_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `payment_provider_refs` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `payment_id` CHAR(24) NOT NULL COMMENT 'references payments._id',
+  `provider` TEXT NULL,
+  `provider_reference` VARCHAR(255) NULL,
+  `receipt_url` TEXT NULL,
+  `active_reference` VARCHAR(255) NULL COMMENT 'D12: providerReference while the payment is pending, paid or refunded',
+  UNIQUE KEY `uq_payment_provider_refs_payment_id` (`payment_id`),
+  UNIQUE KEY `uq_payment_provider_refs_active_reference` (`active_reference`),
+  KEY `idx_payment_provider_refs_provider_reference` (`provider_reference`)
+);
+
+CREATE TABLE IF NOT EXISTS `payment_proofs` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `payment_id` CHAR(24) NOT NULL COMMENT 'references payments._id',
+  `submitted_by` CHAR(24) NULL COMMENT 'references users._id',
+  `submitted_at` DATETIME(3) NULL,
+  `proof_file_id` CHAR(24) NULL COMMENT 'references stored_files._id',
+  KEY `idx_payment_proofs_submitted_by` (`submitted_by`),
+  KEY `idx_payment_proofs_proof_file_id` (`proof_file_id`),
+  UNIQUE KEY `uq_payment_proofs_payment_id` (`payment_id`),
+  KEY `idx_payment_proofs_submitted_at` (`submitted_at`)
+);
+
+CREATE TABLE IF NOT EXISTS `payment_reviews` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `payment_id` CHAR(24) NOT NULL COMMENT 'references payments._id',
+  `confirmed_by` CHAR(24) NULL COMMENT 'references users._id',
+  `confirmed_at` DATETIME(3) NULL,
+  `rejection_reason` TEXT NULL,
+  `rejection_note` TEXT NULL,
+  KEY `idx_payment_reviews_confirmed_by` (`confirmed_by`),
+  UNIQUE KEY `uq_payment_reviews_payment_id` (`payment_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `booking_check_ins` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `booking_id` CHAR(24) NOT NULL COMMENT 'references bookings._id',
+  `checked_in_at` DATETIME(3) NULL,
+  `checked_out_at` DATETIME(3) NULL,
+  UNIQUE KEY `uq_booking_check_ins_booking_id` (`booking_id`),
+  KEY `idx_booking_check_ins_checked_in_at` (`checked_in_at`)
+);
+
+CREATE TABLE IF NOT EXISTS `booking_cancellations` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `booking_id` CHAR(24) NOT NULL COMMENT 'references bookings._id',
+  `cancellation_reason` TEXT NULL,
+  UNIQUE KEY `uq_booking_cancellations_booking_id` (`booking_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `booking_calendar_syncs` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `booking_id` CHAR(24) NOT NULL COMMENT 'references bookings._id',
+  `calcom_booking_uid` TEXT NULL,
+  `calcom_sync_status` ENUM('synced','failed') NULL,
+  UNIQUE KEY `uq_booking_calendar_syncs_booking_id` (`booking_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `category_draw_settings` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `category_id` CHAR(24) NOT NULL COMMENT 'references tournament_categories._id',
+  `format` ENUM('group_then_knockout','round_robin','single_elimination','double_elimination') NOT NULL,
+  `num_groups` INT NULL,
+  `group_size` INT NULL,
+  `qualify_per_group` INT NULL,
+  `knockout_start_at` ENUM('round_of_16','quarterfinals','semis','final') NULL,
+  `third_place_match` TINYINT(1) NULL,
+  `city_separation` TINYINT(1) NULL,
+  UNIQUE KEY `uq_category_draw_settings_category_id` (`category_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `category_draws` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `category_id` CHAR(24) NOT NULL COMMENT 'references tournament_categories._id',
+  `draw_status` ENUM('draft','locked') NULL,
+  `draw_revision` INT NULL,
+  `draw_generated_at` DATETIME(3) NULL,
+  `draw_locked_at` DATETIME(3) NULL,
+  `draw_locked_by` CHAR(24) NULL COMMENT 'references users._id',
+  KEY `idx_category_draws_draw_locked_by` (`draw_locked_by`),
+  UNIQUE KEY `uq_category_draws_category_id` (`category_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `category_results` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `category_id` CHAR(24) NOT NULL COMMENT 'references tournament_categories._id',
+  `results_revision` INT NULL,
+  `results_completed_at` DATETIME(3) NULL,
+  `results_source` ENUM('knockout','standings') NULL,
+  UNIQUE KEY `uq_category_results_category_id` (`category_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `category_cancellations` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `category_id` CHAR(24) NOT NULL COMMENT 'references tournament_categories._id',
+  `cancelled_at` DATETIME(3) NULL,
+  `cancellation_reason` TEXT NULL,
+  UNIQUE KEY `uq_category_cancellations_category_id` (`category_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `registration_payment_deadlines` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `registration_id` CHAR(24) NOT NULL COMMENT 'references tournament_registrations._id',
+  `payment_deadline` DATETIME(3) NULL,
+  `payment_reminder_sent_at` DATETIME(3) NULL,
+  `expired_at` DATETIME(3) NULL,
+  UNIQUE KEY `uq_registration_payment_deadlines_registration_id` (`registration_id`),
+  KEY `idx_registration_payment_deadlines_payment_deadline` (`payment_deadline`)
+);
+
+CREATE TABLE IF NOT EXISTS `registration_decisions` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `registration_id` CHAR(24) NOT NULL COMMENT 'references tournament_registrations._id',
+  `decision` ENUM('approved','rejected') NULL,
+  `decided_by` CHAR(24) NULL COMMENT 'references users._id',
+  `decided_at` DATETIME(3) NULL,
+  `approved_at` DATETIME(3) NULL,
+  `rejected_at` DATETIME(3) NULL,
+  `rejection_reason` TEXT NULL,
+  `rejection_note` TEXT NULL,
+  KEY `idx_registration_decisions_decided_by` (`decided_by`),
+  UNIQUE KEY `uq_registration_decisions_registration_id` (`registration_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `registration_cancellations` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `registration_id` CHAR(24) NOT NULL COMMENT 'references tournament_registrations._id',
+  `cancelled_at` DATETIME(3) NULL,
+  `cancel_reason` TEXT NULL,
+  `organizer_hidden_at` DATETIME(3) NULL,
+  UNIQUE KEY `uq_registration_cancellations_registration_id` (`registration_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `match_advancement` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `match_id` CHAR(24) NOT NULL COMMENT 'references matches._id',
+  `next_match_id` CHAR(24) NULL COMMENT 'references matches._id',
+  `next_slot` ENUM('A','B') NULL,
+  KEY `idx_match_advancement_next_match_id` (`next_match_id`),
+  UNIQUE KEY `uq_match_advancement_match_id` (`match_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `match_schedule_slots` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `match_id` CHAR(24) NOT NULL COMMENT 'references matches._id',
+  `tournament_court_id` CHAR(24) NULL COMMENT 'references tournament_courts._id',
+  `scheduled_at` DATETIME(3) NULL,
+  `scheduled_end_at` DATETIME(3) NULL,
+  `unscheduled_reason` TEXT NULL,
+  `youre_next_notified_at` DATETIME(3) NULL,
+  `schedule_locked` TINYINT(1) NULL,
+  KEY `idx_match_schedule_slots_tournament_court_id_scheduled_at` (`tournament_court_id`, `scheduled_at`),
+  UNIQUE KEY `uq_match_schedule_slots_match_id` (`match_id`),
+  KEY `idx_match_schedule_slots_scheduled_at` (`scheduled_at`),
+  KEY `idx_match_schedule_slots_tournament_court_id` (`tournament_court_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `match_results` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `match_id` CHAR(24) NOT NULL COMMENT 'references matches._id',
+  `outcome_type` ENUM('NORMAL','WALKOVER','WITHDRAWN','RETIRED','DISQUALIFIED','DOUBLE_DEFAULT') NULL,
+  `winner_registration_id` CHAR(24) NULL COMMENT 'references tournament_registrations._id',
+  `result_note` TEXT NULL,
+  `completed_at` DATETIME(3) NULL,
+  `corrected` TINYINT(1) NULL,
+  KEY `idx_match_results_winner_registration_id` (`winner_registration_id`),
+  UNIQUE KEY `uq_match_results_match_id` (`match_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `match_umpiring` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `match_id` CHAR(24) NOT NULL COMMENT 'references matches._id',
+  `active_umpire_assignment_id` CHAR(24) NULL COMMENT 'references umpire_assignments._id',
+  `designated_umpire_assignment_id` CHAR(24) NULL COMMENT 'references umpire_assignments._id',
+  `score_sequence` INT NULL,
+  `live_updated_at` DATETIME(3) NULL,
+  KEY `idx_match_umpiring_designated_umpire_assignment_id` (`designated_umpire_assignment_id`),
+  UNIQUE KEY `uq_match_umpiring_match_id` (`match_id`),
+  KEY `idx_match_umpiring_active_umpire_assignment_id` (`active_umpire_assignment_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `match_defaults` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `match_id` CHAR(24) NOT NULL COMMENT 'references matches._id',
+  `default_due_at` DATETIME(3) NULL,
+  `default_absent_side` ENUM('A','B','both') NULL,
+  `default_override_by` CHAR(24) NULL COMMENT 'references users._id',
+  `default_override_at` DATETIME(3) NULL,
+  KEY `idx_match_defaults_default_override_by` (`default_override_by`),
+  UNIQUE KEY `uq_match_defaults_match_id` (`match_id`)
+);
+
+CREATE TABLE IF NOT EXISTS `umpire_access_codes` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `assignment_id` CHAR(24) NOT NULL COMMENT 'references umpire_assignments._id',
+  `code_hash` TEXT NULL,
+  `code_salt` TEXT NULL,
+  `code_expires_at` DATETIME(3) NULL,
+  `code_generation` INT NULL,
+  `code_delivered_at` DATETIME(3) NULL,
+  `wrong_attempts` INT NOT NULL,
+  `locked_until` DATETIME(3) NULL,
+  `unlocked_at` DATETIME(3) NULL,
+  UNIQUE KEY `uq_umpire_access_codes_assignment_id` (`assignment_id`),
+  KEY `idx_umpire_access_codes_code_expires_at` (`code_expires_at`)
+);
+
+CREATE TABLE IF NOT EXISTS `umpire_eligibility_checks` (
+  `id` CHAR(24) NOT NULL PRIMARY KEY,
+  `assignment_id` CHAR(24) NOT NULL COMMENT 'references umpire_assignments._id',
+  `eligibility_confirmed_by` CHAR(24) NULL COMMENT 'references users._id',
+  `eligibility_confirmed_at` DATETIME(3) NULL,
+  KEY `idx_umpire_eligibility_checks_eligibility_confirmed_by` (`eligibility_confirmed_by`),
+  UNIQUE KEY `uq_umpire_eligibility_checks_assignment_id` (`assignment_id`)
+);
+
 -- Foreign keys after every table exists.
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_current_tournament_id` FOREIGN KEY (`current_tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_picture_file_id` FOREIGN KEY (`picture_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `users` ADD CONSTRAINT `fk_users_thumbnail_file_id` FOREIGN KEY (`thumbnail_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `user_roles` ADD CONSTRAINT `fk_user_roles_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `player_profiles` ADD CONSTRAINT `fk_player_profiles_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `player_profiles` ADD CONSTRAINT `fk_player_profiles_barangay_code` FOREIGN KEY (`barangay_code`) REFERENCES `barangays` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `player_profiles` ADD CONSTRAINT `fk_player_profiles_team_id` FOREIGN KEY (`team_id`) REFERENCES `teams` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `player_profiles` ADD CONSTRAINT `fk_player_profiles_id_verified_by` FOREIGN KEY (`id_verified_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `player_profiles` ADD CONSTRAINT `fk_player_profiles_verification_decided_by` FOREIGN KEY (`verification_decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `admin_pins` ADD CONSTRAINT `fk_admin_pins_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `staff_memberships` ADD CONSTRAINT `fk_staff_memberships_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `staff_memberships` ADD CONSTRAINT `fk_staff_memberships_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
@@ -1114,9 +1306,6 @@ ALTER TABLE `archived_documents` ADD CONSTRAINT `fk_archived_documents_file_id` 
 ALTER TABLE `admin_audit` ADD CONSTRAINT `fk_admin_audit_actor_id` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `admin_audit_actor_roles` ADD CONSTRAINT `fk_admin_audit_actor_roles_audit_id` FOREIGN KEY (`audit_id`) REFERENCES `admin_audit` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `account_recovery_requests` ADD CONSTRAINT `fk_account_recovery_requests_requester_id` FOREIGN KEY (`requester_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `account_recovery_requests` ADD CONSTRAINT `fk_account_recovery_requests_id_file_id` FOREIGN KEY (`id_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `account_recovery_requests` ADD CONSTRAINT `fk_account_recovery_requests_matched_user_id` FOREIGN KEY (`matched_user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `account_recovery_requests` ADD CONSTRAINT `fk_account_recovery_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `stored_files` ADD CONSTRAINT `fk_stored_files_uploaded_by` FOREIGN KEY (`uploaded_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `password_resets` ADD CONSTRAINT `fk_password_resets_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `integration_settings` ADD CONSTRAINT `fk_integration_settings_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
@@ -1141,18 +1330,12 @@ ALTER TABLE `court_reviews` ADD CONSTRAINT `fk_court_reviews_booking_id` FOREIGN
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_payer_id` FOREIGN KEY (`payer_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_proof_file_id` FOREIGN KEY (`proof_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `payments` ADD CONSTRAINT `fk_payments_confirmed_by` FOREIGN KEY (`confirmed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_payment_id` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `refunds` ADD CONSTRAINT `fk_refunds_proof_file_id` FOREIGN KEY (`proof_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournaments` ADD CONSTRAINT `fk_tournaments_poster_file_id` FOREIGN KEY (`poster_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournaments` ADD CONSTRAINT `fk_tournaments_previous_edition_id` FOREIGN KEY (`previous_edition_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournaments` ADD CONSTRAINT `fk_tournaments_series_id` FOREIGN KEY (`series_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_payment_settings` ADD CONSTRAINT `fk_tournament_payment_settings_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_payment_settings` ADD CONSTRAINT `fk_tournament_payment_settings_qr_file_id` FOREIGN KEY (`qr_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_scoring_settings` ADD CONSTRAINT `fk_tournament_scoring_settings_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
@@ -1164,7 +1347,6 @@ ALTER TABLE `tournament_organizers` ADD CONSTRAINT `fk_tournament_organizers_use
 ALTER TABLE `tournament_organizers` ADD CONSTRAINT `fk_tournament_organizers_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_organizers` ADD CONSTRAINT `fk_tournament_organizers_revoked_by` FOREIGN KEY (`revoked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_categories` ADD CONSTRAINT `fk_tournament_categories_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournament_categories` ADD CONSTRAINT `fk_tournament_categories_draw_locked_by` FOREIGN KEY (`draw_locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `stage_formats` ADD CONSTRAINT `fk_stage_formats_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `category_round_formats` ADD CONSTRAINT `fk_category_round_formats_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `category_placements` ADD CONSTRAINT `fk_category_placements_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
@@ -1180,7 +1362,6 @@ ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registratio
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_registered_by` FOREIGN KEY (`registered_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_team_id` FOREIGN KEY (`team_id`) REFERENCES `teams` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `tournament_registrations` ADD CONSTRAINT `fk_tournament_registrations_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `registration_players` ADD CONSTRAINT `fk_registration_players_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `registration_players` ADD CONSTRAINT `fk_registration_players_player_id` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `registration_invites` ADD CONSTRAINT `fk_registration_invites_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
@@ -1193,6 +1374,7 @@ ALTER TABLE `registration_withdrawal_requests` ADD CONSTRAINT `fk_registration_w
 ALTER TABLE `registration_withdrawal_requests` ADD CONSTRAINT `fk_registration_withdrawal_requests_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `registration_guests` ADD CONSTRAINT `fk_registration_guests_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `registration_guests` ADD CONSTRAINT `fk_registration_guests_city_code` FOREIGN KEY (`city_code`) REFERENCES `cities` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `registration_guests` ADD CONSTRAINT `fk_registration_guests_team_id` FOREIGN KEY (`team_id`) REFERENCES `teams` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `guest_documents` ADD CONSTRAINT `fk_guest_documents_file_id` FOREIGN KEY (`file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `organizer_requests` ADD CONSTRAINT `fk_organizer_requests_player_id` FOREIGN KEY (`player_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `organizer_requests` ADD CONSTRAINT `fk_organizer_requests_reviewed_by` FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
@@ -1201,12 +1383,6 @@ ALTER TABLE `organizer_invites` ADD CONSTRAINT `fk_organizer_invites_created_by`
 ALTER TABLE `organizer_invites` ADD CONSTRAINT `fk_organizer_invites_redeemed_by` FOREIGN KEY (`redeemed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `organizer_invites` ADD CONSTRAINT `fk_organizer_invites_revoked_by` FOREIGN KEY (`revoked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_next_match_id` FOREIGN KEY (`next_match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_tournament_court_id` FOREIGN KEY (`tournament_court_id`) REFERENCES `tournament_courts` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_winner_registration_id` FOREIGN KEY (`winner_registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_active_umpire_assignment_id` FOREIGN KEY (`active_umpire_assignment_id`) REFERENCES `umpire_assignments` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_designated_umpire_assignment_id` FOREIGN KEY (`designated_umpire_assignment_id`) REFERENCES `umpire_assignments` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `matches` ADD CONSTRAINT `fk_matches_default_override_by` FOREIGN KEY (`default_override_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `match_entries` ADD CONSTRAINT `fk_match_entries_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `match_entries` ADD CONSTRAINT `fk_match_entries_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `match_entries` ADD CONSTRAINT `fk_match_entries_source_match_id` FOREIGN KEY (`source_match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
@@ -1228,7 +1404,58 @@ ALTER TABLE `umpire_assignments` ADD CONSTRAINT `fk_umpire_assignments_tournamen
 ALTER TABLE `umpire_assignments` ADD CONSTRAINT `fk_umpire_assignments_tournament_court_id` FOREIGN KEY (`tournament_court_id`) REFERENCES `tournament_courts` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `umpire_assignments` ADD CONSTRAINT `fk_umpire_assignments_umpire_id` FOREIGN KEY (`umpire_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `umpire_assignments` ADD CONSTRAINT `fk_umpire_assignments_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
-ALTER TABLE `umpire_assignments` ADD CONSTRAINT `fk_umpire_assignments_eligibility_confirmed_by` FOREIGN KEY (`eligibility_confirmed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `score_events` ADD CONSTRAINT `fk_score_events_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `score_events` ADD CONSTRAINT `fk_score_events_actor_id` FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
 ALTER TABLE `score_events` ADD CONSTRAINT `fk_score_events_umpire_assignment_id` FOREIGN KEY (`umpire_assignment_id`) REFERENCES `umpire_assignments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_details` ADD CONSTRAINT `fk_tournament_details_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_details` ADD CONSTRAINT `fk_tournament_details_poster_file_id` FOREIGN KEY (`poster_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_schedules` ADD CONSTRAINT `fk_tournament_schedules_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_registration_settings` ADD CONSTRAINT `fk_tournament_registration_settings_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_contacts` ADD CONSTRAINT `fk_tournament_contacts_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_lifecycle` ADD CONSTRAINT `fk_tournament_lifecycle_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_editions` ADD CONSTRAINT `fk_tournament_editions_tournament_id` FOREIGN KEY (`tournament_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_editions` ADD CONSTRAINT `fk_tournament_editions_series_id` FOREIGN KEY (`series_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `tournament_editions` ADD CONSTRAINT `fk_tournament_editions_previous_edition_id` FOREIGN KEY (`previous_edition_id`) REFERENCES `tournaments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `player_contacts` ADD CONSTRAINT `fk_player_contacts_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `player_contacts` ADD CONSTRAINT `fk_player_contacts_barangay_code` FOREIGN KEY (`barangay_code`) REFERENCES `barangays` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `player_identity_checks` ADD CONSTRAINT `fk_player_identity_checks_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `player_identity_checks` ADD CONSTRAINT `fk_player_identity_checks_id_verified_by` FOREIGN KEY (`id_verified_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `player_verifications` ADD CONSTRAINT `fk_player_verifications_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `player_verifications` ADD CONSTRAINT `fk_player_verifications_verification_decided_by` FOREIGN KEY (`verification_decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `recovery_claimed_identities` ADD CONSTRAINT `fk_recovery_claimed_identities_request_id` FOREIGN KEY (`request_id`) REFERENCES `account_recovery_requests` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `recovery_claimed_identities` ADD CONSTRAINT `fk_recovery_claimed_identities_id_file_id` FOREIGN KEY (`id_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `recovery_claimed_identities` ADD CONSTRAINT `fk_recovery_claimed_identities_matched_user_id` FOREIGN KEY (`matched_user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `recovery_decisions` ADD CONSTRAINT `fk_recovery_decisions_request_id` FOREIGN KEY (`request_id`) REFERENCES `account_recovery_requests` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `recovery_decisions` ADD CONSTRAINT `fk_recovery_decisions_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `payment_provider_refs` ADD CONSTRAINT `fk_payment_provider_refs_payment_id` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `payment_proofs` ADD CONSTRAINT `fk_payment_proofs_payment_id` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `payment_proofs` ADD CONSTRAINT `fk_payment_proofs_submitted_by` FOREIGN KEY (`submitted_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `payment_proofs` ADD CONSTRAINT `fk_payment_proofs_proof_file_id` FOREIGN KEY (`proof_file_id`) REFERENCES `stored_files` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `payment_reviews` ADD CONSTRAINT `fk_payment_reviews_payment_id` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `payment_reviews` ADD CONSTRAINT `fk_payment_reviews_confirmed_by` FOREIGN KEY (`confirmed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `booking_check_ins` ADD CONSTRAINT `fk_booking_check_ins_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `booking_cancellations` ADD CONSTRAINT `fk_booking_cancellations_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `booking_calendar_syncs` ADD CONSTRAINT `fk_booking_calendar_syncs_booking_id` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `category_draw_settings` ADD CONSTRAINT `fk_category_draw_settings_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `category_draws` ADD CONSTRAINT `fk_category_draws_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `category_draws` ADD CONSTRAINT `fk_category_draws_draw_locked_by` FOREIGN KEY (`draw_locked_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `category_results` ADD CONSTRAINT `fk_category_results_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `category_cancellations` ADD CONSTRAINT `fk_category_cancellations_category_id` FOREIGN KEY (`category_id`) REFERENCES `tournament_categories` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `registration_payment_deadlines` ADD CONSTRAINT `fk_registration_payment_deadlines_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `registration_decisions` ADD CONSTRAINT `fk_registration_decisions_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `registration_decisions` ADD CONSTRAINT `fk_registration_decisions_decided_by` FOREIGN KEY (`decided_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `registration_cancellations` ADD CONSTRAINT `fk_registration_cancellations_registration_id` FOREIGN KEY (`registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_advancement` ADD CONSTRAINT `fk_match_advancement_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_advancement` ADD CONSTRAINT `fk_match_advancement_next_match_id` FOREIGN KEY (`next_match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_schedule_slots` ADD CONSTRAINT `fk_match_schedule_slots_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_schedule_slots` ADD CONSTRAINT `fk_match_schedule_slots_tournament_court_id` FOREIGN KEY (`tournament_court_id`) REFERENCES `tournament_courts` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_results` ADD CONSTRAINT `fk_match_results_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_results` ADD CONSTRAINT `fk_match_results_winner_registration_id` FOREIGN KEY (`winner_registration_id`) REFERENCES `tournament_registrations` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_umpiring` ADD CONSTRAINT `fk_match_umpiring_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_umpiring` ADD CONSTRAINT `fk_match_umpiring_active_umpire_assignment_id` FOREIGN KEY (`active_umpire_assignment_id`) REFERENCES `umpire_assignments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_umpiring` ADD CONSTRAINT `fk_match_umpiring_designated_umpire_assignment_id` FOREIGN KEY (`designated_umpire_assignment_id`) REFERENCES `umpire_assignments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_defaults` ADD CONSTRAINT `fk_match_defaults_match_id` FOREIGN KEY (`match_id`) REFERENCES `matches` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `match_defaults` ADD CONSTRAINT `fk_match_defaults_default_override_by` FOREIGN KEY (`default_override_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `umpire_access_codes` ADD CONSTRAINT `fk_umpire_access_codes_assignment_id` FOREIGN KEY (`assignment_id`) REFERENCES `umpire_assignments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `umpire_eligibility_checks` ADD CONSTRAINT `fk_umpire_eligibility_checks_assignment_id` FOREIGN KEY (`assignment_id`) REFERENCES `umpire_assignments` (`id`) ON DELETE RESTRICT;
+ALTER TABLE `umpire_eligibility_checks` ADD CONSTRAINT `fk_umpire_eligibility_checks_eligibility_confirmed_by` FOREIGN KEY (`eligibility_confirmed_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

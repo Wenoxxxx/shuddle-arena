@@ -2,24 +2,48 @@ import mongoose from 'mongoose';
 import { placeChain, cityChain } from '../services/psgc.js';
 import { clean, idOf, same } from './core.js';
 import { fail } from '../utils/http.js';
+import { SATELLITES, splitRow } from './satellites.js';
 
 const { ObjectId } = mongoose.Types;
 const keyOf = (row, key) => key.map(field => idOf(row[field]) ?? '').join('|');
 
-/** Insert or replace the root document of a logical record. */
+/** Write the satellites of a parent row (src/data/satellites.js) and return the row kept on the parent. */
+async function putSatellites(ctx, collection, row) {
+  const { root, satellites, key, parentId } = splitRow(collection, row);
+  for (const { group, row: part } of satellites) await putOne(ctx, group.table, key, parentId, part);
+  return root;
+}
+
+/** Delete the satellites of the given parents (their `_id`s, or userIds for player_profiles). */
+export async function deleteSatellites(ctx, collection, parentIds) {
+  const config = SATELLITES[collection];
+  if (!config) return;
+  const filter = parentIds === null ? {} : { [config.key]: { $in: parentIds } };
+  for (const group of config.groups) await ctx.table(group.table).deleteMany(filter, { session: ctx.session });
+}
+
+/** Insert or replace the root document of a logical record, and its satellites. */
 export async function putRoot(ctx, collection, doc, { insert = false } = {}) {
-  const row = clean(doc);
-  if (insert) await ctx.table(collection).insertOne(row, { session: ctx.session });
-  else await ctx.table(collection).replaceOne({ _id: row._id }, row, { upsert: true, session: ctx.session });
+  let row = clean(doc);
+  if (insert) {
+    const root = splitRow(collection, row).root;
+    await ctx.table(collection).insertOne(root, { session: ctx.session });
+    await putSatellites(ctx, collection, row);
+    return;
+  }
+  row = await putSatellites(ctx, collection, row);
+  await ctx.table(collection).replaceOne({ _id: row._id }, row, { upsert: true, session: ctx.session });
 }
 
 /** Keep exactly one child row (or none) for a one-to-one table, preserving its _id. */
 export async function putOne(ctx, collection, fk, parentId, row) {
   if (!row) {
     await ctx.table(collection).deleteMany({ [fk]: parentId }, { session: ctx.session });
+    await deleteSatellites(ctx, collection, [parentId]);
     return;
   }
-  const next = clean({ ...row, [fk]: parentId });
+  const full = clean({ ...row, [fk]: parentId });
+  const next = SATELLITES[collection] ? await putSatellites(ctx, collection, full) : full;
   const existing = await ctx.table(collection).findOne({ [fk]: parentId }, { session: ctx.session });
   if (existing) {
     const { _id, ...stored } = existing;

@@ -1,7 +1,8 @@
 import { identityKey } from '../../services/verification.js';
 import { normalizeTeamKey } from '../../services/teams.js';
 import { changed, clean } from '../core.js';
-import { ensureBarangay, ensureStoredFile, putOne, putRoot, syncRows, teamId } from '../rows.js';
+import { deleteSatellites, ensureBarangay, ensureStoredFile, putOne, putRoot, syncRows, teamId } from '../rows.js';
+import { satelliteStages } from '../satellites.js';
 import { clearTables, fileMeta, lookup, pick, plainSpec, present, shapeFields, unset, want, when, first } from './helpers.js';
 
 const PROFILE_FIELDS = [
@@ -20,6 +21,7 @@ function profileStages() {
   const address = [place('b', 'barangayCode', 'barangayName'), place('c', 'cityCode', 'cityName'), place('pr', 'provinceCode', 'provinceName'), place('r', 'regionCode', 'regionName')];
   return [
     lookup('player_profiles', '_id', 'userId', '__profile', [
+      ...satelliteStages('player_profiles', 'userId'),
       lookup('barangays', 'barangayCode', '_id', 'b'),
       lookup('cities', 'b.cityCode', '_id', 'c'),
       lookup('provinces', 'c.provinceCode', '_id', 'pr'),
@@ -115,8 +117,12 @@ export const users = {
   async remove(ctx, ids) {
     await ctx.table('users').deleteMany({ _id: { $in: ids } }, { session: ctx.session });
     for (const child of USER_CHILDREN) await ctx.table(child).deleteMany({ userId: { $in: ids } }, { session: ctx.session });
+    await deleteSatellites(ctx, 'player_profiles', ids);
   },
-  removeAll: ctx => clearTables(ctx, 'users', USER_CHILDREN),
+  async removeAll(ctx) {
+    await deleteSatellites(ctx, 'player_profiles', null);
+    return clearTables(ctx, 'users', USER_CHILDREN);
+  },
 };
 
 async function writeProfile(ctx, userId, profile) {
