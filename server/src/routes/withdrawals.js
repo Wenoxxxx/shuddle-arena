@@ -8,7 +8,7 @@ import { ALLOWED_DOCUMENT_MIMES } from '../services/documents.js';
 import { createWithdrawalsController } from '../controllers/withdrawals.js';
 import {
   cancelTournamentInput, confirmInput, lateEntryInput, organizerCancelInput, postponeInput, refundListQuery,
-  requestDecisionInput, withdrawInput, withdrawalListQuery,
+  reopenRegistrationInput, requestDecisionInput, withdrawInput, withdrawalListQuery,
 } from '../validators/withdrawals.js';
 
 const query = schema => (req, _res, next) => { req.queryInput = schema.parse(req.query); next(); };
@@ -42,6 +42,7 @@ export function withdrawalRouter(models, connection, config, auth) {
   router.post('/organizer/registrations/:id/cancel', ...manager, validate(organizerCancelInput), respectLock(models, 'registration'), controller.organizerCancel);
   router.post('/tournaments/:id/postpone', ...manager, validate(postponeInput), controller.postpone);
   router.post('/tournaments/:id/cancel', ...manager, validate(cancelTournamentInput), controller.cancel);
+  router.post('/tournaments/:id/reopen-registration', ...manager, validate(reopenRegistrationInput), controller.reopenRegistration);
 
   // Managers: manual refunds queue with private proofs.
   router.get('/organizer/refunds', ...manager, query(refundListQuery), controller.refunds);
