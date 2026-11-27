@@ -249,6 +249,7 @@ export const withdrawalApi = {
   lateEntry: (entryId, body) => apiRequest(`/organizer/registrations/${encodeURIComponent(entryId)}/late-entry`, { method: 'POST', body }),
   postpone: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/postpone`, { method: 'POST', body }),
   cancelTournament: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/cancel`, { method: 'POST', body }),
+  reopenRegistration: (tournamentId, body) => apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/reopen-registration`, { method: 'POST', body }),
 };
 
 export const refundApi = {

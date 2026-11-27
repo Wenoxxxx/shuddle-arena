@@ -17,6 +17,7 @@ import { manilaDayKey } from './manila-time.js';
 import { afterRecalculation, categoryLabel, matchHasProgress, recalculateCategory } from './results.js';
 import { createDrawsService } from './draws.js';
 import { buildNoticeEmail, deliverTournamentEmail, formatManilaDate, formatMoney } from './tournament-mail.js';
+import { notifyUsers } from './notifications.js';
 
 export const WITHDRAWABLE_STATUSES = ['active', 'payment_submitted'];
 const WITHDRAWAL_TOURNAMENT_STATUSES = ['open', 'closed', 'ongoing', 'postponed'];
@@ -519,12 +520,63 @@ export function createWithdrawalsService(models, connection, config, { now = () 
       };
     },
 
+    reopenRegistration: async (user, tournamentId, input) => reopenRegistration(user, tournamentId, input),
     postpone: async (user, tournamentId, input) => changeTournamentStatus(user, tournamentId, 'postponed', input),
     cancel: async (user, tournamentId, input) => changeTournamentStatus(user, tournamentId, 'cancelled', input),
   };
 
   function recordAudit(user, targetId, action, before, after) {
     models.admin_audit.create([{ actorId: user._id, targetId, targetType: 'registration', action, reason: action.replaceAll('_', ' '), before: json(before), after: json(after) }]).catch(() => {});
+  }
+
+  /**
+   * Reopens entries with a new closing time on a closed tournament, or an open one whose deadline passed.
+   * Blocked once a draw is locked or the schedule is published, because new entries could not be placed.
+   */
+  async function reopenRegistration(user, tournamentId, { registrationClosesAt }) {
+    const tournament = await tournamentAccess(models, user, tournamentId);
+    const at = now();
+    const closesAt = new Date(registrationClosesAt);
+    if (!['open', 'closed'].includes(tournament.status)) {
+      fail(409, 'CONFLICT', `Registration cannot reopen on a ${tournament.status} tournament`);
+    }
+    if (tournament.status === 'open' && tournament.registrationClosesAt && at <= new Date(tournament.registrationClosesAt)) {
+      fail(409, 'CONFLICT', 'Registration is already open');
+    }
+    if (closesAt <= at) fail(422, 'VALIDATION_ERROR', 'Choose a closing time in the future');
+    if (tournament.startsAt && closesAt >= new Date(tournament.startsAt)) {
+      fail(422, 'VALIDATION_ERROR', 'Registration must close before play starts');
+    }
+    if (tournament.schedulePublishedAt) {
+      fail(409, 'SCHEDULE_PUBLISHED', 'The schedule is published, so new entries cannot be added. Postpone the tournament first.');
+    }
+    if (await models.tournament_categories.exists({ tournamentId: tournament._id, drawStatus: 'locked' })) {
+      fail(409, 'DRAW_LOCKED', 'A category draw is locked, so new entries cannot be placed in it.');
+    }
+    // registrationWindow needs an opening time that has passed; keep the original one when it has.
+    const opensAt = tournament.registrationOpensAt && new Date(tournament.registrationOpensAt) <= at
+      ? tournament.registrationOpensAt : at;
+    const updated = await connection.transaction(async session => {
+      const changed = await models.tournaments.findOneAndUpdate(
+        { _id: tournament._id, status: tournament.status, registrationClosesAt: tournament.registrationClosesAt ?? null },
+        { $set: { status: 'open', registrationOpensAt: opensAt, registrationClosesAt: closesAt } },
+        { new: true, runValidators: true, session },
+      ).lean();
+      if (!changed) fail(409, 'CONFLICT', 'Tournament changed; reload and retry');
+      await audit(models, session, [{
+        actorId: user._id, targetId: tournament._id, targetType: 'tournament', action: 'tournament_registration_reopened',
+        before: { status: tournament.status, registrationClosesAt: tournament.registrationClosesAt ?? null },
+        after: { status: 'open', registrationClosesAt: closesAt },
+      }]);
+      return changed;
+    });
+    // Same audience as publishing: every player may want to enter.
+    await notifyUsers(models, { roles: 'player' }, {
+      type: 'tournament', title: 'Registration reopened',
+      message: `${tournament.name} is open for registration again until ${formatManilaDate(closesAt)} (Manila).`,
+      related: { tournamentId: tournament._id }, actionUrl: `/player/tournaments/${tournament._id}`,
+    }).catch(() => {});
+    return { status: updated.status, registrationOpensAt: updated.registrationOpensAt, registrationClosesAt: updated.registrationClosesAt };
   }
 
   /**
