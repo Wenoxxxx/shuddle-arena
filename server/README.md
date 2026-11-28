@@ -127,7 +127,8 @@ orphaned references, rows that fail their validator, and a sample comparison of
 rebuilt documents against the source. A person reviews the mismatch log before the
 cut-over. The source must already be through `db:normalize`; the script stops if a
 retired collection remains. A non-local target needs `--allow-remote-target`: that is
-the cut-over (brief section 4, step 11), only with the team's written go-ahead. Roll back
+the cut-over (brief section 4, step 11), only with the team's written go-ahead. Against Atlas, pass
+`--batch 10`: each record costs several network round trips and a transaction must finish within 60 seconds. Roll back
 by pointing `MONGODB_URI` at the source again; the source is never modified.
 
 ### Normalizing an existing database (pre-normalization source only)
