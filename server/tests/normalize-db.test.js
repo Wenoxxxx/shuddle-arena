@@ -2,23 +2,22 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { createModels, setupDatabase } from '../src/models/index.js';
-import { MERGED_REFUND_COLLECTIONS, normalizeDatabase, RETIRED_COLLECTIONS } from '../scripts/normalize-db.js';
+import { applyShapeValidators, MERGED_REFUND_COLLECTIONS, normalizeDatabase, RETIRED_COLLECTIONS } from '../scripts/normalize-db.js';
 import { derivePaymentStatus } from '../src/services/payments.js';
 
-let replica, connection, models, db;
+// db:normalize runs on the pre-normalization database, so these tests use the document shapes as stored then.
+let replica, connection, db;
 const now = new Date('2030-01-15T00:00:00Z');
 const day = 86400000;
 
 before(async () => {
   replica = await MongoMemoryReplSet.create({ replSet: { count: 1 }, binary: process.env.MONGOMS_SYSTEM_BINARY ? { systemBinary: process.env.MONGOMS_SYSTEM_BINARY } : undefined });
   connection = await mongoose.createConnection(replica.getUri('shuddle_normalize'), { autoIndex: false }).asPromise();
-  models = createModels(connection);
   db = connection.db;
 }, { timeout: 180000 });
 beforeEach(async () => {
   await db.dropDatabase();
-  await setupDatabase(connection);
+  await applyShapeValidators(connection);
 });
 after(async () => {
   await connection?.close();
@@ -125,7 +124,7 @@ describe('db:normalize', () => {
     assert.equal(again.users, 0);
     assert.equal(again.integrationAudit, 0);
     assert.deepEqual(await db.collection('users').find().sort({ _id: 1 }).toArray(), before, 'a second run changes nothing');
-    assert.ok(await models.users.findById(active), 'migrated users load through the models');
+    assert.ok(await db.collection('users').findOne({ _id: active }), 'migrated users are kept');
   });
 
   it('derives paymentStatus from the payments ledger and refunds', () => {
@@ -184,7 +183,7 @@ describe('db:normalize', () => {
     assert.equal(merged.type, 'booking');
     assert.equal(String(merged.decidedBy), String(player));
     assert.equal(merged.note, 'ok');
-    const mergedEntry = await models.refunds.findById(entryRefund.insertedId).lean();
+    const mergedEntry = await db.collection('refunds').findOne({ _id: entryRefund.insertedId });
     assert.equal(mergedEntry.reason, 'Injury');
     assert.equal(mergedEntry.tournamentId, undefined, 'entry facts are read through registrationId');
     const audit = await db.collection('admin_audit').findOne({ targetType: 'refund' });

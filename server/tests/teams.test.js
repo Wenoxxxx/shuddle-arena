@@ -94,19 +94,20 @@ describe('team spelling reuse and audit scripts', () => {
       email: 'u2@example.com', passwordHash: 'x', roles: ['player'], status: 'active',
       profile: { firstName: 'C', lastName: 'D', team: 'smash  club!!', teamKey: 'smash club' },
     });
+    // One teams row per key: the second spelling reuses the first, so no duplicate exists to merge.
     const audit = await script('teams-duplicates.js');
-    assert.equal(audit.duplicateKeys, 1);
-    assert.equal(audit.duplicates[0].key, 'smash club');
-    assert.equal(new Set(audit.duplicates[0].spellings.map(item => item.team)).size, 2);
+    assert.equal(audit.duplicateKeys, 0);
+    assert.deepEqual(audit.teams.map(row => [row.team, row.profiles]), [['Smash Club', 2]]);
+    assert.equal(await models.users.countDocuments({ 'profile.team': 'Smash Club' }), 2);
 
-    const dry = await script('teams-merge.js', ['--keep', 'Smash Club', '--remove', 'smash  club!!']);
+    const dry = await script('teams-merge.js', ['--keep', 'SMASH Club', '--remove', 'Smash Club']);
     assert.equal(dry.mode, 'dry-run');
     assert.equal(dry.profileMatches, 2);
-    assert.equal((await connection.db.collection('users').countDocuments({ 'profile.team': 'Smash Club' })), 1);
+    assert.equal(await models.users.countDocuments({ 'profile.team': 'Smash Club' }), 2, 'a dry run changes nothing');
 
-    const applied = await script('teams-merge.js', ['--keep', 'Smash Club', '--remove', 'smash  club!!', '--confirm']);
+    const applied = await script('teams-merge.js', ['--keep', 'SMASH Club', '--remove', 'Smash Club', '--confirm']);
     assert.equal(applied.merged, true);
-    assert.equal(await connection.db.collection('users').countDocuments({ 'profile.team': 'Smash Club' }), 2);
+    assert.equal(await models.users.countDocuments({ 'profile.team': 'SMASH Club' }), 2, 'every profile shows the kept spelling');
     const auditRow = await connection.db.collection('admin_audit').findOne({ action: 'team_merged' });
     assert.ok(auditRow.reason.includes('2 profiles'));
   });

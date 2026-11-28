@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { setupDatabase } from '../src/models/index.js';
+import { shapes } from '../src/data/shapes.js';
 import { cleanProfileFields, duplicateKey, isPlayerOnly } from '../src/services/profile.js';
 import { normalizeTeamKey } from '../src/services/teams.js';
 import { normalizeAddress } from '../src/services/psgc.js';
@@ -24,6 +24,17 @@ const ORPHAN_DELETES = [['notifications', 'userId'], ['tournament_organizers', '
 const TWIN_WINDOW_MS = 60000;
 
 const sameValue = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+// Legacy script for the pre-normalization database: it validates against the document shapes
+// (src/data/shapes.js), not the normalized schema. Retire it after the cut-over (NORMALIZATION brief, 5.1).
+export async function applyShapeValidators(connection) {
+  const existing = new Set((await connection.db.listCollections().toArray()).map(item => item.name));
+  for (const [name, definition] of Object.entries(shapes)) {
+    const options = { validator: { $jsonSchema: { bsonType: 'object', ...definition } }, validationLevel: 'strict', validationAction: 'error' };
+    if (existing.has(name)) await connection.db.command({ collMod: name, ...options });
+    else await connection.db.createCollection(name, options);
+  }
+}
 
 async function inTransaction(connection, work) {
   const session = connection.getClient().startSession();
@@ -119,7 +130,8 @@ function profileChanges(user, candidate, duplicateKeys, report) {
 
 const defined = row => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined));
 
-function bookingRefund(row) {
+/** Legacy refund_requests row as a refunds row (reused by migrate-normalize.js). */
+export function bookingRefund(row) {
   return defined({
     _id: row._id, type: 'booking', bookingId: row.bookingId, registrationId: null,
     paymentId: row.paymentId ?? null, requestedBy: row.requestedBy ?? null, amount: row.amount,
@@ -130,7 +142,8 @@ function bookingRefund(row) {
   });
 }
 
-function tournamentRefund(row) {
+/** Legacy tournament_refunds row as a refunds row (reused by migrate-normalize.js). */
+export function tournamentRefund(row) {
   return defined({
     _id: row._id, type: 'tournament', bookingId: null, registrationId: row.registrationId,
     paymentId: row.paymentId ?? null, requestedBy: row.requestedBy ?? null, amount: row.amount,
@@ -143,7 +156,7 @@ function tournamentRefund(row) {
 }
 
 /** Ledger row for a target marked paid before every payment had a row (counter and walk-in cash). */
-function cashPayment(target, type) {
+export function cashPayment(target, type) {
   const at = target.updatedAt ?? target.createdAt;
   return {
     userId: (type === 'booking' ? target.playerId : target.registeredBy) ?? null, type,
@@ -312,7 +325,7 @@ export async function normalizeDatabase(connection, { apply = false, now = new D
   if (!apply) return report;
 
   // New validators first, so users.staff is a known field before any user is written.
-  await setupDatabase(connection);
+  await applyShapeValidators(connection);
   if (userWrites.length) await inTransaction(connection, session => db.collection('users').bulkWrite(userWrites, { session }));
   if (entryWrites.length) await inTransaction(connection, session => db.collection('tournament_registrations').bulkWrite(entryWrites, { session }));
   if (auditMoves.length) await inTransaction(connection, session => db.collection('admin_audit').bulkWrite(auditMoves, { session }));

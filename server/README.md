@@ -15,7 +15,9 @@ server/
     controllers/           Request handlers grouped by domain
     routes/                URLs, HTTP methods, guards, and validation wiring
     middleware/            Authentication, authorization, validation, security, errors
-    models/                Mongoose models derived from the root db/dbschema.js
+    models/                Mongoose models of the API document shapes, stored through src/data
+    data/                  Normalized storage: shapes.js (API document shapes), satellites.js (1-to-1 splits), specs/ (how each shape is
+                           rebuilt from and written to the db/dbschema.js collections), virtual-collection.js
     services/              Session/identity and transactional booking operations;
                            edit-locks.js holds edit locks in the `locks` collection (respectLock middleware guards writes)
     validators/            Zod schemas and shared domain validation rules
@@ -23,20 +25,28 @@ server/
   scripts/
     setup-db.js            Non-destructive validator/index installation
     create-admin.js        Explicit first-administrator provisioning
+    migrate-normalize.js   Copy a pre-normalization database into the normalized schema
+    seed-places.js         PSGC regions, provinces, cities and barangays
   tests/
     api.test.js            HTTP integration tests on an isolated replica set
 ```
 
 Request flow: **route → middleware/validation → controller → service/model → response**.
 Routes do not query MongoDB. Controllers translate HTTP requests and responses;
-services own reusable or transactional operations. Models derive from the
-authoritative `db/dbschema.js`, preserving its collection names, enums, and indexes.
+services own reusable or transactional operations. The database is normalized
+(`db/dbschema.js`, 97 collections). Long tables keep a short core and 1-to-1 collections
+(`src/data/satellites.js` lists them; reads merge them back onto the core). Services still work with the earlier document
+shapes (`src/data/shapes.js`): each model reads through one aggregation that rebuilds
+its shape and writes through a transaction that splits it across the normalized
+collections (`src/data/specs`). Derived values (payment status, durations, labels of
+known entries, tournament ids reached through a category) are computed on read.
 Factories receive their dependencies explicitly so tests can inject an isolated
 database without changing application code.
 
 To add an endpoint, define its input validation, add its controller and any
 business service, register the route with the appropriate guards, then document
-and test it. Change persistent fields in `db/dbschema.js`, not a second model copy.
+and test it. Change stored columns in `db/dbschema.js` and the matching spec in
+`src/data/specs`; change `src/data/shapes.js` only when the API shape changes.
 
 ```powershell
 npm.cmd ci
@@ -71,14 +81,19 @@ demo collections first and refuses non-localhost URIs:
 
 ```powershell
 $hash = node -e "require('bcrypt').hash(process.argv[1], 12).then(console.log)" "<local demo password>"
-mongosh "mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0" --eval "var SEED_PASSWORD_HASH='$hash'" ../db/seed.js
+mongosh "mongodb://127.0.0.1:27018/?replicaSet=rs0" --eval "var SEED_PASSWORD_HASH='$hash'" ../db/seed.js
 ```
+
+It writes the normalized collections of `shuddle_arena_normalized` (set `DB_NAME` with
+`--eval` for another database). `npm.cmd run db:places` seeds every PSGC place; the API
+also adds the places a profile or guest uses when it saves them.
 
 ### Migrating pickleball live-scoring data
 
 Pickleball is no longer scored live: results are entered once after the match.
-`db:migrate:pickleball` cleans data written by the old live scoring. It drops
-`tournaments.pickleballRules`, removes `matches.scoreState` from pickleball matches, and
+`db:migrate:pickleball` cleans data written by the old live scoring. It clears the rally
+scoring and timeout rules in `tournament_scoring_settings`, removes the live score state of
+pickleball matches, and
 puts matches left `live` without a result back to `scheduled` (clearing their partial
 points) so a final result can be entered. Completed results are kept. Badminton data is
 not touched. Like `db:normalize`, it refuses production and non-localhost targets.
@@ -90,7 +105,33 @@ npm.cmd run db:migrate:pickleball -- --apply
 
 Until it runs, the API reads old live pickleball matches as `scheduled`.
 
-### Normalizing an existing database
+### Moving a database to the normalized schema
+
+`db:migrate:normalize` copies a pre-normalization database (the source, only read) into a
+new database with the normalized schema (the target). It follows
+`context/NORMALIZATION_IMPLEMENTATION_BRIEF.md` section 4: GridFS buckets and their
+`stored_files` rows, PSGC places, every record through the same mapping the API uses,
+and the legacy `refund_requests` / `tournament_refunds` merged into `refunds`. A record
+marked paid with no payment gets the cash payment `db:normalize` would add; every such
+backfill, skipped record and stored-vs-derived difference goes to the mismatch log.
+
+```powershell
+mongodump --uri "<source uri>" --out backups/2026-11-27-pre-normalize
+npm.cmd run db:migrate:normalize -- --source "<source uri>" --target "<local target uri>" --dry-run
+npm.cmd run db:migrate:normalize -- --source "<source uri>" --target "<local target uri>" --apply --report report.json
+```
+
+`--dry-run` writes nothing and prints the expected counts and the mismatch totals.
+`--apply` is idempotent and prints the verification report: parent and child counts,
+orphaned references, rows that fail their validator, and a sample comparison of
+rebuilt documents against the source. A person reviews the mismatch log before the
+cut-over. The source must already be through `db:normalize`; the script stops if a
+retired collection remains. A non-local target needs `--allow-remote-target`: that is
+the cut-over (brief section 4, step 11), only with the team's written go-ahead. Against Atlas, pass
+`--batch 10`: each record costs several network round trips and a transaction must finish within 60 seconds. Roll back
+by pointing `MONGODB_URI` at the source again; the source is never modified.
+
+### Normalizing an existing database (pre-normalization source only)
 
 `db:normalize` applies `context/DB_NORMALIZATION_PLAN.md` to a database created
 before staff moved onto `users.staff`. It cleans user emails and profiles, folds
@@ -139,33 +180,31 @@ transactions.
 
 These rules keep the normalized schema correct. A change that breaks one is not done.
 
-- **`paymentStatus` has one writer.** `syncPaymentStatus(models, { bookingId | registrationId }, session)`
-  in `services/payments.js` is the only code that sets it. Any code that creates or
-  changes a payment or a refund calls it in the same transaction, after the ledger
-  write. Code can still *filter* on `paymentStatus`, for example as a guard that a
-  target is unpaid. Never `$set` it directly. The `db:normalize` dry run lists any drift under
-  `paymentStatusChanges`.
-- **Refunds live in `refunds` only.** Booking refunds have `type: 'booking'` and
-  tournament refunds have `type: 'tournament'`. Every query filters on `type`.
-  Tournament, category, players and entry code are read through `registrationId`
-  with `withEntries` / `tournamentRefundFilter` (`services/refunds.js`), never copied
-  onto the refund.
+- **Only `src/data` touches the normalized collections.** Services read and write the
+  document shapes through `models`; a spec in `src/data/specs` maps each shape onto its
+  collections inside a transaction. Raw `connection.db.collection(...)` writes are for
+  GridFS, sessions and scripts that say so.
+- **Derived values are never stored.** `paymentStatus` (from payments and refunds, the
+  rule in `derivePaymentStatus`), `refundStatus` (latest refund), `durationMinutes`,
+  match `loserRegistrationId`, `resultStats` and the labels of known entries are computed
+  when read. Code may filter on them or `$set` them as a concurrency guard; the write is
+  ignored. To make an entry paid, record a payment.
+- **Refunds live in `refunds` only.** `type`, `bookingId`, `registrationId` and
+  `currency` come from the refund's payment (stored on the refund only while it has none).
 - **Users are never hard-deleted.** Set `users.status: 'deleted'`, so bookings,
   payments and audit rows keep a valid reference.
-- **When you move, merge, rename or drop a stored field or collection**, wire the
-  change through before calling it done:
-  1. Grep `server/src`, `server/scripts`, `server/tests`, `app/src` and `db/` for
-     the old name, and update every reader and writer: services, controllers,
-     routes, edit locks (`services/edit-locks.js`), reports and exports.
-  2. Keep API response shapes stable, or update `api.md` and the frontend in the
-     same change.
-  3. Add a `db:normalize` step for existing data, with a dry run, one transaction
-     per step, and a second run that changes nothing. Cover it in
-     `tests/normalize-db.test.js`.
+- **When you add, move or drop a stored field or collection**, wire the change through
+  before calling it done:
+  1. Change `db/dbschema.js` (validator and indexes) and the spec in `src/data/specs`. A column moved
+     into a 1-to-1 collection changes both `split()` in `db/dbschema.js` and `src/data/satellites.js`.
+     Change `src/data/shapes.js` only if the API shape changes, and then update
+     `api.md` and the frontend in the same change.
+  2. Grep `server/src`, `server/scripts`, `server/tests`, `app/src` and `db/` for the
+     old name and update every reader and writer.
+  3. For existing data, extend `scripts/migrate-normalize.js` (dry run, idempotent apply,
+     verification) and `tests/migrate-normalize.test.js`.
   4. Mirror the change in `db/seed.js`, then run `npm.cmd run db:sql` to regenerate
      `db/dbschema.sql` from `db/dbschema.js`. Don't hand-edit the SQL file.
-  5. Run `npm.cmd run lint` and the **full** `npm.cmd test`. A missed caller shows
-     up as a failing test, so leftover old names must grep to zero outside
-     `scripts/normalize-db.js` and its test.
+  5. Run `npm.cmd run lint` and the **full** `npm.cmd test`.
 
 Tests: `npm.cmd test`. Lint: `npm.cmd run lint`.
