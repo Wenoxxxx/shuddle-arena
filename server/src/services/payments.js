@@ -19,7 +19,10 @@ export function derivePaymentStatus(payments, refunds, { entry = false } = {}) {
   return 'unpaid';
 }
 
-/** Recompute and store paymentStatus for one booking or entry inside the caller's transaction; the only writer of that field. */
+/**
+ * paymentStatus of one booking or entry as of the caller's transaction. The field is no longer stored:
+ * every read derives it from payments and refunds (src/data/specs/money.js uses this same rule).
+ */
 export async function syncPaymentStatus(models, target, session) {
   const field = target.bookingId ? 'bookingId' : 'registrationId';
   const key = target[field];
@@ -27,10 +30,7 @@ export async function syncPaymentStatus(models, target, session) {
     models.payments.find({ [field]: key }).select('amount status').session(session ?? null).lean(),
     models.refunds.find({ [field]: key, status: { $in: ['processed', 'refunded'] } }).select('amount refundedAmount status').session(session ?? null).lean(),
   ]);
-  const status = derivePaymentStatus(payments, refunds, { entry: field === 'registrationId' });
-  const model = field === 'bookingId' ? models.bookings : models.tournament_registrations;
-  await model.updateOne({ _id: key }, { $set: { paymentStatus: status } }, { session });
-  return status;
+  return derivePaymentStatus(payments, refunds, { entry: field === 'registrationId' });
 }
 
 async function sumRefunds(models, paymentId, session, excludeId) {

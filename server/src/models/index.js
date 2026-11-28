@@ -1,5 +1,8 @@
 import mongoose from 'mongoose';
 import databaseSchema from '../../../db/dbschema.js';
+import { shapes } from '../data/shapes.js';
+import { specs } from '../data/specs/index.js';
+import { VirtualCollection, WORKSPACE } from '../data/virtual-collection.js';
 
 const { collections, indexes } = databaseSchema;
 
@@ -13,7 +16,7 @@ function fieldSchema(definition, required = false) {
   } else if (types.includes('objectId')) type = mongoose.Schema.Types.ObjectId;
   else if (types.includes('date')) type = Date;
   else if (types.includes('bool')) type = Boolean;
-  else if (types.some(value => ['double', 'int', 'decimal'].includes(value))) type = Number;
+  else if (types.some(value => ['double', 'int', 'long', 'decimal'].includes(value))) type = Number;
   else type = String;
   const options = { type, required };
   if (definition.enum) options.enum = definition.enum;
@@ -36,22 +39,38 @@ function objectSchema(definition) {
   ]));
 }
 
-/** Build every domain model directly from db/dbschema.js, avoiding a second schema copy. */
+// Documents save through this private slot (Model.prototype[Symbol('mongoose#Model#collection')]).
+const collectionSymbol = model => Object.getOwnPropertySymbols(model.prototype)
+  .find(symbol => symbol.description === 'mongoose#Model#collection');
+
+/**
+ * Build one Mongoose model per document shape (src/data/shapes.js). The models behave as before for every
+ * service, but each one reads and writes through a VirtualCollection that stores the shape across the
+ * normalized collections of db/dbschema.js. Nothing outside src/data touches those collections directly.
+ */
+const built = new WeakMap();
+
 export function createModels(connection) {
-  return Object.fromEntries(Object.entries(collections).map(([name, definition]) => {
+  if (built.has(connection)) return built.get(connection);
+  const layer = {
+    connection,
+    get db() { return connection.db; },
+    get client() { return connection.getClient(); },
+    models: null,
+  };
+  const models = Object.fromEntries(Object.entries(shapes).map(([name, definition]) => {
     const fields = objectSchema(definition);
     // Mongoose validates required paths before its save-time timestamp hook.
     for (const timestamp of ['createdAt', 'updatedAt']) {
       if (fields[timestamp]) fields[timestamp].default = Date.now;
     }
     const schema = new mongoose.Schema(fields, {
-      collection: name, strict: 'throw', versionKey: false, autoCreate: false,
+      collection: name, strict: 'throw', versionKey: false, autoCreate: false, autoIndex: false,
       timestamps: {
         createdAt: definition.properties.createdAt ? 'createdAt' : false,
         updatedAt: definition.properties.updatedAt ? 'updatedAt' : false,
       },
     });
-    for (const index of indexes.filter(index => index.collection === name)) schema.index(index.keys, index.options);
     if (name === 'users') {
       schema.path('passwordHash').select(false);
       schema.path('adminPin').select(false);
@@ -61,11 +80,24 @@ export function createModels(connection) {
       schema.path('profile.duplicateFlag').default(false);
       schema.path('profile.verificationStatus').default('none');
     }
-    return [name, connection.model(name, schema)];
+    const model = connection.model(name, schema);
+    const virtual = new VirtualCollection(specs[name], layer);
+    model.collection = virtual;
+    model.$__collection = virtual;
+    model.prototype.collection = virtual;
+    model.prototype.$collection = virtual;
+    const slot = collectionSymbol(model);
+    // shortcut: relies on a Mongoose 8 internal (pinned in package.json); recheck it when upgrading Mongoose.
+    if (!slot) throw new Error('Unsupported Mongoose version: document collection slot not found');
+    model.prototype[slot] = virtual;
+    return [name, model];
   }));
+  layer.models = models;
+  built.set(connection, models);
+  return models;
 }
 
-/** Apply validators and indexes without deleting any documents. Requires DB administration privileges. */
+/** Apply validators and indexes of the normalized schema without deleting any documents. Requires DB administration privileges. */
 export async function setupDatabase(connection) {
   const existing = new Set((await connection.db.listCollections().toArray()).map(item => item.name));
   for (const [name, definition] of Object.entries(collections)) {
@@ -76,19 +108,8 @@ export async function setupDatabase(connection) {
     if (existing.has(name)) await connection.db.command({ collMod: name, ...options });
     else await connection.db.createCollection(name, options);
   }
-  const blockCollection = connection.db.collection('court_blocks');
-  const previousIndex = (await blockCollection.indexes()).find(i => i.name === 'matchId_1' && !i.sparse);
-  if (previousIndex) await blockCollection.dropIndex(previousIndex.name);
-  // providerReference uniqueness used to cover failed proofs, blocking a repay with the
-  // same reference. The new partial index ignores failed proofs; drop the legacy one first.
-  const paymentIndexes = await connection.db.collection('payments').indexes().catch(() => []);
-  const legacyReference = paymentIndexes.find(i => i.name === 'providerReference_1' && !i.partialFilterExpression);
-  if (legacyReference) await connection.db.collection('payments').dropIndex('providerReference_1');
-  // Court-day uniqueness used to cover every assignment. Pool invites carry no court or
-  // day, so the unique index is now partial; drop the legacy full one first.
-  const umpireIndexes = await connection.db.collection('umpire_assignments').indexes().catch(() => []);
-  const legacyUmpire = umpireIndexes.find(i => i.name === 'tournamentCourtId_1_day_1' && (i.unique || !i.partialFilterExpression));
-  if (legacyUmpire) await connection.db.collection('umpire_assignments').dropIndex('tournamentCourtId_1_day_1');
+  // Writes rebuild documents here inside their transaction; collections cannot be created inside one.
+  if (!existing.has(WORKSPACE)) await connection.db.createCollection(WORKSPACE);
   for (const { collection, keys, options } of indexes) {
     await connection.db.collection(collection).createIndex(keys, options);
   }

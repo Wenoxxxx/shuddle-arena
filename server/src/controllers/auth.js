@@ -144,7 +144,7 @@ export async function createAuthController(models, config) {
       res.status(201).json({ data: await identity(user, models) });
     },
     postLogin: async (req, res) => {
-      const user = await models.users.findOne({ email: req.input.email, managed: { $ne: true } }).select('+passwordHash');
+      const user = await models.users.findOne({ email: req.input.email }).select('+passwordHash');
       const valid = await bcrypt.compare(req.input.password, user?.passwordHash ?? dummyHash);
       if (!valid || user?.status !== 'active') fail(401, 'UNAUTHENTICATED', 'Invalid credentials');
       await rotateSession(req, user._id);

@@ -79,8 +79,9 @@ describe('staff reports', () => {
     const open = await models.tournaments.create({ ...base, name: 'Open Cup', status: 'open' });
     const draft = await models.tournaments.create({ ...base, name: 'Secret Draft', status: 'draft' });
     for (const item of [open, draft]) await models.tournament_organizers.create({ tournamentId: item._id, userId: organizer.user._id, role: 'main', status: 'active' });
+    const category = await models.tournament_categories.create({ tournamentId: open._id, type: 'singles', gender: 'mens', entryFee: 0, slotLimit: 8, format: 'single_elimination' });
     for (const status of ['active', 'withdrawn']) {
-      await models.tournament_registrations.create({ tournamentId: open._id, playerIds: [player.user._id], registeredBy: player.user._id, status, paymentStatus: 'paid' });
+      await models.tournament_registrations.create({ tournamentId: open._id, categoryId: category._id, playerIds: [player.user._id], registeredBy: player.user._id, status, paymentStatus: 'paid' });
     }
     const startAt = new Date('2026-05-01T02:00:00Z');
     for (const status of ['completed', 'cancelled']) {

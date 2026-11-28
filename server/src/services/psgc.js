@@ -73,3 +73,46 @@ export function normalizeAddress(input) {
     barangayCode, barangayName: barangay.brgyName,
   };
 }
+
+const regionRow = code => regionsByCode.has(code) ? ['regions', { _id: code, name: regionsByCode.get(code).regionName }] : null;
+// A few PSGC cities (Isabela City, Pateros, the Special Geographic Area) carry a province code with no
+// province row; they get a stand-in row so every city keeps a province.
+const STAND_IN_PROVINCE_NAMES = { 999: 'Special Geographic Area' };
+const standInProvinces = new Map();
+for (const city of muncities) {
+  if (!provincesByCode.has(city.provCode) && !standInProvinces.has(city.provCode)) {
+    standInProvinces.set(city.provCode, { _id: city.provCode, name: STAND_IN_PROVINCE_NAMES[city.provCode] ?? city.munCityName, regionCode: city.regCode });
+  }
+}
+const provinceRow = code => provincesByCode.has(code)
+  ? ['provinces', { _id: code, name: provincesByCode.get(code).provName, regionCode: provincesByCode.get(code).regCode }]
+  : standInProvinces.has(code) ? ['provinces', standInProvinces.get(code)] : null;
+
+/** Lookup rows (region, province, city) for a PSGC city or municipality code, parents first; null if unknown. */
+export function cityChain(cityCode) {
+  const city = muncitiesByCode.get(String(cityCode ?? ''));
+  if (!city) return null;
+  return [
+    regionRow(city.regCode), provinceRow(city.provCode),
+    ['cities', { _id: city.munCityCode, name: city.munCityName, provinceCode: city.provCode }],
+  ].filter(Boolean);
+}
+
+/** Lookup rows for a PSGC barangay code and every place above it, parents first; null if unknown. */
+export function placeChain(barangayCode) {
+  const barangay = barangaysByCode.get(String(barangayCode ?? ''));
+  if (!barangay) return null;
+  return [
+    ...(cityChain(barangay.munCityCode) ?? []),
+    ['barangays', { _id: barangay.brgyCode, name: barangay.brgyName, cityCode: barangay.munCityCode }],
+  ];
+}
+
+/** Every PSGC place as [collection, row] pairs, parents before children (seed script). */
+export function* allPlaces() {
+  for (const region of regions) yield ['regions', { _id: region.regCode, name: region.regionName }];
+  for (const province of provinces) if (province.provCode) yield provinceRow(province.provCode);
+  for (const province of standInProvinces.values()) yield ['provinces', province];
+  for (const city of muncities) yield ['cities', { _id: city.munCityCode, name: city.munCityName, provinceCode: city.provCode }];
+  for (const barangay of barangays) yield ['barangays', { _id: barangay.brgyCode, name: barangay.brgyName, cityCode: barangay.munCityCode }];
+}

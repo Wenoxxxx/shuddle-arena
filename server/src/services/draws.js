@@ -1,3 +1,4 @@
+import { entryLabel } from './match-labels.js';
 import { normalizeTeamKey } from './teams.js';
 import { entryDisplayParts } from './entries.js';
 import { randomInt } from 'node:crypto';
@@ -46,10 +47,7 @@ function shuffled(values, randomInteger = randomInt) {
   return result;
 }
 
-function sideLabel(entry) {
-  if (!entry) return 'TBD';
-  return `${entry.name}${entry.team !== 'None' ? ` · ${entry.team}` : ''}`;
-}
+const sideLabel = entryLabel;
 
 /** Group-stage qualifier placeholder fields, e.g. "Bracket A - Top 1" feeding a knockout side. */
 function sourceFields(entry, side) {

@@ -1,8 +1,8 @@
-// Merge two spellings of the same team: repoint entries and profiles to the kept
-// spelling. Dry run by default; applies only with --confirm. Writes an audit entry.
+// Choose the stored spelling of a team. Spellings that share a normalized key are one teams row
+// (teams.teamKey is unique), so merging two spellings sets that row's name; every profile, entry and
+// guest on the team then shows it. Dry run by default; applies only with --confirm. Writes an audit entry.
 // Usage: npm run teams:merge -- --keep "Smash Club" --remove "smash club" [--confirm]
 import { pathToFileURL } from 'node:url';
-import mongoose from 'mongoose';
 import { normalizeTeamKey } from '../src/services/teams.js';
 
 function arg(name) {
@@ -26,41 +26,28 @@ async function main() {
   const connection = await connectDatabase(config.MONGODB_URI);
   try {
     const db = connection.db;
-    const [profileMatches, entryMatches] = await Promise.all([
-      db.collection('users').countDocuments({ 'profile.teamKey': removeKey }),
-      db.collection('tournament_registrations').countDocuments({ teamKey: removeKey }),
-    ]);
-    const plan = { keep: keep.trim(), remove: remove.trim(), key: keepKey, profileMatches, entryMatches, mode: confirm ? 'apply' : 'dry-run' };
-    if (!confirm) {
+    const team = await db.collection('teams').findOne({ teamKey: keepKey });
+    const [profileMatches, entryMatches] = team ? await Promise.all([
+      db.collection('player_profiles').countDocuments({ teamId: team._id }),
+      db.collection('tournament_registrations').countDocuments({ teamId: team._id }),
+    ]) : [0, 0];
+    const plan = {
+      keep: keep.trim(), remove: remove.trim(), key: keepKey, stored: team?.name ?? null,
+      profileMatches, entryMatches, mode: confirm ? 'apply' : 'dry-run',
+    };
+    if (!confirm || !team) {
       console.log(JSON.stringify(plan, null, 2));
-      console.log('\nDry run only. Re-run with --confirm to repoint entries and profiles.');
+      if (!confirm) console.log('\nDry run only. Re-run with --confirm to store the kept spelling.');
       return;
     }
     const session = connection.getClient().startSession();
     try {
       await session.withTransaction(async () => {
-        if (profileMatches) {
-          await db.collection('users').updateMany(
-            { 'profile.teamKey': removeKey },
-            { $set: { 'profile.team': keep.trim(), 'profile.teamKey': keepKey } },
-            { session },
-          );
-        }
-        if (entryMatches) {
-          await db.collection('tournament_registrations').updateMany(
-            { teamKey: removeKey },
-            { $set: { teamName: keep.trim(), teamKey: keepKey } },
-            { session },
-          );
-        }
+        await db.collection('teams').updateOne({ _id: team._id }, { $set: { name: keep.trim() } }, { session });
         await db.collection('admin_audit').insertOne({
-          actorId: null,
-          targetId: new mongoose.Types.ObjectId(),
-          targetType: 'team',
-          action: 'team_merged',
-          reason: `Merged "${remove.trim()}" into "${keep.trim()}" (key ${keepKey}): ${profileMatches} profiles, ${entryMatches} entries repointed`,
-          before: JSON.stringify({ remove: remove.trim(), key: removeKey }),
-          after: JSON.stringify({ keep: keep.trim(), key: keepKey }),
+          actorId: null, targetId: team._id, targetType: 'team', action: 'team_merged',
+          reason: `Merged "${remove.trim()}" into "${keep.trim()}" (key ${keepKey}): ${profileMatches} profiles, ${entryMatches} entries use it`,
+          before: JSON.stringify({ name: team.name, key: keepKey }), after: JSON.stringify({ name: keep.trim(), key: keepKey }),
           createdAt: new Date(),
         }, { session });
       });

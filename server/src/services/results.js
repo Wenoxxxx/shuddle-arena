@@ -1,3 +1,4 @@
+import { entryLabel } from './match-labels.js';
 import { entryDisplayParts } from './entries.js';
 import { runGuestRetentionJobs } from './guest-documents.js';
 import { stageRules } from './category-formats.js';
@@ -78,10 +79,7 @@ export function gameNumbers(knockout) {
   return numbers;
 }
 
-function sideLabel(entry) {
-  if (!entry) return 'TBD';
-  return `${entry.name}${entry.team && entry.team !== 'None' ? ` · ${entry.team}` : ''}`;
-}
+const sideLabel = entryLabel;
 
 /**
  * Pure planner. Given the stored state of one category, compute what the stored state

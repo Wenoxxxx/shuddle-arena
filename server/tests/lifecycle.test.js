@@ -171,14 +171,20 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
       const player = await account(`test-data-woman-${index + 1}@example.test`, `Woman${index + 1}`);
       women.push(await readyProfile(player, { firstName: `Woman${index + 1}`, sex: 'female', team: `TEST W${index + 1}` }));
     }
-    await models.tournament_categories.create({
-      tournamentId: previous._id, type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 16, format: 'single_elimination',
-      drawStatus: 'locked', results: {
-        completedAt: new Date(now - 399 * DAY), source: 'knockout',
-        championRegistrationId: new mongoose.Types.ObjectId(), championPlayerIds: [men[5].user._id],
-        championName: 'Man6 TEST DATA', championTeam: 'TEST Clear', thirdRegistrationIds: [], thirdNames: [], placementOrder: [],
-      },
+    const previousMens = await models.tournament_categories.create({
+      tournamentId: previous._id, type: 'singles', gender: 'mens', entryFee: 500, slotLimit: 16, format: 'single_elimination', drawStatus: 'locked',
     });
+    // Placements name a real entry; the champion's players and name are read through it.
+    const previousChampion = await models.tournament_registrations.create({
+      tournamentId: previous._id, categoryId: previousMens._id, playerIds: [men[5].user._id], registeredBy: men[5].user._id,
+      status: 'active', amount: 500, teamName: 'TEST Clear', createdAt: new Date(now - 420 * DAY),
+    });
+    await models.tournament_categories.updateOne({ _id: previousMens._id }, { $set: { results: {
+      completedAt: new Date(now - 399 * DAY), source: 'knockout',
+      championRegistrationId: previousChampion._id, championPlayerIds: [men[5].user._id],
+      championName: 'Man6 TEST DATA', championTeam: 'TEST Clear', thirdRegistrationIds: [], thirdNames: [],
+      placementOrder: [{ rank: 1, registrationId: previousChampion._id }],
+    } } });
 
     // ── Tournament setup, edition link, scoring settings, publish ──
     const tournamentId = await createTournament(manager, 'City Open 2026', now);
@@ -282,7 +288,10 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     await umpires.accept(umpire.user, invite.assignment.id);
     await umpires.unlock(umpire.user, { assignmentId: invite.assignment.id, name: 'Umpire TEST DATA', code: invite.code });
     const assignmentId = invite.assignment.id;
+    // Only the umpire the organizer designated for a match may score it.
+    const designate = matchId => models.matches.updateOne({ _id: matchId }, { $set: { designatedUmpireAssignmentId: assignmentId } });
     async function recordResult(matchId,winnerId,loserPoints,path='result',extra={},expectedStatus=200) {
+      await designate(matchId);
       const match=await models.matches.findById(matchId).lean();
       clock=match.scheduledAt ?? clock;
       const game=String(match.entryA)===String(winnerId) ? {a:21,b:loserPoints} : {a:loserPoints,b:21};
@@ -299,6 +308,7 @@ describe('tournament lifecycle (TEST DATA, in-memory database only)', () => {
     await manager.agent.post(`/api/organizer/matches/${mens._id}/result`).send({}).expect(404);
     await manager.agent.patch(`/api/organizer/matches/${mens._id}/correction`).send({}).expect(404);
     const scoreByUmpire = async (matchId, winnerId, loserPoints) => {
+      await designate(matchId);
       let match = await models.matches.findById(matchId).lean();
       clock = match.scheduledAt;
       match = (await umpires.startMatch(umpire.user, assignmentId, matchId, match.scoreSequence ?? 0)).match;

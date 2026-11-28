@@ -13,8 +13,9 @@ export async function assignedResultFixture(models, connection, tournament) {
     day:manilaDayKey(at),playerId:user._id,invitedBy:tournament.organizerId,status:'active',unlockedAt:at,
     codeHash:'test-hash',codeSalt:'test-salt',wrongAttempts:0,codeExpiresAt:new Date(+at+86400000) });
   const service=createUmpiresService(models,connection,{now:()=>at});
+  // Only the umpire the organizer designated for a match may score it.
   return async (matchId,input,options) => {
-    await models.matches.updateOne({_id:matchId},{$set:{courtId:court._id,scheduledAt:at,scheduledEndAt:new Date(+at+1800000)}});
+    await models.matches.updateOne({_id:matchId},{$set:{courtId:court._id,scheduledAt:at,scheduledEndAt:new Date(+at+1800000),designatedUmpireAssignmentId:assignment._id}});
     return service.umpireResult(user,matchId,{...input,assignmentId:assignment._id},options);
   };
 }
