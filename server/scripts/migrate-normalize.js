@@ -24,7 +24,10 @@ import { shapes } from '../src/data/shapes.js';
 
 const INTEGRATION_KEYS = shapes.integration_settings.properties.key.enum;
 
-const BATCH = 500;
+// Records per transaction (brief: 500). A remote target needs fewer: every record costs several round trips,
+// and a transaction must finish within MongoDB's 60-second limit. Override with --batch <n>.
+const batchArgument = process.argv.indexOf('--batch');
+const BATCH = batchArgument > 0 ? Math.max(1, Number(process.argv[batchArgument + 1]) || 500) : 500;
 const BUCKETS = ['player_documents', 'guest_documents', 'recovery_ids', 'profile_pictures', 'tournament_media', 'payment_proofs', 'refund_proofs'];
 // Parents before the records that point at them; payments after entries so jersey sizes reach entry players.
 const ORDER = [
@@ -372,7 +375,7 @@ async function main() {
   const targetUri = argument('--target');
   const apply = process.argv.includes('--apply');
   if (!sourceUri || !targetUri || apply === process.argv.includes('--dry-run')) {
-    throw new Error('Usage: migrate-normalize --source <uri> --target <uri> (--dry-run | --apply) [--report file.json] [--skip-sessions]');
+    throw new Error('Usage: migrate-normalize --source <uri> --target <uri> (--dry-run | --apply) [--report file.json] [--skip-sessions] [--batch n]');
   }
   if (sourceUri === targetUri) throw new Error('The target must be a different database: the source is the rollback');
   if (apply && !isLocalMongoUri(targetUri) && !process.argv.includes('--allow-remote-target')) {
