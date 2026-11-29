@@ -227,6 +227,14 @@ describe('history, reports, exports, audit and editions', () => {
       '/api/tournaments/000000000000000000000001/audit',
     ]) await request(app).get(path).expect(401);
   });
+  it('uses the documented pagination range for history and organizer registrations', async () => {
+    const { agent } = await account('Manager', ['player', 'tournament_organizer']);
+    for (const path of ['/api/history/tournaments', '/api/organizer/registrations']) {
+      await agent.get(path).expect(200).expect(res => assert.equal(res.body.meta.limit, 20));
+      await agent.get(path).query({ limit: 100 }).expect(200).expect(res => assert.equal(res.body.meta.limit, 100));
+      await agent.get(path).query({ limit: 101 }).expect(400);
+    }
+  });
 
   it('caps court-code attempts per IP before authentication', async () => {
     for (let attempt = 0; attempt < 20; attempt += 1) {

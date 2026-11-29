@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { respectLock } from '../middleware/edit-lock.js';
 import multer from 'multer';
+import { singleUpload } from '../middleware/single-upload.js';
 import { roles } from '../middleware/require-role.js';
 import { ApiError } from '../utils/http.js';
 import { ALLOWED_DOCUMENT_MIMES } from '../services/documents.js';
@@ -23,7 +24,7 @@ export function tournamentPaymentRouter(models, connection, config, auth) {
 
   // Players: payment details and submission (submitter only; partners are read-only)
   router.get('/entries/:id/payment', auth, roles('player'), controller.getEntryPayment);
-  router.post('/entries/:id/payment', auth, roles('player'), upload.single('proof'), controller.postEntryPayment);
+  router.post('/entries/:id/payment', auth, roles('player'), singleUpload(upload, 'proof'), controller.postEntryPayment);
 
   // Managers: Payments page, review, decision, and audited proof links
   router.get('/organizer/payments', auth, roles('tournament_organizer'), controller.listOrganizerPayments);

@@ -564,6 +564,9 @@ describe('HTTP and authentication', () => {
     await assert.rejects(connection.db.collection('users').insertOne({ email: 'invalid@example.com' }), error => error.code === 121);
     await request(app).get('/api/health').expect(200);
     await request(app).get('/api/missing').expect(404);
+    await request(app).get('/api/admin/missing').expect(404, { error: { code: 'NOT_FOUND', message: 'Endpoint not found' } });
+    await request(app).get('/api/admin/users').expect(401);
+    await request(app).post('/api/bookings').type('text').send('invalid').expect(415).expect('Cache-Control', 'no-store');
   });
   it('requires sign-in for match listings', async () => {
     await request(app).get('/api/matches').expect(401);
@@ -692,7 +695,7 @@ describe('HTTP and authentication', () => {
       globalThis.fetch = originalFetch;
     }
   });
-  it('lets a first-time Google sign-in choose a role without repeating OAuth', async () => {
+  it('requires explicit sign-up before a new Google identity can create an account', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async url => String(url).includes('/token')
       ? Response.json({ access_token: 'verified-google-token' })
@@ -703,11 +706,17 @@ describe('HTTP and authentication', () => {
       const start = await agent.get('/api/auth/google').expect(302);
       const state = new URL(start.headers.location).searchParams.get('state');
       await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302)
+        .expect('Location', 'http://localhost:5173/auth/login?error=google_account_missing');
+      await agent.get('/api/auth/google/pending').expect(200).expect(res => assert.equal(res.body.data, null));
+      await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(400);
+      const signup = await agent.get('/api/auth/google?role=player').expect(302);
+      const signupState = new URL(signup.headers.location).searchParams.get('state');
+      await agent.get(`/api/auth/google/callback?code=auth-code&state=${signupState}`).expect(302)
         .expect('Location', 'http://localhost:5173/auth/signup?google=complete');
       assert.equal(await models.users.countDocuments({ email: 'new-google@example.com' }), 0);
       await agent.get('/api/auth/me').expect(401);
       const pending = await agent.get('/api/auth/google/pending').expect(200);
-      assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: null, codeRequired: false });
+      assert.deepEqual(pending.body.data, { email: 'new-google@example.com', role: 'player', codeRequired: false });
       await agent.post('/api/auth/google/complete').send({ role: 'superadmin', password: 'GooglePassword123!' }).expect(400);
       const created = await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!', suffix: 'V' }).expect(201);
       assert.equal(created.body.data.profile.suffix, 'V');
@@ -1068,6 +1077,9 @@ describe('HTTP and authentication', () => {
     const admin = await account(['superadmin']);
     const player = await request(app).get('/api/auth/leaflet').expect(200);
     assert.deepEqual(player.body.data, { enabled: true, latitude: null, longitude: null });
+    const withDefaults = await createApp({ connection, models, config: { ...config, COURT_LAT: 0, COURT_LNG: 125 } });
+    await request(withDefaults).get('/api/auth/leaflet').expect(200)
+      .expect(res => assert.deepEqual(res.body.data, { enabled: true, latitude: 0, longitude: 125 }));
     await confirmedPatch(admin.agent, '/api/auth/integrations/leaflet', { latitude: 200, longitude: 0 }, 400);
     await confirmedPatch(admin.agent, '/api/auth/integrations/leaflet', { latitude: 8.1575, longitude: 125.1278 });
     const stored = await models.integration_settings.findOne({ key: 'leaflet' }).lean();
@@ -1170,7 +1182,7 @@ describe('HTTP and authentication', () => {
     await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: null, fromEmail: null });
     await request(app).post('/api/auth/forgot-password').send({ email: user.email }).expect(503);
   });
-  it('rejects fake, mismatched or incomplete credentials and resets every override to the server defaults', async () => {
+  it('rejects fake, mismatched or incomplete credentials', async () => {
     const admin = await account(['superadmin']);
     const rejected = async (path, body, code = 'INVALID_CREDENTIALS') => {
       const response = await confirmedPatch(admin.agent, path, body, 422);
@@ -1186,8 +1198,10 @@ describe('HTTP and authentication', () => {
     await rejected('/api/auth/integrations/resend', { apiKey: 'xkeysib-real', fromEmail: 'stranger@unverified.example' });
     await rejected('/api/auth/integrations/resend', { apiKey: 'xkeysib-real' }, 'INCOMPLETE_CREDENTIALS');
     assert.equal(await models.integration_settings.countDocuments({ key: { $in: ['google_auth', 'recaptcha', 'resend'] } }), 0);
+  });
 
-    // A new key replaces the saved one; a changed half is checked against the saved other half.
+  it('checks changed credentials against saved values and resets overrides to the server defaults', async () => {
+    const admin = await account(['superadmin']);
     await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 'xkeysib-first', fromEmail: 'custom@example.com' });
     await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { apiKey: 'xkeysib-second' });
     await confirmedPatch(admin.agent, '/api/auth/integrations/resend', { fromEmail: 'news@verified.example' });
@@ -1255,6 +1269,23 @@ describe('HTTP and authentication', () => {
     await agent.get('/api/health').expect(429);
     await agent.post('/api/courts/auto-number').send({}).expect(201);
     await request(app).post('/api/auth/login').send({ email: user.email, password: 'test-password-123' }).expect(200);
+  });
+  it('validates integration fields before requiring confirmation for a change', async () => {
+    const { agent } = await account(['superadmin']);
+    await agent.patch('/api/auth/integrations/drive').send({ apiKey: 'unsupported' })
+      .expect(400, { error: { code: 'VALIDATION_ERROR', message: 'This integration has no credentials to configure.' } });
+    await agent.patch('/api/auth/integrations/recaptcha').send({ verificationToken: 'token' })
+      .expect(400).expect(res => assert.equal(res.body.error.code, 'VALIDATION_ERROR'));
+    await agent.patch('/api/auth/integrations/drive').send({ enabled: false })
+      .expect(403).expect(res => assert.equal(res.body.error.code, 'CONFIRMATION_REQUIRED'));
+  });
+  it('returns the integration error for unknown keys and shares the documented request limit', async () => {
+    const { agent } = await account(['superadmin']);
+    await agent.patch('/api/auth/integrations/missing').send({ enabled: true })
+      .expect(404, { error: { code: 'NOT_FOUND', message: 'Unknown integration.' } });
+    for (let i = 1; i < 30; i++) await agent.get('/api/auth/integrations/history').expect(200);
+    await agent.get('/api/auth/integrations/status').expect(429).expect('Cache-Control', 'no-store');
+    await agent.get('/api/auth/me').expect(200);
   });
   it('rejects injection, cross-origin writes, malformed JSON, unsupported media and auth bursts', async () => {
     await request(app).post('/api/auth/login').send({ email: { $ne: '' }, password: 'password123' }).expect(400);
@@ -2146,8 +2177,11 @@ describe('tournament module — slice 1', () => {
     const created = (await agent.post('/api/tournaments').send(minTournament).expect(201)).body.data;
     const png = await sharp({ create: { width: 64, height: 32, channels: 3, background: 'blue' } }).png().toBuffer();
     const poster = await agent.post(`/api/tournaments/${created._id}/poster`)
-      .attach('poster', png, { filename: 'poster.png', contentType: 'image/png' }).expect(201);
+      .attach('file', png, { filename: 'poster.png', contentType: 'image/png' }).expect(201);
     assert.equal(poster.body.data.posterUrl, `/api/tournaments/${created._id}/poster/content`);
+    await agent.post(`/api/tournaments/${created._id}/poster`)
+      .attach('file', png, 'first.png').attach('poster', png, 'second.png')
+      .expect(400, { error: { code: 'VALIDATION_ERROR', message: 'Upload one file under the "file" field' } });
     const served = await agent.get(`/api/tournaments/${created._id}/poster/content`).expect(200);
     assert.equal(served.headers['content-type'], 'image/png');
     assert.ok(Buffer.compare(served.body, png) === 0);
@@ -2835,7 +2869,7 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
       .jpeg().withExif({ IFD0: { Artist: 'Private Artist' }, IFD3: { GPSLatitudeRef: 'N' } }).toBuffer();
     assert.ok((await sharp(picture).metadata()).exif);
     assert.equal((await player.agent.get(base + '/url').expect(200)).body.data, null);
-    await player.agent.post(base).attach('file', picture, 'private.jpg').expect(204);
+    await player.agent.post(base).attach('file', picture, 'private.jpg').expect(200, { data: { hasPicture: true } });
     const own = (await player.agent.get(base + '/url?size=full').expect(200)).body.data;
     assert.ok(new Date(own.expiresAt) - Date.now() <= 300000);
     const storedPicture = await models.users.findById(player.user._id).select('+profilePicture').lean();
@@ -2875,7 +2909,7 @@ describe('tournament module — slice 3 (review, documents, cancellation)', () =
     assert.doesNotMatch(JSON.stringify(results.body), /profilePicture|pictureUrl|avatarUrl|\/content\?|private\.jpg/i);
     await models.tournament_organizers.updateOne({ tournamentId: tournament._id, userId: organizer.user._id }, { $set: { status: 'revoked' } });
     await organizer.agent.get('/api' + link).expect(403);
-    await player.agent.delete(base).send({}).expect(204);
+    await player.agent.delete(base).send({}).expect(200, { data: { hasPicture: false } });
     await player.agent.get('/api' + own.path).expect(403);
   });
 

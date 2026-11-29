@@ -205,7 +205,7 @@ Success Response
 
 > _Screenshot to follow._
 
-The success response returns a 200 OK status code with `{ "data": { "enabled": true, "latitude": 8.15, "longitude": 125.12 } }`. When the map is disabled, or no custom location is saved, `latitude` and `longitude` are `null` and each map centers on its own court.
+The endpoint returns 200 OK with the saved coordinates, for example `{ "data": { "enabled": true, "latitude": 8.15, "longitude": 125.12 } }`. Each unset coordinate falls back to its server environment value (`COURT_LAT` or `COURT_LNG`), or to `null` when that value is empty. Disabling the map returns `null` for both coordinates.
 
 ---
 
@@ -555,7 +555,8 @@ Success Response
 
 > _Screenshot to follow._
 
-An existing active user is given a new session and redirected to their role's dashboard, for example `/player/dashboard`. A new Google user is redirected to `/auth/signup?google=complete` to finish signing up (2.1.1.14 to 2.1.1.17). These errors redirect back to the login or sign-up page:
+An existing active Google-linked user who starts from login gets a new session and goes to their role's dashboard. A new Google user who starts from sign-up goes to `/auth/signup?google=complete` to finish registering (2.1.1.14 to 2.1.1.17). Errors redirect back to the starting page.
+- `google_account_missing`: the user started from login and no matching account was found
 - `google_failed`: a wrong state, a cancelled sign-in, an unverified Google email, or an inactive account
 - `google_account_exists`: the email is already registered with a password
 - `google_signup_exists`: the user tried to sign up, but the account already exists

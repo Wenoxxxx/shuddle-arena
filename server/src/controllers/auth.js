@@ -71,6 +71,7 @@ export async function createAuthController(models, config) {
         if (!user) {
           const existing = await models.users.findOne({ email: profile.email.toLowerCase() });
           if (existing) return redirectError('google_account_exists');
+          if (!role) return redirectError('google_account_missing');
           req.session.pendingGoogle = {
             sub: profile.sub, email: profile.email.toLowerCase(), role,
             firstName: profile.given_name || String(profile.name || '').trim().split(/\s+/)[0] || 'Google',

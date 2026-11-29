@@ -50,6 +50,7 @@ describe('deleted accounts in other roles\' views', () => {
     await models.bookings.insertMany([
       booking(court._id, gone.user._id, 'completed', -2), booking(court._id, kept.user._id, 'completed', -3),
     ]);
+    await models.users.updateOne({ _id: gone.user._id }, { $set: { 'profile.verificationStatus': 'verified' } });
     await gone.agent.post('/api/organizer-requests').send({ message: 'I run a club ladder.' }).expect(201);
     const second = await account(['staff'], 'Second');
     await models.users.updateOne({ _id: second.user._id }, { $set: { staff: { status: 'active', joinedAt: new Date() }, status: 'deleted' } });

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { id } from './common.js';
 
 const revision = z.number().int().nonnegative();
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const date = z.iso.date();
 const time = z.string().regex(/^\d{2}:\d{2}$/);
 // Accept retired fields from older clients and save only the active settings.
 const scoring = z.object({

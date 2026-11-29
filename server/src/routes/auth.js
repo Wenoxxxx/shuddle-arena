@@ -26,6 +26,7 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   const verification = integrationConfirmation(models, config);
   const recaptcha = recaptchaGuard(models, config);
   const integrationLimit = limit(15 * 60000, 30);
+  router.use('/integrations', integrationLimit);
   // The email-code endpoints get their own bucket keyed by IP and address: a campus or
   // hosting proxy shares one IP, and one person's retries must not lock out everyone else.
   const codeRequestKey = req => `${ipKeyGenerator(req.ip)}:${String(req.body?.email || req.session?.pendingGoogle?.email || '').toLowerCase()}`;
@@ -111,9 +112,8 @@ export async function authRouter(models, config, requireAuth, authLimit) {
         longitude: { value: leaflet.longitude, overridden: leaflet.longitudeOverridden } },
     } });
   });
-  router.post('/integrations/request-otp', requireAuth, roles('superadmin'), integrationLimit,
+  router.post('/integrations/request-otp', requireAuth, roles('superadmin'),
     validate(z.object({ force: z.boolean().optional(), purpose: z.enum(Object.keys(CONFIRMATION_PURPOSES)).optional() }).strict()), verification.requestOtp);
-  // Leaflet has no .env default; clearing its coordinates lets each map centre on its own court.
   router.post('/integrations/reset-defaults', requireAuth, roles('superadmin'), validate(z.object({}).strict()),
     verification.requireResetApproval, async (req, res) => {
       const resettable = {
@@ -133,9 +133,9 @@ export async function authRouter(models, config, requireAuth, authLimit) {
       }
       res.json({ data: { reset } });
     });
-  router.post('/integrations/verify-otp', requireAuth, roles('superadmin'), integrationLimit,
+  router.post('/integrations/verify-otp', requireAuth, roles('superadmin'),
     validate(otpInput), verification.verifyOtp);
-  router.post('/integrations/verify-pin', requireAuth, roles('superadmin'), integrationLimit,
+  router.post('/integrations/verify-pin', requireAuth, roles('superadmin'),
     validate(confirmationInput), verification.verifyPin);
   router.get('/admin-pin', requireAuth, roles('superadmin'), verification.pinStatus);
   router.put('/admin-pin', requireAuth, roles('superadmin'), integrationLimit,
@@ -174,19 +174,27 @@ export async function authRouter(models, config, requireAuth, authLimit) {
     latitude: z.union([z.number().min(-90).max(90), z.null()]).optional(),
     longitude: z.union([z.number().min(-180).max(180), z.null()]).optional(),
     verificationToken: z.string().trim().max(4000).optional(),
-  }).strict().refine(value => Object.values(value).some(item => item !== undefined), 'Nothing to update');
+  }).strict().refine(value => Object.keys(value).some(name => name !== 'verificationToken'), 'Nothing to update');
   const credentialFields = {
     resend: { apiKey: 'resendApiKey', fromEmail: 'resendFromEmail' },
     recaptcha: { siteKey: 'recaptchaSiteKey', secretKey: 'recaptchaSecretKey' },
     leaflet: { latitude: 'leafletLatitude', longitude: 'leafletLongitude' },
   };
-  router.patch('/integrations/:key', requireAuth, roles('superadmin'), validate(integrationUpdate), verification.requireApproval, async (req, res) => {
+  router.patch('/integrations/:key', requireAuth, roles('superadmin'), (req, _res, next) => {
+    if (!Object.hasOwn(integrationCatalog, req.params.key)) fail(404, 'NOT_FOUND', 'Unknown integration.');
+    next();
+  }, validate(integrationUpdate), (req, _res, next) => {
+    const key = req.params.key;
+    const mapping = credentialFields[key] ?? {};
+    const unsupported = Object.keys(req.input).some(name => name !== 'enabled'
+      && !(name === 'verificationToken' && key === 'recaptcha') && !Object.hasOwn(mapping, name));
+    if (unsupported) fail(400, 'VALIDATION_ERROR', 'This integration has no credentials to configure.');
+    next();
+  }, verification.requireApproval, async (req, res) => {
     const key = req.params.key;
     const definition = integrationCatalog[key];
-    if (!definition || key === 'google') fail(404, 'NOT_FOUND', 'Unknown integration.');
     const mapping = credentialFields[key] ?? {};
-    const provided = ['apiKey', 'fromEmail', 'siteKey', 'secretKey', 'latitude', 'longitude'].filter(name => req.input[name] !== undefined);
-    if (provided.some(name => !mapping[name])) fail(400, 'VALIDATION_ERROR', 'This integration has no credentials to configure.');
+    const provided = Object.keys(mapping).filter(name => req.input[name] !== undefined);
     if (provided.length) {
       const fields = Object.fromEntries(provided.map(name => [mapping[name], req.input[name]]));
       await verifyChange(req, key, fields);

@@ -927,7 +927,7 @@ export function createTournamentsController(models, connection, config) {
     getOrganizerRegistrations: async (req, res) => {
       const query = z.object({
         page: z.coerce.number().int().min(1).max(100000).default(1),
-        limit: z.coerce.number().int().min(1).max(100).default(50),
+        limit: z.coerce.number().int().min(1).max(100).default(20),
         status: z.string().trim().max(40).optional(),
         tournamentId: id.optional(),
       }).parse(req.query);

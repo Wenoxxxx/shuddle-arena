@@ -3,6 +3,10 @@ import { z } from 'zod';
 
 const DEV_MONGODB_URI = 'mongodb://127.0.0.1:27018/shuddle_arena?replicaSet=rs0';
 const SECRET_PLACEHOLDER_PREFIX = 'replace-';
+const coordinate = limit => z.preprocess(
+  value => typeof value === 'string' && !value.trim() ? undefined : value,
+  z.coerce.number().min(-limit).max(limit).optional(),
+);
 
 /**
  * Validate startup configuration; invalid or insecure production values stop startup.
@@ -45,6 +49,8 @@ export function readConfig(env = process.env) {
     BREVO_FROM_EMAIL: z.string().default(''),
     RECAPTCHA_SITE_KEY: z.string().default(''),
     RECAPTCHA_SECRET_KEY: z.string().default(''),
+    COURT_LAT: coordinate(90),
+    COURT_LNG: coordinate(180),
     CONFIG_ENCRYPTION_KEY_HEX: z.string().default('').refine(
       value => value === '' || /^[0-9a-fA-F]{64}$/.test(value),
       'must be a 32-byte key encoded as 64 hexadecimal characters',

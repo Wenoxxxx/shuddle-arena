@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { respectLock } from '../middleware/edit-lock.js';
 import multer from 'multer';
+import { singleUpload } from '../middleware/single-upload.js';
 import { roles } from '../middleware/require-role.js';
 import { validate } from '../middleware/validate.js';
 import { ApiError } from '../utils/http.js';
@@ -47,7 +48,7 @@ export function withdrawalRouter(models, connection, config, auth) {
   // Managers: manual refunds queue with private proofs.
   router.get('/organizer/refunds', ...manager, query(refundListQuery), controller.refunds);
   router.get('/organizer/refunds/:refundId', ...manager, controller.refund);
-  router.patch('/organizer/refunds/:refundId', ...manager, respectLock(models, 'tournament_refund', 'refundId'), upload.single('proof'), controller.decideRefund);
+  router.patch('/organizer/refunds/:refundId', ...manager, respectLock(models, 'tournament_refund', 'refundId'), singleUpload(upload, 'proof'), controller.decideRefund);
   router.get('/organizer/refunds/:refundId/proof/url', ...manager, controller.refundProofUrl);
   router.get('/organizer/refunds/:refundId/proof/content', ...manager, controller.refundProofContent);
   return router;

@@ -32,12 +32,12 @@ const oversightInput = z.object({ status: z.enum(['active', 'inactive']), reason
 
 export function adminRouter(models, connection, config, auth) {
   const router = Router();
-  router.use(auth, roles('superadmin'));
+  const admin = [auth, roles('superadmin')];
   const recovery = createAdminRecoveryController(models, connection, config);
 
   // Accounts left soft-deleted by account recovery stay out of the directory.
-  router.get('/users', (req, res) => list(models.users, { status: { $ne: 'deleted' } }, req, res, '-passwordHash'));
-  router.get('/users/stats', async (_req, res) => {
+  router.get('/users', admin, (req, res) => list(models.users, { status: { $ne: 'deleted' } }, req, res, '-passwordHash'));
+  router.get('/users/stats', admin, async (_req, res) => {
     const live = { status: { $ne: 'deleted' } };
     const [total, owners, players, staff, organizers] = await Promise.all([
       models.users.countDocuments(live),
@@ -48,7 +48,7 @@ export function adminRouter(models, connection, config, auth) {
     ]);
     res.json({ data: { total, owners, players, staff, organizers } });
   });
-  router.patch('/users/:id', validate(accountUpdate), respectLock(models, 'user'), async (req, res) => {
+  router.patch('/users/:id', admin, validate(accountUpdate), respectLock(models, 'user'), async (req, res) => {
     const targetId = id.parse(req.params.id);
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot change your own account');
     const current = await models.users.findById(targetId).select('roles').lean();
@@ -85,7 +85,7 @@ export function adminRouter(models, connection, config, auth) {
       res.json({ data: updated });
     } finally { await session.endSession(); }
   });
-  router.delete('/users/:id', validate(z.object({ reason }).strict()), respectLock(models, 'user'), async (req, res) => {
+  router.delete('/users/:id', admin, validate(z.object({ reason }).strict()), respectLock(models, 'user'), async (req, res) => {
     const targetId = id.parse(req.params.id);
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot delete your own account');
     consumeApproval(req);
@@ -127,7 +127,7 @@ export function adminRouter(models, connection, config, auth) {
     } finally { await session.endSession(); }
   });
 
-  router.get('/audit', async (req, res) => {
+  router.get('/audit', admin, async (req, res) => {
     const { page, limit, actorRole } = z.object({
       page: z.coerce.number().int().min(1).max(100000).default(1),
       limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -157,34 +157,34 @@ export function adminRouter(models, connection, config, auth) {
       actorUser: usersById.get(String(record.actorId)) ?? null,
     })), meta: { page, limit, total } });
   });
-  router.get('/staff', async (_req, res) => {
+  router.get('/staff', admin, async (_req, res) => {
     const users = await models.users.find({ 'staff.status': { $in: LISTED_STAFF }, status: { $ne: 'deleted' } })
       .select('email status roles profile staff createdAt +passwordHash googleId').sort({ 'staff.joinedAt': -1, _id: -1 }).limit(100).lean();
     res.json({ data: users.map(user => ({ ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: awaitingSetup(user) })) });
   });
-  router.post('/staff/invite', validate(z.object({ email }).strict()), async (req, res) => {
+  router.post('/staff/invite', admin, validate(z.object({ email }).strict()), async (req, res) => {
     const user = await inviteByEmail(models, connection, config, req.user, req.input.email, 'staff');
     res.status(201).json({ data: { ...staffRow(user, { roles: user.roles, profile: user.profile }), awaitingSetup: true } });
   });
-  router.patch('/staff/:id/status', validate(oversightInput), respectLock(models, 'staff'), async (req, res) => {
+  router.patch('/staff/:id/status', admin, validate(oversightInput), respectLock(models, 'staff'), async (req, res) => {
     const user = await setOversightStatus(models, connection, req.user, id.parse(req.params.id), 'staff', req.input);
     res.json({ data: staffRow(user, { roles: user.roles, profile: user.profile }) });
   });
-  router.get('/owners', async (_req, res) => {
+  router.get('/owners', admin, async (_req, res) => {
     // shortcut: newest 100 owners only, as the staff list, add paging once the platform outgrows that
     const users = await models.users.find({ roles: 'court_owner', status: { $ne: 'deleted' } })
       .select('email status roles profile ownerInvite createdAt +passwordHash googleId').sort({ createdAt: -1, _id: -1 }).limit(100).lean();
     res.json({ data: users.map(user => ({ ...ownerRow(user), awaitingSetup: awaitingSetup(user, 'court_owner') })) });
   });
-  router.post('/owners/invite', validate(z.object({ email }).strict()), async (req, res) => {
+  router.post('/owners/invite', admin, validate(z.object({ email }).strict()), async (req, res) => {
     const user = await inviteByEmail(models, connection, config, req.user, req.input.email, 'court_owner');
     res.status(201).json({ data: { ...ownerRow(user), awaitingSetup: true } });
   });
-  router.patch('/owners/:id/status', validate(oversightInput), respectLock(models, 'user'), async (req, res) => {
+  router.patch('/owners/:id/status', admin, validate(oversightInput), respectLock(models, 'user'), async (req, res) => {
     const user = await setOversightStatus(models, connection, req.user, id.parse(req.params.id), 'court_owner', req.input);
     res.json({ data: ownerRow(user) });
   });
-  router.get('/tournaments', (req, res) => {
+  router.get('/tournaments', admin, (req, res) => {
     const { sport } = z.object({ sport: z.enum(SPORTS).optional() }).parse({ sport: req.query.sport });
     // Tournaments from before the sport field count as badminton, as sportOf does on the client.
     const filter = !sport ? {} : sport === 'badminton' ? { sport: { $in: ['badminton', null] } } : { sport };
@@ -195,7 +195,7 @@ export function adminRouter(models, connection, config, auth) {
     });
   });
 
-  router.get('/overview', async (_req, res) => {
+  router.get('/overview', admin, async (_req, res) => {
     const [users, courts, bookings, tournaments, paymentTotals, recent] = await Promise.all([
       models.users.countDocuments({ status: { $ne: 'deleted' } }), models.courts.countDocuments(),
       models.bookings.countDocuments(), models.tournaments.countDocuments(),
@@ -204,7 +204,7 @@ export function adminRouter(models, connection, config, auth) {
     ]);
     res.json({ data: { users, courts, bookings, tournaments, paymentTotals, recent } });
   });
-  router.get('/reports', async (req, res) => {
+  router.get('/reports', admin, async (req, res) => {
     const query = z.object({
       from: z.iso.date().optional(), to: z.iso.date().optional(),
       status: z.enum(['pending', 'paid', 'failed', 'refunded', 'partially_refunded']).optional(),
@@ -245,12 +245,12 @@ export function adminRouter(models, connection, config, auth) {
     res.json({ data: { bookings: bookings.length, paymentCount: payments.length, paidTotals: Object.entries(paidByCurrency).map(([currency, records]) => ({ currency, amount: records.reduce((sum, payment) => sum + payment.amount, 0) })), daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)) } });
   });
 
-  router.get('/recovery-requests', recovery.listRecoveryRequests);
-  router.post('/recovery-requests/:id/decision', validate(recoveryDecision), recovery.decideRecoveryRequest);
-  router.get('/recovery-requests/:id/id/url', recovery.recoveryIdUrl);
-  router.get('/recovery-requests/:id/id/content', recovery.recoveryIdContent);
-  router.get('/recovery-requests/:id/old-documents/:kind/url', recovery.oldDocumentUrl);
-  router.get('/recovery-requests/:id/old-documents/:docId/content', recovery.oldDocumentContent);
+  router.get('/recovery-requests', admin, recovery.listRecoveryRequests);
+  router.post('/recovery-requests/:id/decision', admin, validate(recoveryDecision), recovery.decideRecoveryRequest);
+  router.get('/recovery-requests/:id/id/url', admin, recovery.recoveryIdUrl);
+  router.get('/recovery-requests/:id/id/content', admin, recovery.recoveryIdContent);
+  router.get('/recovery-requests/:id/old-documents/:kind/url', admin, recovery.oldDocumentUrl);
+  router.get('/recovery-requests/:id/old-documents/:docId/content', admin, recovery.oldDocumentContent);
 
   return router;
 }

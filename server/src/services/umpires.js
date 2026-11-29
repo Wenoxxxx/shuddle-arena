@@ -715,7 +715,10 @@ export function createUmpiresService(models, connection, { now = () => new Date(
       if (!tournamentCourtId) return inviteToPool({ models, connection, user, tournament, playerId });
       const court = await models.tournament_courts.findOne({ _id: tournamentCourtId, tournamentId, status: 'active' }).lean();
       if (!court) fail(404, 'NOT_FOUND', 'Active tournament court not found');
-      if (!court.windows.some(window => manilaDayKey(window.startAt) === day)) fail(422, 'VALIDATION_ERROR', 'Court is not available on this Manila day');
+      const [dayStart, dayEnd] = dateRange(day);
+      if (!court.windows.some(window => window.startAt < dayEnd && window.endAt > dayStart)) {
+        fail(422, 'VALIDATION_ERROR', 'Court is not available on this Manila day');
+      }
       const eligibility = await getEligibility(models, tournament, court, playerId, day);
       if (eligibility.hardConflicts.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player has a match in progress or an overlapping match', eligibility);
       if (eligibility.remainingMatches.length) fail(409, 'UMPIRE_INELIGIBLE', 'Player still has unplayed matches', eligibility);
