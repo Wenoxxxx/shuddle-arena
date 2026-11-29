@@ -101,6 +101,10 @@ describe('pickleball final result entry', () => {
     }));
     assert.equal(saved.match.status, 'completed');
     assert.equal(saved.match.winnerSide, 0);
+    assert.equal(saved.status, 'completed');
+    assert.deepEqual(saved.score.sets.map(({ a, b }) => [a, b]), [[11, 7], [11, 9]]);
+    assert.equal(String(saved.winnerRegistrationId), String(first.entryA));
+    assert.equal(saved.resultEntry.refereeName, 'Ref Cruz');
     const stored = await reload(first._id);
     assert.equal(stored.status, 'completed');
     assert.ok(stored.completedAt instanceof Date);
@@ -245,9 +249,10 @@ describe('pickleball referee flow without live scoring', () => {
     const assignmentId = invitation.assignment.id;
     await umpires.accept(referee, assignmentId);
     const name = playerName(referee.profile);
-    const dashboard = await umpires.unlock(referee, { assignmentId, name, code: invitation.code });
     const match = await models.matches.findOne({ categoryId: ctx.category._id, entryA: { $ne: null }, entryB: { $ne: null } })
       .sort({ scheduledAt: 1 }).lean();
+    const designation = await umpires.assignMatch(ctx.manager, ctx.tournament._id, assignmentId, { matchId: match._id });
+    const dashboard = await umpires.unlock(referee, { assignmentId, name, code: designation.code });
     return { ...ctx, umpires, referee, assignmentId, dashboard, match };
   }
 

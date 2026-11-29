@@ -285,8 +285,8 @@ Profile pictures use a separate private GridFS bucket. All operations require a 
 
 | Method and path | Access and response |
 | --- | --- |
-| `POST /profile/pictures/:subjectId` | Account owner only. Send one multipart `file` (JPG, PNG or WebP, up to 5 MB). Creates or replaces the square portrait and thumbnail. Returns 204. |
-| `DELETE /profile/pictures/:subjectId` | Account owner only. Deletes both stored files and returns 204. |
+| `POST /profile/pictures/:subjectId` | Account owner only. Send one multipart `file` (JPG, PNG or WebP, up to 5 MB). Creates or replaces the square portrait and thumbnail. Returns 200 with `{ "data": { "hasPicture": true } }`. |
+| `DELETE /profile/pictures/:subjectId` | Account owner only. Deletes both stored files and returns 200 with `{ "data": { "hasPicture": false } }`. |
 | `GET /profile/pictures/:subjectId/url` | Owner or Super Admin. A tournament manager supplies `entryId` for a registration containing the subject. Optional `size=thumb` (default) or `size=full`. Returns `data: null` for an empty picture, otherwise an API-relative signed `path` and `expiresAt`. |
 | `GET /profile/pictures/:subjectId/content` | Use the issued path with the same signed-in account. A link expires within five minutes and stops working after replacement, removal, or loss of access. Full-size reads by managers and Super Admins are logged; thumbnail reads in a list are not. |
 

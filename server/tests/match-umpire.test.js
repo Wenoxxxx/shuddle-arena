@@ -71,7 +71,7 @@ async function fixture({ doubles = false } = {}) {
   const [entryA, entryB] = await Promise.all([mkEntry('RA'), mkEntry('RB')]);
   const mkCourt = name => models.tournament_courts.create({
     tournamentId: tournament._id, name, status: 'active',
-    windows: [{ startAt: new Date(now.getTime() - 3600000), endAt: new Date(now.getTime() + 3600000) }],
+    windows: [{ startAt: new Date(now.getTime() - DAY), endAt: new Date(now.getTime() + 3600000) }],
   });
   const [court1, court2] = await Promise.all([mkCourt('Court 1'), mkCourt('Court 2')]);
   const service = createUmpiresService(models, connection);

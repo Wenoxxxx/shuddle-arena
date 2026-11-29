@@ -99,11 +99,12 @@ export const recoveryConfigured = credentials => integrationConfigured('resend',
 
 const finiteOrNull = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
 
-export function leafletCredentials(setting) {
+export function leafletCredentials(setting, config) {
   const latitude = finiteOrNull(setting?.leafletLatitude);
   const longitude = finiteOrNull(setting?.leafletLongitude);
   return {
-    latitude, longitude,
+    latitude: latitude ?? finiteOrNull(config.COURT_LAT),
+    longitude: longitude ?? finiteOrNull(config.COURT_LNG),
     latitudeOverridden: latitude !== null,
     longitudeOverridden: longitude !== null,
   };

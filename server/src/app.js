@@ -34,6 +34,7 @@ export async function createApp({ connection, models, config }) {
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
   app.use(helmet());
+  app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.use(cors({ origin: config.CORS_ORIGIN, credentials: true }));
   const reads = limit(60000, 120);
   const writes = limit(15 * 60000, 300);
@@ -45,10 +46,9 @@ export async function createApp({ connection, models, config }) {
   });
   app.use(requestSecurity(config));
   app.use(express.json({ limit: '100kb' }));
-  app.use(createSessionMiddleware(connection, config));
-  app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  const auth = authentication(models, config.SESSION_MAX_AGE_MS);
   app.get('/api/health', (_req, res) => res.status(connection.readyState === 1 ? 200 : 503).json({ data: { status: connection.readyState === 1 ? 'ok' : 'unavailable' } }));
+  app.use(createSessionMiddleware(connection, config));
+  const auth = authentication(models, config.SESSION_MAX_AGE_MS);
   app.use('/api/auth', await authRouter(models, config, auth, limit(15 * 60000, 5)));
   app.use('/api', courtRouter(models, auth));
   app.use('/api', bookingRouter(models, connection, config, auth));

@@ -19,7 +19,7 @@ export function requestSecurity(config) {
     }
     const pdfUpload = req.is('application/pdf') && req.path === '/api/drive/reports';
     const documentUpload = req.is('multipart/form-data')
-      && /^\/api\/(profile\/documents\/[^/]+|profile\/recovery|profile\/pictures\/[a-f\d]{24}|entries\/[a-f\d]{24}\/(payment|guests\/\d+\/documents\/[^/]+)|organizer\/refunds\/[a-f\d]{24}|tournaments\/[a-f\d]{24}\/(poster|payment-qr))$/i.test(req.path);
+      && /^\/api\/(profile\/documents\/[^/]+|profile\/recovery|profile\/pictures\/[^/]+|entries\/[^/]+\/(payment|guests\/[^/]+\/documents\/[^/]+)|organizer\/refunds\/[^/]+|tournaments\/[^/]+\/(poster|payment-qr))\/?$/i.test(req.path);
     if (!req.is('application/json') && !pdfUpload && !documentUpload) {
       return next(new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use Content-Type: application/json'));
     }

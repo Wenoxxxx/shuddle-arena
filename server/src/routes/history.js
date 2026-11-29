@@ -9,12 +9,12 @@ import { createEditionsService } from '../services/editions.js';
 
 const page = {
   page: z.coerce.number().int().min(1).max(100000).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
 };
 const historyQuery = z.object({ ...page, q: z.string().trim().max(100).optional(), year: z.coerce.number().int().min(2000).max(2100).optional() }).strict();
 const pageQuery = z.object(page).strict();
 const auditQuery = z.object({
-  ...page, limit: z.coerce.number().int().min(1).max(100).default(20),
+  ...page,
   targetType: z.enum(['tournament', 'tournament_category', 'registration', 'payment', 'refund', 'match', 'tournament_court', 'umpire_assignment']).optional(),
   action: z.string().trim().max(60).optional(),
 }).strict();

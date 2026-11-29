@@ -84,6 +84,8 @@ export function createPickleballResultsService(models, connection, { now = () =>
     });
     const conflicts = await afterRecalculation(models, recalculation);
     return {
+      _id: updated._id, status: updated.status, score: updated.score,
+      winnerRegistrationId: updated.winnerRegistrationId, resultEntry: updated.resultEntry,
       match: {
         id: updated._id, status: updated.status, outcomeType: updated.outcomeType,
         scores: (updated.score?.sets ?? []).map(({ a, b }) => ({ a, b })),

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { id } from './common.js';
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date();
 const pageQuery = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -19,11 +19,7 @@ export const umpireInviteInput = z.object({
   tournamentCourtId: id.optional(),
   day: day.optional(),
   confirmEliminated: z.boolean().default(false),
-}).strict().superRefine((value, context) => {
-  if ((!value.tournamentCourtId && value.day) || (value.tournamentCourtId && !value.day)) {
-    context.addIssue({ code: 'custom', message: 'Choose both a court and a day, or neither for a pool invite' });
-  }
-});
+}).strict();
 export const umpireRegenerateInput = z.object({
   playerId: id.optional(),
   confirmEliminated: z.boolean().default(false),

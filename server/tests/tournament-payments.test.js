@@ -128,7 +128,7 @@ function submitProof(agent, entry, overrides = {}) {
     .field('amountPaid', String(overrides.amountPaid ?? 500))
     .field('confirmed', overrides.confirmed ?? 'true');
   if (overrides.jerseySizes !== undefined) req = req.field('jerseySizes', JSON.stringify(overrides.jerseySizes));
-  if (overrides.file !== false) req = req.attach('proof', Buffer.from('%PDF-1.4 receipt'), PDF);
+  if (overrides.file !== false) req = req.attach('file', Buffer.from('%PDF-1.4 receipt'), PDF);
   return req;
 }
 

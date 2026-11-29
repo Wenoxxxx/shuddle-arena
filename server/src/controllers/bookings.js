@@ -43,7 +43,7 @@ export function createBookingsController(models, connection, _config) {
       const query = z.object({
         page: z.coerce.number().int().min(1).max(100000).default(1),
         limit: z.coerce.number().int().min(1).max(100).default(20),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        date: z.iso.date().optional(),
         status: z.enum(bookingStatuses).optional(),
       }).parse(req.query);
       const filter = query.status ? { status: query.status } : {};

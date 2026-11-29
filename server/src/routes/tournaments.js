@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { respectLock } from '../middleware/edit-lock.js';
 import multer from 'multer';
+import { singleUpload } from '../middleware/single-upload.js';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
 import { text } from '../validators/common.js';
@@ -36,7 +37,7 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
     validate(z.object({ archived: z.boolean() }).strict()), c.patchTournamentArchive);
 
   // Tournament images: uploaded files, not pasted URLs
-  const imageUpload = field => multer({
+  const imageUpload = field => singleUpload(multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: TOURNAMENT_IMAGE_LIMIT, files: 1 },
     fileFilter: (_req, file, callback) => {
@@ -46,7 +47,7 @@ export function tournamentRouter(models, connection, config, auth, inviteLimit) 
       }
       callback(null, true);
     },
-  }).single(field);
+  }), field);
   router.post('/tournaments/:id/poster', auth, roles('tournament_organizer'), imageUpload('poster'), c.postTournamentPoster);
   router.get('/tournaments/:id/poster/content', auth, c.getTournamentPosterContent);
   router.post('/tournaments/:id/payment-qr', auth, roles('tournament_organizer'), imageUpload('qr'), c.postTournamentPaymentQr);

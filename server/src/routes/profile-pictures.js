@@ -24,11 +24,11 @@ export function pictureRouter(models, connection, config, auth) {
   }
   router.post(base, auth, authorize, upload.single('file'), async (req, res) => {
     await changePicture(models, connection, req.user, req.picture.subjectId, await preparePicture(req.file?.buffer));
-    res.sendStatus(204);
+    res.json({ data: { hasPicture: true } });
   });
   router.delete(base, auth, authorize, async (req, res) => {
     await changePicture(models, connection, req.user, req.picture.subjectId, null);
-    res.sendStatus(204);
+    res.json({ data: { hasPicture: false } });
   });
   router.get(`${base}/url`, auth, authorize, (req, res) => {
     const { subjectId, size, entryId, fileId, claims } = req.picture;

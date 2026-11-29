@@ -12,7 +12,7 @@ export function errorHandler(error, _req, res, _next) {
   if (error.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Malformed JSON' } });
   if (error.type === 'entity.too.large') return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'JSON body exceeds 100kb' } });
   if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'The selected file is too large' } });
-  if (error.code === 'LIMIT_UNEXPECTED_FILE') return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Upload one file under the "file" field' } });
+  if (['LIMIT_UNEXPECTED_FILE', 'LIMIT_FILE_COUNT'].includes(error.code)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Upload one file under the "file" field' } });
   const status = error instanceof ApiError ? error.status : 500;
   if (status === 500) console.error('API failure:', error.name, error.code ?? 'unknown');
   res.status(status).json({ error: {
