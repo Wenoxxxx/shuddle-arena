@@ -2,7 +2,7 @@
 
 Shuddle Arena: a badminton court booking and tournament platform. React 19 + Vite frontend (`app/`), Express 5 + Mongoose backend (`server/`), with the normalized MongoDB schema in `db/dbschema.js`.
 
-The full rules are in [CODE_STANDARDS.md](CODE_STANDARDS.md) and they apply here. This file adds the project-specific parts. Backend layout: [server/README.md](server/README.md). API reference: [api.md](api.md). Background specs and plans: `context/`.
+The full rules are in [CODE_STANDARDS.md](CODE_STANDARDS.md) and they apply here. This file adds the project-specific parts. Backend layout: [server/README.md](server/README.md). API reference: [api.md](api.md). System documentation: [docs/](docs/README.md).
 
 ## Commands
 
@@ -55,5 +55,5 @@ These rules are not optional. Never trade them for speed.
 - If you change the backend structure or setup steps, update `server/README.md` or the root `README.md`.
 - Comments explain *why*, not *what*. Public helpers get a one-line JSDoc (see `apiRequest`, `requestSecurity`).
 - A known shortcut gets a comment: `shortcut: <limit>, <when to upgrade>`.
-- Treat `context/` as reference material. Don't edit it unless asked.
+- Keep `docs/` in step with the code: update `docs/system/FRONTEND_ROUTES.md` when a route changes.
 - Commits and PR titles follow Conventional Commits ([CONTRIBUTING.md](CONTRIBUTING.md)). The PR description is one sentence on what changed and why.

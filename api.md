@@ -60,7 +60,9 @@ names come from the current user profile.
 `POST /api/auth/integrations/reset-defaults` (superadmin, body `{}`) removes every
 custom Google sign-in, reCAPTCHA and Brevo credential, so each one falls back to
 `.env`. It also clears the custom Leaflet location, so maps centre on each court
-again. On/off switches are kept. It
+again. On/off switches are kept. It returns 409 `ACCESS_AT_RISK`, before using up
+the approval, when Google sign-in is on with custom credentials, `.env` has no
+Google credentials, and Google-only accounts exist. It
 requires a code requested with `POST /api/auth/integrations/request-otp`
 `{ "force": true }`, then `verify-otp` and `verify-pin`. `request-otp` also takes an
 optional `purpose` (`integration` default, `integration_reset` default with `force`,
@@ -726,12 +728,29 @@ Pickleball (result entry after the match, double elimination) is implemented on 
 data. Staff email invitations/new-account signup, issue
 updates and distributed rate-limit storage remain outside this slice.
 
-Product decisions still marked `[OPEN]`, including current defaults, are listed
-in [README.md](README.md#open-product-decisions-open) and
-[context/badminton-player-tournament-manager-fr.md](context/badminton-player-tournament-manager-fr.md#19-open-items-do-not-invent-answers).
 Do not infer a decision from an implemented default. Unlisted endpoints return
 404. Recovery explicitly returns 503 instead of claiming to send an email.
 Payments are manual; no gateway is configured.
+
+### Open product decisions [OPEN]
+
+These are deliberately not decided in code:
+
+- Court Owner approval for blocking tournament courts, and handling of existing bookings (spec section 8).
+- Whether a Tournament Manager can enter their own tournament.
+- Retention period for ID, guardian ID and birth certificate files.
+- Whether change-request proof documents should ever be deleted (currently kept; replaced identity files are archived in the change request, visible only to the Super Admin).
+- Waitlist behavior when a category is full.
+- Whether the maximum player count means entries (current default) or individual players.
+- Which role approves organizer applications: Staff or Superadmin.
+- Disqualification placement policy; current behavior keeps bracket place and uses confirmed walkovers.
+- Whether other signed-in players may view completed player records; current API exposes names, teams and results only.
+- Manual seed controls remain, although the spec says seeds are for defending champions only.
+- Refund policy calculation, treatment of unverified submitted payments on cancellation, and missing-cutoff behavior.
+- Spectator/public access.
+- Admin rankings ownership and platform-wide masterlist timing.
+- Whether umpires should record disqualifications: currently yes — only the assigned umpire records them at the court, with a required reason; organizers cannot.
+- Admin score corrections: none — a completed match can only be reopened by its umpire inside the correction window; there is no other correction path.
 
 ## Verification
 
