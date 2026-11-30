@@ -114,8 +114,17 @@ export async function authRouter(models, config, requireAuth, authLimit) {
   });
   router.post('/integrations/request-otp', requireAuth, roles('superadmin'),
     validate(z.object({ force: z.boolean().optional(), purpose: z.enum(Object.keys(CONFIRMATION_PURPOSES)).optional() }).strict()), verification.requestOtp);
+  // Runs before the approval check so a blocked reset does not use up the email code and PIN.
+  const guardGoogleReset = async (_req, _res, next) => {
+    const google = await integrationState(models, config, 'google');
+    const overridden = google.credentials.clientIdOverridden || google.credentials.clientSecretOverridden;
+    if (overridden && google.enabled && !defaultsConfigured('google', config) && await googleOnlyAccounts(models) > 0) {
+      fail(409, 'ACCESS_AT_RISK', 'The server has no default Google credentials, so a reset would turn off Google sign-in. Google-only users must set passwords through verified email recovery first.');
+    }
+    next();
+  };
   router.post('/integrations/reset-defaults', requireAuth, roles('superadmin'), validate(z.object({}).strict()),
-    verification.requireResetApproval, async (req, res) => {
+    guardGoogleReset, verification.requireResetApproval, async (req, res) => {
       const resettable = {
         google: ['googleClientId', 'googleClientSecret'],
         recaptcha: ['recaptchaSiteKey', 'recaptchaSecretKey'],

@@ -1265,6 +1265,22 @@ describe('HTTP and authentication', () => {
     await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
     await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);
   });
+  it('blocks a reset that would turn off Google sign-in while Google-only accounts exist', async () => {
+    const admin = await account(['superadmin']);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/google', { clientId: '123-custom.apps.googleusercontent.com', clientSecret: 'custom-secret' });
+    await models.users.create({ email: 'reset-google-only@example.com', googleId: 'reset-google-only', passwordHash: hash,
+      profile: { firstName: 'Reset', lastName: 'Google' }, roles: ['player'], status: 'active' });
+    const originalId = config.GOOGLE_CLIENT_ID;
+    config.GOOGLE_CLIENT_ID = '';
+    try {
+      await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(409)
+        .expect(res => assert.equal(res.body.error.code, 'ACCESS_AT_RISK'));
+    } finally {
+      config.GOOGLE_CLIENT_ID = originalId;
+    }
+    const google = await models.integration_settings.findOne({ key: 'google_auth' }).lean();
+    assert.equal(google.googleClientId, '123-custom.apps.googleusercontent.com');
+  });
   it('allows adding a court and signing in after the read limit is reached', async () => {
     const { agent, user } = await account(['court_owner']);
     for (let i = 0; i < 120; i++) await agent.get('/api/health').expect(200);
