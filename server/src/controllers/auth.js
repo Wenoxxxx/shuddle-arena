@@ -71,9 +71,9 @@ export async function createAuthController(models, config) {
         if (!user) {
           const existing = await models.users.findOne({ email: profile.email.toLowerCase() });
           if (existing) return redirectError('google_account_exists');
-          if (!role) return redirectError('google_account_missing');
+          // A new Google user from login joins the sign-up flow (email code, then password) as a player.
           req.session.pendingGoogle = {
-            sub: profile.sub, email: profile.email.toLowerCase(), role,
+            sub: profile.sub, email: profile.email.toLowerCase(), role: role || 'player',
             firstName: profile.given_name || String(profile.name || '').trim().split(/\s+/)[0] || 'Google',
             lastName: profile.family_name || String(profile.name || '').trim().split(/\s+/).slice(1).join(' ') || 'User',
             expiresAt: Date.now() + 10 * 60 * 1000,
