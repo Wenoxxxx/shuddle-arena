@@ -60,18 +60,14 @@ Desktop.ini
 .local/
 .superdesign
 
-# Local-only: specs, editor config, tests
+# Local-only: editor config and test output
 .zed/
-server/tests/
-app/e2e/
 app/test-results/
-**/__tests__/
-*.test.js
-*.test.jsx
+app/playwright-report/
 
 # Postman workspace files live outside the repo
 postman/
 .postman/
 
 #Documentation
-docs/documentation/shuddle-arena-api-endpoints/
+docs/api/endpoints/
