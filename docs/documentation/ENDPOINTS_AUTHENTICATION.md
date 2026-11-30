@@ -555,8 +555,7 @@ Success Response
 
 > _Screenshot to follow._
 
-An existing active Google-linked user who starts from login gets a new session and goes to their role's dashboard. A new Google user who starts from sign-up goes to `/auth/signup?google=complete` to finish registering (2.1.1.14 to 2.1.1.17). Errors redirect back to the starting page.
-- `google_account_missing`: the user started from login and no matching account was found
+An existing active Google-linked user who starts from login gets a new session and goes to their role's dashboard. A new Google user, whether they start from sign-up or login, goes to `/auth/signup?google=complete` to verify their email with a code and create a password (2.1.1.14 to 2.1.1.17); from login they register as a player. Errors redirect back to the starting page.
 - `google_failed`: a wrong state, a cancelled sign-in, an unverified Google email, or an inactive account
 - `google_account_exists`: the email is already registered with a password
 - `google_signup_exists`: the user tried to sign up, but the account already exists

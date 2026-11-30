@@ -21,7 +21,6 @@ export default function Login() {
   const [captchaReset, setCaptchaReset] = useState(0);
   const oauthError = new URLSearchParams(window.location.search).get('error');
   const oauthMessage = oauthError === 'google_unavailable' ? 'Google sign-in is not configured.'
-    : oauthError === 'google_account_missing' ? 'No account was found for this Google sign-in. Try the Google account you registered with, or sign up.'
     : oauthError === 'google_account_exists' ? 'This email already has a password account. Sign in with your password; Google accounts are not linked automatically.'
       : oauthError ? 'Google sign-in could not be completed. Please try again.' : '';
 
