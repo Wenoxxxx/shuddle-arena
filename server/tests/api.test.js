@@ -695,7 +695,7 @@ describe('HTTP and authentication', () => {
       globalThis.fetch = originalFetch;
     }
   });
-  it('requires explicit sign-up before a new Google identity can create an account', async () => {
+  it('sends a new Google identity to verification and password setup before creating an account', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async url => String(url).includes('/token')
       ? Response.json({ access_token: 'verified-google-token' })
@@ -706,9 +706,11 @@ describe('HTTP and authentication', () => {
       const start = await agent.get('/api/auth/google').expect(302);
       const state = new URL(start.headers.location).searchParams.get('state');
       await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302)
-        .expect('Location', 'http://localhost:5173/auth/login?error=google_account_missing');
-      await agent.get('/api/auth/google/pending').expect(200).expect(res => assert.equal(res.body.data, null));
-      await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(400);
+        .expect('Location', 'http://localhost:5173/auth/signup?google=complete');
+      // Login with an unknown Google account starts a player sign-up but creates nothing yet.
+      await agent.get('/api/auth/google/pending').expect(200)
+        .expect(res => assert.equal(res.body.data.role, 'player'));
+      assert.equal(await models.users.countDocuments({ email: 'new-google@example.com' }), 0);
       const signup = await agent.get('/api/auth/google?role=player').expect(302);
       const signupState = new URL(signup.headers.location).searchParams.get('state');
       await agent.get(`/api/auth/google/callback?code=auth-code&state=${signupState}`).expect(302)

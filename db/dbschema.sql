@@ -224,7 +224,8 @@ CREATE TABLE IF NOT EXISTS `password_resets` (
 CREATE TABLE IF NOT EXISTS `sessions` (
   `id` VARCHAR(64) NOT NULL PRIMARY KEY,
   `expires` DATETIME(3) NOT NULL,
-  `session` TEXT NOT NULL
+  `session` TEXT NOT NULL,
+  KEY `idx_sessions_expires` (`expires`)
 );
 
 CREATE TABLE IF NOT EXISTS `locks` (
