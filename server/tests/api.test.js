@@ -695,7 +695,7 @@ describe('HTTP and authentication', () => {
       globalThis.fetch = originalFetch;
     }
   });
-  it('requires explicit sign-up before a new Google identity can create an account', async () => {
+  it('sends a new Google identity to verification and password setup before creating an account', async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = async url => String(url).includes('/token')
       ? Response.json({ access_token: 'verified-google-token' })
@@ -706,9 +706,11 @@ describe('HTTP and authentication', () => {
       const start = await agent.get('/api/auth/google').expect(302);
       const state = new URL(start.headers.location).searchParams.get('state');
       await agent.get(`/api/auth/google/callback?code=auth-code&state=${state}`).expect(302)
-        .expect('Location', 'http://localhost:5173/auth/login?error=google_account_missing');
-      await agent.get('/api/auth/google/pending').expect(200).expect(res => assert.equal(res.body.data, null));
-      await agent.post('/api/auth/google/complete').send({ role: 'player', password: 'GooglePassword123!' }).expect(400);
+        .expect('Location', 'http://localhost:5173/auth/signup?google=complete');
+      // Login with an unknown Google account starts a player sign-up but creates nothing yet.
+      await agent.get('/api/auth/google/pending').expect(200)
+        .expect(res => assert.equal(res.body.data.role, 'player'));
+      assert.equal(await models.users.countDocuments({ email: 'new-google@example.com' }), 0);
       const signup = await agent.get('/api/auth/google?role=player').expect(302);
       const signupState = new URL(signup.headers.location).searchParams.get('state');
       await agent.get(`/api/auth/google/callback?code=auth-code&state=${signupState}`).expect(302)
@@ -1262,6 +1264,22 @@ describe('HTTP and authentication', () => {
     // The reset approval is single-use, and the next PIN approval is an ordinary one.
     await admin.agent.post('/api/auth/integrations/verify-pin').send({ pin: ADMIN_PIN }).expect(200);
     await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(403);
+  });
+  it('blocks a reset that would turn off Google sign-in while Google-only accounts exist', async () => {
+    const admin = await account(['superadmin']);
+    await confirmedPatch(admin.agent, '/api/auth/integrations/google', { clientId: '123-custom.apps.googleusercontent.com', clientSecret: 'custom-secret' });
+    await models.users.create({ email: 'reset-google-only@example.com', googleId: 'reset-google-only', passwordHash: hash,
+      profile: { firstName: 'Reset', lastName: 'Google' }, roles: ['player'], status: 'active' });
+    const originalId = config.GOOGLE_CLIENT_ID;
+    config.GOOGLE_CLIENT_ID = '';
+    try {
+      await admin.agent.post('/api/auth/integrations/reset-defaults').send({}).expect(409)
+        .expect(res => assert.equal(res.body.error.code, 'ACCESS_AT_RISK'));
+    } finally {
+      config.GOOGLE_CLIENT_ID = originalId;
+    }
+    const google = await models.integration_settings.findOne({ key: 'google_auth' }).lean();
+    assert.equal(google.googleClientId, '123-custom.apps.googleusercontent.com');
   });
   it('allows adding a court and signing in after the read limit is reached', async () => {
     const { agent, user } = await account(['court_owner']);
