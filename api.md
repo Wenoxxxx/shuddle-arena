@@ -723,8 +723,8 @@ implemented and use real API data.
 
 Not implemented: admin player rankings, platform-wide masterlist, spectator
 access, payment gateways, offline scoring, and tournament PDF exports.
-Pickleball (result entry after the match, double elimination) is implemented on the
-`pickleball-tournament` branch. Non-tournament dashboard screens may still use demo
+Pickleball (result entry after the match, double elimination) is implemented
+alongside badminton. Non-tournament dashboard screens may still use demo
 data. Staff email invitations/new-account signup, issue
 updates and distributed rate-limit storage remain outside this slice.
 
