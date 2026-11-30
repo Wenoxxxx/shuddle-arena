@@ -60,7 +60,9 @@ names come from the current user profile.
 `POST /api/auth/integrations/reset-defaults` (superadmin, body `{}`) removes every
 custom Google sign-in, reCAPTCHA and Brevo credential, so each one falls back to
 `.env`. It also clears the custom Leaflet location, so maps centre on each court
-again. On/off switches are kept. It
+again. On/off switches are kept. It returns 409 `ACCESS_AT_RISK`, before using up
+the approval, when Google sign-in is on with custom credentials, `.env` has no
+Google credentials, and Google-only accounts exist. It
 requires a code requested with `POST /api/auth/integrations/request-otp`
 `{ "force": true }`, then `verify-otp` and `verify-pin`. `request-otp` also takes an
 optional `purpose` (`integration` default, `integration_reset` default with `force`,
