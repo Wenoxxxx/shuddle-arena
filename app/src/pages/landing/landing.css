@@ -531,9 +531,9 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
   inset: 50% auto auto 0;
   z-index: -1;
   display: flex;
-  translate: 0 -50%;
-  /* Middle copy rests on the container edge; the loop slides from the first copy's spot to it, left to right. */
-  transform: translateX(-33.333%);
+  /* Middle copy rests on the container edge; the loop slides from the first copy's spot to it, left to right.
+     The -50% Y lives in transform, not `translate`, because the build minifier merged and dropped a separate `translate`. */
+  transform: translate(-33.333%, -50%);
   animation: arena-footer-marquee 40s linear infinite;
   /* Soft focus pushes the outline back so the heading in front reads first. */
   opacity: 40%;
@@ -547,7 +547,7 @@ html:has(.arena-landing) { scroll-padding-top: 76px; }
   user-select: none;
 }
 .arena-footer-mark > span { padding-right: .3em; }
-@keyframes arena-footer-marquee { from { transform: translateX(-66.667%); } to { transform: translateX(-33.333%); } }
+@keyframes arena-footer-marquee { from { transform: translate(-66.667%, -50%); } to { transform: translate(-33.333%, -50%); } }
 .arena-landing .arena-footer-cta h2 { font-size: clamp(22px, 5.2vw, 72px); line-height: 1; letter-spacing: -.04em; color: var(--color-brand-accent); }
 .arena-landing[data-theme="dark"] .arena-footer-mark { -webkit-text-stroke-color: rgb(143 199 154 / 30%); }
 .arena-landing[data-theme="dark"] .arena-footer-cta h2 { color: var(--arena-accent-ink); }
