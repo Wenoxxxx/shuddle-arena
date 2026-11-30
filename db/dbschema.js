@@ -481,6 +481,8 @@ const indexes = [
   { collection: 'password_resets', keys: { tokenHash: 1 }, options: unique },
   { collection: 'password_resets', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   ...fk('password_resets', 'userId'),
+  // connect-mongo creates this TTL index at startup; declared so the schema matches the live database.
+  { collection: 'sessions', keys: { expires: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'locks', keys: { lockKey: 1 }, options: unique },
   { collection: 'locks', keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: 'integration_settings', keys: { integrationKey: 1 }, options: unique },
