@@ -2,7 +2,7 @@
 
 Every page route the React app (`app/`) serves on the `main` branch. The source of truth is `app/src/App.jsx`; update this file when a route is added, removed or renamed there.
 
-API endpoints are documented separately in [`api.md`](../../api.md) and [`shuddle-arena-api-endpoints/`](shuddle-arena-api-endpoints/README.md).
+API endpoints are documented separately in [`api.md`](../../api.md) and [`api/endpoints/`](../api/endpoints/README.md).
 
 ## Access rules
 
