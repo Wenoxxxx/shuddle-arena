@@ -1238,6 +1238,18 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
     } finally { setActing(false); }
   }
 
+  async function handleClose() {
+    if (!await confirmCloseRegistration(requestConfirm, t.name)) return;
+    setActing(true);
+    try {
+      await tournamentApi.close(t._id);
+      toast.success('Registration closed');
+      onMutate();
+    } catch (e) {
+      toast.error(e.message);
+    } finally { setActing(false); }
+  }
+
   async function handleArchive() {
     if (!await requestConfirm(t.archivedAt
       ? { title: 'Unarchive this tournament?', message: 'Return this tournament to your main list.', confirmLabel: 'Unarchive tournament' }
@@ -1288,6 +1300,9 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
           {isDraft && canPublish(t) && !editing && (
             <Button disabled={acting} onClick={handlePublish}>{acting ? 'Publishing…' : 'Publish'}</Button>
           )}
+          {t.status === 'open' && (
+            <Button variant="outline" disabled={acting} onClick={handleClose}>{acting ? 'Closing…' : 'Close registration'}</Button>
+          )}
           {isDraft && !editing && (
             <Button variant="destructive" disabled={acting} onClick={handleRemove}>{acting ? 'Removing…' : 'Remove'}</Button>
           )}
@@ -1298,7 +1313,6 @@ function TournamentDetail({ tournament, onBack, onMutate, onArchive }) {
           )}
         </div>
       </header>
-      {confirmDialog}
 
       {isDraft && !editing && missingForPublish.length > 0 && (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm">

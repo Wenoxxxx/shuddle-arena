@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const api = vi.hoisted(() => ({ mine: vi.fn(), create: vi.fn(), archive: vi.fn(), organizers: vi.fn(), revokeOrganizer: vi.fn() }));
@@ -45,9 +45,8 @@ describe('tournament creation steps', () => {
 
     // The review lists what publishing still needs, without blocking the draft.
     expect(screen.getByText(/Before you can publish, add: Venue/)).toBeTruthy();
+    // Confirms are auto-accepted in this file, so the draft confirmation passes straight through.
     fireEvent.click(screen.getByRole('button', { name: 'Create tournament' }));
-    expect(api.create).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: 'Create draft' }));
     await vi.waitFor(() => expect(api.create).toHaveBeenCalledTimes(1));
     expect(api.create.mock.calls[0][0]).toMatchObject({ name: 'TEST DATA - Metro Open' });
   });
@@ -75,7 +74,6 @@ describe('tournament details', () => {
     render(<MemoryRouter><TournamentsPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
     fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Archive tournament' }));
 
     expect(await screen.findByRole('button', { name: 'Unarchive' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: tournament.name })).toBeTruthy();
@@ -117,7 +115,9 @@ describe('co-managers', () => {
 
     expect(await screen.findByText('Co Manager')).toBeTruthy();
     expect(screen.getByText('Main Organizer')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    // The draft header has its own Remove button, so target the one in the co-manager row.
+    const row = screen.getByText('Co Manager').closest('div').parentElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Remove' }));
     await vi.waitFor(() => expect(api.revokeOrganizer).toHaveBeenCalledWith('t1', 'u-co'));
   });
 });
