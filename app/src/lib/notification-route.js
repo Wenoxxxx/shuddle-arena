@@ -15,12 +15,20 @@ export function getNotificationRoute(notification, user) {
   let route = internalPath(notification?.actionUrl);
   if (route === LEGACY_UMPIRE_URL) route = canAccessOrganizer(user) ? '/organizer/matches?matchesTab=umpires' : '/player/umpire';
   if (route === '/player/entries' && related.registrationId) return entryRoute(related.registrationId);
+  // The organizer-approval notice points at the request page; once approved the workspace itself is the useful target.
+  if (route === '/player/organizer' && canAccessOrganizer(user)) return '/organizer/dashboard';
   if (route) return route;
   // Older notices stored no link. Every one of them went to the player it was about.
   if (related.bookingId) return '/player/bookings';
   if (related.registrationId) return entryRoute(related.registrationId);
   if (related.tournamentId) return `/player/tournaments/${encodeURIComponent(related.tournamentId)}`;
   return null;
+}
+
+/** The dashboard prefix ('/player', '/organizer', ...) a route lives in, or null for non-dashboard pages. */
+export function routeDashboard(route) {
+  const prefix = route.split(/[/?#]/)[1];
+  return ROUTE_ROLES[prefix] ? `/${prefix}` : null;
 }
 
 /** Whether the route's dashboard belongs to one of `user`'s own roles. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canOpenRoute, getNotificationRoute } from './notification-route';
+import { canOpenRoute, getNotificationRoute, routeDashboard } from './notification-route';
 
 const player = { roles: ['player'] };
 const organizer = { roles: ['player', 'tournament_organizer'] };
@@ -23,6 +23,11 @@ describe('getNotificationRoute', () => {
     const notice = { actionUrl: '/organizer/matches?tab=umpires' };
     expect(getNotificationRoute(notice, player)).toBe('/player/umpire');
     expect(getNotificationRoute(notice, organizer)).toBe('/organizer/matches?matchesTab=umpires');
+  });
+
+  it('opens the organizer workspace from the approval notice once approved', () => {
+    expect(getNotificationRoute({ actionUrl: '/player/organizer' }, organizer)).toBe('/organizer/dashboard');
+    expect(getNotificationRoute({ actionUrl: '/player/organizer' }, player)).toBe('/player/organizer');
   });
 
   it('derives a target for older notices without a link', () => {
@@ -50,5 +55,13 @@ describe('canOpenRoute', () => {
     expect(canOpenRoute('/superadmin/users', superadmin)).toBe(true);
     expect(canOpenRoute('/staff/verifications', superadmin)).toBe(false);
     expect(canOpenRoute('/player/bookings', superadmin)).toBe(false);
+  });
+});
+
+describe('routeDashboard', () => {
+  it('names the workspace a route lives in', () => {
+    expect(routeDashboard('/player/bookings?x=1')).toBe('/player');
+    expect(routeDashboard('/organizer/registrations')).toBe('/organizer');
+    expect(routeDashboard('/tournaments/t1')).toBeNull();
   });
 });
