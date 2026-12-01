@@ -16,7 +16,7 @@ const clockOptions = Array.from({ length: 36 }, (_, index) => {
   const value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
   return { value, label: value };
 });
-/** Edit one court's details, price, hours and availability. */
+/** Edit one court's details, price, hours and availability, or remove a court with no history. */
 export default function CourtDetailsDialog({ court, onClose, onSaved }) {
   // A booked court edits as available; its status is sent only when it was changed here.
   const initialStatus = court.status === 'booked' ? 'available' : court.status;
@@ -68,6 +68,20 @@ export default function CourtDetailsDialog({ court, onClose, onSaved }) {
     }
   };
 
+  const remove = async () => {
+    if (!lock.canEdit || busy) return;
+    if (!await requestConfirm({ title: `Remove ${court.name}?`, message: 'This cannot be undone. Courts with bookings or history cannot be removed; set them inactive instead.', confirmLabel: 'Remove court', tone: 'danger' })) return;
+    setBusy(true);
+    setError('');
+    try {
+      await courtApi.remove(court._id);
+      onSaved('Court removed.');
+    } catch (failure) {
+      setError(failure.message);
+      setBusy(false);
+    }
+  };
+
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     {confirmDialog}
     <DialogContent ref={setDialogNode}>
@@ -101,6 +115,7 @@ export default function CourtDetailsDialog({ court, onClose, onSaved }) {
         </fieldset>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2">
+          <Button type="button" variant="destructive" className="mr-auto" onClick={remove} disabled={busy || !lock.canEdit}>Remove court</Button>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" className=" bg-brand-accent text-white hover:bg-[#094d12]" disabled={busy || !lock.canEdit}>{busy ? 'Saving…' : 'Save changes'}</Button>
         </div>

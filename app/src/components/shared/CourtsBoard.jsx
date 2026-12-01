@@ -183,6 +183,6 @@ export default function CourtsBoard({ title = 'Courts', description }) {
         </form>}
       </DialogContent>
     </Dialog>
-    {managed && <CourtDetailsDialog court={managed} onClose={() => setManaged(null)} onSaved={() => { setManaged(null); toast.success('Court details saved.'); load().catch(failure => setError(failure.message)); }} />}
+    {managed && <CourtDetailsDialog court={managed} onClose={() => setManaged(null)} onSaved={(message = 'Court details saved.') => { setManaged(null); toast.success(message); load().catch(failure => setError(failure.message)); }} />}
   </Page>;
 }
