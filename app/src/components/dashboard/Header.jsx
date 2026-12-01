@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, ChevronDown, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, User } from 'lucide-react';
+import { ArrowLeftRight, Bell, ChevronDown, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, Sun, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { notificationApi } from '../../lib/api';
-import { canOpenRoute, getNotificationRoute } from '../../lib/notification-route';
+import { canOpenRoute, getNotificationRoute, routeDashboard } from '../../lib/notification-route';
+import { canAccessOrganizer } from '../../lib/access';
 import { useCurrentTournament } from '../../app/current-tournament';
 import { useSidebarTheme } from '../../hooks/use-sidebar-theme';
 import UserAvatar from '../profile/UserAvatar';
@@ -22,6 +23,8 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
   const headerRef = useRef(null);
   const basePath = roleConfig.homePath.replace(/\/[^/]+$/, '');
   const pages = roleConfig.navigationGroups.flatMap(group => group.items.map(item => ({ ...item, path: `${basePath}/${item.segment}` })));
+  // Organizer is an upgrade on a player account, so these users move between both workspaces.
+  const switchView = canAccessOrganizer(user) && { '/organizer': { to: '/player/dashboard', label: 'Player' }, '/player': { to: '/organizer/dashboard', label: 'Organizer' } }[basePath];
   const results = pages.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()));
   const [unreadCount, setUnreadCount] = useState(0);
   // The server count drives the dot so it shows before the menu is ever opened.
@@ -88,6 +91,13 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
     if (!route) return;
     // Stay put with a reason instead of landing on another role's dashboard; DashboardLayout and the API still enforce access.
     if (user && !canOpenRoute(route, user)) { toast.error("You don't have access to this page."); return; }
+    // Never switch workspaces silently: offer the switch so the user knows which view they land in.
+    const target = routeDashboard(route);
+    if (target && target !== basePath) {
+      const label = target === '/organizer' ? 'Organizer' : 'Player';
+      toast.info(`This opens in your ${label} view.`, { action: { label: `Open in ${label} view`, onClick: () => navigate(route) } });
+      return;
+    }
     navigate(route);
   };
 
@@ -139,6 +149,7 @@ export default function Header({ roleConfig, onMenuClick, onToggleCollapse, isSi
             {activeMenu === 'profile' && <div className="absolute right-0 top-full z-40 mt-2 w-48 rounded-lg border border-border bg-card p-1 text-sm shadow-lg">
               <Link to={`${basePath}/profile`} onClick={() => setActiveMenu(null)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted"><User size={16} /> Profile</Link>
               <Link to={`${basePath}/settings`} onClick={() => setActiveMenu(null)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted"><Settings size={16} /> Settings</Link>
+              {switchView && <Link to={switchView.to} onClick={() => setActiveMenu(null)} className="flex items-center gap-2 rounded-md px-3 py-2 hover:bg-muted"><ArrowLeftRight size={16} /> Switch to {switchView.label} view</Link>}
               <button type="button" onClick={() => { setActiveMenu(null); onSignOutRequest(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-muted"><LogOut size={16} /> Sign out</button>
             </div>}
           </div>
