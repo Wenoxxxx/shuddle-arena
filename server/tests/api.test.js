@@ -304,6 +304,15 @@ describe('superadmin management', () => {
       requesterId: target.user._id, newEmail: target.user.email, firstName: 'Test', lastName: 'User', birthdate: new Date('2000-01-01'),
       idFileId: new mongoose.Types.ObjectId(), status: 'approved_hold',
     });
+    const court = await models.courts.create({ name: `Delete ${new mongoose.Types.ObjectId()}`, courtNumber: 'D1', status: 'available' });
+    const slot = { courtId: court._id, startAt: new Date('2030-01-01T02:00:00Z'), endAt: new Date('2030-01-01T03:00:00Z') };
+    const booking = await models.bookings.create({ ...slot, playerId: target.user._id, status: 'cancelled', cancellationReason: 'Rain', paymentStatus: 'refunded' });
+    const payment = await models.payments.create({ userId: target.user._id, type: 'booking', bookingId: booking._id, amount: 450, currency: 'PHP', method: 'cash', status: 'paid' });
+    await models.refunds.create({ type: 'booking', bookingId: booking._id, paymentId: payment._id, amount: 450, currency: 'PHP', source: 'booking_cancelled', status: 'processed' });
+    await models.court_reviews.create({ courtId: court._id, playerId: target.user._id, bookingId: booking._id, rating: 5 });
+    await models.reports.create({ requestedBy: target.user._id, type: 'booking', status: 'ready' });
+    await models.issue_reports.create({ reportedBy: target.user._id, title: 'Net', description: 'Net damaged', priority: 'high', status: 'open' });
+    const othersBooking = await models.bookings.create({ ...slot, playerId: admin.user._id, status: 'completed', paymentStatus: 'paid' });
     await target.agent.delete(`/api/admin/users/${admin.user.id}`).send(reason).expect(403);
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send({}).expect(400);
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(403)
@@ -314,6 +323,15 @@ describe('superadmin management', () => {
     await admin.agent.delete(`/api/admin/users/${target.user.id}`).send(reason).expect(204);
     assert.equal(await models.users.findById(target.user._id).lean(), null);
     assert.equal(await models.notifications.countDocuments({ userId: target.user._id }), 0);
+    // Court history goes with the account; someone else's booking on the same court stays.
+    assert.equal(await models.bookings.countDocuments({ playerId: target.user._id }), 0);
+    assert.equal(await models.payments.countDocuments({ bookingId: booking._id }), 0);
+    assert.equal(await models.refunds.countDocuments({ bookingId: booking._id }), 0);
+    assert.equal(await models.court_reviews.countDocuments({ playerId: target.user._id }), 0);
+    assert.equal(await models.reports.countDocuments({ requestedBy: target.user._id }), 0);
+    assert.equal(await models.issue_reports.countDocuments({ reportedBy: target.user._id }), 0);
+    assert.equal(await connection.db.collection('booking_cancellations').countDocuments({ bookingId: booking._id }), 0);
+    assert.ok(await models.bookings.findById(othersBooking._id).lean());
     assert.equal((await models.umpire_assignments.findById(assignment._id).lean()).status, 'revoked');
     assert.equal((await models.account_recovery_requests.findById(recovery._id).lean()).status, 'cancelled');
     const audit = await models.admin_audit.findOne({ targetId: target.user._id, action: 'account_deleted' }).lean();
