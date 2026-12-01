@@ -1585,10 +1585,7 @@ export default function TournamentsPage() {
       ) : (
         <div className="card-collection grid gap-4 lg:grid-cols-2" data-view={collectionView} data-list-rows>
           {pageTournaments.map(t => (
-            <Card key={t._id} className="overflow-hidden">
-              {t.posterUrl && (
-                <img src={t.posterUrl} alt="" aria-hidden="true" className="h-36 w-full object-cover" />
-              )}
+            <Card key={t._id}>
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle className="min-w-0 break-words">{t.name}</CardTitle>
