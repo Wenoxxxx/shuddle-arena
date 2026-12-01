@@ -11,6 +11,7 @@ import { integrationEnabled } from '../services/integrations.js';
 import { LISTED_STAFF, awaitingSetup, inviteByEmail, ownerRow, setOversightStatus, setStaffStatus, staffRow } from '../services/staff.js';
 import { SPORTS, organizerSportOf } from '../services/sports.js';
 import { deletePictureFiles } from '../services/profile-pictures.js';
+import { removePaymentProof } from '../services/payment-proofs.js';
 import { playerName } from '../../../shared/player-name.mjs';
 import { recoveryDecision } from '../validators/recovery.js';
 import { createAdminRecoveryController } from '../controllers/admin-recovery.js';
@@ -90,13 +91,14 @@ export function adminRouter(models, connection, config, auth) {
     if (sameId(req.user._id, targetId)) fail(403, 'FORBIDDEN', 'You cannot delete your own account');
     consumeApproval(req);
     const session = await connection.startSession();
+    let proofFileIds = [];
     try {
       await session.withTransaction(async () => {
         const user = await models.users.findById(targetId).select('+profilePicture').session(session).lean();
         if (!user) fail(404, 'NOT_FOUND', 'Resource not found');
         if (user.roles.includes('superadmin')) fail(403, 'FORBIDDEN', 'Superadmin accounts must be provisioned separately');
         // Hard delete: the audit record is the only trace kept of the account itself.
-        // Bookings, payments, entries and matches keep their now-dangling user id for history.
+        // Tournament entries and matches keep their now-dangling user id: partners, opponents and brackets still need them.
         const documents = await models.player_documents.find({ userId: targetId }).select('fileId').session(session).lean();
         const fileIds = documents.map(document => document.fileId);
         // Sequential: one transaction session cannot run operations in parallel.
@@ -111,6 +113,17 @@ export function adminRouter(models, connection, config, auth) {
         await models.verification_change_requests.deleteMany({ userId: targetId }, { session });
         await models.organizer_requests.deleteMany({ playerId: targetId }, { session });
         await models.tournament_organizers.deleteMany({ userId: targetId }, { session });
+        // Court history is the user's alone, so it goes with them; satellites (cancellations, check-ins, provider refs) follow their rows.
+        const bookingIds = await models.bookings.find({ playerId: targetId }).session(session).distinct('_id');
+        const bookingPayments = await models.payments.find({ bookingId: { $in: bookingIds } }).select('proofFileId').session(session).lean();
+        const paymentIds = bookingPayments.map(payment => payment._id);
+        proofFileIds = bookingPayments.map(payment => payment.proofFileId).filter(Boolean);
+        await models.court_reviews.deleteMany({ $or: [{ playerId: targetId }, { bookingId: { $in: bookingIds } }] }, { session });
+        await models.refunds.deleteMany({ $or: [{ bookingId: { $in: bookingIds } }, { paymentId: { $in: paymentIds } }] }, { session });
+        await models.payments.deleteMany({ _id: { $in: paymentIds } }, { session });
+        await models.bookings.deleteMany({ _id: { $in: bookingIds } }, { session });
+        await models.reports.deleteMany({ requestedBy: targetId }, { session });
+        await models.issue_reports.deleteMany({ reportedBy: targetId }, { session });
         // Frees the court day for another umpire.
         await models.umpire_assignments.updateMany({ playerId: targetId, status: { $in: ['invited', 'accepted', 'active'] } },
           { $set: { status: 'revoked', unlockedAt: null, lockedUntil: null }, $inc: { scoreRevision: 1 } }, { session });
@@ -123,6 +136,8 @@ export function adminRouter(models, connection, config, auth) {
         const before = { status: user.status, email: user.email, roles: user.roles, name: playerName(user.profile) };
         await models.admin_audit.create([{ actorId: req.user._id, targetId, targetType: 'user', action: 'account_deleted', reason: req.input.reason, before: JSON.stringify(before), after: 'hard_deleted' }], { session });
       });
+      // GridFS deletes take no session, so proofs go only once the rows that name them are committed away.
+      for (const fileId of proofFileIds) await removePaymentProof(connection, fileId);
       res.status(204).end();
     } finally { await session.endSession(); }
   });
