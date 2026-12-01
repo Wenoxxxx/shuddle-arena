@@ -11,8 +11,9 @@ export async function saveReportToDrive({ type, ...options }, { keepLocal = fals
     return { message: keepLocal ? 'Saved to Google Drive and downloaded.' : 'Saved to Google Drive.', folderUrl: data.folderUrl };
   } catch (error) {
     if (!keepLocal) doc.save(filename);
+    // The API disconnects Drive when Google rejects the stored token, so say that instead of a generic failure.
     const reason = error.code === 'DRIVE_NOT_CONNECTED'
-      ? 'Connect Google Drive in your profile to save reports.'
+      ? (error.message?.includes('expired') ? 'Google Drive access expired. Reconnect Google Drive in your profile.' : 'Connect Google Drive in your profile to save reports.')
       : 'Could not save to Google Drive.';
     return { message: `${reason} The PDF was downloaded.` };
   }

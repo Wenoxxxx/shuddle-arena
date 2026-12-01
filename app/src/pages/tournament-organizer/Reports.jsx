@@ -8,6 +8,7 @@ import StatSkeleton from '../../components/dashboard/StatSkeleton';
 import DataTable from '../../components/shared/DataTable';
 import Page from '../../components/shared/Page';
 import PageHeader from '../../components/shared/PageHeader';
+import DriveFolderButton from '../../components/shared/DriveFolderButton';
 import ReportNotice from '../../components/shared/ReportNotice';
 import { useReportDownload } from '../../lib/use-report-download';
 import { reportsApi } from '../../lib/api';
@@ -87,6 +88,7 @@ export default function ReportsPage() {
     <Page>
       <PageHeader title="Tournament reports" description="Live registration, payment, refund, schedule and result totals for your current tournament."
         actions={report && <>
+          <DriveFolderButton size="sm" connectPath="/organizer/profile" refreshKey={notice?.at} />
           <Button size="sm" variant="outline" onClick={() => exportCsv('masterlist')}>Masterlist CSV</Button>
           <Button size="sm" variant="outline" onClick={() => exportCsv('payments')}>Payments CSV</Button>
           <Button size="sm" variant="outline" onClick={() => exportCsv('results')}>Results CSV</Button>

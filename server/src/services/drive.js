@@ -68,7 +68,12 @@ async function driveRequest(accessToken, url, options = {}) {
     headers: { Authorization: `Bearer ${accessToken}`, ...options.headers },
     signal: AbortSignal.timeout(30000),
   });
-  if (!response.ok) fail(502, 'DRIVE_UNAVAILABLE', 'Google Drive rejected the request');
+  if (!response.ok) {
+    // Google's reason (no token or file content) so a failed save can be diagnosed from the API log.
+    const reason = await response.json().then(body => body.error?.message, () => '');
+    console.error('Drive request failed:', response.status, reason);
+    fail(502, 'DRIVE_UNAVAILABLE', 'Google Drive rejected the request');
+  }
   return response.json();
 }
 
@@ -135,6 +140,7 @@ export async function saveReportPdf(models, config, userId, filename, pdf) {
       }));
     } catch (error) {
       if (error.status === 400 || error.status === 401) {
+        console.error('Drive token refresh rejected; disconnecting user:', error.status, error.message);
         await disconnectDrive(models, userId);
         fail(409, 'DRIVE_NOT_CONNECTED', 'Google Drive access expired. Connect Google Drive again.');
       }

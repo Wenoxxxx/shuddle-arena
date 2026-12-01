@@ -53,14 +53,14 @@ const toQuery = (type, { group, ...filters }) => ({
 });
 
 /** Google Drive connect button, or a link to the reports folder once connected. */
-function DriveActions() {
+function DriveActions({ refreshKey }) {
   const [status, setStatus] = useState(null);
   useEffect(() => {
     let active = true;
     driveApi.status().then(({ data }) => { if (active) setStatus(data); })
       .catch(() => { /* No Drive status means no Drive button; reports still download locally. */ });
     return () => { active = false; };
-  }, []);
+  }, [refreshKey]);
   if (status?.configured && !status.connected) {
     return <Button variant="outline" onClick={() => { window.location.href = driveApi.connectUrl; }}><HardDrive size={16} aria-hidden="true" /> Connect Google Drive</Button>;
   }
@@ -187,7 +187,7 @@ export default function ReportsPage() {
 
   return <Page>
     <PageHeader title="Reports" description="Filter and generate reports on collections, tournaments, organizers and players."
-      actions={<><Button variant="outline" onClick={() => setReporting(true)}><TriangleAlert size={16} aria-hidden="true" /> Report issue</Button><DriveActions /></>} />
+      actions={<><Button variant="outline" onClick={() => setReporting(true)}><TriangleAlert size={16} aria-hidden="true" /> Report issue</Button><DriveActions refreshKey={notice?.at} /></>} />
     <ReportNotice notice={notice} />
     {dialog}
     <Card>

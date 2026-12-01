@@ -10,9 +10,10 @@ const FALLBACK_URL = 'https://drive.google.com/drive/search?q=%22shuddle-arena%2
 /**
  * Opens the user's "shuddle-arena reports" Drive folder in a new tab. Until Drive is connected it renders nothing,
  * or a link to `connectPath` (the page with the connect button) when given.
- * Pass `status` (from driveApi.status) when the page already has it; otherwise the button fetches it.
+ * Pass `status` (from driveApi.status) when the page already has it; otherwise the button fetches it,
+ * again whenever `refreshKey` changes (a failed save can disconnect Drive).
  */
-export default function DriveFolderButton({ status: given, connectPath, className = '', ...props }) {
+export default function DriveFolderButton({ status: given, connectPath, refreshKey, className = '', ...props }) {
   const [fetched, setFetched] = useState(null);
   const status = given ?? fetched;
 
@@ -22,7 +23,7 @@ export default function DriveFolderButton({ status: given, connectPath, classNam
     driveApi.status().then(({ data }) => { if (active) setFetched(data); })
       .catch(() => { /* No Drive status means no button; reports still download locally. */ });
     return () => { active = false; };
-  }, [given]);
+  }, [given, refreshKey]);
 
   if (!status?.connected) {
     if (!status || !connectPath) return null;

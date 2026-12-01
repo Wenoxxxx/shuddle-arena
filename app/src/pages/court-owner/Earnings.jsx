@@ -96,7 +96,7 @@ export default function EarningsPage() {
         description="Booking revenue, payment status, and saved reports for your arena."
         actions={<>
           <div className="w-44"><DatePicker mode="month" required label="Month" value={month} max={thisMonth} onChange={setMonth} /></div>
-          <DriveFolderButton connectPath="/court-owner/profile" />
+          <DriveFolderButton connectPath="/court-owner/profile" refreshKey={notice?.at} />
           <Button className="w-fit bg-brand-accent text-white hover:bg-[#094d12]" disabled={loading || Boolean(revenue.error)} onClick={() => requestDownload({ ...report, onSaved: reports.reload })}><Download size={16} aria-hidden="true" /> Export PDF</Button>
         </>}
       />

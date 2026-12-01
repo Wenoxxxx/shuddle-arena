@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({
 const current = vi.hoisted(() => ({ value: { tournament: null, tournaments: [], loading: false, error: '' } }));
 
 const drive = vi.hoisted(() => ({ save: vi.fn() }));
-vi.mock('../../lib/api', () => ({ reportsApi: api }));
+vi.mock('../../lib/api', () => ({ reportsApi: api, driveApi: { status: () => Promise.resolve({ data: { configured: true, connected: false } }) } }));
 vi.mock('../../lib/report-drive', () => ({ saveReportToDrive: drive.save }));
 vi.mock('../../app/auth', () => ({ useAuth: () => ({ currentUser: { email: 'org@example.com', profile: { firstName: 'Olive', lastName: 'Cruz' } } }) }));
 vi.mock('../../app/current-tournament', () => ({ useCurrentTournament: () => current.value }));
